@@ -23,6 +23,14 @@
       "source_sha256": "d846e7d1a2ba22e20c5a5012984bed6d2b54c6c5119cc4c639bbaed9e778914b",
       "original_case_source_sha256": "d846e7d1a2ba22e20c5a5012984bed6d2b54c6c5119cc4c639bbaed9e778914b",
       "gtest_body_sha256": "44cc7c4a71c9cee7d1f8448490108b8b03bf5fddebe8e3b80df969ce9fe730bd"
+    },
+    {
+      "name": "list-insert-user-provided-copy-remains-guarded",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertConstructsAnElementWithSourceCopy",
+      "expected": "accept",
+      "source_sha256": "85ecea4945b29732b3f1e3ae9bf247fad22f80c145740055f3aa5f8ae8535f62",
+      "original_case_source_sha256": "85ecea4945b29732b3f1e3ae9bf247fad22f80c145740055f3aa5f8ae8535f62",
+      "gtest_body_sha256": "af5ed898e2cdeec7425780ca04b166c2e0c9ce4681561bf34a4307fee97535f5"
     }
   ],
   "negative_cases": [
@@ -33,14 +41,6 @@
       "source_sha256": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef",
       "original_case_source_sha256": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef",
       "gtest_body_sha256": "5ee3154b1164b63594504c5afad84c74b475f4ddaca56c2af47fca4e76cf229a"
-    },
-    {
-      "name": "list-insert-user-provided-copy-remains-guarded",
-      "formal_test_name": "TranslateTest.CoreV2ListInsertUserProvidedCopyRemainsGuardedRejected",
-      "expected": "reject",
-      "source_sha256": "85ecea4945b29732b3f1e3ae9bf247fad22f80c145740055f3aa5f8ae8535f62",
-      "original_case_source_sha256": "85ecea4945b29732b3f1e3ae9bf247fad22f80c145740055f3aa5f8ae8535f62",
-      "gtest_body_sha256": "e2ae5837b94a0c0c350ae831a99954ccd7e14b587e043ee7c6d73a6923b99f8b"
     }
   ],
   "source_cases": [
@@ -79,9 +79,9 @@
     {
       "name": "list-insert-user-provided-copy-remains-guarded",
       "section": "list",
-      "expected": "reject",
+      "expected": "accept",
       "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  auto first = rows.insert(rows.begin(), rows.front());\n  return first->key != 4;\n}\n",
-      "kind": "cpp17-negative",
+      "kind": "cpp17-operation",
       "source_sha256": "85ecea4945b29732b3f1e3ae9bf247fad22f80c145740055f3aa5f8ae8535f62"
     }
   ],
@@ -89,10 +89,10 @@
     "TranslateTest.CoreV2ListInsertRecordMovePreservesPositionRunAtBothOptimizations",
     "TranslateTest.CoreV2ForwardListPushFrontAndInsertAfterUseCheckedMoveRunAtBothOptimizations",
     "TranslateTest.CoreV2ListPushFrontConstRecordPreservesTrivialCopyRunAtBothOptimizations",
-    "TranslateTest.CoreV2ForwardListPushFrontPotentiallyThrowingRecordMoveRejected",
-    "TranslateTest.CoreV2ListInsertUserProvidedCopyRemainsGuardedRejected"
+    "TranslateTest.CoreV2ListInsertConstructsAnElementWithSourceCopy",
+    "TranslateTest.CoreV2ForwardListPushFrontPotentiallyThrowingRecordMoveRejected"
   ],
-  "source_proof_gate_pending": false,
+  "source_proof_gate_pending": true,
   "current_registry_count": 9597,
   "current_python_registry_tests": 390,
   "registered_source_sha256": "1483661c816849af2746e38724727e7d0216b5763b9a272990f7ce697b9acb2a",
@@ -111,5 +111,7 @@
     "forward-list-push-front-and-insert-after-use-checked-move": "824c8f875fcf07f74da71045e4cc6429222b892f096c61e384a7af88f7d1f0af",
     "list-push-front-const-record-preserves-trivial-copy": "d846e7d1a2ba22e20c5a5012984bed6d2b54c6c5119cc4c639bbaed9e778914b"
   },
-  "native_reference_authentication_sha256": "4cbde7c1604bf7524cc90e0f562aeef621241ed40575a972dcfd0fe56d39524c"
+  "native_reference_authentication_sha256": "4cbde7c1604bf7524cc90e0f562aeef621241ed40575a972dcfd0fe56d39524c",
+  "planned_generated_c23_executions": 8,
+  "native_reference_selected_executions": 8
 }

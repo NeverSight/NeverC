@@ -4560,6 +4560,26 @@ def restore_checked_move_insert_history(source, additions):
     return restored
 
 
+R19_CHECKED_COPY_INSERT_REGISTERED_SHA256 = '2b8d95da0632ce0e291dd83d041e8fcc69b30b896d1cdabeb5e9a05d28239b16'
+R19_CHECKED_COPY_INSERT_MAINTAINED_SHA256 = '1c587bc7b75230c7b985e795f44a76e591009de8d10c53c5a73bd03ed61f7a11'
+
+
+def restore_checked_copy_insert_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_INSERT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5455
+    assert sha(source[start:stop]) == 'd8b4fdd3bfc85470bf82d34ae3e09d6be9e81d4d6ccda807cd8431a3d750421a'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ListInsertConstructsAnElementWithSourceCopy) {\n  const auto Source = tmpFile("list-insert-user-provided-copy-remains-guarded.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  auto first = rows.insert(rows.begin(), rows.front());\n  return first->key != 4;\n}\n)r19containers");\n  const auto Output = tmpFile("list-insert-user-provided-copy-remains-guarded.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("list-insert-user-provided-copy-remains-guarded" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ListInsertUserProvidedCopyRemainsGuardedRejected) {\n  const auto Source = tmpFile("list-insert-user-provided-copy-remains-guarded.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  auto first = rows.insert(rows.begin(), rows.front());\n  return first->key != 4;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '1483661c816849af2746e38724727e7d0216b5763b9a272990f7ce697b9acb2a'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4602,6 +4622,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_COPY_INSERT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_INSERT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_INSERT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_MOVE_INSERT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_MOVE_INSERT_REGISTERED_SHA256:

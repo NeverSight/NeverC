@@ -1,0 +1,103 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-push-back-constructs-selected-record-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListPushBackConstructsSelectedRecordCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "97f24a0221b91ee49c771f528761660e88d4a2d154294804ecf2fb8ff8f8b0f7",
+      "original_case_source_sha256": "97f24a0221b91ee49c771f528761660e88d4a2d154294804ecf2fb8ff8f8b0f7",
+      "gtest_body_sha256": "e98abad8e8686191132486ec33a3b19a6ba0557af37a605750ba4aa00ba5b954"
+    },
+    {
+      "name": "forward-list-emplace-after-constructs-selected-record-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEmplaceAfterConstructsSelectedRecordCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1f1fe4a3826bc9215d30d1bd8ae555195c8e4a29d7ee14892dd7b4a06e9caaaf",
+      "original_case_source_sha256": "1f1fe4a3826bc9215d30d1bd8ae555195c8e4a29d7ee14892dd7b4a06e9caaaf",
+      "gtest_body_sha256": "f8a6ab9afc6a6a31e0e950e0ac4ec79975a50b6c0cd56e55c5f243590bfc4984"
+    },
+    {
+      "name": "list-emplace-front-forwards-mutable-lvalue-to-const-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceFrontForwardsMutableLvalueToConstCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4b377a90777eafa277b124f23a156dca9e77147b28cb42514f29f860b9f4e711",
+      "original_case_source_sha256": "4b377a90777eafa277b124f23a156dca9e77147b28cb42514f29f860b9f4e711",
+      "gtest_body_sha256": "412ee12b727a9e82de996b3fb07ef7dda6623e82b7bf730967e9eaf8a62501e7"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "forward-list-push-front-potentially-throwing-record-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListPushFrontPotentiallyThrowingRecordCopyRejected",
+      "expected": "reject",
+      "source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81",
+      "original_case_source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81",
+      "gtest_body_sha256": "17423fd105c5270c4063e9aba0a37426f08f4195c8f9c33f607d800970bd9aa6"
+    },
+    {
+      "name": "list-resize-fill-user-copy-needs-per-node-proof",
+      "formal_test_name": "TranslateTest.CoreV2ListResizeFillUserCopyNeedsPerNodeProofRejected",
+      "expected": "reject",
+      "source_sha256": "6b458bf71bc227a8507e990ff12737a94f0b4dcc89a7d99b4c8063f4f57c6b62",
+      "original_case_source_sha256": "6b458bf71bc227a8507e990ff12737a94f0b4dcc89a7d99b4c8063f4f57c6b62",
+      "gtest_body_sha256": "4e0cf3b858023ea0ed2e30f217a9ef5123ca55178b9808c57c5c2f18f8d65a19"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-push-back-constructs-selected-record-copy",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) noexcept : key(source.key + 3) { ++copies; }\n};\nint main() {\n  std::list<Entry> rows(1);\n  const auto& source = rows.front();\n  rows.push_back(source);\n  return copies != 1 || source.key != 7 || rows.back().key != 10 || rows.size() != 2;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "97f24a0221b91ee49c771f528761660e88d4a2d154294804ecf2fb8ff8f8b0f7"
+    },
+    {
+      "name": "forward-list-emplace-after-constructs-selected-record-copy",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(const Entry& source) noexcept : key(source.key + 5) { ++copies; }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  auto cursor = rows.begin();\n  const Entry& source = *cursor;\n  auto result = rows.emplace_after(cursor, source);\n  return copies != 1 || source.key != 4 || result->key != 9 || ++cursor != result;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "1f1fe4a3826bc9215d30d1bd8ae555195c8e4a29d7ee14892dd7b4a06e9caaaf"
+    },
+    {
+      "name": "list-emplace-front-forwards-mutable-lvalue-to-const-copy",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(6) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) { ++copies; }\n};\nint main() {\n  std::list<Entry> rows(1);\n  Entry& source = rows.front();\n  auto& result = rows.emplace_front(source);\n  return copies != 1 || source.key != 6 || result.key != 8 || &result != &rows.front();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "4b377a90777eafa277b124f23a156dca9e77147b28cb42514f29f860b9f4e711"
+    },
+    {
+      "name": "forward-list-push-front-potentially-throwing-record-copy",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) : key(source.key + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  rows.push_front(rows.front());\n  return rows.front().key != 4;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81"
+    },
+    {
+      "name": "list-resize-fill-user-copy-needs-per-node-proof",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 4;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "6b458bf71bc227a8507e990ff12737a94f0b4dcc89a7d99b4c8063f4f57c6b62"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListPushBackConstructsSelectedRecordCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListEmplaceAfterConstructsSelectedRecordCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListEmplaceFrontForwardsMutableLvalueToConstCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListPushFrontPotentiallyThrowingRecordCopyRejected",
+    "TranslateTest.CoreV2ListResizeFillUserCopyNeedsPerNodeProofRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9602,
+  "current_python_registry_tests": 392,
+  "registered_source_sha256": "2b8d95da0632ce0e291dd83d041e8fcc69b30b896d1cdabeb5e9a05d28239b16",
+  "maintained_original_sha256": "1c587bc7b75230c7b985e795f44a76e591009de8d10c53c5a73bd03ed61f7a11",
+  "previous_registered_source_sha256": "1483661c816849af2746e38724727e7d0216b5763b9a272990f7ce697b9acb2a",
+  "restorer_sha256": "3313ebcfd9ddeb4fed5cf806e445d5eddf79a29ad6fa14e2bc8a0093d7fe537c",
+  "extractor_sha256": "4493ccef1d9881329170605dcbea6238eb147f7499b77b2acced9e8a97ae8ec9"
+}
