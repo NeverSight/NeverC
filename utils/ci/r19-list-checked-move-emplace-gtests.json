@@ -92,7 +92,7 @@
     "TranslateTest.CoreV2ListPushBackConstructsAnElementWithCustomMove",
     "TranslateTest.CoreV2ForwardListEmplacePotentiallyThrowingRecordMoveRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9592,
   "current_python_registry_tests": 388,
   "registered_source_sha256": "c5ca77e50dc03a13bc7d7950894d881b3c31272cf802aa36855e7eff853e4594",
@@ -113,5 +113,7 @@
   },
   "native_reference_authentication_sha256": "f11c594f1f86a9a99dcf7e503b11bc7494a3209ef5cc8773d5d7ccf441111afe",
   "planned_generated_c23_executions": 8,
-  "native_reference_selected_executions": 8
+  "native_reference_selected_executions": 8,
+  "move_insert_promotion_source_proof_sha256": "854c1521dae5fb40be923ff79188052fef7d0d5b7f13b56466798830c7312603",
+  "move_insert_promotion_native_proof_sha256": "4cfd539b83f4159b30f0b422792d59c14bbd207ed7966e4ff296c6dca7d69658"
 }
