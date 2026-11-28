@@ -92,7 +92,7 @@
     "TranslateTest.CoreV2ListResizeConstructsEachSelectedCopy",
     "TranslateTest.CoreV2ForwardListPushFrontPotentiallyThrowingRecordCopyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9602,
   "current_python_registry_tests": 392,
   "registered_source_sha256": "2b8d95da0632ce0e291dd83d041e8fcc69b30b896d1cdabeb5e9a05d28239b16",
@@ -113,5 +113,7 @@
   },
   "native_reference_authentication_sha256": "1aa6d6c7724fc3467851af57d970cf9585255d596cc099ff1be2c6410cebda89",
   "planned_generated_c23_executions": 8,
-  "native_reference_selected_executions": 8
+  "native_reference_selected_executions": 8,
+  "copy_resize_promotion_source_proof_sha256": "d7b1bf9b91cf23fa9caa27e346f3d12dfd92cdc8343857b169775412f1195e26",
+  "copy_resize_promotion_native_proof_sha256": "93ed50fe601b152d7e3d6e9e09e10535d118a7137442c33ea95451b5ec5943d1"
 }
