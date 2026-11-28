@@ -18819,3 +18819,13 @@ bindings and the conversions selected by a source-owned noexcept
 constructor. Selected trailing scalar defaults are evaluated for each
 new node after allocation. The constructor initializes the stored
 record directly.
+
+## Checked default constructors for linked-list records
+
+Count construction, resize growth and empty emplacement construct each
+record in the new node. Checked default constructor bodies can update
+initialized scalar fields, and scalar member initializers can call
+source-owned functions with a verified constant return expression.
+Constructors can take constant scalar defaults and scalar lvalue
+reference defaults that bind to source-owned global variables. These
+checks also cover nested records and fixed arrays.

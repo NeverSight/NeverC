@@ -1284,3 +1284,10 @@ The cumulative and original regressions passed 10,056 and 750 source
 checks across six 64-bit targets. On Linux x86-64 all 1,780 formal
 tests passed, and 1,261 generated C23 programs matched their native
 C++ references at each of O0 and O2.
+
+## R19 Linked-list default construction
+
+The cumulative source suite passed 10,140 requests across six 64-bit
+targets, and the original 750 requests also passed. The Linux x86-64
+execution suite passed 1,794 formal tests, with 1,273 generated C23
+programs matching native C++ results at each of O0 and O2.
