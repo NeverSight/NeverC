@@ -18829,3 +18829,11 @@ source-owned functions with a verified constant return expression.
 Constructors can take constant scalar defaults and scalar lvalue
 reference defaults that bind to source-owned global variables. These
 checks also cover nested records and fixed arrays.
+
+## Per-node defaults and checked linked-list move construction
+
+A checked scalar default argument can call a source-owned function.
+Each new node evaluates the selected expression after allocation.
+Emplacing the same record as an rvalue can invoke its source-owned
+nothrow move constructor directly in the node. Checked trivial
+defaulted copy construction remains available for fill operations.

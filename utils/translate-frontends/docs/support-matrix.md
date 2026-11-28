@@ -1291,3 +1291,10 @@ The cumulative source suite passed 10,140 requests across six 64-bit
 targets, and the original 750 requests also passed. The Linux x86-64
 execution suite passed 1,794 formal tests, with 1,273 generated C23
 programs matching native C++ results at each of O0 and O2.
+
+## R19 Linked-list move emplacement
+
+The cumulative and original regressions passed 10,200 and 750 source
+requests across six 64-bit targets. Linux x86-64 passed 1,804 formal
+tests with 1,281 generated C23 programs matching their native C++
+references at each of O0 and O2.

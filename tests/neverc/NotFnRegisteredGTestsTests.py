@@ -44,6 +44,18 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.checked_move_emplace_registered = cls.registered
+        cls.checked_move_emplace_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.checked_move_emplace_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_move_emplace_suffix)
+        cls.checked_move_emplace_predecessor = cls.adapter.restore_checked_move_emplace_history(
+            cls.registered, cls.checked_move_emplace_suffix)
+        cls.registered = cls.checked_move_emplace_predecessor
+        cls.default_constructor_calls_registered = cls.registered
+        cls.default_constructor_calls_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.default_constructor_calls_active = cls.adapter.restore_original_gtests(cls.registered, cls.default_constructor_calls_suffix)
+        cls.default_constructor_calls_predecessor = cls.adapter.restore_default_constructor_calls_history(
+            cls.registered, cls.default_constructor_calls_suffix)
+        cls.registered = cls.default_constructor_calls_predecessor
         cls.default_constructor_references_registered = cls.registered
         cls.default_constructor_references_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.default_constructor_references_active = cls.adapter.restore_original_gtests(cls.registered, cls.default_constructor_references_suffix)
@@ -4850,6 +4862,34 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.default_constructor_references_active, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9582)
+
+
+    def test_default_constructor_calls_registry_preserves_previous_fixture_source(self):
+        self.assertEqual(self.default_constructor_calls_active + self.default_constructor_calls_suffix, self.default_constructor_calls_registered)
+        self.assertEqual(self.adapter.restore_default_constructor_calls_history(
+            self.default_constructor_calls_registered, self.default_constructor_calls_suffix),
+            self.default_constructor_calls_predecessor)
+
+    def test_default_constructor_calls_registry_selects_six_checked_programs(self):
+        selected = ['TranslateTest.CoreV2ListDefaultConstructorRepeatedNoexceptCallRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListDefaultConstructorCallAndExplicitFillRunAtBothOptimizations', 'TranslateTest.CoreV2ListDefaultConstructorSourceGlobalDecrementRunAtBothOptimizations', 'TranslateTest.CoreV2ListDefaultConstructorTwoEffectfulDefaultsGuardRejected', 'TranslateTest.CoreV2ForwardListDefaultConstructorIndirectCallArgumentGuardRejected', 'TranslateTest.CoreV2ForwardListDefaultArgumentsCallOncePerNode']
+        extractor = module('extract_default_constructor_calls_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.default_constructor_calls_active, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9587)
+
+
+    def test_checked_move_emplace_registry_preserves_previous_fixture_source(self):
+        self.assertEqual(self.checked_move_emplace_active + self.checked_move_emplace_suffix, self.checked_move_emplace_registered)
+        self.assertEqual(self.adapter.restore_checked_move_emplace_history(
+            self.checked_move_emplace_registered, self.checked_move_emplace_suffix),
+            self.checked_move_emplace_predecessor)
+
+    def test_checked_move_emplace_registry_selects_six_checked_programs(self):
+        selected = ['TranslateTest.CoreV2ListEmplaceBackCallsSelectedRecordMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceAfterCallsSelectedRecordMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ListFillCallsTrivialDefaultedCopyWithCustomMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ListPushRecordCustomMoveNeedsSelectedConstructionRejected', 'TranslateTest.CoreV2ForwardListEmplacePotentiallyThrowingRecordMoveRejected', 'TranslateTest.CoreV2ForwardListDefaultConstructsAnElementWithCustomMove']
+        extractor = module('extract_checked_move_emplace_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.checked_move_emplace_active, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9592)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

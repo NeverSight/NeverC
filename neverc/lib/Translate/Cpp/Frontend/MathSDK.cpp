@@ -54191,6 +54191,13 @@ bool linkedListScalarEmplacePack(llvm::ArrayRef<TemplateArgument> Pack,
   return true;
 }
 
+bool linkedListMovesElement(const FunctionDecl *Root, unsigned Offset,
+    QualType Element, const ASTContext &Context) {
+  const auto *Record = Element->getAsCXXRecordDecl();
+  return Record && Record->hasNonTrivialMoveConstructor() && Root->getNumParams() == Offset + 1 &&
+         Context.hasSameType(Root->getParamDecl(Offset)->getType(), Context.getRValueReferenceType(Element));
+}
+
 bool linkedListEmplaceForwardedArgument(const State &S, const SourceManager &SM,
     const Expr *Argument, QualType Input, unsigned Index, unsigned Count, const ASTContext &Context) {
   const auto *Forward = dyn_cast<CallExpr>(Argument->IgnoreParenImpCasts());
@@ -54220,7 +54227,7 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   const auto *Constructor = Expression ? Expression->getConstructor() : nullptr;
   const auto *Prototype = Constructor ? Constructor->getType()->getAs<FunctionProtoType>() : nullptr;
   const unsigned Count = Root->getNumParams() - Selection.Offset;
-  if (!Constructor || !Constructor->isUserProvided() || Constructor->isCopyOrMoveConstructor() ||
+  if (!Constructor || !Constructor->isUserProvided() || Constructor->isCopyConstructor() ||
       Constructor->isDeleted() || Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public ||
       !ordinaryConstructor(Constructor) || !Prototype ||
       isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) || !Prototype->isNothrow() ||
@@ -54232,6 +54239,16 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   if (!Constructor->hasBody(Definition) || !Definition ||
       !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) { return S.owns(SM, D->getLocation()); }))
     return false;
+  if (Constructor->isMoveConstructor()) {
+    const auto Reference = Context.getRValueReferenceType(Element);
+    if (!linkedListMovesElement(Root, Selection.Offset, Element, Context) ||
+        Constructor->getNumParams() != 1 ||
+        !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Reference) ||
+        !linkedListEmplaceForwardedArgument(S, SM, Expression->getArg(0), Reference, 0, 1, Context))
+      return false;
+    Selection.Expression = Expression;
+    return true;
+  }
   for (unsigned I = 0; I < Constructor->getNumParams(); ++I) {
     const auto Parameter = Constructor->getParamDecl(I)->getType();
     if (!linkedListScalarEmplaceInput(Parameter, Context)) return false;
@@ -54442,14 +54459,7 @@ bool linkedListScalarDefaultConstructor(const CXXConstructorDecl *Constructor,
   return linkedListScalarConstructorBody(Body, Record, Source);
 }
 
-bool linkedListDefaultConstructorArgument(const ParmVarDecl *Parameter, const Expr *Init,
-    const ASTContext &Context, const LinkedListRecordSource *Source) {
-  const auto Type = Parameter->getType();
-  if (Type->isArithmeticType())
-    return !Type.isVolatileQualified() && linkedListConstantExpression(Init, Context);
-  if (!Type->isLValueReferenceType() || !Type->getPointeeType()->isArithmeticType() ||
-      Type->getPointeeType().isVolatileQualified() || !Init->isLValue())
-    return false;
+bool linkedListDefaultGlobal(const Expr *Init, const LinkedListRecordSource *Source) {
   const auto *Ref = dyn_cast<DeclRefExpr>(Init->IgnoreParenImpCasts());
   const auto *Variable = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
   if (!Variable || !Variable->hasGlobalStorage() || Variable->isStaticLocal() ||
@@ -54462,12 +54472,54 @@ bool linkedListDefaultConstructorArgument(const ParmVarDecl *Parameter, const Ex
   });
 }
 
+bool linkedListDefaultScalarCall(const Expr *Init, const ASTContext &Context,
+    const LinkedListRecordSource *Source) {
+  const auto *Call = dyn_cast<CallExpr>(Init->IgnoreParenImpCasts());
+  if (!Call || !linkedListDefaultCall(Call, Source))
+    return false;
+  for (const auto *Operand : Call->arguments()) {
+    const auto *Default = dyn_cast<CXXDefaultArgExpr>(Operand);
+    const auto *Value = Default ? selectedDefaultArgument(Default, Context) : Operand;
+    if (!linkedListConstantExpression(Value, Context))
+      return false;
+  }
+  const auto *Function = Call->getDirectCallee();
+  const auto *Prototype = Function->getType()->getAs<FunctionProtoType>();
+  if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()))
+    return false;
+  if (Prototype->isNothrow())
+    return true;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Function->getDefinition()->getBody());
+  const auto *Return = Body && Body->size() == 1
+      ? dyn_cast<ReturnStmt>(*Body->body_begin()) : nullptr;
+  const auto *Value = Return ? Return->getRetValue() : nullptr;
+  const auto *Update = Value ? dyn_cast<UnaryOperator>(Value->IgnoreParenImpCasts()) : nullptr;
+  return Update && Update->isIncrementDecrementOp() && linkedListDefaultGlobal(Update->getSubExpr(), Source);
+}
+
+enum class LinkedListDefaultArgument { Invalid, Stable, ScalarCall };
+
+LinkedListDefaultArgument linkedListDefaultConstructorArgument(const ParmVarDecl *Parameter, const Expr *Init,
+    const ASTContext &Context, const LinkedListRecordSource *Source) {
+  const auto Type = Parameter->getType();
+  if (Type->isArithmeticType() && !Type.isVolatileQualified()) {
+    if (linkedListConstantExpression(Init, Context))
+      return LinkedListDefaultArgument::Stable;
+    if (linkedListDefaultScalarCall(Init, Context, Source))
+      return LinkedListDefaultArgument::ScalarCall;
+  }
+  if (Type->isLValueReferenceType() && Type->getPointeeType()->isArithmeticType() &&
+      !Type->getPointeeType().isVolatileQualified() && Init->isLValue() && linkedListDefaultGlobal(Init, Source))
+    return LinkedListDefaultArgument::Stable;
+  return LinkedListDefaultArgument::Invalid;
+}
+
 const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
     const CXXRecordDecl *Record, const LinkedListRecordSource *Source) {
   const auto *Constructor = selectUtilityMemoryDefaultConstructor(Record, /*AllowDefaultArguments=*/true);
   if (!Constructor || !Constructor->isUserProvided() || Constructor->getAccess() != AS_public ||
       !Record->hasTrivialCopyConstructor() || !Record->hasTrivialCopyAssignment() ||
-      Record->hasNonTrivialMoveConstructor() || Record->hasNonTrivialMoveAssignment())
+      Record->hasNonTrivialMoveAssignment())
     return nullptr;
   const FunctionDecl *Definition = nullptr;
   if (!Constructor->hasBody(Definition) || !Definition ||
@@ -54477,12 +54529,17 @@ const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
     return nullptr;
   const auto *Default = cast<CXXConstructorDecl>(Definition);
   const auto &Context = Record->getASTContext();
+  unsigned Calls = 0;
   for (unsigned I = 0; I < Default->getNumParams(); ++I) {
     const auto *Parameter = Default->getParamDecl(I);
     const auto *Init = defaultArgumentInitializer(Parameter, Context);
     if (!Init || Init != defaultArgumentInitializer(Constructor->getParamDecl(I), Context) ||
-        (Source && !Source->Program.owns(Source->Sources, Init->getExprLoc())) ||
-        !linkedListDefaultConstructorArgument(Parameter, Init, Context, Source))
+        (Source && !Source->Program.owns(Source->Sources, Init->getExprLoc())))
+      return nullptr;
+    const auto Kind = linkedListDefaultConstructorArgument(Parameter, Init, Context, Source);
+    // More than one effectful argument would need a separate evaluation-order proof.
+    if (Kind == LinkedListDefaultArgument::Invalid ||
+        (Kind == LinkedListDefaultArgument::ScalarCall && ++Calls > 1))
       return nullptr;
   }
   if (!Constructor->getType()->getAs<FunctionProtoType>()->isNothrow() &&
@@ -54608,8 +54665,10 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
+  const bool DefaultedCopy = Constructor && Constructor->isCopyConstructor() && Constructor->isDefaulted() &&
+                            !Constructor->isUserProvided() && Constructor->isTrivial();
   if (!(Constructor || Destructor || Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator()) ||
-      (!Method->isImplicit() && !Destructor && !UserDefault))
+      (!Method->isImplicit() && !Destructor && !UserDefault && !DefaultedCopy))
     return false;
   if (!Method->isTrivial() && !Destructor && !(Constructor && Constructor->isDefaultConstructor()))
     return false;
@@ -54622,6 +54681,10 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
     return !Record->isAggregate() && Selected &&
            Selected->getCanonicalDecl() == Constructor->getCanonicalDecl();
   }
+  if (DefaultedCopy && !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
+        return S.owns(SM, D->getLocation());
+      }))
+    return false;
   if (Method->isTrivial()) return true;
   return Destructor ? linkedListCheckedRecordDestructor(Record, &Source, !Record->isAggregate())
                     : linkedListCheckedMemberDefaults(Record, &Source);
@@ -56806,9 +56869,10 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool EmplaceRecord = (*Operation == UtilityForwardListOperation::EmplaceAfter ||
        *Operation == UtilityForwardListOperation::EmplaceFront) &&
       Node->Value->getType()->isRecordType() && Method->getNumParams() > Emplacement.Offset &&
-      llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
-        return linkedListScalarEmplaceInput(P->getType(), Context);
-      });
+      (linkedListMovesElement(Method, Emplacement.Offset, Node->Value->getType(), Context) ||
+       llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
+         return linkedListScalarEmplaceInput(P->getType(), Context);
+       }));
   if (!forwardListSourceGraph(S, SM, Method, Context, *Node, SourceOrder, DirectFilter,
                               ObjectOrder ? ObjectOrder->Method : nullptr,
                               (RecordOrder || RecordEquality) ? &DefaultRecordComparison : nullptr,
@@ -58201,9 +58265,10 @@ std::optional<UtilityListCall> approvedUtilityListCall(
        *Operation == UtilityListOperation::EmplaceFront ||
        *Operation == UtilityListOperation::EmplaceBack) &&
       Node->Value->getType()->isRecordType() && Method->getNumParams() > Emplacement.Offset &&
-      llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
-        return linkedListScalarEmplaceInput(P->getType(), Context);
-      });
+      (linkedListMovesElement(Method, Emplacement.Offset, Node->Value->getType(), Context) ||
+       llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
+         return linkedListScalarEmplaceInput(P->getType(), Context);
+       }));
   if ((Predicates && !listPredicateBody(Method)) ||
       !listSourceGraph(S, SM, Method, Context, *Node, Predicates, Compare, OrderMethod,
                         (RecordOrder || RecordEquality) ? &DefaultRecordComparison : nullptr,

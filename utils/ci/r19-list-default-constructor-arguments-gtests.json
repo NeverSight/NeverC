@@ -31,18 +31,17 @@
       "source_sha256": "d2357979dbb5a54cfe063c11ef9daabb99b126c8998d338382f3db40156df1e3",
       "original_case_source_sha256": "d2357979dbb5a54cfe063c11ef9daabb99b126c8998d338382f3db40156df1e3",
       "gtest_body_sha256": "734668ad96b4986af5a6c18845d9c1545346d27cfe48cd0ec890afb9253a50ae"
-    }
-  ],
-  "negative_cases": [
+    },
     {
       "name": "forward-list-default-constructor-side-effect-parameter-guard",
-      "formal_test_name": "TranslateTest.CoreV2ForwardListDefaultConstructorSideEffectParameterGuardRejected",
-      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListDefaultArgumentsCallOncePerNode",
+      "expected": "accept",
       "source_sha256": "f00fe848f172c28f7694e93f8d5e677893d9ab2d006ecff57e3e40d658ec4c1d",
       "original_case_source_sha256": "f00fe848f172c28f7694e93f8d5e677893d9ab2d006ecff57e3e40d658ec4c1d",
-      "gtest_body_sha256": "989916aa66bd8cd316774a5860a84eabde416124197678f0d8bc4cddf69fcaec"
+      "gtest_body_sha256": "fb674929bd42d039d013f94d76ed30eb8c22279ba757ff513b9c85668d298ded"
     }
   ],
+  "negative_cases": [],
   "source_cases": [
     {
       "name": "list-two-default-constructor-parameters-resize",
@@ -80,8 +79,8 @@
       "name": "forward-list-default-constructor-side-effect-parameter-guard",
       "section": "forward_list",
       "source": "#include <forward_list>\nint calls;\nint initial() { return ++calls; }\nstruct Entry {\n  int value;\n  Entry(int number = initial()) noexcept : value(number) {}\n};\nint main() {\n  std::forward_list<Entry> rows(2);\n  return rows.front().value != 1 || calls != 2;\n}\n",
-      "expected": "reject",
-      "kind": "cpp17-negative",
+      "expected": "accept",
+      "kind": "cpp17-operation",
       "source_sha256": "f00fe848f172c28f7694e93f8d5e677893d9ab2d006ecff57e3e40d658ec4c1d"
     }
   ],
@@ -90,7 +89,7 @@
     "TranslateTest.CoreV2ForwardListDefaultConstructorParameterEmplaceRunAtBothOptimizations",
     "TranslateTest.CoreV2ForwardListNestedDefaultConstructorParametersRunAtBothOptimizations",
     "TranslateTest.CoreV2ListDefaultConstructionKeepsGlobalReference",
-    "TranslateTest.CoreV2ForwardListDefaultConstructorSideEffectParameterGuardRejected"
+    "TranslateTest.CoreV2ForwardListDefaultArgumentsCallOncePerNode"
   ],
   "source_proof_gate_pending": false,
   "current_registry_count": 9577,
@@ -112,8 +111,10 @@
     "forward-list-nested-default-constructor-parameters": "599d1dbf965c025e1d7db91f30948727cb6c377a8365d99ea04988b5eae36e11"
   },
   "native_reference_authentication_sha256": "59357e7ccbef778b3d6cc94b7b9ad7fcf12d4056eef8402032443a7fca00bb85",
-  "planned_generated_c23_executions": 8,
-  "native_reference_selected_executions": 8,
+  "planned_generated_c23_executions": 10,
+  "native_reference_selected_executions": 10,
   "constructor_reference_promotion_source_proof_sha256": "85f4c37fe7a1cc92f5b3a3ce0f89ca71503de04c4517bb6ecb7da9b09b66826b",
-  "constructor_reference_promotion_native_proof_sha256": "db0310c31b91527f10cddfc43644221fe21664c849b27e0472c89095229c4b6b"
+  "constructor_reference_promotion_native_proof_sha256": "db0310c31b91527f10cddfc43644221fe21664c849b27e0472c89095229c4b6b",
+  "constructor_call_promotion_source_proof_sha256": "14a4784f6bf0bbfd046693a3c6783c1f8e2a73097563d55dc3df1b8311de8d36",
+  "constructor_call_promotion_native_proof_sha256": "c2555917c239af5be12492de1858f392f569e34ad1075f312351dfd291bee057"
 }

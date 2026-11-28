@@ -4288,6 +4288,46 @@ def restore_default_constructor_references_history(source, additions):
     return restored
 
 
+R19_DEFAULT_CTOR_CALLS_REGISTERED_SHA256 = '2cdb83c2fbfc2f799489019c082b72688ff147bfc6fc38112d2971355071adbb'
+R19_DEFAULT_CTOR_CALLS_MAINTAINED_SHA256 = 'ccc0a3356982da6d104fd40530cf381f1c7edb850290e1804245353b18788a92'
+
+
+def restore_default_constructor_calls_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEFAULT_CTOR_CALLS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5669
+    assert sha(source[start:stop]) == 'e126cd18c1a5d589799a3818dcf34b0239d3b6344ec374982f3e0237c9b1395f'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ForwardListDefaultArgumentsCallOncePerNode) {\n  const auto Source = tmpFile("forward-list-default-constructor-side-effect-parameter-guard.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nint calls;\nint initial() { return ++calls; }\nstruct Entry {\n  int value;\n  Entry(int number = initial()) noexcept : value(number) {}\n};\nint main() {\n  std::forward_list<Entry> rows(2);\n  return rows.front().value != 1 || calls != 2;\n}\n)r19containers");\n  const auto Output = tmpFile("forward-list-default-constructor-side-effect-parameter-guard.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("forward-list-default-constructor-side-effect-parameter-guard" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructorSideEffectParameterGuardRejected) {\n  const auto Source = tmpFile("forward-list-default-constructor-side-effect-parameter-guard.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nint calls;\nint initial() { return ++calls; }\nstruct Entry {\n  int value;\n  Entry(int number = initial()) noexcept : value(number) {}\n};\nint main() {\n  std::forward_list<Entry> rows(2);\n  return rows.front().value != 1 || calls != 2;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'accc3f1210f839bcc897ab212cc747d649fcd21e63c5f6755b5b166b4e1de095'
+    return restored
+
+
+R19_CHECKED_MOVE_EMPLACE_REGISTERED_SHA256 = 'c5ca77e50dc03a13bc7d7950894d881b3c31272cf802aa36855e7eff853e4594'
+R19_CHECKED_MOVE_EMPLACE_MAINTAINED_SHA256 = 'a67ca7c94e5483f637cbabb990e13603f17284c183f16f10cb88aa1dbbfec72e'
+
+
+def restore_checked_move_emplace_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_MOVE_EMPLACE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5663
+    assert sha(source[start:stop]) == 'aced23b49620ca42c44192a016f49503aad808957eadbce6c200753bafd806f5'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructsAnElementWithCustomMove) {\n  const auto Source = tmpFile("forward-list-user-default-constructor-move-guard.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(7) {}\n  Entry(const Entry&) = default;\n  Entry(Entry&& other) noexcept : value(other.value + 1) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  return rows.front().value != 7;\n}\n)r19containers");\n  const auto Output = tmpFile("forward-list-user-default-constructor-move-guard.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("forward-list-user-default-constructor-move-guard" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ForwardListUserDefaultConstructorMoveGuardRejected) {\n  const auto Source = tmpFile("forward-list-user-default-constructor-move-guard.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(7) {}\n  Entry(const Entry&) = default;\n  Entry(Entry&& other) noexcept : value(other.value + 1) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  return rows.front().value != 7;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '2cdb83c2fbfc2f799489019c082b72688ff147bfc6fc38112d2971355071adbb'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4330,6 +4370,20 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_MOVE_EMPLACE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_MOVE_EMPLACE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_MOVE_EMPLACE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_DEFAULT_CTOR_CALLS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEFAULT_CTOR_CALLS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEFAULT_CTOR_CALLS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_DEFAULT_CTOR_REFERENCES_MAINTAINED_SHA256:
         return source
     if source_digest == R19_DEFAULT_CTOR_REFERENCES_REGISTERED_SHA256:
