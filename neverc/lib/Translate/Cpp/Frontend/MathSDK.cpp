@@ -54225,9 +54225,27 @@ bool linkedListEmplaceForwardedArgument(const State &S, const SourceManager &SM,
       Context.hasSameType(Parameter->getType(), Input);
 }
 
+QualType linkedListPointerRangeCopyReference(const CXXMethodDecl *Method,
+    QualType Element, const ASTContext &Context) {
+  const auto *Record = Element->getAsCXXRecordDecl();
+  if (!Record || !Record->hasNonTrivialCopyConstructor() || Method->getNumParams() != 3)
+    return {};
+  const auto Iterator = Method->getParamDecl(1)->getType();
+  if (!Iterator->isPointerType()) return {};
+  const auto Input = Iterator->getPointeeType();
+  if (Input.isVolatileQualified() || !Context.hasSameUnqualifiedType(Input, Element))
+    return {};
+  return Context.getLValueReferenceType(Input);
+}
+
 struct LinkedListEmplacement {
   unsigned Offset;
   const CXXConstructExpr *Expression = nullptr;
+  QualType PointerRangeReference{};
+
+  unsigned explicitArguments(const FunctionDecl *Root) const {
+    return PointerRangeReference.isNull() ? Root->getNumParams() - Offset : 1u;
+  }
 };
 
 bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const FunctionDecl *Root,
@@ -54236,7 +54254,7 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   const auto *Expression = Allocation->getConstructExpr();
   const auto *Constructor = Expression ? Expression->getConstructor() : nullptr;
   const auto *Prototype = Constructor ? Constructor->getType()->getAs<FunctionProtoType>() : nullptr;
-  const unsigned Count = Root->getNumParams() - Selection.Offset;
+  const unsigned Count = Selection.explicitArguments(Root);
   if (!Constructor || !Constructor->isUserProvided() ||
       Constructor->isDeleted() || Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public ||
       !ordinaryConstructor(Constructor) || !Prototype ||
@@ -54249,16 +54267,22 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   if (!Constructor->hasBody(Definition) || !Definition ||
       !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) { return S.owns(SM, D->getLocation()); }))
     return false;
+  if (!Selection.PointerRangeReference.isNull() && !Constructor->isCopyConstructor())
+    return false;
   if (Constructor->isCopyOrMoveConstructor()) {
     const bool Copy = Constructor->isCopyConstructor();
-    const bool Forwarded = Copy ? linkedListCopiesElement(Root, Selection.Offset, Element, Context)
-                                : linkedListMovesElement(Root, Selection.Offset, Element, Context);
+    auto Input = Selection.PointerRangeReference;
+    if (Input.isNull()) {
+      const bool Forwarded = Copy ? linkedListCopiesElement(Root, Selection.Offset, Element, Context)
+                                  : linkedListMovesElement(Root, Selection.Offset, Element, Context);
+      if (!Forwarded) return false;
+      Input = Root->getParamDecl(Selection.Offset)->getType();
+    }
     const auto Parameter = Copy ? Context.getLValueReferenceType(Element.withConst())
                                 : Context.getRValueReferenceType(Element);
-    if (!Forwarded || Constructor->getNumParams() != 1 ||
+    if (Constructor->getNumParams() != 1 ||
         !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Parameter))
       return false;
-    const auto Input = Root->getParamDecl(Selection.Offset)->getType();
     if (!linkedListEmplaceForwardedArgument(S, SM, Expression->getArg(0), Input, 0, 1, Context))
       return false;
     Selection.Expression = Expression;
@@ -56061,7 +56085,7 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
       if (Emplacement && C == Emplacement->Expression) {
         // Trailing defaults were checked as source-owned expressions. Walk the
         // explicit arguments here to validate the pinned forwarding calls.
-        const unsigned Count = Root->getNumParams() - Emplacement->Offset;
+        const unsigned Count = Emplacement->explicitArguments(Root);
         for (unsigned I = 0; I < Count; ++I)
           if (!Statement(C->getArg(I), Depth + 1)) return false;
         return true;
@@ -56916,7 +56940,9 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
-  const bool ForwardedRecord = MovesRecord || CopiesRecord;
+  if (*Operation == UtilityForwardListOperation::InsertAfterPointerRange)
+    Emplacement.PointerRangeReference = linkedListPointerRangeCopyReference(Method, Element, Context);
+  const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.PointerRangeReference.isNull();
   const bool EmplaceRecord = ForwardedRecord || (Emplace && Element->isRecordType() &&
       Method->getNumParams() > Emplacement.Offset &&
       llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
@@ -58153,7 +58179,7 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
       if (Emplacement && C == Emplacement->Expression) {
         // Trailing defaults were checked as source-owned expressions. Walk the
         // explicit arguments here to validate the pinned forwarding calls.
-        const unsigned Count = Root->getNumParams() - Emplacement->Offset;
+        const unsigned Count = Emplacement->explicitArguments(Root);
         for (unsigned I = 0; I < Count; ++I)
           if (!Statement(C->getArg(I), Depth + 1)) return false;
         return true;
@@ -58325,7 +58351,9 @@ std::optional<UtilityListCall> approvedUtilityListCall(
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
-  const bool ForwardedRecord = MovesRecord || CopiesRecord;
+  if (*Operation == UtilityListOperation::InsertRange)
+    Emplacement.PointerRangeReference = linkedListPointerRangeCopyReference(Method, Element, Context);
+  const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.PointerRangeReference.isNull();
   const bool EmplaceRecord = ForwardedRecord || (Emplace && Element->isRecordType() &&
       Method->getNumParams() > Emplacement.Offset &&
       llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
