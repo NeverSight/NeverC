@@ -4580,6 +4580,26 @@ def restore_checked_copy_insert_history(source, additions):
     return restored
 
 
+R19_CHECKED_COPY_RESIZE_REGISTERED_SHA256 = '6c155959487aab1901e5943eaa7a63366646b3e44812899ff4c475339e1051a0'
+R19_CHECKED_COPY_RESIZE_MAINTAINED_SHA256 = '23ad12fc780487bf1d6c89042e5283a4cff2fa539886bc083bfa6f1f3d0e50ac'
+
+
+def restore_checked_copy_resize_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_RESIZE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5738
+    assert sha(source[start:stop]) == 'de6a4527096303af80b99d2dcbac9d704e553eec3b6a11cb58f7a659e0cc4e7b'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ListResizeConstructsEachSelectedCopy) {\n  const auto Source = tmpFile("list-resize-fill-user-copy-needs-per-node-proof.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 4;\n}\n)r19containers");\n  const auto Output = tmpFile("list-resize-fill-user-copy-needs-per-node-proof.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("list-resize-fill-user-copy-needs-per-node-proof" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ListResizeFillUserCopyNeedsPerNodeProofRejected) {\n  const auto Source = tmpFile("list-resize-fill-user-copy-needs-per-node-proof.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 4;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '2b8d95da0632ce0e291dd83d041e8fcc69b30b896d1cdabeb5e9a05d28239b16'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4622,6 +4642,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_COPY_RESIZE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_RESIZE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_RESIZE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_COPY_INSERT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_COPY_INSERT_REGISTERED_SHA256:

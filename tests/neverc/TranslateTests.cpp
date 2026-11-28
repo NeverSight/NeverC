@@ -419999,7 +419999,7 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2ListResizeFillUserCopyNeedsPerNodeProofRejected) {
+TEST_F(TranslateTest, CoreV2ListResizeConstructsEachSelectedCopy) {
   const auto Source = tmpFile("list-resize-fill-user-copy-needs-per-node-proof.cpp");
   writeFile(Source, R"r19containers(#include <list>
 struct Entry {
@@ -420011,6 +420011,159 @@ int main() {
   std::list<Entry> rows(1);
   rows.resize(3, rows.front());
   return rows.back().key != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("list-resize-fill-user-copy-needs-per-node-proof.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-resize-fill-user-copy-needs-per-node-proof" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListResizeFillCopiesFromAliasedNodeEachTimeRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-resize-fill-copies-from-aliased-node-each-time.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+int* original_key;
+struct Entry {
+  int key;
+  Entry() noexcept : key(7) {}
+  Entry(const Entry& source) noexcept : key(source.key + 10) {
+    ++copies;
+    ++*original_key;
+  }
+};
+int main() {
+  std::list<Entry> rows(1);
+  original_key = &rows.front().key;
+  rows.resize(4, rows.front());
+  auto item = rows.begin();
+  if (item->key != 10 || copies != 3 || rows.size() != 4) return 1;
+  ++item;
+  if (item->key != 17) return 2;
+  ++item;
+  if (item->key != 18) return 3;
+  ++item;
+  return item->key != 19;
+}
+)r19containers");
+  const auto Output = tmpFile("list-resize-fill-copies-from-aliased-node-each-time.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-resize-fill-copies-from-aliased-node-each-time" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListResizeFillAppendsSelectedRecordCopiesRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-resize-fill-appends-selected-record-copies.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(4) {}
+  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  rows.resize(3, rows.front());
+  auto item = rows.begin();
+  if (item->key != 4 || copies != 2) return 1;
+  ++item;
+  if (item->key != 5) return 2;
+  ++item;
+  if (item->key != 6) return 3;
+  return ++item != rows.end();
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-resize-fill-appends-selected-record-copies.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-resize-fill-appends-selected-record-copies" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListResizeFillShrinkPreservesPrefixWithoutCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-resize-fill-shrink-preserves-prefix-without-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry& source) noexcept : key(source.key + 4) { ++copies; }
+};
+int main() {
+  std::forward_list<Entry> rows(3);
+  auto removed = rows.begin();
+  ++removed;
+  removed->key = 7;
+  rows.resize(1, *removed);
+  auto kept = rows.begin();
+  return copies != 0 || kept->key != 3 || ++kept != rows.end();
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-resize-fill-shrink-preserves-prefix-without-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-resize-fill-shrink-preserves-prefix-without-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListResizeFillPotentiallyThrowingRecordCopyRejected) {
+  const auto Source = tmpFile("list-resize-fill-potentially-throwing-record-copy.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(7) {}
+  Entry(const Entry& source) : key(source.key + 3) {}
+};
+int main() {
+  std::list<Entry> rows(1);
+  rows.resize(3, rows.front());
+  return rows.back().key != 10;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ListInsertCountWithUserCopyNeedsSelectedConstructionRejected) {
+  const auto Source = tmpFile("list-insert-count-with-user-copy-needs-selected-construction.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(2) {}
+  Entry(const Entry& source) noexcept : key(source.key + 2) {}
+};
+int main() {
+  std::list<Entry> rows(1);
+  auto first = rows.insert(rows.begin(), 2, rows.front());
+  return first->key != 4;
 }
 )r19containers");
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});

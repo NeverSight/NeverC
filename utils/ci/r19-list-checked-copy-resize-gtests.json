@@ -1,0 +1,103 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-resize-fill-copies-from-aliased-node-each-time",
+      "formal_test_name": "TranslateTest.CoreV2ListResizeFillCopiesFromAliasedNodeEachTimeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "00768fc6dae8a08eb17d820b0b8f7e3663fc578bc02830b92bd7e83bfd1afc1a",
+      "original_case_source_sha256": "00768fc6dae8a08eb17d820b0b8f7e3663fc578bc02830b92bd7e83bfd1afc1a",
+      "gtest_body_sha256": "08ba9cc17f719833a710db5006992b017b547958b4e7f66b12ccbacfb410e338"
+    },
+    {
+      "name": "forward-list-resize-fill-appends-selected-record-copies",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListResizeFillAppendsSelectedRecordCopiesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4143273b5b85cbd54adfe2ab75a00bf63f46f47920ae828ad3c926e331cae3d6",
+      "original_case_source_sha256": "4143273b5b85cbd54adfe2ab75a00bf63f46f47920ae828ad3c926e331cae3d6",
+      "gtest_body_sha256": "462352a2ebe88984c4859faa7a0e06f52a8ebacbf7632c43b59a7f7f5d54efe1"
+    },
+    {
+      "name": "forward-list-resize-fill-shrink-preserves-prefix-without-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListResizeFillShrinkPreservesPrefixWithoutCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "568ecce873e713e4baa741658b5503ccefbe1ea396be36ba98e315026a376dbd",
+      "original_case_source_sha256": "568ecce873e713e4baa741658b5503ccefbe1ea396be36ba98e315026a376dbd",
+      "gtest_body_sha256": "69f9026aaee8433ce43d7809de51185e88d9b8fc9c071e93170a03f97ebeac06"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-resize-fill-potentially-throwing-record-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListResizeFillPotentiallyThrowingRecordCopyRejected",
+      "expected": "reject",
+      "source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc",
+      "original_case_source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc",
+      "gtest_body_sha256": "7043c00482c0d3b64c48baa847f30c21d50823047f00719dd015908627ea1371"
+    },
+    {
+      "name": "list-insert-count-with-user-copy-needs-selected-construction",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertCountWithUserCopyNeedsSelectedConstructionRejected",
+      "expected": "reject",
+      "source_sha256": "a61cc136c15ebdf936f423e85546f08aff830edcefc25ca89eb1aaee42fef58d",
+      "original_case_source_sha256": "a61cc136c15ebdf936f423e85546f08aff830edcefc25ca89eb1aaee42fef58d",
+      "gtest_body_sha256": "9c481b5037eac1cb29313954228457a9f21450c200e4b6764b612e042c9a29e5"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-resize-fill-copies-from-aliased-node-each-time",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nint* original_key;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) noexcept : key(source.key + 10) {\n    ++copies;\n    ++*original_key;\n  }\n};\nint main() {\n  std::list<Entry> rows(1);\n  original_key = &rows.front().key;\n  rows.resize(4, rows.front());\n  auto item = rows.begin();\n  if (item->key != 10 || copies != 3 || rows.size() != 4) return 1;\n  ++item;\n  if (item->key != 17) return 2;\n  ++item;\n  if (item->key != 18) return 3;\n  ++item;\n  return item->key != 19;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "00768fc6dae8a08eb17d820b0b8f7e3663fc578bc02830b92bd7e83bfd1afc1a"
+    },
+    {
+      "name": "forward-list-resize-fill-appends-selected-record-copies",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  auto item = rows.begin();\n  if (item->key != 4 || copies != 2) return 1;\n  ++item;\n  if (item->key != 5) return 2;\n  ++item;\n  if (item->key != 6) return 3;\n  return ++item != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "4143273b5b85cbd54adfe2ab75a00bf63f46f47920ae828ad3c926e331cae3d6"
+    },
+    {
+      "name": "forward-list-resize-fill-shrink-preserves-prefix-without-copy",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) noexcept : key(source.key + 4) { ++copies; }\n};\nint main() {\n  std::forward_list<Entry> rows(3);\n  auto removed = rows.begin();\n  ++removed;\n  removed->key = 7;\n  rows.resize(1, *removed);\n  auto kept = rows.begin();\n  return copies != 0 || kept->key != 3 || ++kept != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "568ecce873e713e4baa741658b5503ccefbe1ea396be36ba98e315026a376dbd"
+    },
+    {
+      "name": "list-resize-fill-potentially-throwing-record-copy",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) : key(source.key + 3) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 10;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc"
+    },
+    {
+      "name": "list-insert-count-with-user-copy-needs-selected-construction",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  auto first = rows.insert(rows.begin(), 2, rows.front());\n  return first->key != 4;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "a61cc136c15ebdf936f423e85546f08aff830edcefc25ca89eb1aaee42fef58d"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListResizeFillCopiesFromAliasedNodeEachTimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListResizeFillAppendsSelectedRecordCopiesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListResizeFillShrinkPreservesPrefixWithoutCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListResizeFillPotentiallyThrowingRecordCopyRejected",
+    "TranslateTest.CoreV2ListInsertCountWithUserCopyNeedsSelectedConstructionRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9607,
+  "current_python_registry_tests": 394,
+  "registered_source_sha256": "6c155959487aab1901e5943eaa7a63366646b3e44812899ff4c475339e1051a0",
+  "maintained_original_sha256": "23ad12fc780487bf1d6c89042e5283a4cff2fa539886bc083bfa6f1f3d0e50ac",
+  "previous_registered_source_sha256": "2b8d95da0632ce0e291dd83d041e8fcc69b30b896d1cdabeb5e9a05d28239b16",
+  "restorer_sha256": "2a6f6eba673566ecc0243f0cc6bce4558cd4f55d89043bea2dad9facf97acc4f",
+  "extractor_sha256": "ece840789d16bdba56ad9bca0871cdd515de26a5d7be966faab0cc5d08c76276"
+}
