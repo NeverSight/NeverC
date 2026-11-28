@@ -1,0 +1,103 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-default-constructor-repeated-noexcept-call",
+      "formal_test_name": "TranslateTest.CoreV2ListDefaultConstructorRepeatedNoexceptCallRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4c009258a725d5eb32045650793dbdeaeee47c584a21b915c30e31d03d1b19f5",
+      "original_case_source_sha256": "4c009258a725d5eb32045650793dbdeaeee47c584a21b915c30e31d03d1b19f5",
+      "gtest_body_sha256": "f67ebcdf1c2848d29be523d930af613902c9648e7fa98c60891aca2371392af9"
+    },
+    {
+      "name": "forward-list-default-constructor-call-and-explicit-fill",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListDefaultConstructorCallAndExplicitFillRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c36d27f7d1d666170c75f52b4b17484eb66a18d90209f63ada480bd0889f040a",
+      "original_case_source_sha256": "c36d27f7d1d666170c75f52b4b17484eb66a18d90209f63ada480bd0889f040a",
+      "gtest_body_sha256": "a19fd612160de46463aefce9fda9c59376b4eb45a9dc399e83c227036f4d27c0"
+    },
+    {
+      "name": "list-default-constructor-source-global-decrement",
+      "formal_test_name": "TranslateTest.CoreV2ListDefaultConstructorSourceGlobalDecrementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "57733b85c1faee81a2c12bd82ad578f3f75b76e71e12a3c315105b7cc1df3fee",
+      "original_case_source_sha256": "57733b85c1faee81a2c12bd82ad578f3f75b76e71e12a3c315105b7cc1df3fee",
+      "gtest_body_sha256": "06b65f19cc750de7c63a69f4e93dc03be147b92156a30fe53284751d2b983a0a"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-default-constructor-two-effectful-defaults-guard",
+      "formal_test_name": "TranslateTest.CoreV2ListDefaultConstructorTwoEffectfulDefaultsGuardRejected",
+      "expected": "reject",
+      "source_sha256": "43f669fbf1e2745ea94e26c2fedf59156e38a20f79b9ed48c531c242c4efbe61",
+      "original_case_source_sha256": "43f669fbf1e2745ea94e26c2fedf59156e38a20f79b9ed48c531c242c4efbe61",
+      "gtest_body_sha256": "9d210dba77582a1c546f41327edf6d7880474fd619c22194f26a34949bb5c73b"
+    },
+    {
+      "name": "forward-list-default-constructor-indirect-call-argument-guard",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListDefaultConstructorIndirectCallArgumentGuardRejected",
+      "expected": "reject",
+      "source_sha256": "eb46e5a60f1a0c11cff229ed40912d647446acd3951d9af37713d9ab36e2a3c5",
+      "original_case_source_sha256": "eb46e5a60f1a0c11cff229ed40912d647446acd3951d9af37713d9ab36e2a3c5",
+      "gtest_body_sha256": "63edc334cfe5a17166cd6dca824e0ee78e9caea08a0a09d55dcbbcb695ed9d83"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-default-constructor-repeated-noexcept-call",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint sequence;\nint next_value(int delta) noexcept { sequence += delta; return sequence; }\nstruct Entry {\n  int value;\n  int observed;\n  Entry(int selected = next_value(2), const int& original = sequence) noexcept\n    : value(selected), observed(original) {}\n};\nint main() {\n  std::list<Entry> rows(2);\n  rows.resize(3);\n  auto& added = rows.emplace_front();\n  return sequence != 8 || added.value != 8 || added.observed != 8 || rows.back().value != 6;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "4c009258a725d5eb32045650793dbdeaeee47c584a21b915c30e31d03d1b19f5"
+    },
+    {
+      "name": "forward-list-default-constructor-call-and-explicit-fill",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint evaluated;\nunsigned evaluate() noexcept { return static_cast<unsigned>(++evaluated); }\nstruct Entry {\n  unsigned value;\n  explicit Entry(unsigned initial = evaluate()) noexcept : value(initial) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  auto first = rows.begin();\n  rows.resize(3, rows.front());\n  auto after = rows.emplace_after(first);\n  return evaluated != 2 || first->value != 1 || after->value != 2 || (++after)->value != 1;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "c36d27f7d1d666170c75f52b4b17484eb66a18d90209f63ada480bd0889f040a"
+    },
+    {
+      "name": "list-default-constructor-source-global-decrement",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint sequence = 6;\nint previous_value();\nstruct Entry {\n  int value;\n  Entry(int initial = previous_value()) noexcept;\n};\nEntry::Entry(int initial) noexcept : value(initial) {}\nint previous_value() { return sequence--; }\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3);\n  return sequence != 3 || rows.front().value != 6 || rows.back().value != 4;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "57733b85c1faee81a2c12bd82ad578f3f75b76e71e12a3c315105b7cc1df3fee"
+    },
+    {
+      "name": "list-default-constructor-two-effectful-defaults-guard",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nint sequence;\nint advance() noexcept { return ++sequence; }\nstruct Entry {\n  int value;\n  Entry(int first = advance(), int second = advance()) noexcept : value(first + second) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  return rows.front().value != 3;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "43f669fbf1e2745ea94e26c2fedf59156e38a20f79b9ed48c531c242c4efbe61"
+    },
+    {
+      "name": "forward-list-default-constructor-indirect-call-argument-guard",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint initial() noexcept { return 4; }\nint (*source)() noexcept = &initial;\nstruct Entry {\n  int value;\n  Entry(int argument = source()) noexcept : value(argument) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  return rows.front().value != 4;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "eb46e5a60f1a0c11cff229ed40912d647446acd3951d9af37713d9ab36e2a3c5"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListDefaultConstructorRepeatedNoexceptCallRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListDefaultConstructorCallAndExplicitFillRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListDefaultConstructorSourceGlobalDecrementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListDefaultConstructorTwoEffectfulDefaultsGuardRejected",
+    "TranslateTest.CoreV2ForwardListDefaultConstructorIndirectCallArgumentGuardRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9587,
+  "current_python_registry_tests": 386,
+  "registered_source_sha256": "2cdb83c2fbfc2f799489019c082b72688ff147bfc6fc38112d2971355071adbb",
+  "maintained_original_sha256": "ccc0a3356982da6d104fd40530cf381f1c7edb850290e1804245353b18788a92",
+  "previous_registered_source_sha256": "accc3f1210f839bcc897ab212cc747d649fcd21e63c5f6755b5b166b4e1de095",
+  "restorer_sha256": "0315e423b509e149ef144abd758f81ff6e5908adf15bfe31b2ea21c6d65f7991",
+  "extractor_sha256": "54f3e60c3e44074fa010073f8e18cda4526322804e305e1f365b352703fbb1bb"
+}

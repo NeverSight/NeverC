@@ -419311,7 +419311,7 @@ int main() {
   }
 }
 
-TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructorSideEffectParameterGuardRejected) {
+TEST_F(TranslateTest, CoreV2ForwardListDefaultArgumentsCallOncePerNode) {
   const auto Source = tmpFile("forward-list-default-constructor-side-effect-parameter-guard.cpp");
   writeFile(Source, R"r19containers(#include <forward_list>
 int calls;
@@ -419325,10 +419325,17 @@ int main() {
   return rows.front().value != 1 || calls != 2;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
-              Result.err.find("TR0203") != std::string::npos) << Result.err;
+  const auto Output = tmpFile("forward-list-default-constructor-side-effect-parameter-guard.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-default-constructor-side-effect-parameter-guard" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructorSharesGlobalReferenceRunAtBothOptimizations) {
@@ -419454,6 +419461,137 @@ struct Entry {
 int main() {
   std::forward_list<Entry> rows(1);
   return rows.front().value != 8;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ListDefaultConstructorRepeatedNoexceptCallRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-default-constructor-repeated-noexcept-call.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int sequence;
+int next_value(int delta) noexcept { sequence += delta; return sequence; }
+struct Entry {
+  int value;
+  int observed;
+  Entry(int selected = next_value(2), const int& original = sequence) noexcept
+    : value(selected), observed(original) {}
+};
+int main() {
+  std::list<Entry> rows(2);
+  rows.resize(3);
+  auto& added = rows.emplace_front();
+  return sequence != 8 || added.value != 8 || added.observed != 8 || rows.back().value != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("list-default-constructor-repeated-noexcept-call.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-default-constructor-repeated-noexcept-call" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructorCallAndExplicitFillRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-default-constructor-call-and-explicit-fill.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int evaluated;
+unsigned evaluate() noexcept { return static_cast<unsigned>(++evaluated); }
+struct Entry {
+  unsigned value;
+  explicit Entry(unsigned initial = evaluate()) noexcept : value(initial) {}
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  auto first = rows.begin();
+  rows.resize(3, rows.front());
+  auto after = rows.emplace_after(first);
+  return evaluated != 2 || first->value != 1 || after->value != 2 || (++after)->value != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-default-constructor-call-and-explicit-fill.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-default-constructor-call-and-explicit-fill" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListDefaultConstructorSourceGlobalDecrementRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-default-constructor-source-global-decrement.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int sequence = 6;
+int previous_value();
+struct Entry {
+  int value;
+  Entry(int initial = previous_value()) noexcept;
+};
+Entry::Entry(int initial) noexcept : value(initial) {}
+int previous_value() { return sequence--; }
+int main() {
+  std::list<Entry> rows(1);
+  rows.resize(3);
+  return sequence != 3 || rows.front().value != 6 || rows.back().value != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("list-default-constructor-source-global-decrement.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-default-constructor-source-global-decrement" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListDefaultConstructorTwoEffectfulDefaultsGuardRejected) {
+  const auto Source = tmpFile("list-default-constructor-two-effectful-defaults-guard.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int sequence;
+int advance() noexcept { return ++sequence; }
+struct Entry {
+  int value;
+  Entry(int first = advance(), int second = advance()) noexcept : value(first + second) {}
+};
+int main() {
+  std::list<Entry> rows(1);
+  return rows.front().value != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructorIndirectCallArgumentGuardRejected) {
+  const auto Source = tmpFile("forward-list-default-constructor-indirect-call-argument-guard.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int initial() noexcept { return 4; }
+int (*source)() noexcept = &initial;
+struct Entry {
+  int value;
+  Entry(int argument = source()) noexcept : value(argument) {}
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  return rows.front().value != 4;
 }
 )r19containers");
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
