@@ -43,6 +43,12 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.checked_move_insert_registered = cls.registered
+        cls.checked_move_insert_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.checked_move_insert_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_move_insert_suffix)
+        cls.checked_move_insert_predecessor = cls.adapter.restore_checked_move_insert_history(
+            cls.registered, cls.checked_move_insert_suffix)
+        cls.registered = cls.checked_move_insert_predecessor
         cls.checked_move_emplace_registered = cls.registered
         cls.checked_move_emplace_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.checked_move_emplace_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_move_emplace_suffix)
@@ -4888,6 +4894,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.checked_move_emplace_active, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9592)
+
+
+    def test_checked_move_insert_registry_preserves_previous_fixture_source(self):
+        self.assertEqual(self.checked_move_insert_active + self.checked_move_insert_suffix, self.checked_move_insert_registered)
+        self.assertEqual(self.adapter.restore_checked_move_insert_history(
+            self.checked_move_insert_registered, self.checked_move_insert_suffix),
+            self.checked_move_insert_predecessor)
+
+    def test_checked_move_insert_registry_selects_six_checked_programs(self):
+        selected = ['TranslateTest.CoreV2ListInsertRecordMovePreservesPositionRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListPushFrontAndInsertAfterUseCheckedMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ListPushFrontConstRecordPreservesTrivialCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListPushFrontPotentiallyThrowingRecordMoveRejected', 'TranslateTest.CoreV2ListInsertUserProvidedCopyRemainsGuardedRejected', 'TranslateTest.CoreV2ListPushBackConstructsAnElementWithCustomMove']
+        extractor = module('extract_checked_move_insert_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.checked_move_insert_active, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9597)
 
 
 if __name__ == '__main__':
