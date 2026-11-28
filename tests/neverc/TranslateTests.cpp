@@ -418644,7 +418644,7 @@ int main() {
   }
 }
 
-TEST_F(TranslateTest, CoreV2ForwardListUserDefaultConstructorMoveGuardRejected) {
+TEST_F(TranslateTest, CoreV2ForwardListDefaultConstructsAnElementWithCustomMove) {
   const auto Source = tmpFile("forward-list-user-default-constructor-move-guard.cpp");
   writeFile(Source, R"r19containers(#include <forward_list>
 struct Entry {
@@ -418658,10 +418658,17 @@ int main() {
   return rows.front().value != 7;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
-              Result.err.find("TR0203") != std::string::npos) << Result.err;
+  const auto Output = tmpFile("forward-list-user-default-constructor-move-guard.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-user-default-constructor-move-guard" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2ListPlainDefaultCtorEarlierScalarMemberRunAtBothOptimizations) {
@@ -419592,6 +419599,142 @@ struct Entry {
 int main() {
   std::forward_list<Entry> rows(1);
   return rows.front().value != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ListEmplaceBackCallsSelectedRecordMoveRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-emplace-back-calls-selected-record-move.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int moves;
+struct Entry {
+  int key;
+  Entry() noexcept : key(7) {}
+  Entry(const Entry&) = default;
+  Entry(Entry&& source) noexcept : key(source.key + 5) {
+    source.key = -4;
+    ++moves;
+  }
+};
+int main() {
+  std::list<Entry> rows(1);
+  auto& source = rows.front();
+  auto& result = rows.emplace_back(static_cast<Entry&&>(source));
+  return moves != 1 || source.key != -4 || result.key != 12 || rows.size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("list-emplace-back-calls-selected-record-move.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-emplace-back-calls-selected-record-move" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListEmplaceAfterCallsSelectedRecordMoveRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-emplace-after-calls-selected-record-move.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int moves;
+struct Entry {
+  int key;
+  Entry() noexcept : key(4) {}
+  Entry(const Entry&) = default;
+  Entry(Entry&& source) noexcept : key(++source.key) { ++moves; }
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  auto source = rows.begin();
+  auto result = rows.emplace_after(source, static_cast<Entry&&>(*source));
+  return moves != 1 || source->key != 5 || result->key != 5 || ++source != result;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-emplace-after-calls-selected-record-move.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-emplace-after-calls-selected-record-move" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListFillCallsTrivialDefaultedCopyWithCustomMoveRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-fill-calls-trivial-defaulted-copy-with-custom-move.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int moves;
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry&) = default;
+  Entry(Entry&& source) noexcept : key(source.key + 4) { ++moves; }
+};
+int main() {
+  std::list<Entry> rows(1);
+  rows.front().key = 6;
+  rows.resize(3, rows.front());
+  auto copy = rows.begin();
+  ++copy;
+  return moves != 0 || copy->key != 6 || rows.front().key != 6 || rows.back().key != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("list-fill-calls-trivial-defaulted-copy-with-custom-move.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-fill-calls-trivial-defaulted-copy-with-custom-move" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListPushRecordCustomMoveNeedsSelectedConstructionRejected) {
+  const auto Source = tmpFile("list-push-record-custom-move-needs-selected-construction.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(1) {}
+  Entry(const Entry&) = default;
+  Entry(Entry&& source) noexcept : key(source.key + 2) {}
+};
+int main() {
+  std::list<Entry> rows(1);
+  rows.push_back(static_cast<Entry&&>(rows.front()));
+  return rows.back().key != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListEmplacePotentiallyThrowingRecordMoveRejected) {
+  const auto Source = tmpFile("forward-list-emplace-potentially-throwing-record-move.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(1) {}
+  Entry(const Entry&) = default;
+  Entry(Entry&& source) : key(source.key + 2) {}
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  return rows.emplace_front(static_cast<Entry&&>(rows.front())).key != 3;
 }
 )r19containers");
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
