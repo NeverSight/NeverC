@@ -8,6 +8,9 @@ class X86PrivilegedIntrinTest : public X86NativeBuiltinTest {};
 
 TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {
   constexpr const char *Source = R"(
+    #if __NEVERSIGHT_X86_CET_TOKEN_FLAGS__ != 1
+    #error Missing the x64 CET token API for function target attributes
+    #endif
     __attribute__((target("shstk"))) unsigned char restore(void *token) {
       return __builtin_ia32_rstorssp_cf(token);
     }
