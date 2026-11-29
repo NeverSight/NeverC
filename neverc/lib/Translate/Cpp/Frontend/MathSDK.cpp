@@ -54608,10 +54608,16 @@ const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
 bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source, bool CheckedUserDefault);
 
-const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
+bool linkedListTrivialDefaultConstructor(const CXXConstructorDecl *Constructor) {
+  return Constructor && Constructor->isDefaultConstructor() && Constructor->isDefaulted() &&
+         !Constructor->isUserProvided() && Constructor->isTrivial() && !Constructor->getNumParams();
+}
+
+const CXXConstructorDecl *linkedListCheckedDefaultConstructor(
     const CXXRecordDecl *Record, const LinkedListRecordSource *Source, bool AllowDirectCopy) {
   const auto *Constructor = selectUtilityMemoryDefaultConstructor(Record, /*AllowDefaultArguments=*/true);
-  if (!Constructor || !Constructor->isUserProvided() || Constructor->getAccess() != AS_public)
+  if (!Constructor || Constructor->getAccess() != AS_public ||
+      (!Constructor->isUserProvided() && !linkedListTrivialDefaultConstructor(Constructor)))
     return nullptr;
   if (Record->hasNonTrivialMoveAssignment() &&
       (!AllowDirectCopy || !linkedListSourceAssignment(Record, Source, /*Move=*/true)))
@@ -54625,11 +54631,14 @@ const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
   if ((Copies && !linkedListHasCheckedCopyConstructor(Record, Source)) ||
       (Assigns && !linkedListSourceAssignment(Record, Source)))
     return nullptr;
-  const FunctionDecl *Definition = nullptr;
-  if (!Constructor->hasBody(Definition) || !Definition ||
-      (Source && !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
+  if (Source && !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
         return Source->Program.owns(Source->Sources, D->getLocation());
-      })))
+      }))
+    return nullptr;
+  if (linkedListTrivialDefaultConstructor(Constructor))
+    return Constructor;
+  const FunctionDecl *Definition = nullptr;
+  if (!Constructor->hasBody(Definition) || !Definition)
     return nullptr;
   const auto *Default = cast<CXXConstructorDecl>(Definition);
   const auto &Context = Record->getASTContext();
@@ -54685,7 +54694,7 @@ const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record
   if (Record->isAggregate()) {
     if (!Record->hasTrivialDefaultConstructor() || !Record->hasTrivialCopyConstructor())
       return nullptr;
-  } else if (!linkedListCheckedUserDefaultConstructor(Record, Source, /*AllowDirectCopy=*/true)) {
+  } else if (!linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/true)) {
     return nullptr;
   }
   return linkedListSourceAssignment(Record, Source);
@@ -54702,7 +54711,7 @@ const CXXRecordDecl *linkedListRecordLayout(
       Record->field_empty())
     return nullptr;
   const bool CheckedUserDefault = !Record->isAggregate();
-  if (CheckedUserDefault && !linkedListCheckedUserDefaultConstructor(Record, Source, /*AllowDirectCopy=*/Depth == 0))
+  if (CheckedUserDefault && !linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/Depth == 0))
     return nullptr;
   if (!Record->isTrivial()) {
     const bool Checked = Record->hasTrivialDestructor()
@@ -54894,10 +54903,11 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
+  const bool DefaultedDefault = linkedListTrivialDefaultConstructor(Constructor);
   const bool DefaultedCopy = Constructor && Constructor->isCopyConstructor() && Constructor->isDefaulted() &&
                             !Constructor->isUserProvided() && Constructor->isTrivial();
   if (!(Constructor || Destructor || Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator()) ||
-      (!Method->isImplicit() && !Destructor && !UserDefault && !DefaultedCopy))
+      (!Method->isImplicit() && !Destructor && !UserDefault && !DefaultedDefault && !DefaultedCopy))
     return false;
   if (!Method->isTrivial() && !Destructor && !(Constructor && Constructor->isDefaultConstructor()))
     return false;
@@ -54905,12 +54915,12 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   const auto *Record = linkedListRecordElement(Element, Context, &Source);
   if (!Record || Record->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
     return false;
-  if (UserDefault) {
-    const auto *Selected = linkedListCheckedUserDefaultConstructor(Record, &Source, /*AllowDirectCopy=*/true);
+  if (UserDefault || (DefaultedDefault && !Record->isAggregate())) {
+    const auto *Selected = linkedListCheckedDefaultConstructor(Record, &Source, /*AllowDirectCopy=*/true);
     return !Record->isAggregate() && Selected &&
            Selected->getCanonicalDecl() == Constructor->getCanonicalDecl();
   }
-  if (DefaultedCopy && !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
+  if ((DefaultedCopy || DefaultedDefault) && !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
         return S.owns(SM, D->getLocation());
       }))
     return false;
@@ -54924,7 +54934,7 @@ bool linkedListSelectedDefaultArguments(const State &S, const SourceManager &SM,
   const auto *Constructor = Construction->getConstructor();
   const LinkedListRecordSource Source{S, SM};
   const auto *Record = definedRecord(Element);
-  const auto *Selected = Record ? linkedListCheckedUserDefaultConstructor(Record, &Source, /*AllowDirectCopy=*/true) : nullptr;
+  const auto *Selected = Record ? linkedListCheckedDefaultConstructor(Record, &Source, /*AllowDirectCopy=*/true) : nullptr;
   if (!Selected || Constructor->getCanonicalDecl() != Selected->getCanonicalDecl() ||
       Construction->getConstructionKind() != CXXConstructionKind::Complete ||
       !utilityConstructorTrailingDefaults(S, SM, Construction, Constructor, 0, Context))
@@ -55055,7 +55065,7 @@ const CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(
   if (!Record || Record->isAggregate() || !S.owns(SM, Record->getLocation()))
     return nullptr;
   const LinkedListRecordSource Source{S, SM};
-  return linkedListCheckedUserDefaultConstructor(Record, &Source, /*AllowDirectCopy=*/true);
+  return linkedListCheckedDefaultConstructor(Record, &Source, /*AllowDirectCopy=*/true);
 }
 
 std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
