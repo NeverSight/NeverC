@@ -56958,8 +56958,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool InsertCount = *Operation == UtilityForwardListOperation::InsertAfterCount;
   const auto Element = Node->Value->getType();
   const auto *Record = Element->getAsCXXRecordDecl();
-  const bool AssignCount = *Operation == UtilityForwardListOperation::AssignCount &&
-      Record && Record->hasTrivialCopyAssignment();
+  const bool TrivialAssignment = Record && Record->hasTrivialCopyAssignment();
+  const bool AssignCount = *Operation == UtilityForwardListOperation::AssignCount && TrivialAssignment;
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
@@ -56972,6 +56972,13 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
     Emplacement.CopyReference = forwardListRangeCopyReference(S, SM, Method->getParamDecl(1)->getType(), *Node, Context);
   } else if (*Operation == UtilityForwardListOperation::InsertAfterInitializerList) {
     // The authenticated initializer-list carrier exposes const element lvalues.
+    Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
+  } else if (TrivialAssignment && (*Operation == UtilityForwardListOperation::AssignPointerRange ||
+              *Operation == UtilityForwardListOperation::AssignIteratorRange)) {
+    Emplacement.CopyReference = forwardListRangeCopyReference(S, SM, Method->getParamDecl(0)->getType(), *Node, Context);
+  } else if (TrivialAssignment && (*Operation == UtilityForwardListOperation::CopyAssign ||
+              *Operation == UtilityForwardListOperation::AssignInitializerList ||
+              *Operation == UtilityForwardListOperation::AssignInitializerListOperator)) {
     Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
   }
   const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.CopyReference.isNull();
@@ -58399,8 +58406,8 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const bool InsertCount = *Operation == UtilityListOperation::InsertCount;
   const auto Element = Node->Value->getType();
   const auto *Record = Element->getAsCXXRecordDecl();
-  const bool AssignCount = *Operation == UtilityListOperation::AssignCount &&
-      Record && Record->hasTrivialCopyAssignment();
+  const bool TrivialAssignment = Record && Record->hasTrivialCopyAssignment();
+  const bool AssignCount = *Operation == UtilityListOperation::AssignCount && TrivialAssignment;
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
@@ -58412,6 +58419,11 @@ std::optional<UtilityListCall> approvedUtilityListCall(
     Emplacement.CopyReference = listRangeCopyReference(S, SM, Method->getParamDecl(1)->getType(), *Node, Context);
   } else if (*Operation == UtilityListOperation::InsertInitializer) {
     // The authenticated initializer-list carrier exposes const element lvalues.
+    Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
+  } else if (TrivialAssignment && *Operation == UtilityListOperation::AssignRange) {
+    Emplacement.CopyReference = listRangeCopyReference(S, SM, Method->getParamDecl(0)->getType(), *Node, Context);
+  } else if (TrivialAssignment && (*Operation == UtilityListOperation::CopyAssign ||
+              *Operation == UtilityListOperation::AssignInitializer)) {
     Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
   }
   const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.CopyReference.isNull();
