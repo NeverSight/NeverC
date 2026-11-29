@@ -54583,16 +54583,18 @@ bool linkedListHasCheckedTransferConstructor(const CXXRecordDecl *Record,
   const auto Reference = Move ? Context.getRValueReferenceType(Element)
                               : Context.getLValueReferenceType(Element.withConst());
   return llvm::any_of(Record->ctors(), [&](const CXXConstructorDecl *Constructor) {
-    const bool TrivialMove = Move && linkedListTrivialDefaultedMove(Constructor);
+    const bool Trivial = Move ? linkedListTrivialDefaultedMove(Constructor)
+                              : Constructor->isTrivial() && Constructor->isDefaulted() &&
+                                !Constructor->isUserProvided();
     if (!(Move ? Constructor->isMoveConstructor() : Constructor->isCopyConstructor()) ||
         Constructor->isDeleted() || Constructor->isInvalidDecl() ||
         Constructor->getAccess() != AS_public || Constructor->getNumParams() != 1 ||
         !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Reference) ||
-        !linkedListNodeConstructor(Constructor))
+        (!Trivial && !linkedListNodeConstructor(Constructor)))
       return false;
     const auto *Prototype = Constructor->getType()->getAs<FunctionProtoType>();
     if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-        !Prototype->isNothrow() || (!TrivialMove && !Constructor->hasBody()))
+        !Prototype->isNothrow() || (!Trivial && !Constructor->hasBody()))
       return false;
     return !Source || llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
       return Source->Program.owns(Source->Sources, D->getLocation());
@@ -54792,9 +54794,11 @@ bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
 
 bool linkedListCheckedCopyWithoutDefault(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source) {
-  return !Record->hasDefaultConstructor() && !Record->hasNonTrivialMoveAssignment() &&
+  return !Record->hasDefaultConstructor() &&
          linkedListHasCheckedTransferConstructor(Record, Source) &&
-         (Record->hasTrivialCopyAssignment() || linkedListSourceAssignment(Record, Source));
+         (Record->hasTrivialCopyAssignment() || linkedListSourceAssignment(Record, Source)) &&
+         (!Record->hasNonTrivialMoveAssignment() ||
+          linkedListSourceAssignment(Record, Source, /*Move=*/true));
 }
 
 const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record,
