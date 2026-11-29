@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-assign-const-iterator-range-calls-source-assignment-before-growth",
+      "formal_test_name": "TranslateTest.CoreV2ListAssignConstIteratorRangeCallsSourceAssignmentBeforeGrowthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "46bdab210fbbf54ae555ce35198a44121307f26ca9db74fec24267408e6ee864",
+      "original_case_source_sha256": "46bdab210fbbf54ae555ce35198a44121307f26ca9db74fec24267408e6ee864",
+      "gtest_body_sha256": "f9b9e8c1f25584aa4b50157816726d1691812c66b8e68eeab68325d19f1bae13"
+    },
+    {
+      "name": "forward-list-assign-mutable-iterator-range-invokes-source-assignment-then-erases",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignMutableIteratorRangeInvokesSourceAssignmentThenErasesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f20bf93fbd945451f7d88f33cb83c652a46f9f64475c2d3816c8f25637f5fdc3",
+      "original_case_source_sha256": "f20bf93fbd945451f7d88f33cb83c652a46f9f64475c2d3816c8f25637f5fdc3",
+      "gtest_body_sha256": "c053fa40efbd8ead7ae1f743416d0dfe5867e84af94d1bc22091dc77d9830331"
+    },
+    {
+      "name": "linked-list-empty-iterator-subrange-skips-source-assignment",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListEmptyIteratorSubrangeSkipsSourceAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0df1050016e4c2d4746e7115caa1845eba59378b827843cbdec2cd244e29c684",
+      "original_case_source_sha256": "0df1050016e4c2d4746e7115caa1845eba59378b827843cbdec2cd244e29c684",
+      "gtest_body_sha256": "9155709783bddb3072b262111704aca0fba3ebfcd91ab494c23e0a86ef2c7c95"
+    },
+    {
+      "name": "forward-list-assign-const-iterator-subrange-copies-new-suffix",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignConstIteratorSubrangeCopiesNewSuffixRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5e8f0d3d28edcd26c558cac6b82d8a759cba1dddc8e28bb0e8498d120a16dfa6",
+      "original_case_source_sha256": "5e8f0d3d28edcd26c558cac6b82d8a759cba1dddc8e28bb0e8498d120a16dfa6",
+      "gtest_body_sha256": "5f59f2b70dcc649bf35dcdd0b80a4dbb5425c12e8876b80a291c1d78bfe1b186"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-assign-iterator-range-potentially-throwing-element-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "cf9c8f896ca2917454a46a9084bf36a8c80c8f33075020b6db3072f1ffd51d70",
+      "original_case_source_sha256": "cf9c8f896ca2917454a46a9084bf36a8c80c8f33075020b6db3072f1ffd51d70",
+      "gtest_body_sha256": "26f9e2c1794ade6f5f0ea13ad813e1cfbb66daf6c453dfa0f8fb54a345c879ee"
+    },
+    {
+      "name": "forward-list-assign-iterator-range-potentially-throwing-element-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "723cea81e77cd53ddb4e29b4a506533b80fe29ea2f32b9ac10a7a8638aca23c1",
+      "original_case_source_sha256": "723cea81e77cd53ddb4e29b4a506533b80fe29ea2f32b9ac10a7a8638aca23c1",
+      "gtest_body_sha256": "a2c1e4ee6085e32cff682c7ca12cd5951dbeb5daa8a6f98045c4d05f66a2c7cd"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-assign-const-iterator-range-calls-source-assignment-before-growth",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + value.key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const std::list<Entry> source{{5}, {6}, {7}};\n  std::list<Entry> destination(2);\n  destination.assign(source.begin(), source.end());\n  auto current = destination.begin();\n  if (trace != 56 || destination.size() != 3 || current->key != 5) return 1;\n  if ((++current)->key != 6 || (++current)->key != 7 || ++current != destination.end()) return 2;\n  return source.front().key != 5 || source.back().key != 7;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "46bdab210fbbf54ae555ce35198a44121307f26ca9db74fec24267408e6ee864"
+    },
+    {
+      "name": "forward-list-assign-mutable-iterator-range-invokes-source-assignment-then-erases",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> source{{5}, {6}};\n  std::forward_list<Entry> destination{{3}, {4}, {9}};\n  destination.assign(source.begin(), source.end());\n  auto current = destination.begin();\n  if (trace != 34 || current->key != 5 || (++current)->key != 6 || ++current != destination.end()) return 1;\n  return source.front().key != 5;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "f20bf93fbd945451f7d88f33cb83c652a46f9f64475c2d3816c8f25637f5fdc3"
+    },
+    {
+      "name": "linked-list-empty-iterator-subrange-skips-source-assignment",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <forward_list>\nint count;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    ++count;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::list<Entry> list_source{{1}};\n  std::forward_list<Entry> forward_source{{2}};\n  std::list<Entry> list_destination{{3}};\n  std::forward_list<Entry> forward_destination{{4}};\n  list_destination.assign(list_source.begin(), list_source.begin());\n  forward_destination.assign(forward_source.end(), forward_source.end());\n  return count || !list_destination.empty() || !forward_destination.empty();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "0df1050016e4c2d4746e7115caa1845eba59378b827843cbdec2cd244e29c684"
+    },
+    {
+      "name": "forward-list-assign-const-iterator-subrange-copies-new-suffix",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + value.key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const std::forward_list<Entry> source{{1}, {2}, {3}, {4}};\n  std::forward_list<Entry> destination{{7}};\n  auto first = source.begin();\n  ++first;\n  auto last = first;\n  ++last;\n  ++last;\n  destination.assign(first, last);\n  auto current = destination.begin();\n  return trace != 2 || current->key != 2 || (++current)->key != 3 || ++current != destination.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "5e8f0d3d28edcd26c558cac6b82d8a759cba1dddc8e28bb0e8498d120a16dfa6"
+    },
+    {
+      "name": "list-assign-iterator-range-potentially-throwing-element-assignment",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) {\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const std::list<Entry> source{{2}, {3}};\n  std::list<Entry> destination(1);\n  destination.assign(source.begin(), source.end());\n  return destination.front().key != 2 || destination.back().key != 3;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "cf9c8f896ca2917454a46a9084bf36a8c80c8f33075020b6db3072f1ffd51d70"
+    },
+    {
+      "name": "forward-list-assign-iterator-range-potentially-throwing-element-assignment",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) {\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> source{{5}, {8}};\n  std::forward_list<Entry> destination{{9}, {10}, {11}};\n  destination.assign(source.begin(), source.end());\n  auto current = destination.begin();\n  return current->key != 5 || (++current)->key != 8 || ++current != destination.end();\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "723cea81e77cd53ddb4e29b4a506533b80fe29ea2f32b9ac10a7a8638aca23c1"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListAssignConstIteratorRangeCallsSourceAssignmentBeforeGrowthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListAssignMutableIteratorRangeInvokesSourceAssignmentThenErasesRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListEmptyIteratorSubrangeSkipsSourceAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListAssignConstIteratorSubrangeCopiesNewSuffixRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected",
+    "TranslateTest.CoreV2ForwardListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9672,
+  "current_python_registry_tests": 418,
+  "registered_source_sha256": "94cb5c43220b92f8a7260dbab796424ca6b291dee0aa8781cc06953d7141cc8e",
+  "maintained_original_sha256": "fe4eb33f658444dfb2e395160b626ad03d41d72cba13f364ad9254c06134ed23",
+  "previous_registered_source_sha256": "80ddd8e1480feed799dd107e0472fb980df139ca6286f52f9e02ee8994082f07",
+  "restorer_sha256": "137b46eaeee270d2cf9f798a6c8e8b9fbef58a326dc4c58e2e9f57ea792c7523",
+  "extractor_sha256": "b6d71b134158a027a10b501bbf06f55440461af44a7e86c6f208ec10dc128696"
+}

@@ -54775,13 +54775,26 @@ bool bindLinkedListCountAssignment(const State &S, const SourceManager &SM,
   return true;
 }
 
-const CXXOperatorCallExpr *linkedListSelectedPointerAssignment(const State &S, const SourceManager &SM,
-    const CXXMethodDecl *Root, QualType Element, const ASTContext &Context) {
+bool linkedListBoundRangeParameter(const Expr *Operand, const ParmVarDecl *Parameter, bool Iterator,
+                               const ASTContext &Context) {
+  if (variantParameter(Operand, Parameter)) return true;
+  const auto *Copy = Iterator ? dyn_cast<CXXConstructExpr>(Operand->IgnoreParenImpCasts()) : nullptr;
+  return Copy && Copy->getNumArgs() == 1 && Copy->getConstructor()->isCopyOrMoveConstructor() &&
+         Copy->getConstructor()->isTrivial() && Context.hasSameType(Copy->getType(), Parameter->getType()) &&
+         variantParameter(Copy->getArg(0), Parameter);
+}
+
+const CXXOperatorCallExpr *linkedListSelectedRangeAssignment(const State &S, const SourceManager &SM,
+    const CXXMethodDecl *Root, QualType Element, const ASTContext &Context,
+    std::optional<bool> ConstIterator) {
   if (Root->getNumParams() != 2) return nullptr;
-  const auto Pointer = Root->getParamDecl(0)->getType();
-  if (!Pointer->isPointerType() || !Context.hasSameType(Pointer, Root->getParamDecl(1)->getType()) ||
-      !Context.hasSameUnqualifiedType(Pointer->getPointeeType(), Element) ||
-      Pointer->getPointeeType().isVolatileQualified())
+  const auto Cursor = Root->getParamDecl(0)->getType();
+  if ((!Cursor->isPointerType() && !ConstIterator) ||
+      !Context.hasSameType(Cursor, Root->getParamDecl(1)->getType()))
+    return nullptr;
+  const auto InputType = Cursor->isPointerType()
+      ? Cursor->getPointeeType() : (*ConstIterator ? Element.withConst() : Element);
+  if (InputType.isVolatileQualified() || !Context.hasSameUnqualifiedType(InputType, Element))
     return nullptr;
   const auto *Record = definedRecord(Element);
   const LinkedListRecordSource Source{S, SM};
@@ -54790,21 +54803,25 @@ const CXXOperatorCallExpr *linkedListSelectedPointerAssignment(const State &S, c
 
   const auto *Definition = Root->getDefinition();
   const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
-  const auto *Delegate = Body && Body->size() == 1 ? dyn_cast<CXXMemberCallExpr>(Body->body_front()) : nullptr;
+  const auto *Expression = Body && Body->size() == 1 ? dyn_cast<Expr>(Body->body_front()) : nullptr;
+  const auto *Delegate = Expression
+      ? dyn_cast<CXXMemberCallExpr>(Expression->IgnoreUnlessSpelledInSource()) : nullptr;
   const auto *Helper = Delegate ? Delegate->getMethodDecl() : nullptr;
   const auto *Receiver = Delegate ? Delegate->getImplicitObjectArgument() : nullptr;
   if (!Helper || !Helper->getIdentifier() || Helper->getName() != "__assign_with_sentinel" ||
       Helper->getParent()->getCanonicalDecl() != Root->getParent()->getCanonicalDecl() ||
       Delegate->getNumArgs() != 2 || !Receiver ||
       !isa<CXXThisExpr>(Receiver->IgnoreParenImpCasts()) ||
-      !variantParameter(Delegate->getArg(0), Definition->getParamDecl(0)) ||
-      !variantParameter(Delegate->getArg(1), Definition->getParamDecl(1)))
+      !linkedListBoundRangeParameter(Delegate->getArg(0), Definition->getParamDecl(0),
+                                      !Cursor->isPointerType(), Context) ||
+      !linkedListBoundRangeParameter(Delegate->getArg(1), Definition->getParamDecl(1),
+                                      !Cursor->isPointerType(), Context))
     return nullptr;
   const auto *Implementation = Helper->getDefinition();
   const auto *Statements = Implementation ? dyn_cast_or_null<CompoundStmt>(Implementation->getBody()) : nullptr;
   if (!Statements || Implementation->getNumParams() != 2 ||
-      !Context.hasSameType(Implementation->getParamDecl(0)->getType(), Pointer) ||
-      !Context.hasSameType(Implementation->getParamDecl(1)->getType(), Pointer))
+      !Context.hasSameType(Implementation->getParamDecl(0)->getType(), Cursor) ||
+      !Context.hasSameType(Implementation->getParamDecl(1)->getType(), Cursor))
     return nullptr;
   const ForStmt *Loop = nullptr;
   for (const Stmt *Statement : Statements->body()) {
@@ -54813,20 +54830,30 @@ const CXXOperatorCallExpr *linkedListSelectedPointerAssignment(const State &S, c
       Loop = Candidate;
     }
   }
-  const auto *Assignment = Loop ? dyn_cast_or_null<CXXOperatorCallExpr>(Loop->getBody()) : nullptr;
+  const auto *Write = Loop ? dyn_cast<Expr>(Loop->getBody()) : nullptr;
+  const auto *Assignment = Write ? dyn_cast<CXXOperatorCallExpr>(Write->IgnoreUnlessSpelledInSource()) : nullptr;
   const auto *Method = Assignment ? Assignment->getDirectCallee() : nullptr;
   if (!Method || Method->getCanonicalDecl() != Selected->getCanonicalDecl() ||
       Assignment->getOperator() != OO_Equal || Assignment->getNumArgs() != 2)
     return nullptr;
   const auto *Destination = dyn_cast<CXXOperatorCallExpr>(Assignment->getArg(0)->IgnoreParenImpCasts());
-  const auto *Input = dyn_cast<UnaryOperator>(Assignment->getArg(1)->IgnoreParenImpCasts());
+  const auto *Input = Assignment->getArg(1)->IgnoreParenImpCasts();
   if (!Destination || Destination->getOperator() != OO_Star || Destination->getNumArgs() != 1 ||
       !Destination->isLValue() || !Context.hasSameType(Destination->getType(), Element) ||
-      !Input || Input->getOpcode() != UO_Deref || !Input->isLValue() ||
-      !Context.hasSameUnqualifiedType(Input->getType(), Element) ||
-      !variantParameter(Input->getSubExpr(), Implementation->getParamDecl(0)))
+      !Input->isLValue() || !Context.hasSameType(Input->getType(), InputType))
     return nullptr;
-  return Assignment;
+  const Expr *Dereferenced = nullptr;
+  if (Cursor->isPointerType()) {
+    const auto *Deref = dyn_cast<UnaryOperator>(Input);
+    if (Deref && Deref->getOpcode() == UO_Deref) Dereferenced = Deref->getSubExpr();
+  } else if (const auto *Deref = dyn_cast<CXXOperatorCallExpr>(Input)) {
+    const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Deref->getDirectCallee());
+    if (Deref->getOperator() == OO_Star && Deref->getNumArgs() == 1 && Method &&
+        Context.hasSameUnqualifiedType(Context.getRecordType(Method->getParent()), Cursor))
+      Dereferenced = Deref->getArg(0);
+  }
+  return Dereferenced && variantParameter(Dereferenced, Implementation->getParamDecl(0))
+      ? Assignment : nullptr;
 }
 
 bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
@@ -56095,7 +56122,7 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
                          OverloadedOperatorKind DefaultOperator = OO_Less,
                          LinkedListEmplacement *Emplacement = nullptr,
                          const CXXMethodDecl **CountAssignment = nullptr,
-                         const CXXOperatorCallExpr *PointerAssignment = nullptr) {
+                         const CXXOperatorCallExpr *RangeAssignment = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -56190,7 +56217,7 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
     }
     if (const auto *Call = dyn_cast<CallExpr>(Node))
       if (!forwardListScalarDestruction(S, SM, Call, Context, Owner) &&
-          Call != PointerAssignment &&
+          Call != RangeAssignment &&
           !(CountAssignment && bindLinkedListCountAssignment(
               S, SM, Call, Root, Owner.Value->getType(), Context, *CountAssignment)) &&
           !bindLinkedListDefaultRecordComparison(S, SM, Call, Owner.Value->getType(), Context,
@@ -56371,15 +56398,6 @@ bool forwardListInitializerAssignmentBody(const State &S, const SourceManager &S
          isa<CXXThisExpr>(Dereference->getSubExpr()->IgnoreParenImpCasts());
 }
 
-bool forwardListBoundParameter(const Expr *Operand, const ParmVarDecl *Parameter, bool Iterator,
-                               const ASTContext &Context) {
-  if (variantParameter(Operand, Parameter)) return true;
-  const auto *Copy = Iterator ? dyn_cast<CXXConstructExpr>(Operand->IgnoreParenImpCasts()) : nullptr;
-  return Copy && Copy->getNumArgs() == 1 && Copy->getConstructor()->isCopyOrMoveConstructor() &&
-         Copy->getConstructor()->isTrivial() && Context.hasSameType(Copy->getType(), Parameter->getType()) &&
-         variantParameter(Copy->getArg(0), Parameter);
-}
-
 bool forwardListInputAssignmentBody(const CXXMethodDecl *Method,
     UtilityForwardListOperation Operation, const ASTContext &Context) {
   const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(Method->getDefinition());
@@ -56401,8 +56419,8 @@ bool forwardListInputAssignmentBody(const CXXMethodDecl *Method,
   if (Iterator || Operation == UtilityForwardListOperation::AssignPointerRange) {
     const auto *Range = Body->size() == 1
         ? CheckedCall(Body->body_front(), "__assign_with_sentinel", 2) : nullptr;
-    return Range && forwardListBoundParameter(Range->getArg(0), Definition->getParamDecl(0), Iterator, Context) &&
-           forwardListBoundParameter(Range->getArg(1), Definition->getParamDecl(1), Iterator, Context);
+    return Range && linkedListBoundRangeParameter(Range->getArg(0), Definition->getParamDecl(0), Iterator, Context) &&
+           linkedListBoundRangeParameter(Range->getArg(1), Definition->getParamDecl(1), Iterator, Context);
   }
   const auto *Resize = Body->size() == 5 ? dyn_cast<IfStmt>(Body->body_back()) : nullptr;
   const auto *Insert = Resize ? CheckedCall(Resize->getThen(), "insert_after", 3) : nullptr;
@@ -56643,8 +56661,8 @@ bool forwardListRangeConstructionBody(const State &S, const SourceManager &SM,
                  : forwardListPointerInputSignature(Selected, 1, Node.Value->getType(), Context)) ||
       Insert->getNumArgs() != 3 || !Receiver || !isa<CXXThisExpr>(Receiver->IgnoreParenImpCasts()) ||
       Selected->getParent()->getCanonicalDecl() != Definition->getParent()->getCanonicalDecl() ||
-      !forwardListBoundParameter(Insert->getArg(1), Definition->getParamDecl(0), Iterator, Context) ||
-      !forwardListBoundParameter(Insert->getArg(2), Definition->getParamDecl(1), Iterator, Context))
+      !linkedListBoundRangeParameter(Insert->getArg(1), Definition->getParamDecl(0), Iterator, Context) ||
+      !linkedListBoundRangeParameter(Insert->getArg(2), Definition->getParamDecl(1), Iterator, Context))
     return false;
   const auto *Position = dyn_cast<CXXMemberCallExpr>(Insert->getArg(0)->IgnoreUnlessSpelledInSource());
   const auto *Before = Position ? Position->getMethodDecl() : nullptr;
@@ -57079,8 +57097,18 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool SourceCountAssignment = *Operation == UtilityForwardListOperation::AssignCount && Record &&
       linkedListCheckedCopyAssignment(Record, &AssignmentSource);
   const CXXMethodDecl *CountAssignment = nullptr;
-  const auto *PointerAssignment = *Operation == UtilityForwardListOperation::AssignPointerRange
-      ? linkedListSelectedPointerAssignment(S, SM, Method, Element, Context) : nullptr;
+  const CXXOperatorCallExpr *RangeAssignment = nullptr;
+  if (Record && !TrivialAssignment && (*Operation == UtilityForwardListOperation::AssignPointerRange ||
+       *Operation == UtilityForwardListOperation::AssignIteratorRange)) {
+    const auto Cursor = Method->getParamDecl(0)->getType();
+    std::optional<bool> ConstIterator;
+    if (!Cursor->isPointerType()) {
+      const auto Iterator = approvedUtilityForwardListIteratorRecord(S, SM, forwardListRecordType(Cursor), Context);
+      if (Iterator && Iterator->Node.Record->getCanonicalDecl() == Node->Record->getCanonicalDecl())
+        ConstIterator = Iterator->Const;
+    }
+    RangeAssignment = linkedListSelectedRangeAssignment(S, SM, Method, Element, Context, ConstIterator);
+  }
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
@@ -57112,7 +57140,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
                               ObjectOrder ? ObjectOrder->Method : nullptr,
                               (RecordOrder || RecordEquality) ? &DefaultRecordComparison : nullptr,
                               DefaultOperator, EmplaceRecord ? &Emplacement : nullptr,
-                              SourceCountAssignment ? &CountAssignment : nullptr, PointerAssignment) ||
+                              SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
       ((RecordOrder || RecordEquality) && !DefaultRecordComparison)) return std::nullopt;
@@ -57172,8 +57200,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (ObjectType.isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(ObjectType, Context.getRecordType(Method->getParent()))) return std::nullopt;
-  const auto *SelectedAssignment = PointerAssignment
-      ? cast<CXXMethodDecl>(PointerAssignment->getDirectCallee()) : CountAssignment;
+  const auto *SelectedAssignment = RangeAssignment
+      ? cast<CXXMethodDecl>(RangeAssignment->getDirectCallee()) : CountAssignment;
   return UtilityForwardListCall{*Operation, Receiver, Function, Offset, Maximum, OrderDirection, DefaultRecordComparison,
                              Emplacement.Expression, SelectedAssignment};
 }
@@ -58251,7 +58279,7 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
                          OverloadedOperatorKind DefaultOperator = OO_Less,
                          LinkedListEmplacement *Emplacement = nullptr,
                          const CXXMethodDecl **CountAssignment = nullptr,
-                         const CXXOperatorCallExpr *PointerAssignment = nullptr) {
+                         const CXXOperatorCallExpr *RangeAssignment = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -58346,7 +58374,7 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
     }
     if (const auto *Call = dyn_cast<CallExpr>(Node))
       if (!listScalarDestruction(S, SM, Call, Context, Owner) &&
-          Call != PointerAssignment &&
+          Call != RangeAssignment &&
           !(CountAssignment && bindLinkedListCountAssignment(
               S, SM, Call, Root, Owner.Value->getType(), Context, *CountAssignment)) &&
           !bindLinkedListDefaultRecordComparison(S, SM, Call, Owner.Value->getType(), Context,
@@ -58542,8 +58570,17 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const bool SourceCountAssignment = *Operation == UtilityListOperation::AssignCount && Record &&
       linkedListCheckedCopyAssignment(Record, &AssignmentSource);
   const CXXMethodDecl *CountAssignment = nullptr;
-  const auto *PointerAssignment = *Operation == UtilityListOperation::AssignRange
-      ? linkedListSelectedPointerAssignment(S, SM, Method, Element, Context) : nullptr;
+  const CXXOperatorCallExpr *RangeAssignment = nullptr;
+  if (Record && !TrivialAssignment && *Operation == UtilityListOperation::AssignRange) {
+    const auto Cursor = Method->getParamDecl(0)->getType();
+    std::optional<bool> ConstIterator;
+    if (!Cursor->isPointerType()) {
+      const auto Iterator = approvedUtilityListIteratorRecord(S, SM, listRecordType(Cursor), Context);
+      if (Iterator && Iterator->Node.Record->getCanonicalDecl() == Node->Record->getCanonicalDecl())
+        ConstIterator = Iterator->Const;
+    }
+    RangeAssignment = linkedListSelectedRangeAssignment(S, SM, Method, Element, Context, ConstIterator);
+  }
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
@@ -58572,7 +58609,7 @@ std::optional<UtilityListCall> approvedUtilityListCall(
       !listSourceGraph(S, SM, Method, Context, *Node, Predicates, Compare, OrderMethod,
                         (RecordOrder || RecordEquality) ? &DefaultRecordComparison : nullptr,
                         DefaultOperator, EmplaceRecord ? &Emplacement : nullptr,
-                        SourceCountAssignment ? &CountAssignment : nullptr, PointerAssignment) ||
+                        SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
       ((RecordOrder || RecordEquality) && !DefaultRecordComparison)) return std::nullopt;
@@ -58598,8 +58635,8 @@ std::optional<UtilityListCall> approvedUtilityListCall(
     Maximum = containerNodeMaximum(S, SM, Method, Context, "list", "__list_node");
     if (!Maximum) return std::nullopt;
   }
-  const auto *SelectedAssignment = PointerAssignment
-      ? cast<CXXMethodDecl>(PointerAssignment->getDirectCallee()) : CountAssignment;
+  const auto *SelectedAssignment = RangeAssignment
+      ? cast<CXXMethodDecl>(RangeAssignment->getDirectCallee()) : CountAssignment;
   return UtilityListCall{*Operation, Receiver, Function, Offset, Maximum, Descending, DefaultRecordComparison,
                              Emplacement.Expression, SelectedAssignment};
 }

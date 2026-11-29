@@ -421979,6 +421979,196 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ListAssignConstIteratorRangeCallsSourceAssignmentBeforeGrowthRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-assign-const-iterator-range-calls-source-assignment-before-growth.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + value.key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const std::list<Entry> source{{5}, {6}, {7}};
+  std::list<Entry> destination(2);
+  destination.assign(source.begin(), source.end());
+  auto current = destination.begin();
+  if (trace != 56 || destination.size() != 3 || current->key != 5) return 1;
+  if ((++current)->key != 6 || (++current)->key != 7 || ++current != destination.end()) return 2;
+  return source.front().key != 5 || source.back().key != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("list-assign-const-iterator-range-calls-source-assignment-before-growth.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-assign-const-iterator-range-calls-source-assignment-before-growth" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListAssignMutableIteratorRangeInvokesSourceAssignmentThenErasesRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-assign-mutable-iterator-range-invokes-source-assignment-then-erases.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::forward_list<Entry> source{{5}, {6}};
+  std::forward_list<Entry> destination{{3}, {4}, {9}};
+  destination.assign(source.begin(), source.end());
+  auto current = destination.begin();
+  if (trace != 34 || current->key != 5 || (++current)->key != 6 || ++current != destination.end()) return 1;
+  return source.front().key != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-assign-mutable-iterator-range-invokes-source-assignment-then-erases.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-assign-mutable-iterator-range-invokes-source-assignment-then-erases" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListEmptyIteratorSubrangeSkipsSourceAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-empty-iterator-subrange-skips-source-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+#include <forward_list>
+int count;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    ++count;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::list<Entry> list_source{{1}};
+  std::forward_list<Entry> forward_source{{2}};
+  std::list<Entry> list_destination{{3}};
+  std::forward_list<Entry> forward_destination{{4}};
+  list_destination.assign(list_source.begin(), list_source.begin());
+  forward_destination.assign(forward_source.end(), forward_source.end());
+  return count || !list_destination.empty() || !forward_destination.empty();
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-empty-iterator-subrange-skips-source-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-empty-iterator-subrange-skips-source-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListAssignConstIteratorSubrangeCopiesNewSuffixRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-assign-const-iterator-subrange-copies-new-suffix.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + value.key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const std::forward_list<Entry> source{{1}, {2}, {3}, {4}};
+  std::forward_list<Entry> destination{{7}};
+  auto first = source.begin();
+  ++first;
+  auto last = first;
+  ++last;
+  ++last;
+  destination.assign(first, last);
+  auto current = destination.begin();
+  return trace != 2 || current->key != 2 || (++current)->key != 3 || ++current != destination.end();
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-assign-const-iterator-subrange-copies-new-suffix.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-assign-const-iterator-subrange-copies-new-suffix" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected) {
+  const auto Source = tmpFile("list-assign-iterator-range-potentially-throwing-element-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) {
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const std::list<Entry> source{{2}, {3}};
+  std::list<Entry> destination(1);
+  destination.assign(source.begin(), source.end());
+  return destination.front().key != 2 || destination.back().key != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected) {
+  const auto Source = tmpFile("forward-list-assign-iterator-range-potentially-throwing-element-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) {
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::forward_list<Entry> source{{5}, {8}};
+  std::forward_list<Entry> destination{{9}, {10}, {11}};
+  destination.assign(source.begin(), source.end());
+  auto current = destination.begin();
+  return current->key != 5 || (++current)->key != 8 || ++current != destination.end();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
