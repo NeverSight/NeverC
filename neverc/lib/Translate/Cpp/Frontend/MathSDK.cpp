@@ -54790,6 +54790,13 @@ bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
   return true;
 }
 
+bool linkedListCheckedCopyWithoutDefault(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source) {
+  return !Record->hasDefaultConstructor() && !Record->hasNonTrivialMoveAssignment() &&
+         linkedListHasCheckedTransferConstructor(Record, Source) &&
+         (Record->hasTrivialCopyAssignment() || linkedListSourceAssignment(Record, Source));
+}
+
 const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source) {
   if (!Record->hasTrivialDestructor() &&
@@ -54798,7 +54805,8 @@ const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record
   if (Record->isAggregate()) {
     if (!Record->hasTrivialDefaultConstructor() || !Record->hasTrivialCopyConstructor())
       return nullptr;
-  } else if (!linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/true)) {
+  } else if (!linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/true) &&
+             !linkedListCheckedCopyWithoutDefault(Record, Source)) {
     return nullptr;
   }
   return linkedListSourceAssignment(Record, Source);
@@ -54822,8 +54830,7 @@ const CXXRecordDecl *linkedListRecordLayout(
       return nullptr;
     const bool HasCheckedTransfer = linkedListHasDeletedCopies(Record, Source)
         ? linkedListHasCheckedMoveOperations(Record, Source)
-        : Record->hasTrivialCopyAssignment() && !Record->hasNonTrivialMoveAssignment() &&
-          linkedListHasCheckedTransferConstructor(Record, Source);
+        : linkedListCheckedCopyWithoutDefault(Record, Source);
     if (!HasCheckedTransfer)
       return nullptr;
   }
