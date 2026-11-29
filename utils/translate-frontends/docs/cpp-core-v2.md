@@ -18851,3 +18851,10 @@ from an aliased lvalue. Emplacement preserves that reference as well.
 checked source-owned copy constructor for each added node. Copying
 reads the original bound value after each node allocation. Shrinking
 keeps the existing prefix and erases the remaining nodes.
+
+## Count insertion of checked linked-list records
+
+Count insertion copies the bound record once per new node and
+preserves the selected source-owned copy constructor. A zero count
+returns the supplied position. Nonempty list insertion returns the
+first new node and forward-list insertion returns the last.
