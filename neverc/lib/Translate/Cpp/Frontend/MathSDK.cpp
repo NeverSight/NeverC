@@ -54555,21 +54555,23 @@ LinkedListDefaultArgument linkedListDefaultConstructorArgument(const ParmVarDecl
   return LinkedListDefaultArgument::Invalid;
 }
 
-bool linkedListHasCheckedCopyConstructor(const CXXRecordDecl *Record,
-    const LinkedListRecordSource *Source) {
+bool linkedListHasCheckedTransferConstructor(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source, bool Move = false) {
   auto &Context = Record->getASTContext();
-  const auto Reference = Context.getLValueReferenceType(Context.getRecordType(Record).withConst());
-  return llvm::any_of(Record->ctors(), [&](const CXXConstructorDecl *Copy) {
-    if (!Copy->isCopyConstructor() || !Copy->isUserProvided() || Copy->isDeleted() ||
-        Copy->isInvalidDecl() || Copy->getAccess() != AS_public || Copy->getNumParams() != 1 ||
-        !Context.hasSameType(Copy->getParamDecl(0)->getType(), Reference) ||
-        !ordinaryConstructor(Copy))
+  const auto Element = Context.getRecordType(Record);
+  const auto Reference = Move ? Context.getRValueReferenceType(Element)
+                              : Context.getLValueReferenceType(Element.withConst());
+  return llvm::any_of(Record->ctors(), [&](const CXXConstructorDecl *Constructor) {
+    if (!(Move ? Constructor->isMoveConstructor() : Constructor->isCopyConstructor()) || !Constructor->isUserProvided() || Constructor->isDeleted() ||
+        Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public || Constructor->getNumParams() != 1 ||
+        !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Reference) ||
+        !ordinaryConstructor(Constructor))
       return false;
-    const auto *Prototype = Copy->getType()->getAs<FunctionProtoType>();
+    const auto *Prototype = Constructor->getType()->getAs<FunctionProtoType>();
     if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-        !Prototype->isNothrow() || !Copy->hasBody())
+        !Prototype->isNothrow() || !Constructor->hasBody())
       return false;
-    return !Source || llvm::all_of(Copy->redecls(), [&](const FunctionDecl *D) {
+    return !Source || llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
       return Source->Program.owns(Source->Sources, D->getLocation());
     });
   });
@@ -54605,6 +54607,46 @@ const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
   return nullptr;
 }
 
+bool linkedListHasDeletedCopies(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source) {
+  if (!Record->hasUserDeclaredCopyConstructor() || !Record->hasUserDeclaredCopyAssignment())
+    return false;
+  auto &Context = Record->getASTContext();
+  const auto Element = Context.getRecordType(Record);
+  const auto ConstReference = Context.getLValueReferenceType(Element.withConst());
+  auto DeletedCopy = [&](const CXXMethodDecl *Member) {
+    return Member->isDeleted() && Member->getCanonicalDecl()->isDeletedAsWritten() &&
+        !Member->isInvalidDecl() && Member->getAccess() == AS_public &&
+        Member->getNumParams() == 1 &&
+        Context.hasSameType(Member->getParamDecl(0)->getType(), ConstReference) &&
+        (!Source || llvm::all_of(Member->redecls(), [&](const FunctionDecl *D) {
+          return Source->Program.owns(Source->Sources, D->getLocation());
+        }));
+  };
+  bool DeletedConstructor = false;
+  for (const auto *Constructor : Record->ctors()) {
+    if (!Constructor->isCopyConstructor()) continue;
+    if (DeletedConstructor || !DeletedCopy(Constructor)) return false;
+    DeletedConstructor = true;
+  }
+  bool DeletedAssignment = false;
+  for (const auto *Method : Record->methods()) {
+    if (!Method->isCopyAssignmentOperator()) continue;
+    if (DeletedAssignment || !DeletedCopy(Method) ||
+        !Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(Element)))
+      return false;
+    DeletedAssignment = true;
+  }
+  return DeletedConstructor && DeletedAssignment;
+}
+
+bool linkedListHasCheckedMoveOperations(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source) {
+  return linkedListHasCheckedTransferConstructor(Record, Source, /*Move=*/true) &&
+         (!Record->hasNonTrivialMoveAssignment() ||
+          linkedListSourceAssignment(Record, Source, /*Move=*/true));
+}
+
 bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source, bool CheckedUserDefault);
 
@@ -54619,17 +54661,23 @@ const CXXConstructorDecl *linkedListCheckedDefaultConstructor(
   if (!Constructor || Constructor->getAccess() != AS_public ||
       (!Constructor->isUserProvided() && !linkedListTrivialDefaultConstructor(Constructor)))
     return nullptr;
-  if (Record->hasNonTrivialMoveAssignment() &&
-      (!AllowDirectCopy || !linkedListSourceAssignment(Record, Source, /*Move=*/true)))
+  // Deleted copy members do not provide a trivial copy operation.
+  const bool MoveOnly = linkedListHasDeletedCopies(Record, Source);
+  if (MoveOnly) {
+    if (!AllowDirectCopy || !linkedListHasCheckedMoveOperations(Record, Source))
+      return nullptr;
+  } else if (Record->hasNonTrivialMoveAssignment() &&
+             (!AllowDirectCopy || !linkedListSourceAssignment(Record, Source, /*Move=*/true))) {
     return nullptr;
+  }
   const bool Copies = !Record->hasTrivialCopyConstructor();
   const bool Assigns = !Record->hasTrivialCopyAssignment();
-  if ((Copies || Assigns) &&
+  if ((MoveOnly || Copies || Assigns) &&
       (!AllowDirectCopy || (!Record->hasTrivialDestructor() &&
        !linkedListCheckedRecordDestructor(Record, Source, /*CheckedUserDefault=*/true))))
     return nullptr;
-  if ((Copies && !linkedListHasCheckedCopyConstructor(Record, Source)) ||
-      (Assigns && !linkedListSourceAssignment(Record, Source)))
+  if (!MoveOnly && ((Copies && !linkedListHasCheckedTransferConstructor(Record, Source)) ||
+                    (Assigns && !linkedListSourceAssignment(Record, Source))))
     return nullptr;
   if (Source && !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
         return Source->Program.owns(Source->Sources, D->getLocation());
@@ -54663,11 +54711,15 @@ const CXXConstructorDecl *linkedListCheckedDefaultConstructor(
 
 bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source, bool CheckedUserDefault) {
-  if (Record->hasTrivialDestructor() ||
-      (!Record->hasTrivialCopyConstructor() &&
-       !(CheckedUserDefault && linkedListHasCheckedCopyConstructor(Record, Source))) ||
-      (!Record->hasTrivialCopyAssignment() && !linkedListSourceAssignment(Record, Source)))
+  if (Record->hasTrivialDestructor()) return false;
+  if (linkedListHasDeletedCopies(Record, Source)) {
+    if (!CheckedUserDefault || !linkedListHasCheckedMoveOperations(Record, Source))
+      return false;
+  } else if ((!Record->hasTrivialCopyConstructor() &&
+              !(CheckedUserDefault && linkedListHasCheckedTransferConstructor(Record, Source))) ||
+             (!Record->hasTrivialCopyAssignment() && !linkedListSourceAssignment(Record, Source))) {
     return false;
+  }
   if (!CheckedUserDefault && !Record->hasTrivialDefaultConstructor() &&
       !linkedListCheckedMemberDefaults(Record, Source))
     return false;
