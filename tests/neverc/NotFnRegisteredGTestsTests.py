@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.pointer_assignment_registered = cls.registered
+        cls.pointer_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.pointer_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.pointer_assignment_suffix)
+        cls.pointer_assignment_predecessor = cls.adapter.restore_checked_selected_pointer_assignment_history(
+            cls.registered, cls.pointer_assignment_suffix)
+        cls.registered = cls.pointer_assignment_predecessor
         cls.selected_assignment_registered = cls.registered
         cls.selected_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.selected_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5156,6 +5163,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.selected_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9661)
+
+
+    def test_selected_pointer_assignment_restores_previous_registry(self):
+        self.assertEqual(self.pointer_assignment_maintained + self.pointer_assignment_suffix,
+                         self.pointer_assignment_registered)
+        self.assertEqual(self.adapter.restore_checked_selected_pointer_assignment_history(
+            self.pointer_assignment_registered, self.pointer_assignment_suffix),
+            self.pointer_assignment_predecessor)
+
+    def test_selected_pointer_assignment_extracts_the_six_source_programs(self):
+        selected = ['TranslateTest.CoreV2ListAssignConstPointerRangeCallsUserAssignmentBeforeGrowthRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListAssignMutablePointerRangeReusesAndErasesRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListEmptyPointerAssignmentRetainsNoElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListAssignConstPointerRangeCopiesAnEmptyOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ListAssignPointerRangePotentiallyThrowingCopyAssignmentRejected', 'TranslateTest.CoreV2ForwardListAssignPointerRangeInvokesSelectedAssignment']
+        extractor = module('extract_pointer_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.pointer_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9666)
 
 
 if __name__ == '__main__':

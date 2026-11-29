@@ -27197,8 +27197,9 @@ class FunctionLowering {
     branch(combineForwardListConditions("&", forwardListHasInput(Input, L), cast(Output, "bool", L), L), Replace, Resize, L);
     label(Replace, L);
     const auto Element = Info.Value->getType();
-    auto Value = forwardListInputValue(forwardListInputReference(Input, Info, L),
-                                       Input.PointerElement, Element, L);
+    auto Reference = forwardListInputReference(Input, Info, L);
+    auto Value = Assignment ? dereference(std::move(Reference), L)
+                            : forwardListInputValue(std::move(Reference), Input.PointerElement, Element, L);
     auto Target = forwardListValue(Output, Element, L);
     if (Assignment)
       assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
@@ -27726,7 +27727,8 @@ class FunctionLowering {
     }
     if (Operation == UtilityForwardListOperation::AssignPointerRange) {
       auto Input = forwardListPointerInput(Operands[0], Operands[1], Method->getParamDecl(0)->getType(), L);
-      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                                   Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::Resize ||
@@ -29717,7 +29719,7 @@ class FunctionLowering {
     label(Store, L);
     const auto Element = Info.Value->getType();
     auto Value = dereference(listAssignmentReference(Input, Element, L), L);
-    if (!Input.PointerElement.isNull() && !A.Context.hasSameType(Input.PointerElement, Element))
+    if (!Assignment && !Input.PointerElement.isNull() && !A.Context.hasSameType(Input.PointerElement, Element))
       Value = cast(std::move(Value), type(Element, L), L);
     auto Target = listValue(Output, Element, false, L);
     if (Assignment)
@@ -30015,7 +30017,8 @@ class FunctionLowering {
     if (Operation == UtilityListOperation::AssignRange) {
       const auto Parameter = Method->getParamDecl(0)->getType();
       const auto Input = listRangeInput(Operands[0], Operands[1], Parameter, L);
-      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                                   Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityListOperation::AssignCount) {

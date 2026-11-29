@@ -421784,7 +421784,7 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2ForwardListRangeAssignUnboundSourceAssignmentRejected) {
+TEST_F(TranslateTest, CoreV2ForwardListAssignPointerRangeInvokesSelectedAssignment) {
   const auto Source = tmpFile("forward-list-range-assign-unbound-source-assignment.cpp");
   writeFile(Source, R"r19containers(#include <forward_list>
 struct Entry {
@@ -421799,6 +421799,178 @@ int main() {
   std::forward_list<Entry> rows(1, values[0]);
   rows.assign(values, values + 2);
   return rows.front().key != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-range-assign-unbound-source-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-range-assign-unbound-source-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListAssignConstPointerRangeCallsUserAssignmentBeforeGrowthRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-assign-const-pointer-range-calls-user-assignment-before-growth.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + value.key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const Entry values[] = {{5}, {6}, {7}};
+  std::list<Entry> rows(2);
+  rows.assign(values, values + 3);
+  auto current = rows.begin();
+  if (trace != 56 || rows.size() != 3 || current->key != 5) return 1;
+  if ((++current)->key != 6 || (++current)->key != 7 || ++current != rows.end()) return 2;
+  return values[0].key != 5 || values[2].key != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("list-assign-const-pointer-range-calls-user-assignment-before-growth.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-assign-const-pointer-range-calls-user-assignment-before-growth" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListAssignMutablePointerRangeReusesAndErasesRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-assign-mutable-pointer-range-reuses-and-erases.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int assigned;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    assigned = 10 * assigned + key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  Entry values[] = {{5}, {6}};
+  std::forward_list<Entry> rows(3);
+  auto first = rows.begin();
+  first->key = 2;
+  (++first)->key = 3;
+  (++first)->key = 4;
+  rows.assign(values, values + 2);
+  first = rows.begin();
+  if (assigned != 23 || first->key != 5 || (++first)->key != 6 || ++first != rows.end()) return 1;
+  return values[0].key != 5 || values[1].key != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-assign-mutable-pointer-range-reuses-and-erases.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-assign-mutable-pointer-range-reuses-and-erases" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListEmptyPointerAssignmentRetainsNoElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-empty-pointer-assignment-retains-no-elements.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+#include <forward_list>
+int assigned;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    ++assigned;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const Entry value{8};
+  const Entry* boundary = &value;
+  std::list<Entry> list(2);
+  std::forward_list<Entry> forward(2);
+  list.assign(boundary, boundary);
+  forward.assign(boundary, boundary);
+  return assigned || !list.empty() || !forward.empty();
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-empty-pointer-assignment-retains-no-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-empty-pointer-assignment-retains-no-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListAssignConstPointerRangeCopiesAnEmptyOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-assign-const-pointer-range-copies-an-empty-owner.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int assigned;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    ++assigned;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::forward_list<Entry> rows;
+  const Entry values[] = {{4}, {2}};
+  rows.assign(values, values + 2);
+  auto first = rows.begin();
+  return assigned || first->key != 4 || (++first)->key != 2 || ++first != rows.end();
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-assign-const-pointer-range-copies-an-empty-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-assign-const-pointer-range-copies-an-empty-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListAssignPointerRangePotentiallyThrowingCopyAssignmentRejected) {
+  const auto Source = tmpFile("list-assign-pointer-range-potentially-throwing-copy-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) {
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const Entry values[] = {{2}, {3}};
+  std::list<Entry> rows(1);
+  rows.assign(values, values + 2);
+  return rows.front().key != 2 || rows.back().key != 3;
 }
 )r19containers");
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
