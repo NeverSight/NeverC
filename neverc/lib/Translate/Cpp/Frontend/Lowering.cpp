@@ -27722,7 +27722,8 @@ class FunctionLowering {
     }
     if (Operation == UtilityForwardListOperation::AssignIteratorRange) {
       auto Input = forwardListIteratorInput(Operands[0], Operands[1], L);
-      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignPointerRange) {
