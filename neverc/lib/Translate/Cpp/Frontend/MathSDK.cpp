@@ -54202,7 +54202,7 @@ bool linkedListNodeConstructor(const CXXConstructorDecl *Constructor) {
     return true;
   if (!Constructor || !Constructor->isUserProvided() || Constructor->isTrivial() ||
       Constructor->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
-      !defaultedMoveConstructor(Constructor))
+      !defaultedCopyOrMoveConstructor(Constructor))
     return false;
   return llvm::any_of(Constructor->redecls(), [](const FunctionDecl *D) {
     return D->isExplicitlyDefaulted() && D->getDeclContext() != D->getLexicalDeclContext();
