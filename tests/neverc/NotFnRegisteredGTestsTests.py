@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.count_assignment_registered = cls.registered
+        cls.count_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.count_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.count_assignment_suffix)
+        cls.count_assignment_predecessor = cls.adapter.restore_checked_copy_count_assignment_history(
+            cls.registered, cls.count_assignment_suffix)
+        cls.registered = cls.count_assignment_predecessor
         cls.range_construction_registered = cls.registered
         cls.range_construction_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.range_construction_maintained = cls.adapter.restore_original_gtests(
@@ -5090,6 +5097,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.range_construction_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9643)
+
+
+    def test_checked_copy_count_assignment_preserves_previous_source(self):
+        self.assertEqual(self.count_assignment_maintained + self.count_assignment_suffix,
+                         self.count_assignment_registered)
+        self.assertEqual(self.adapter.restore_checked_copy_count_assignment_history(
+            self.count_assignment_registered, self.count_assignment_suffix),
+            self.count_assignment_predecessor)
+
+    def test_checked_copy_count_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListCountAssignmentCopiesGrowthFromAnExternalValueRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCountAssignmentReusesPrefixAndAppendsSelectedCopiesRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListZeroCountAssignmentErasesWithoutCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListCountAssignmentShrinksAfterAssigningPrefixRunAtBothOptimizations', 'TranslateTest.CoreV2ListCountAssignmentPotentiallyThrowingGrowthCopyRejected', 'TranslateTest.CoreV2ForwardListCountAssignmentUserDefinedAssignmentGuardRejected']
+        extractor = module('extract_count_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.count_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9649)
 
 
 if __name__ == '__main__':
