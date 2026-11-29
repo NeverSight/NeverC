@@ -109,12 +109,24 @@
     "TranslateTest.CoreV2ListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected",
     "TranslateTest.CoreV2ForwardListAssignIteratorRangePotentiallyThrowingElementAssignmentRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9672,
   "current_python_registry_tests": 418,
   "registered_source_sha256": "94cb5c43220b92f8a7260dbab796424ca6b291dee0aa8781cc06953d7141cc8e",
   "maintained_original_sha256": "fe4eb33f658444dfb2e395160b626ad03d41d72cba13f364ad9254c06134ed23",
   "previous_registered_source_sha256": "80ddd8e1480feed799dd107e0472fb980df139ca6286f52f9e02ee8994082f07",
   "restorer_sha256": "137b46eaeee270d2cf9f798a6c8e8b9fbef58a326dc4c58e2e9f57ea792c7523",
-  "extractor_sha256": "b6d71b134158a027a10b501bbf06f55440461af44a7e86c6f208ec10dc128696"
+  "extractor_sha256": "b6d71b134158a027a10b501bbf06f55440461af44a7e86c6f208ec10dc128696",
+  "source_proof_sha256": "28856dbc1e13d3e23b444edf42c4ad8e486dcfbc054b2e93a1b8ff656f9981d3",
+  "original750_proof_sha256": "a26f22ed21ba026f5004ad0e5382af57d13308fbb4b707e4efb74073dd1bb122",
+  "native_reference_proofs": {
+    "linked-list-selected-iterator-assignment": "56162a8cd9bc50685d5c86dc7087bb6f6161774b6581c3507592f4acb01b7ff1"
+  },
+  "native_reference_sources": {
+    "list-assign-const-iterator-range-calls-source-assignment-before-growth": "46bdab210fbbf54ae555ce35198a44121307f26ca9db74fec24267408e6ee864",
+    "forward-list-assign-mutable-iterator-range-invokes-source-assignment-then-erases": "f20bf93fbd945451f7d88f33cb83c652a46f9f64475c2d3816c8f25637f5fdc3",
+    "linked-list-empty-iterator-subrange-skips-source-assignment": "0df1050016e4c2d4746e7115caa1845eba59378b827843cbdec2cd244e29c684",
+    "forward-list-assign-const-iterator-subrange-copies-new-suffix": "5e8f0d3d28edcd26c558cac6b82d8a759cba1dddc8e28bb0e8498d120a16dfa6"
+  },
+  "native_reference_authentication_sha256": "9f6e1f09f8ce4a3f18dca89f406c1ce694ea5de6e4bd0c006ed1f7995f20c0e5"
 }
