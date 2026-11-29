@@ -54602,13 +54602,18 @@ const CXXMethodDecl *linkedListSourceCopyAssignment(const CXXRecordDecl *Record,
   return nullptr;
 }
 
+bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source, bool CheckedUserDefault);
+
 const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
     const CXXRecordDecl *Record, const LinkedListRecordSource *Source, bool AllowDirectCopy) {
   const auto *Constructor = selectUtilityMemoryDefaultConstructor(Record, /*AllowDefaultArguments=*/true);
   if (!Constructor || !Constructor->isUserProvided() || Constructor->getAccess() != AS_public ||
       Record->hasNonTrivialMoveAssignment() ||
       (!Record->hasTrivialCopyAssignment() &&
-       !(AllowDirectCopy && Record->hasTrivialDestructor() && linkedListSourceCopyAssignment(Record, Source))) ||
+       !(AllowDirectCopy && linkedListSourceCopyAssignment(Record, Source) &&
+         (Record->hasTrivialDestructor() ||
+          linkedListCheckedRecordDestructor(Record, Source, /*CheckedUserDefault=*/true)))) ||
       (!Record->hasTrivialCopyConstructor() &&
        !(AllowDirectCopy && linkedListHasCheckedCopyConstructor(Record, Source))))
     return nullptr;
@@ -54641,8 +54646,11 @@ const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
 
 bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source, bool CheckedUserDefault) {
-  if (Record->hasTrivialDestructor() || !Record->hasTrivialCopyConstructor() ||
-      !Record->hasTrivialCopyAssignment()) return false;
+  if (Record->hasTrivialDestructor() ||
+      (!Record->hasTrivialCopyConstructor() &&
+       !(CheckedUserDefault && linkedListHasCheckedCopyConstructor(Record, Source))) ||
+      (!Record->hasTrivialCopyAssignment() && !linkedListSourceCopyAssignment(Record, Source)))
+    return false;
   if (!CheckedUserDefault && !Record->hasTrivialDefaultConstructor() &&
       !linkedListCheckedMemberDefaults(Record, Source))
     return false;
@@ -54663,7 +54671,9 @@ bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
 
 const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source) {
-  if (!Record->hasTrivialDestructor()) return nullptr;
+  if (!Record->hasTrivialDestructor() &&
+      !linkedListCheckedRecordDestructor(Record, Source, /*CheckedUserDefault=*/!Record->isAggregate()))
+    return nullptr;
   if (Record->isAggregate()) {
     if (!Record->hasTrivialDefaultConstructor() || !Record->hasTrivialCopyConstructor())
       return nullptr;
