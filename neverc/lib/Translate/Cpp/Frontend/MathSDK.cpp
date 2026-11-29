@@ -54816,10 +54816,15 @@ const CXXRecordDecl *linkedListRecordLayout(
     return nullptr;
   const bool NonAggregate = !Record->isAggregate();
   if (NonAggregate && !linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/Depth == 0)) {
-    // Direct move-only elements can be constructed through the selected
-    // emplacement or move path even when there is no default constructor.
-    if (Depth != 0 || Record->hasDefaultConstructor() || !linkedListHasDeletedCopies(Record, Source) ||
-        !linkedListHasCheckedMoveOperations(Record, Source))
+    // A direct node operation can use a checked copy or move constructor
+    // when the element has no default constructor.
+    if (Depth != 0 || Record->hasDefaultConstructor())
+      return nullptr;
+    const bool HasCheckedTransfer = linkedListHasDeletedCopies(Record, Source)
+        ? linkedListHasCheckedMoveOperations(Record, Source)
+        : Record->hasTrivialCopyAssignment() && !Record->hasNonTrivialMoveAssignment() &&
+          linkedListHasCheckedTransferConstructor(Record, Source);
+    if (!HasCheckedTransfer)
       return nullptr;
   }
   if (!Record->isTrivial()) {
