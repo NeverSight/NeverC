@@ -4860,6 +4860,26 @@ def restore_checked_selected_wrapper_assignment_history(source, additions):
     return restored
 
 
+R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_REGISTERED_SHA256 = 'c56f02c13539861b1d8672d360a222a048f97ce48a80843622eb9c4c492da499'
+R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_MAINTAINED_SHA256 = 'e4ed6317fc62c2ddd4b6ceeae11c8a190715e111bed2627bce5cffb3ee447a4d'
+
+
+def restore_checked_checked_copy_and_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8414
+    assert sha(source[start:stop]) == 'be9922c9ccfaed39ae62e1c419deb4f55e1f61844b9716ebee3882f028331b87'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ForwardListCountAssignmentInvokesSelectedCopyAssignment) {\n  const auto Source = tmpFile("forward-list-count-assignment-user-defined-assignment-guard.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& from) noexcept : key(from.key) {}\n  Entry& operator=(const Entry& from) noexcept {\n    key = from.key;\n    ++assigned;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  Entry value;\n  rows.assign(2, value);\n  return assigned != 1 || rows.front().key != 3;\n}\n)r19containers");\n  const auto Output = tmpFile("forward-list-count-assignment-user-defined-assignment-guard.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("forward-list-count-assignment-user-defined-assignment-guard" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ForwardListCountAssignmentUserDefinedAssignmentGuardRejected) {\n  const auto Source = tmpFile("forward-list-count-assignment-user-defined-assignment-guard.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& from) noexcept : key(from.key) {}\n  Entry& operator=(const Entry& from) noexcept {\n    key = from.key;\n    ++assigned;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  Entry value;\n  rows.assign(2, value);\n  return assigned != 1 || rows.front().key != 3;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '3ff94dc6866501cda4b218d3055e7bd9a48f53f2cf19decbfa7230bc645b731c'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4902,6 +4922,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256:
