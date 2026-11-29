@@ -56813,7 +56813,7 @@ bool forwardListMoveBody(const State &S, const SourceManager &SM,
 
 std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruction(
     const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
-    const ASTContext &Context) {
+    const ASTContext &Context, const CXXConstructExpr **ElementConstruction) {
   if (!S.coreV2() || !Construction || Construction->isTypeDependent() ||
       Construction->isValueDependent() || Construction->isInstantiationDependent() ||
       Construction->getConstructionKind() != CXXConstructionKind::Complete ||
@@ -56822,8 +56822,15 @@ std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruc
   const auto Kind = forwardListConstructorSignature(S, SM, C, Context);
   const auto Node = C ? forwardListReceiverNode(S, SM, C->getParent(), Context) : std::nullopt;
   if (!Kind || !Node || Construction->getNumArgs() != C->getNumParams() ||
-      !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())) ||
-      !forwardListSourceGraph(S, SM, C, Context, *Node) ||
+      !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
+    return std::nullopt;
+  LinkedListEmplacement Copy{0};
+  if (*Kind == UtilityForwardListConstruction::InitializerList)
+    Copy.RangeReference = linkedListRangeCopyReference(Node->Value->getType(), true, Context);
+  const bool NeedsCopyProof = !Copy.RangeReference.isNull();
+  if (!forwardListSourceGraph(S, SM, C, Context, *Node, false, false, nullptr, nullptr, OO_Less,
+                       NeedsCopyProof ? &Copy : nullptr) ||
+      (NeedsCopyProof && !Copy.Expression) ||
       (*Kind == UtilityForwardListConstruction::Move && !forwardListMoveBody(S, SM, C, *Node, Context)))
     return std::nullopt;
   if ((*Kind == UtilityForwardListConstruction::Count || *Kind == UtilityForwardListConstruction::FillCount) &&
@@ -56854,6 +56861,7 @@ std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruc
     const auto Value = Parameter->isReferenceType() ? Parameter->getPointeeType() : Parameter;
     if (!Context.hasSameUnqualifiedType(Construction->getArg(I)->getType(), Value)) return std::nullopt;
   }
+  if (ElementConstruction) *ElementConstruction = Copy.Expression;
   return Kind;
 }
 
@@ -58244,7 +58252,7 @@ bool listOperandTypes(const CallExpr *Call, const FunctionDecl *F,
 
 std::optional<UtilityListConstruction> approvedUtilityListConstruction(
     const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
-    const ASTContext &Context) {
+    const ASTContext &Context, const CXXConstructExpr **ElementConstruction) {
   if (!S.coreV2() || !Construction || Construction->isTypeDependent() ||
       Construction->isValueDependent() || Construction->isInstantiationDependent() ||
       Construction->getConstructionKind() != CXXConstructionKind::Complete ||
@@ -58253,13 +58261,21 @@ std::optional<UtilityListConstruction> approvedUtilityListConstruction(
   const auto Kind = listConstructorSignature(S, SM, C, Context);
   const auto Node = C ? listReceiverNode(S, SM, C->getParent(), Context) : std::nullopt;
   if (!Kind || !Node || Construction->getNumArgs() != C->getNumParams() ||
-      !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())) ||
-      !listSourceGraph(S, SM, C, Context, *Node)) return std::nullopt;
+      !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
+    return std::nullopt;
+  LinkedListEmplacement Copy{0};
+  if (*Kind == UtilityListConstruction::InitializerList)
+    Copy.RangeReference = linkedListRangeCopyReference(Node->Value->getType(), true, Context);
+  const bool NeedsCopyProof = !Copy.RangeReference.isNull();
+  if (!listSourceGraph(S, SM, C, Context, *Node, 0, {}, nullptr, nullptr, OO_Less,
+                       NeedsCopyProof ? &Copy : nullptr) ||
+      (NeedsCopyProof && !Copy.Expression)) return std::nullopt;
   for (unsigned I = 0; I != C->getNumParams(); ++I) {
     const auto Parameter = C->getParamDecl(I)->getType();
     const auto Value = Parameter->isReferenceType() ? Parameter->getPointeeType() : Parameter;
     if (!Context.hasSameUnqualifiedType(Construction->getArg(I)->getType(), Value)) return std::nullopt;
   }
+  if (ElementConstruction) *ElementConstruction = Copy.Expression;
   return Kind;
 }
 

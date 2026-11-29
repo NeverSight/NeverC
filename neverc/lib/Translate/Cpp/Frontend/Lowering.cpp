@@ -42443,7 +42443,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
 
 
 
-    if (const auto Kind = approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context)) {
+    const CXXConstructExpr *ForwardListElementConstruction = nullptr;
+    if (const auto Kind = approvedUtilityForwardListConstruction(
+            A.S, A.Sources, C, A.Context, &ForwardListElementConstruction)) {
       std::vector<Expression> Operands;
       for (unsigned I = 0; I != C->getNumArgs(); ++I)
         Operands.push_back(snapshot(argument(C->getArg(I), C->getConstructor()->getParamDecl(I)->getType()), L));
@@ -42496,7 +42498,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (*Kind != UtilityForwardListConstruction::InitializerList) return;
       auto Input = forwardListInitializerInput(dereference(Operands.front(), L),
           C->getArg(0)->getType()->getAsCXXRecordDecl(), Element, L);
-      insertForwardListChain(forwardListMember(Place, false, L), Input, Owner->Node, L);
+      insertForwardListChain(forwardListMember(Place, false, L), Input, Owner->Node, L,
+                             std::nullopt, ForwardListElementConstruction);
       return;
     }
 
@@ -42579,7 +42582,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       initializeOrderedContainer(std::move(Place), L);
       return;
     }
-    if (const auto Kind = approvedUtilityListConstruction(A.S, A.Sources, C, A.Context)) {
+    const CXXConstructExpr *ListElementConstruction = nullptr;
+    if (const auto Kind = approvedUtilityListConstruction(
+            A.S, A.Sources, C, A.Context, &ListElementConstruction)) {
       std::vector<Expression> Operands;
       for (unsigned I = 0; I != C->getNumArgs(); ++I)
         Operands.push_back(snapshot(argument(C->getArg(I), C->getConstructor()->getParamDecl(I)->getType()), L));
@@ -42637,7 +42642,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       label(Append, L);
       auto Value = address(index(Input, cast(Position, type(A.Context.getPointerDiffType(), L), L), type(Element, L), L),
           Element.withConst(), L);
-      auto Node = listCreateNode(Value, Owner->Node, L);
+      const auto Inputs = ListElementConstruction ? llvm::ArrayRef<Expression>(Value) : llvm::ArrayRef<Expression>{};
+      auto Node = listCreateNode(ListElementConstruction ? std::nullopt : std::optional{std::move(Value)},
+                                 Owner->Node, L, {}, ListElementConstruction, Inputs);
       listInsertNode(Place, snapshot(listSentinel(Place, L), L), Node, L);
       assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
       jump(Check, L); label(Done, L);
