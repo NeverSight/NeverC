@@ -54762,13 +54762,18 @@ const CXXRecordDecl *linkedListRecordLayout(
       Record->isUnion() || Record->getNumBases() || !Record->isStandardLayout() ||
       Record->field_empty())
     return nullptr;
-  const bool CheckedUserDefault = !Record->isAggregate();
-  if (CheckedUserDefault && !linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/Depth == 0))
-    return nullptr;
+  const bool NonAggregate = !Record->isAggregate();
+  if (NonAggregate && !linkedListCheckedDefaultConstructor(Record, Source, /*AllowDirectCopy=*/Depth == 0)) {
+    // Direct move-only elements can be constructed through the selected
+    // emplacement or move path even when there is no default constructor.
+    if (Depth != 0 || Record->hasDefaultConstructor() || !linkedListHasDeletedCopies(Record, Source) ||
+        !linkedListHasCheckedMoveOperations(Record, Source))
+      return nullptr;
+  }
   if (!Record->isTrivial()) {
     const bool Checked = Record->hasTrivialDestructor()
-        ? (CheckedUserDefault || linkedListCheckedMemberDefaults(Record, Source))
-        : linkedListCheckedRecordDestructor(Record, Source, CheckedUserDefault);
+        ? (NonAggregate || linkedListCheckedMemberDefaults(Record, Source))
+        : linkedListCheckedRecordDestructor(Record, Source, NonAggregate);
     if (!Checked && (Depth != 0 || !linkedListCheckedCopyAssignment(Record, Source)))
       return nullptr;
   }
