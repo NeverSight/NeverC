@@ -420450,7 +420450,7 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2ForwardListInsertIteratorRangeNeedsSelectedRecordCopyRejected) {
+TEST_F(TranslateTest, CoreV2ForwardListIteratorRangeConstructsEachSelectedCopy) {
   const auto Source = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy.cpp");
   writeFile(Source, R"r19containers(#include <forward_list>
 struct Entry {
@@ -420461,6 +420461,152 @@ struct Entry {
 int main() {
   std::forward_list<Entry> source(2), rows;
   return rows.insert_after(rows.before_begin(), source.begin(), source.end())->value != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListInsertConstIteratorRangeSelectsPerNodeCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-insert-const-iterator-range-selects-per-node-copy.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+struct Entry {
+  int value;
+  Entry() noexcept : value(3) {}
+  Entry(const Entry& source) noexcept : value(source.value * 10 + ++copies) {}
+};
+int main() {
+  std::list<Entry> source(2);
+  source.back().value = 5;
+  const std::list<Entry>& view = source;
+  std::list<Entry> destination(1);
+  auto next = destination.begin();
+  auto first = destination.insert(next, view.begin(), view.end());
+  if (first != destination.begin() || first->value != 31 || copies != 2) return 1;
+  if ((++first)->value != 52 || ++first != next) return 2;
+  return source.front().value != 3 || source.back().value != 5 || destination.size() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("list-insert-const-iterator-range-selects-per-node-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-insert-const-iterator-range-selects-per-node-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListInsertConstIteratorRangeReturnsLastCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-insert-const-iterator-range-returns-last-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+struct Entry {
+  int value;
+  Entry() noexcept : value(4) {}
+  Entry(const Entry& source) noexcept : value(source.value + ++copies) {}
+};
+int main() {
+  const std::forward_list<Entry> source(2);
+  std::forward_list<Entry> destination(1);
+  auto tail = destination.begin();
+  auto last = destination.insert_after(destination.before_begin(), source.begin(), source.end());
+  auto first = destination.begin();
+  if (first->value != 5 || copies != 2 || last->value != 6) return 1;
+  if (++first != last || ++last != tail) return 2;
+  return source.front().value != 4 || tail->value != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-insert-const-iterator-range-returns-last-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-insert-const-iterator-range-returns-last-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListEmptyIteratorInsertRetainsPositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-empty-iterator-insert-retains-position.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+#include <list>
+int copies;
+struct Entry {
+  int value;
+  Entry() noexcept : value(6) {}
+  Entry(const Entry& source) noexcept : value(source.value) { ++copies; }
+};
+int main() {
+  std::list<Entry> source(1), destination(1);
+  auto next = destination.begin();
+  if (destination.insert(next, source.end(), source.end()) != next || destination.size() != 1) return 1;
+  std::forward_list<Entry> forward(1), other(1);
+  auto before = other.before_begin();
+  if (other.insert_after(before, forward.end(), forward.end()) != before) return 2;
+  auto original = other.begin();
+  return copies != 0 || original->value != 6 || ++original != other.end();
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-empty-iterator-insert-retains-position.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-empty-iterator-insert-retains-position" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListInsertIteratorRangePotentiallyThrowingCopyRejected) {
+  const auto Source = tmpFile("forward-list-insert-iterator-range-potentially-throwing-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Entry {
+  int value;
+  Entry() noexcept : value(4) {}
+  Entry(const Entry& source) : value(source.value + 2) {}
+};
+int main() {
+  std::forward_list<Entry> source(2), destination;
+  return destination.insert_after(destination.before_begin(), source.begin(), source.end())->value != 6;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ListInsertInitializerListNeedsSelectedRecordCopyRejected) {
+  const auto Source = tmpFile("list-insert-initializer-list-needs-selected-record-copy.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int value;
+  Entry() noexcept : value(4) {}
+  Entry(const Entry& source) noexcept : value(source.value + 2) {}
+};
+int main() {
+  std::list<Entry> destination;
+  return destination.insert(destination.end(), {Entry(), Entry()})->value != 6;
 }
 )r19containers");
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});

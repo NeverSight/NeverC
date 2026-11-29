@@ -4640,6 +4640,26 @@ def restore_checked_copy_pointer_insert_history(source, additions):
     return restored
 
 
+R19_CHECKED_COPY_ITERATOR_INSERT_REGISTERED_SHA256 = '1e166c905bc568911dc6f3cfd09001c55fcb72c04e4a73b14b67764c44fb89b4'
+R19_CHECKED_COPY_ITERATOR_INSERT_MAINTAINED_SHA256 = 'ddfd83fb1d1cdfc7ab67bdf1b1eca2ac4a8a6902d25bc9e21db64ac54effbf70'
+
+
+def restore_checked_copy_iterator_insert_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_ITERATOR_INSERT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 6382
+    assert sha(source[start:stop]) == '7a05de6f57008977de2ee9ce440b8053d3e63418ca800e074cb75c4612941d4f'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ForwardListIteratorRangeConstructsEachSelectedCopy) {\n  const auto Source = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(3) {}\n  Entry(const Entry& from) noexcept : value(from.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> source(2), rows;\n  return rows.insert_after(rows.before_begin(), source.begin(), source.end())->value != 5;\n}\n)r19containers");\n  const auto Output = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ForwardListInsertIteratorRangeNeedsSelectedRecordCopyRejected) {\n  const auto Source = tmpFile("forward-list-insert-iterator-range-needs-selected-record-copy.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(3) {}\n  Entry(const Entry& from) noexcept : value(from.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> source(2), rows;\n  return rows.insert_after(rows.before_begin(), source.begin(), source.end())->value != 5;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '9635590f8e026a7263a76c0442266caf8d80cfca7c830cd15b366c357c4ddfc8'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4682,6 +4702,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_COPY_ITERATOR_INSERT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_ITERATOR_INSERT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_ITERATOR_INSERT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_COPY_POINTER_INSERT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_COPY_POINTER_INSERT_REGISTERED_SHA256:
