@@ -54575,18 +54575,22 @@ bool linkedListHasCheckedCopyConstructor(const CXXRecordDecl *Record,
   });
 }
 
-const CXXMethodDecl *linkedListSourceCopyAssignment(const CXXRecordDecl *Record,
-    const LinkedListRecordSource *Source) {
-  if (Record->hasNonTrivialMoveAssignment()) return nullptr;
+const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source, bool Move = false) {
+  if (!Move && Record->isAggregate() && Record->hasNonTrivialMoveAssignment())
+    return nullptr;
   auto &Context = Record->getASTContext();
   const auto Element = Context.getRecordType(Record);
   const auto Reference = Context.getLValueReferenceType(Element);
-  const auto ConstReference = Context.getLValueReferenceType(Element.withConst());
+  const auto Input = Move ? Context.getRValueReferenceType(Element)
+                          : Context.getLValueReferenceType(Element.withConst());
   for (const auto *Method : Record->methods()) {
-    if (!Method->isCopyAssignmentOperator() || !Method->isUserProvided() ||
-        !supportedCopyAssignment(Method) || Method->getAccess() != AS_public ||
+    if (!Method->isUserProvided() ||
+        !(Move ? ordinaryMoveAssignment(Method) : supportedCopyAssignment(Method)) ||
+        (Move && Method->getRefQualifier() == RQ_RValue) ||
+        Method->getAccess() != AS_public ||
         Method->getNumParams() != 1 || !Method->hasBody() ||
-        !Context.hasSameType(Method->getParamDecl(0)->getType(), ConstReference) ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(), Input) ||
         !Context.hasSameType(Method->getReturnType(), Reference))
       continue;
     const auto *Prototype = Method->getType()->getAs<FunctionProtoType>();
@@ -54607,8 +54611,10 @@ bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
 const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
     const CXXRecordDecl *Record, const LinkedListRecordSource *Source, bool AllowDirectCopy) {
   const auto *Constructor = selectUtilityMemoryDefaultConstructor(Record, /*AllowDefaultArguments=*/true);
-  if (!Constructor || !Constructor->isUserProvided() || Constructor->getAccess() != AS_public ||
-      Record->hasNonTrivialMoveAssignment())
+  if (!Constructor || !Constructor->isUserProvided() || Constructor->getAccess() != AS_public)
+    return nullptr;
+  if (Record->hasNonTrivialMoveAssignment() &&
+      (!AllowDirectCopy || !linkedListSourceAssignment(Record, Source, /*Move=*/true)))
     return nullptr;
   const bool Copies = !Record->hasTrivialCopyConstructor();
   const bool Assigns = !Record->hasTrivialCopyAssignment();
@@ -54617,7 +54623,7 @@ const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
        !linkedListCheckedRecordDestructor(Record, Source, /*CheckedUserDefault=*/true))))
     return nullptr;
   if ((Copies && !linkedListHasCheckedCopyConstructor(Record, Source)) ||
-      (Assigns && !linkedListSourceCopyAssignment(Record, Source)))
+      (Assigns && !linkedListSourceAssignment(Record, Source)))
     return nullptr;
   const FunctionDecl *Definition = nullptr;
   if (!Constructor->hasBody(Definition) || !Definition ||
@@ -54651,7 +54657,7 @@ bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
   if (Record->hasTrivialDestructor() ||
       (!Record->hasTrivialCopyConstructor() &&
        !(CheckedUserDefault && linkedListHasCheckedCopyConstructor(Record, Source))) ||
-      (!Record->hasTrivialCopyAssignment() && !linkedListSourceCopyAssignment(Record, Source)))
+      (!Record->hasTrivialCopyAssignment() && !linkedListSourceAssignment(Record, Source)))
     return false;
   if (!CheckedUserDefault && !Record->hasTrivialDefaultConstructor() &&
       !linkedListCheckedMemberDefaults(Record, Source))
@@ -54682,7 +54688,7 @@ const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record
   } else if (!linkedListCheckedUserDefaultConstructor(Record, Source, /*AllowDirectCopy=*/true)) {
     return nullptr;
   }
-  return linkedListSourceCopyAssignment(Record, Source);
+  return linkedListSourceAssignment(Record, Source);
 }
 
 const CXXRecordDecl *linkedListRecordLayout(
