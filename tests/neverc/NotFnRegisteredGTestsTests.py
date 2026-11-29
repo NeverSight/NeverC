@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.wrapper_assignment_registered = cls.registered
+        cls.wrapper_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.wrapper_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.wrapper_assignment_suffix)
+        cls.wrapper_assignment_predecessor = cls.adapter.restore_checked_selected_wrapper_assignment_history(
+            cls.registered, cls.wrapper_assignment_suffix)
+        cls.registered = cls.wrapper_assignment_predecessor
         cls.iterator_assignment_registered = cls.registered
         cls.iterator_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.iterator_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5200,6 +5207,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.iterator_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9672)
+
+
+    def test_checked_selected_wrapper_assignment_preserves_previous_source(self):
+        self.assertEqual(self.wrapper_assignment_maintained + self.wrapper_assignment_suffix,
+                         self.wrapper_assignment_registered)
+        self.assertEqual(self.adapter.restore_checked_selected_wrapper_assignment_history(
+            self.wrapper_assignment_registered, self.wrapper_assignment_suffix),
+            self.wrapper_assignment_predecessor)
+
+    def test_checked_selected_wrapper_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListInitializerAssignmentInvokesSourceOperatorAndReturnsOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInitializerAssignmentCallsSourceOperatorOnlyForLivePrefixRunAtBothOptimizations', 'TranslateTest.CoreV2ListOwnerCopyAssignmentChecksSelfAndPreservesReturnedStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOwnerCopyAssignmentCopiesGrowthAndSkipsSelfRunAtBothOptimizations', 'TranslateTest.CoreV2ListInitializerAssignmentPotentiallyThrowingElementAssignmentRejected', 'TranslateTest.CoreV2ForwardListOwnerCopyAssignmentPotentiallyThrowingElementAssignmentRejected']
+        extractor = module('extract_wrapper_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.wrapper_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9678)
 
 
 if __name__ == '__main__':

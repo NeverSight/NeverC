@@ -4840,6 +4840,26 @@ def restore_checked_selected_iterator_assignment_history(source, additions):
     return restored
 
 
+R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256 = '3ff94dc6866501cda4b218d3055e7bd9a48f53f2cf19decbfa7230bc645b731c'
+R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256 = '154fadabc4d7a1325b00c464a6ad4cbcd2bc9438504584b680450e5e5dff7074'
+
+
+def restore_checked_selected_wrapper_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7856
+    assert sha(source[start:stop]) == '5ccf47ee0d47c041ca40595ee46633d6816c8ef5f0cf922b4846e8ca15d0fe0d'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '94cb5c43220b92f8a7260dbab796424ca6b291dee0aa8781cc06953d7141cc8e'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4882,6 +4902,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_REGISTERED_SHA256:

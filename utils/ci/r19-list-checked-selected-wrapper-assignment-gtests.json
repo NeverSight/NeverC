@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-initializer-assignment-invokes-source-operator-and-returns-owner",
+      "formal_test_name": "TranslateTest.CoreV2ListInitializerAssignmentInvokesSourceOperatorAndReturnsOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ea67075914ad1958bf78455445279e9a424e55cb7a04ca949a4e418ef55c039a",
+      "original_case_source_sha256": "ea67075914ad1958bf78455445279e9a424e55cb7a04ca949a4e418ef55c039a",
+      "gtest_body_sha256": "e4668f5d4dbf6871759a378ac1fc2c8df8d57f8d967e32a7f196354a7481bbfc"
+    },
+    {
+      "name": "forward-list-initializer-assignment-calls-source-operator-only-for-live-prefix",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInitializerAssignmentCallsSourceOperatorOnlyForLivePrefixRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e03d38340c1f0134f76fc91792b81f646c4fad8aa10008451550b9f404e2210b",
+      "original_case_source_sha256": "e03d38340c1f0134f76fc91792b81f646c4fad8aa10008451550b9f404e2210b",
+      "gtest_body_sha256": "d55008520ff77cea301cef4df0021691b7da3e56d1c6f034a9a45398f1154ef1"
+    },
+    {
+      "name": "list-owner-copy-assignment-checks-self-and-preserves-returned-storage",
+      "formal_test_name": "TranslateTest.CoreV2ListOwnerCopyAssignmentChecksSelfAndPreservesReturnedStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dda3dd3fe9173bc1b05e17d49b9e8cf1f033a003d96c403309230bad3ad55221",
+      "original_case_source_sha256": "dda3dd3fe9173bc1b05e17d49b9e8cf1f033a003d96c403309230bad3ad55221",
+      "gtest_body_sha256": "d6e35345830b3185a6820480c1c46284fee7aaf05e0ab53c2965cfb220199c2c"
+    },
+    {
+      "name": "forward-list-owner-copy-assignment-copies-growth-and-skips-self",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOwnerCopyAssignmentCopiesGrowthAndSkipsSelfRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0c10d2b8d163096fc6a1d03e214d5deb0d4666260f8d30fee9a074f16fc90714",
+      "original_case_source_sha256": "0c10d2b8d163096fc6a1d03e214d5deb0d4666260f8d30fee9a074f16fc90714",
+      "gtest_body_sha256": "50aba366b6d2e0e06676cca77ec4decc9cb48ce023e9c21b6dce835471e0bb89"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-initializer-assignment-potentially-throwing-element-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListInitializerAssignmentPotentiallyThrowingElementAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "663e784484b730cb6726a49556751d96ddb1dd3a01759837b1b707c3c716f683",
+      "original_case_source_sha256": "663e784484b730cb6726a49556751d96ddb1dd3a01759837b1b707c3c716f683",
+      "gtest_body_sha256": "a903dfb82f20589a93e25e141ed1de219592ed4b535f96725c12dad851d3c80d"
+    },
+    {
+      "name": "forward-list-owner-copy-assignment-potentially-throwing-element-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOwnerCopyAssignmentPotentiallyThrowingElementAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "3c8dc197b7c6fca5a90b5d1d1f3fbbc607ac6f1581fccb90058bc487859f8e8d",
+      "original_case_source_sha256": "3c8dc197b7c6fca5a90b5d1d1f3fbbc607ac6f1581fccb90058bc487859f8e8d",
+      "gtest_body_sha256": "608fff23db2dff902a201bf25b5553af8afed8f7419b2f59dafc7d33a4615ce3"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-initializer-assignment-invokes-source-operator-and-returns-owner",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + value.key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::list<Entry> rows{{1}, {2}};\n  rows.assign({{3}, {4}, {5}});\n  if (trace != 34 || rows.size() != 3 || rows.back().key != 5) return 1;\n  trace = 0;\n  auto& result = rows = {{7}};\n  return trace != 7 || &result != &rows || rows.size() != 1 || rows.front().key != 7;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "ea67075914ad1958bf78455445279e9a424e55cb7a04ca949a4e418ef55c039a"
+    },
+    {
+      "name": "forward-list-initializer-assignment-calls-source-operator-only-for-live-prefix",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> rows{{2}, {3}, {4}};\n  auto& result = rows = {{8}, {9}};\n  auto current = rows.begin();\n  if (&result != &rows || trace != 23 || current->key != 8 ||\n      (++current)->key != 9 || ++current != rows.end()) return 1;\n  rows.assign({});\n  return trace != 23 || !rows.empty();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "e03d38340c1f0134f76fc91792b81f646c4fad8aa10008451550b9f404e2210b"
+    },
+    {
+      "name": "list-owner-copy-assignment-checks-self-and-preserves-returned-storage",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + value.key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const std::list<Entry> source{{8}, {9}};\n  std::list<Entry> rows{{1}, {2}, {3}};\n  auto& result = rows = source;\n  if (trace != 89 || &result != &rows || rows.size() != 2 ||\n      rows.front().key != 8 || rows.back().key != 9) return 1;\n  const std::list<Entry>* alias = &rows;\n  auto& self = rows = *alias;\n  return trace != 89 || &self != &rows || source.front().key != 8 || source.back().key != 9;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "dda3dd3fe9173bc1b05e17d49b9e8cf1f033a003d96c403309230bad3ad55221"
+    },
+    {
+      "name": "forward-list-owner-copy-assignment-copies-growth-and-skips-self",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint count;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    ++count;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const std::forward_list<Entry> source{{5}, {6}, {7}};\n  std::forward_list<Entry> rows{{1}};\n  auto& result = rows = source;\n  const std::forward_list<Entry>* alias = &rows;\n  rows = *alias;\n  auto current = rows.begin();\n  return count != 1 || &result != &rows || current->key != 5 || (++current)->key != 6 ||\n      (++current)->key != 7 || ++current != rows.end() || source.front().key != 5;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "0c10d2b8d163096fc6a1d03e214d5deb0d4666260f8d30fee9a074f16fc90714"
+    },
+    {
+      "name": "list-initializer-assignment-potentially-throwing-element-assignment",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) {\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.assign({{4}, {5}});\n  return rows.front().key != 4 || rows.back().key != 5;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "663e784484b730cb6726a49556751d96ddb1dd3a01759837b1b707c3c716f683"
+    },
+    {
+      "name": "forward-list-owner-copy-assignment-potentially-throwing-element-assignment",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) {\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const std::forward_list<Entry> source{{5}, {6}};\n  std::forward_list<Entry> rows{{7}};\n  rows = source;\n  auto current = rows.begin();\n  return current->key != 5 || (++current)->key != 6 || ++current != rows.end();\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "3c8dc197b7c6fca5a90b5d1d1f3fbbc607ac6f1581fccb90058bc487859f8e8d"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListInitializerAssignmentInvokesSourceOperatorAndReturnsOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListInitializerAssignmentCallsSourceOperatorOnlyForLivePrefixRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListOwnerCopyAssignmentChecksSelfAndPreservesReturnedStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListOwnerCopyAssignmentCopiesGrowthAndSkipsSelfRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListInitializerAssignmentPotentiallyThrowingElementAssignmentRejected",
+    "TranslateTest.CoreV2ForwardListOwnerCopyAssignmentPotentiallyThrowingElementAssignmentRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9678,
+  "current_python_registry_tests": 420,
+  "registered_source_sha256": "3ff94dc6866501cda4b218d3055e7bd9a48f53f2cf19decbfa7230bc645b731c",
+  "maintained_original_sha256": "154fadabc4d7a1325b00c464a6ad4cbcd2bc9438504584b680450e5e5dff7074",
+  "previous_registered_source_sha256": "94cb5c43220b92f8a7260dbab796424ca6b291dee0aa8781cc06953d7141cc8e",
+  "restorer_sha256": "b2b55869b0c440586d3bdd4eb56c8b71edd45b62ec1e339ddb1acda0d2bece0d",
+  "extractor_sha256": "8b07b42e63f041846381511c44d091ce6906f472df22713ee535da494569eec5"
+}

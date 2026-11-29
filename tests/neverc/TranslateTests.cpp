@@ -422169,6 +422169,193 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ListInitializerAssignmentInvokesSourceOperatorAndReturnsOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-initializer-assignment-invokes-source-operator-and-returns-owner.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + value.key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::list<Entry> rows{{1}, {2}};
+  rows.assign({{3}, {4}, {5}});
+  if (trace != 34 || rows.size() != 3 || rows.back().key != 5) return 1;
+  trace = 0;
+  auto& result = rows = {{7}};
+  return trace != 7 || &result != &rows || rows.size() != 1 || rows.front().key != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("list-initializer-assignment-invokes-source-operator-and-returns-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-initializer-assignment-invokes-source-operator-and-returns-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListInitializerAssignmentCallsSourceOperatorOnlyForLivePrefixRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-initializer-assignment-calls-source-operator-only-for-live-prefix.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::forward_list<Entry> rows{{2}, {3}, {4}};
+  auto& result = rows = {{8}, {9}};
+  auto current = rows.begin();
+  if (&result != &rows || trace != 23 || current->key != 8 ||
+      (++current)->key != 9 || ++current != rows.end()) return 1;
+  rows.assign({});
+  return trace != 23 || !rows.empty();
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-initializer-assignment-calls-source-operator-only-for-live-prefix.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-initializer-assignment-calls-source-operator-only-for-live-prefix" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListOwnerCopyAssignmentChecksSelfAndPreservesReturnedStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-owner-copy-assignment-checks-self-and-preserves-returned-storage.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int trace;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    trace = 10 * trace + value.key;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const std::list<Entry> source{{8}, {9}};
+  std::list<Entry> rows{{1}, {2}, {3}};
+  auto& result = rows = source;
+  if (trace != 89 || &result != &rows || rows.size() != 2 ||
+      rows.front().key != 8 || rows.back().key != 9) return 1;
+  const std::list<Entry>* alias = &rows;
+  auto& self = rows = *alias;
+  return trace != 89 || &self != &rows || source.front().key != 8 || source.back().key != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("list-owner-copy-assignment-checks-self-and-preserves-returned-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-owner-copy-assignment-checks-self-and-preserves-returned-storage" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListOwnerCopyAssignmentCopiesGrowthAndSkipsSelfRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-owner-copy-assignment-copies-growth-and-skips-self.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int count;
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) noexcept {
+    ++count;
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const std::forward_list<Entry> source{{5}, {6}, {7}};
+  std::forward_list<Entry> rows{{1}};
+  auto& result = rows = source;
+  const std::forward_list<Entry>* alias = &rows;
+  rows = *alias;
+  auto current = rows.begin();
+  return count != 1 || &result != &rows || current->key != 5 || (++current)->key != 6 ||
+      (++current)->key != 7 || ++current != rows.end() || source.front().key != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-owner-copy-assignment-copies-growth-and-skips-self.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-owner-copy-assignment-copies-growth-and-skips-self" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListInitializerAssignmentPotentiallyThrowingElementAssignmentRejected) {
+  const auto Source = tmpFile("list-initializer-assignment-potentially-throwing-element-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) {
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  std::list<Entry> rows(1);
+  rows.assign({{4}, {5}});
+  return rows.front().key != 4 || rows.back().key != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListOwnerCopyAssignmentPotentiallyThrowingElementAssignmentRejected) {
+  const auto Source = tmpFile("forward-list-owner-copy-assignment-potentially-throwing-element-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Entry {
+  int key;
+  Entry& operator=(const Entry& value) {
+    key = value.key;
+    return *this;
+  }
+};
+int main() {
+  const std::forward_list<Entry> source{{5}, {6}};
+  std::forward_list<Entry> rows{{7}};
+  rows = source;
+  auto current = rows.begin();
+  return current->key != 5 || (++current)->key != 6 || ++current != rows.end();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
