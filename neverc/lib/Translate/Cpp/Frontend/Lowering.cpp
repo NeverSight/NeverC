@@ -27185,7 +27185,8 @@ class FunctionLowering {
   }
   void assignForwardListStorage(Expression Place, const ForwardListInput &Input,
                                  const UtilityForwardListNodeRecord &Info, SourceLocation L,
-                                 const CXXConstructExpr *Construction = nullptr) {
+                                 const CXXConstructExpr *Construction = nullptr,
+                                 const CXXMethodDecl *Assignment = nullptr) {
     auto Output = temporary("ptr:void", L);
     auto Link = temporary(type(A.Context.getPointerType(A.Context.VoidPtrTy), L), L);
     assign(Link, address(forwardListMember(Place, false, L), A.Context.VoidPtrTy, L), L);
@@ -27198,7 +27199,11 @@ class FunctionLowering {
     const auto Element = Info.Value->getType();
     auto Value = forwardListInputValue(forwardListInputReference(Input, Info, L),
                                        Input.PointerElement, Element, L);
-    assign(forwardListValue(Output, Element, L), std::move(Value), L);
+    auto Target = forwardListValue(Output, Element, L);
+    if (Assignment)
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+    else
+      assign(std::move(Target), std::move(Value), L);
     advanceForwardListInput(Input, Info, L);
     assign(Link, address(forwardListNext(Output, L), A.Context.VoidPtrTy, L), L);
     assign(Output, dereference(Link, L), L);
@@ -27710,7 +27715,8 @@ class FunctionLowering {
     if (Operation == UtilityForwardListOperation::AssignCount) {
       auto Count = snapshot(cast(Operands[0], "u64", L), L);
       assignForwardListStorage(Place, {Operands[1], std::move(Count), ForwardListInput::RepeatedValue},
-                               Owner->Node, L, Proof->EmplacedRecordConstruction);
+                               Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignIteratorRange) {
@@ -29698,7 +29704,8 @@ class FunctionLowering {
   }
 
   void listAssignValueStorage(Expression Place, const ListAssignmentInput &Input,
-      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr) {
+      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr,
+      const CXXMethodDecl *Assignment = nullptr) {
     auto Output = temporary("ptr:void", L);
     assign(Output, listMember(Place, "nct_list_next", L), L);
     auto OutputEnd = snapshot(listSentinel(Place, L), L);
@@ -29712,7 +29719,11 @@ class FunctionLowering {
     auto Value = dereference(listAssignmentReference(Input, Element, L), L);
     if (!Input.PointerElement.isNull() && !A.Context.hasSameType(Input.PointerElement, Element))
       Value = cast(std::move(Value), type(Element, L), L);
-    assign(listValue(Output, Element, false, L), std::move(Value), L);
+    auto Target = listValue(Output, Element, false, L);
+    if (Assignment)
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+    else
+      assign(std::move(Target), std::move(Value), L);
     advanceListAssignmentInput(Input, L);
     assign(Output, snapshot(listLink(Output, false, L), L), L);
     jump(CheckInput, L);
@@ -30009,7 +30020,8 @@ class FunctionLowering {
     }
     if (Operation == UtilityListOperation::AssignCount) {
       const auto Input = listRepeatedInput(Operands[0], Operands[1], L);
-      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                            Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityListOperation::Resize || Operation == UtilityListOperation::ResizeFill) {

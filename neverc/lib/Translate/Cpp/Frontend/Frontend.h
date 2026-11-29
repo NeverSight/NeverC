@@ -4036,6 +4036,7 @@ struct UtilityForwardListCall {
   std::optional<bool> ObjectOrderDescending = std::nullopt;
   const clang::FunctionDecl *DefaultRecordComparison = nullptr;
   const clang::CXXConstructExpr *EmplacedRecordConstruction = nullptr;
+  const clang::CXXMethodDecl *SelectedRecordAssignment = nullptr;
 };
 std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruction(
     const State &S, const clang::SourceManager &SM,
@@ -4091,6 +4092,7 @@ struct UtilityListCall {
   std::optional<bool> Descending = std::nullopt;
   const clang::FunctionDecl *DefaultRecordComparison = nullptr;
   const clang::CXXConstructExpr *EmplacedRecordConstruction = nullptr;
+  const clang::CXXMethodDecl *SelectedRecordAssignment = nullptr;
 };
 std::optional<UtilityListConstruction> approvedUtilityListConstruction(
     const State &S, const clang::SourceManager &SM,
