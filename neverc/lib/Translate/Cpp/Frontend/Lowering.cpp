@@ -27694,7 +27694,8 @@ class FunctionLowering {
           Copy, Done, L);
       label(Copy, L);
       auto Head = snapshot(forwardListMember(dereference(Operands.front(), L), false, L), L);
-      assignForwardListStorage(Place, {std::move(Head), std::nullopt}, Owner->Node, L);
+      assignForwardListStorage(Place, {std::move(Head), std::nullopt}, Owner->Node, L,
+                               Proof->EmplacedRecordConstruction);
       jump(Done, L); label(Done, L);
       return Place;
     }
@@ -27702,7 +27703,7 @@ class FunctionLowering {
         Operation == UtilityForwardListOperation::AssignInitializerListOperator) {
       const auto *Record = Method->getParamDecl(0)->getType()->getAsCXXRecordDecl();
       auto Input = forwardListInitializerInput(dereference(Operands.front(), L), Record, Element, L);
-      assignForwardListStorage(Place, Input, Owner->Node, L);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
       if (Operation == UtilityForwardListOperation::AssignInitializerListOperator) return Place;
       return Expression{};
     }
@@ -27714,12 +27715,12 @@ class FunctionLowering {
     }
     if (Operation == UtilityForwardListOperation::AssignIteratorRange) {
       auto Input = forwardListIteratorInput(Operands[0], Operands[1], L);
-      assignForwardListStorage(Place, Input, Owner->Node, L);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignPointerRange) {
       auto Input = forwardListPointerInput(Operands[0], Operands[1], Method->getParamDecl(0)->getType(), L);
-      assignForwardListStorage(Place, Input, Owner->Node, L);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::Resize ||
@@ -29849,7 +29850,7 @@ class FunctionLowering {
         label(Copy, L);
         auto Input = listAssignmentInput(listMember(Source, "nct_list_next", L),
                                          listSentinel(Source, L, true), {}, L);
-        listAssignValueStorage(Place, Input, Owner->Node, L);
+        listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
         jump(Done, L); label(Done, L);
       } else {
         destroyListStorage(Place, Owner->Node, L);
@@ -29997,13 +29998,13 @@ class FunctionLowering {
     if (Operation == UtilityListOperation::AssignInitializer) {
       const auto Parameter = Method->getParamDecl(0)->getType();
       const auto Input = listInitializerInput(Operands[0], Parameter, Element, L);
-      listAssignValueStorage(Place, Input, Owner->Node, L);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
       return AssignmentSyntax ? Place : Expression{};
     }
     if (Operation == UtilityListOperation::AssignRange) {
       const auto Parameter = Method->getParamDecl(0)->getType();
       const auto Input = listRangeInput(Operands[0], Operands[1], Parameter, L);
-      listAssignValueStorage(Place, Input, Owner->Node, L);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
       return Expression{};
     }
     if (Operation == UtilityListOperation::AssignCount) {

@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-assign-pointer-range-constructs-only-the-new-nodes",
+      "formal_test_name": "TranslateTest.CoreV2ListAssignPointerRangeConstructsOnlyTheNewNodesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8b0f8ce60304297b4c6366d95543f34270e5316e36ab05fe177f10bd16c0fd9c",
+      "original_case_source_sha256": "8b0f8ce60304297b4c6366d95543f34270e5316e36ab05fe177f10bd16c0fd9c",
+      "gtest_body_sha256": "d3777ea75b926b41b9ad3098d91e93e4acb00bac2237480e4a9c044b6f17dffc"
+    },
+    {
+      "name": "forward-list-assign-iterator-range-constructs-only-the-new-nodes",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignIteratorRangeConstructsOnlyTheNewNodesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1d5f854dd5bb916e0be4a3d0336f0305688b40f468efa3d655a2d81689460d34",
+      "original_case_source_sha256": "1d5f854dd5bb916e0be4a3d0336f0305688b40f468efa3d655a2d81689460d34",
+      "gtest_body_sha256": "f75cbe027833cd9caa610f0da7b15cc85d4cef18fb67689f216337193f9b64f9"
+    },
+    {
+      "name": "list-owner-copy-assignment-copies-growth-and-guards-self-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListOwnerCopyAssignmentCopiesGrowthAndGuardsSelfAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "71a77222cfdd626249226e2b055c5d37900f38f14b5ec078937eacdc6d5ffb45",
+      "original_case_source_sha256": "71a77222cfdd626249226e2b055c5d37900f38f14b5ec078937eacdc6d5ffb45",
+      "gtest_body_sha256": "080d8ed664ce7b6d77412e2be4b43ef2a2b5a492e833efb536db9af7e52a8090"
+    },
+    {
+      "name": "forward-list-initializer-and-owner-assignment-copy-growth",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInitializerAndOwnerAssignmentCopyGrowthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "95a91d8dd1750461a3cc094c47609e12e5b478c467250c53f3f23c0644649946",
+      "original_case_source_sha256": "95a91d8dd1750461a3cc094c47609e12e5b478c467250c53f3f23c0644649946",
+      "gtest_body_sha256": "2fe3f6df244964da81996ef8a20063c455b955e4a695061bb2aa8cd0707fd969"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-range-assignment-potentially-throwing-growth-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListRangeAssignmentPotentiallyThrowingGrowthCopyRejected",
+      "expected": "reject",
+      "source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8",
+      "original_case_source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8",
+      "gtest_body_sha256": "5161a6b42b75c57ff4e900ed30d467c503d0b3bb9444c2759ad3d629deb0b913"
+    },
+    {
+      "name": "forward-list-range-assignment-selects-nontrivial-mutable-overload",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListRangeAssignmentSelectsNontrivialMutableOverloadRejected",
+      "expected": "reject",
+      "source_sha256": "44d4fed10f664a0821a7e4f33ef9f8501dd5dac2df91daf63194d7c94444cf22",
+      "original_case_source_sha256": "44d4fed10f664a0821a7e4f33ef9f8501dd5dac2df91daf63194d7c94444cf22",
+      "gtest_body_sha256": "bec8b9ca9628b383ade768f085b44b971a90ed0c758e8044b94d531b50c3ccdf"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-assign-pointer-range-constructs-only-the-new-nodes",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nint trace;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) noexcept : key(source.key) { ++copies; trace = 10 * trace + source.key; }\n};\nint main() {\n  Entry values[3];\n  values[1].key = 4;\n  values[2].key = 6;\n  std::list<Entry> rows(1);\n  rows.assign(values, values + 3);\n  auto node = rows.begin();\n  if (copies != 2 || trace != 46 || rows.size() != 3 || node->key != 2) return 1;\n  if ((++node)->key != 4 || (++node)->key != 6) return 2;\n  const Entry* from = values + 1;\n  rows.assign(from, from + 1);\n  if (copies != 2 || rows.size() != 1 || rows.front().key != 4) return 3;\n  rows.assign(from, from);\n  if (copies != 2 || !rows.empty()) return 4;\n  rows.assign({Entry(), Entry()});\n  return copies != 4 || trace != 4622 || rows.front().key != 2 || rows.back().key != 2;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "8b0f8ce60304297b4c6366d95543f34270e5316e36ab05fe177f10bd16c0fd9c"
+    },
+    {
+      "name": "forward-list-assign-iterator-range-constructs-only-the-new-nodes",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nint trace;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) noexcept : key(source.key) { ++copies; trace = 10 * trace + source.key; }\n};\nint main() {\n  std::forward_list<Entry> storage(3);\n  auto input = storage.begin();\n  (++input)->key = 8;\n  (++input)->key = 9;\n  const std::forward_list<Entry>& source = storage;\n  std::forward_list<Entry> rows(1);\n  rows.assign(source.begin(), source.end());\n  auto node = rows.begin();\n  if (copies != 2 || trace != 89 || node->key != 7) return 1;\n  if ((++node)->key != 8 || (++node)->key != 9 || ++node != rows.end()) return 2;\n  Entry values[3];\n  values[1].key = 3;\n  rows.assign(values, values + 3);\n  auto assigned = rows.begin();\n  return copies != 2 || assigned->key != 7 || (++assigned)->key != 3;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "1d5f854dd5bb916e0be4a3d0336f0305688b40f468efa3d655a2d81689460d34"
+    },
+    {
+      "name": "list-owner-copy-assignment-copies-growth-and-guards-self-assignment",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nint trace;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(const Entry& source) noexcept : key(source.key) { ++copies; trace = 10 * trace + source.key; }\n};\nint main() {\n  std::list<Entry> source(3), target(1);\n  source.back().key = 8;\n  target = source;\n  auto node = target.begin();\n  if (copies != 2 || trace != 48 || node->key != 4 || (++node)->key != 4 || (++node)->key != 8) return 1;\n  const std::list<Entry>& alias = target;\n  target = alias;\n  if (copies != 2 || target.size() != 3 || target.back().key != 8 || source.back().key != 8) return 2;\n  const std::list<Entry>& view = source;\n  std::list<Entry> range(1);\n  range.assign(view.begin(), view.end());\n  return copies != 4 || trace != 4848 || range.front().key != 4 || range.back().key != 8;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "71a77222cfdd626249226e2b055c5d37900f38f14b5ec078937eacdc6d5ffb45"
+    },
+    {
+      "name": "forward-list-initializer-and-owner-assignment-copy-growth",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nint trace;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  explicit Entry(int number) noexcept : key(number) {}\n  Entry(const Entry& source) noexcept : key(source.key) { ++copies; trace = 10 * trace + source.key; }\n};\nint main() {\n  std::forward_list<Entry> source(1);\n  source = {Entry(4), Entry(5), Entry(6)};\n  auto first = source.begin();\n  if (copies != 2 || trace != 56 || first->key != 4 || (++first)->key != 5 || (++first)->key != 6) return 1;\n  std::forward_list<Entry> rows(1);\n  rows = source;\n  auto node = rows.begin();\n  if (copies != 4 || trace != 5656 || node->key != 4 || (++node)->key != 5 || (++node)->key != 6) return 2;\n  if (++node != rows.end() || source.front().key != 4) return 3;\n  std::forward_list<Entry> extra(1);\n  extra.assign({Entry(7), Entry(8)});\n  auto last = extra.begin();\n  return copies != 5 || trace != 56568 || last->key != 7 || (++last)->key != 8 || ++last != extra.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "95a91d8dd1750461a3cc094c47609e12e5b478c467250c53f3f23c0644649946"
+    },
+    {
+      "name": "list-range-assignment-potentially-throwing-growth-copy",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) : key(source.key) {}\n};\nint main() {\n  Entry values[2];\n  std::list<Entry> rows(1);\n  rows.assign(values, values + 2);\n  return rows.back().key != 3;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8"
+    },
+    {
+      "name": "forward-list-range-assignment-selects-nontrivial-mutable-overload",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint assignments;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) noexcept : key(source.key) {}\n  Entry& operator=(const Entry&) = default;\n  Entry& operator=(Entry& source) noexcept {\n    key = source.key;\n    ++assignments;\n    return *this;\n  }\n};\nint main() {\n  Entry values[2];\n  std::forward_list<Entry> rows(1);\n  rows.assign(values, values + 2);\n  return assignments != 1 || rows.front().key != 3;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "44d4fed10f664a0821a7e4f33ef9f8501dd5dac2df91daf63194d7c94444cf22"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListAssignPointerRangeConstructsOnlyTheNewNodesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListAssignIteratorRangeConstructsOnlyTheNewNodesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListOwnerCopyAssignmentCopiesGrowthAndGuardsSelfAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListInitializerAndOwnerAssignmentCopyGrowthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListRangeAssignmentPotentiallyThrowingGrowthCopyRejected",
+    "TranslateTest.CoreV2ForwardListRangeAssignmentSelectsNontrivialMutableOverloadRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9655,
+  "current_python_registry_tests": 412,
+  "registered_source_sha256": "a5beae2616b59d4a3a73eac0767442821d9d529867fe465065e772400b46107f",
+  "maintained_original_sha256": "9ad0439d8a4b4bf3e4b82d181f0be7c32495c7693b01e980a8919f5c2b0978aa",
+  "previous_registered_source_sha256": "eb054a8b0cf49850c5f1de9cb653faefe0dcd9e7eeb509bccf32ef84560f6b85",
+  "restorer_sha256": "32058a26abb4c43d9a4f0578b8b4bd0ee8fa25af5e624095c8ca5f1335408ad0",
+  "extractor_sha256": "3d0272458c326108e282db69dfc7d04f3ffa838423efdcbdca240af06c64c5c3"
+}
