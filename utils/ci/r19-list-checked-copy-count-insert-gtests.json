@@ -92,12 +92,24 @@
     "TranslateTest.CoreV2ListInsertCountPotentiallyThrowingRecordCopyRejected",
     "TranslateTest.CoreV2ForwardListInsertRangeWithUserCopyNeedsSelectedConstructionRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9612,
   "current_python_registry_tests": 396,
   "registered_source_sha256": "813ae8b47bcd96cd6c33de8ea16bc45dca142a9a9b2271eeb3687841cca9428f",
   "maintained_original_sha256": "1446247aefe8373f907ad32ef4a990d5c47b46d342b2b492e89042246db2298e",
   "previous_registered_source_sha256": "6c155959487aab1901e5943eaa7a63366646b3e44812899ff4c475339e1051a0",
   "restorer_sha256": "52f13a1bf1d89307513a3e9cfc07b35ebc634cdda9de1015e544d95a1719624b",
-  "extractor_sha256": "c57a693f9cb07c52b7a47be0a52d5bd786300fbc64a47fa3b8f829071b2a7b92"
+  "extractor_sha256": "c57a693f9cb07c52b7a47be0a52d5bd786300fbc64a47fa3b8f829071b2a7b92",
+  "source_proof_sha256": "99fee7e86949768c358caf343c605d3cc540ae08dc56b928fbe53a4f287d58b5",
+  "original750_proof_sha256": "ed3aadf0d606825ee0fc4ae911ed6b5870d62ca761e7dc275544bedaf34db237",
+  "native_reference_proofs": {
+    "linked-list-checked-copy-count-insert": "793810bf1dcfca290a4350e6d61ace0d7b744097c7a78d8a2e24ee5343e8a065"
+  },
+  "native_reference_sources": {
+    "list-insert-count-with-user-copy-needs-selected-construction": "a61cc136c15ebdf936f423e85546f08aff830edcefc25ca89eb1aaee42fef58d",
+    "list-insert-count-copies-aliased-value-in-order": "1b1d58da1126c149651499d029eefe35316aeb2c74220f3f43b63c4d15dd525c",
+    "forward-list-insert-after-count-returns-last-copied-node": "a16727bbdcf33b470d830903f7a856ac61f8c0f7e3cfabb75fe452aaa634720a",
+    "linked-list-insert-zero-count-retains-position": "2dd9a79039a52c7e55cb65e33b77264694d457b509175d331724739c5db65e8c"
+  },
+  "native_reference_authentication_sha256": "3c0c174f21b8797780c47dd11a82e5864a9c612c07419b74233b65de54b56883"
 }
