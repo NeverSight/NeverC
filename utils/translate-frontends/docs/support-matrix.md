@@ -1305,3 +1305,10 @@ The cumulative and original regressions passed 10,260 and 750 source
 requests across six 64-bit targets. Linux x86-64 passed 1,814 formal
 tests with 1,289 generated C23 programs matching their native C++
 references at each of O0 and O2.
+
+## R19 Linked-list fill resize
+
+The cumulative and original regressions passed 10,290 and 750 source
+requests across six 64-bit targets. Linux x86-64 passed 1,819 formal
+tests with 1,293 generated C23 programs matching their native C++
+references at each of O0 and O2.

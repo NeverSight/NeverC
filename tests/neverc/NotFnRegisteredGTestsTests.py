@@ -44,6 +44,12 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.checked_copy_resize_registered = cls.registered
+        cls.checked_copy_resize_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.checked_copy_resize_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_resize_suffix)
+        cls.checked_copy_resize_predecessor = cls.adapter.restore_checked_copy_resize_history(
+            cls.registered, cls.checked_copy_resize_suffix)
+        cls.registered = cls.checked_copy_resize_predecessor
         cls.checked_copy_insert_registered = cls.registered
         cls.checked_copy_insert_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.checked_copy_insert_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_insert_suffix)
@@ -4930,6 +4936,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.checked_copy_insert_active, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9602)
+
+
+    def test_checked_copy_resize_registry_preserves_previous_fixture_source(self):
+        self.assertEqual(self.checked_copy_resize_active + self.checked_copy_resize_suffix, self.checked_copy_resize_registered)
+        self.assertEqual(self.adapter.restore_checked_copy_resize_history(
+            self.checked_copy_resize_registered, self.checked_copy_resize_suffix),
+            self.checked_copy_resize_predecessor)
+
+    def test_checked_copy_resize_registry_selects_six_checked_programs(self):
+        selected = ['TranslateTest.CoreV2ListResizeFillCopiesFromAliasedNodeEachTimeRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListResizeFillAppendsSelectedRecordCopiesRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListResizeFillShrinkPreservesPrefixWithoutCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListResizeFillPotentiallyThrowingRecordCopyRejected', 'TranslateTest.CoreV2ListInsertCountWithUserCopyNeedsSelectedConstructionRejected', 'TranslateTest.CoreV2ListResizeConstructsEachSelectedCopy']
+        extractor = module('extract_checked_copy_resize_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.checked_copy_resize_active, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9607)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

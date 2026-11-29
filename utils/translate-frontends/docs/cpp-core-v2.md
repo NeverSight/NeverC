@@ -18844,3 +18844,10 @@ Checked single-element pushes and inserts can move an exact record
 type directly into a new node. A checked source-owned, nothrow
 copy constructor taking a const reference can construct the new node
 from an aliased lvalue. Emplacement preserves that reference as well.
+
+## Checked linked-list fill resize
+
+`list::resize(n, value)` and `forward_list::resize(n, value)` use the
+checked source-owned copy constructor for each added node. Copying
+reads the original bound value after each node allocation. Shrinking
+keeps the existing prefix and erases the remaining nodes.
