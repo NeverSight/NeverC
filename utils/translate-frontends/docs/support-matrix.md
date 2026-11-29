@@ -1326,3 +1326,11 @@ The cumulative and original suites verified 10,350 and 750 source
 requests across six 64-bit targets. With the upstream x64 changes
 included, Linux x86-64 verified 1,829 formal tests and 1,301 native
 and generated C23 comparisons at each of O0 and O2.
+
+## R19 Linked-list ranges and initializer lists
+
+The source proofs qualified 10,380, 10,410 and 10,440 requests across
+six 64-bit targets. Each scope also passed its 750-request original
+source regression. Linux x86-64 verified the combined result through
+1,844 formal tests and 1,313 native and generated C23 comparisons at
+each of O0 and O2.

@@ -18865,3 +18865,11 @@ Both linked list types construct each inserted record directly from
 the exact pointer range using the checked element copy constructor.
 An empty range returns the supplied position. A nonempty insertion
 returns the first new node for list and the last for forward_list.
+
+## Checked linked-list iterator and initializer-list operations
+
+Iterator-range insertion and initializer-list insertion directly copy
+elements into new nodes using the checked copy constructor. Empty ranges
+return the supplied position. Nonempty insertion returns the first new
+node for list and the last new node for forward_list. Initializer-list
+construction copies each element in order into the new owner.
