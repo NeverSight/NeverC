@@ -1,5 +1,14 @@
 # NeverC Progress
 
+## Current snapshot — 2026-11-29T00:58:14Z
+
+- Reviewed selected changes in [585c62d7 to 9b40f32c](https://github.com/NeverSight/NeverC/compare/585c62d7e14f281b686a6ef40a5f8c10a5900e53...9b40f32c91b0dfdb784200a3fb42536edff9c441): 11 commits ahead and 169 changed paths. Sampled the native target ABI helper in [5a70f35](https://github.com/NeverSight/NeverC/commit/5a70f35), and linked-list constructor lowering and approval in `Lowering.cpp` and `MathSDK.cpp`. The shared helper admits x86-64/AArch64 with 64-bit pointer ABIs rather than assuming ISA width implies pointer width. The linked-list paths distinguish checked constructor defaults from forwarded operands, and the move path requires a matching rvalue reference and an admitted constructor. Looked at affected test and registry paths; did not run the registry or audit the whole compiler. No newly confirmed defect or product fix.
+- Activity: ten open issues and zero open product PRs, unchanged. No issue openings or closures and no product PR openings, merges, or unmerged closures appeared in the sampled search since 2026-11-28T01:00:21Z. The previous documentation-only [#40](https://github.com/NeverSight/NeverC/pull/40) is excluded; reviewed changes reached dev via integration commits. No open product PR review was pending.
+- CI: GitHub listed no workflow run for exact dev `9b40f32c` at sampling. Fixture and inventory changes provide static scope, not observed pass counts. This review ran no builds, tests, benchmarks, repository scripts, or CI dispatches.
+- Suggested priorities: (1) In a separate authorized run, validate accepted x86-64/AArch64 targets and explicit x32/ILP32 rejection through both driver paths. (2) Exercise per-node default evaluation and record move emplacement at both optimization levels, with matching rejection cases. (3) Compare the active registry and retired i686 fixtures to the exact source before drawing coverage conclusions.
+
+
+
 ## Current snapshot — 2026-11-28T01:00:21Z
 
 - Reviewed [cdaef0a0 to 585c62d7](https://github.com/NeverSight/NeverC/compare/cdaef0a0dc7afbd435d1a8b28322ce3879dbb6e2...585c62d7e14f281b686a6ef40a5f8c10a5900e53): eight commits ahead and 132 changed paths in the comparison. Sampled C++ translator `Lowering.cpp`, scalar-comparison validation, and test registration/history diffs for extended linked-list record comparisons. The by-value algorithm callback path requires a matching trivially copyable record and makes a separate caller-owned copy; the expression validator accepts boolean compositions only when the leaves pass field checks. Registry history checks pin the expected original count and select seven named cases. No new confirmed defect or product fix. This was not an all-path compiler audit.
@@ -1733,3 +1742,8 @@ Bounded static review of unordered multiset modifier lowering and documented sup
 ## 2026-11-28 — static review
 
 - 2026-11-28T01:00:21Z: Reviewed linked-list record-comparator lowering and registration history; ten open issues and no open PRs. Exact-profile callback and registry checks remain recommended. No code change or execution in this static review.
+
+
+## 2026-11-29 — static review
+
+- 2026-11-29T00:58:14Z: Reviewed native pointer-ABI admission and linked-list constructor lowering; ten open issues and no open product PRs. Prioritize target-rejection controls and exact constructor cases. No product code change or execution in this static review.
