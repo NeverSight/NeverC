@@ -43,6 +43,12 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.checked_copy_initializer_construction_registered = cls.registered
+        cls.checked_copy_initializer_construction_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.checked_copy_initializer_construction_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_initializer_construction_suffix)
+        cls.checked_copy_initializer_construction_predecessor = cls.adapter.restore_checked_copy_initializer_construction_history(
+            cls.registered, cls.checked_copy_initializer_construction_suffix)
+        cls.registered = cls.checked_copy_initializer_construction_predecessor
         cls.checked_copy_initializer_insert_registered = cls.registered
         cls.checked_copy_initializer_insert_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.checked_copy_initializer_insert_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_initializer_insert_suffix)
@@ -5028,6 +5034,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.checked_copy_initializer_insert_active, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9627)
+
+
+    def test_checked_copy_initializer_construction_registry_preserves_previous_fixture_source(self):
+        self.assertEqual(self.checked_copy_initializer_construction_active + self.checked_copy_initializer_construction_suffix, self.checked_copy_initializer_construction_registered)
+        self.assertEqual(self.adapter.restore_checked_copy_initializer_construction_history(
+            self.checked_copy_initializer_construction_registered, self.checked_copy_initializer_construction_suffix),
+            self.checked_copy_initializer_construction_predecessor)
+
+    def test_checked_copy_initializer_construction_registry_selects_six_checked_programs(self):
+        selected = ['TranslateTest.CoreV2ListInitializerListConstructionCopiesInInputOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInitializerListConstructionCopiesInInputOrderRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListEmptyInitializerConstructionSkipsCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInitializerListConstructionPotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ListCountConstructionNeedsSelectedRecordCopyRejected', 'TranslateTest.CoreV2ListInitializerListConstructionCopiesEachSelectedElement']
+        extractor = module('extract_checked_copy_initializer_construction_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.checked_copy_initializer_construction_active, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9632)
 
 
 if __name__ == '__main__':
