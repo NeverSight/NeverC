@@ -4568,6 +4568,86 @@ def restore_checked_copy_range_assignment_history(source, additions):
     return restored
 
 
+R19_CHECKED_SELECTED_COUNT_ASSIGNMENT_REGISTERED_SHA256 = 'e217ede9c9854d1dd255484b4ab5465200d98ad19b3a61515ac9799036f39e25'
+R19_CHECKED_SELECTED_COUNT_ASSIGNMENT_MAINTAINED_SHA256 = 'eab529ff968c7d645fa7d6a90fce8a936ce49704825f7d95fbf5ec4ad0a30184'
+
+
+def restore_checked_selected_count_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_SELECTED_COUNT_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7489
+    assert sha(source[start:stop]) == '488524a89b0266683f0d970829460cb4f14942424489888706da787e79a769b2'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'a5beae2616b59d4a3a73eac0767442821d9d529867fe465065e772400b46107f'
+    return restored
+
+
+R19_CHECKED_SELECTED_POINTER_ASSIGNMENT_REGISTERED_SHA256 = '80ddd8e1480feed799dd107e0472fb980df139ca6286f52f9e02ee8994082f07'
+R19_CHECKED_SELECTED_POINTER_ASSIGNMENT_MAINTAINED_SHA256 = 'e9ae750d7a2885c6a2377e24abe44f076fc64a134e5606e882c3472ec4116745'
+
+
+def restore_checked_selected_pointer_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_SELECTED_POINTER_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 6668
+    assert sha(source[start:stop]) == '302c39fa2f6e3d36974fe7993d28a0f16fc14e13cfcf8abcc04e4de265a10bab'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ForwardListAssignPointerRangeInvokesSelectedAssignment) {\n  const auto Source = tmpFile("forward-list-range-assign-unbound-source-assignment.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    key = source.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry values[] = {{2}, {3}};\n  std::forward_list<Entry> rows(1, values[0]);\n  rows.assign(values, values + 2);\n  return rows.front().key != 2;\n}\n)r19containers");\n  const auto Output = tmpFile("forward-list-range-assign-unbound-source-assignment.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("forward-list-range-assign-unbound-source-assignment" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ForwardListRangeAssignUnboundSourceAssignmentRejected) {\n  const auto Source = tmpFile("forward-list-range-assign-unbound-source-assignment.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    key = source.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry values[] = {{2}, {3}};\n  std::forward_list<Entry> rows(1, values[0]);\n  rows.assign(values, values + 2);\n  return rows.front().key != 2;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'e217ede9c9854d1dd255484b4ab5465200d98ad19b3a61515ac9799036f39e25'
+    return restored
+
+
+R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_REGISTERED_SHA256 = '94cb5c43220b92f8a7260dbab796424ca6b291dee0aa8781cc06953d7141cc8e'
+R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_MAINTAINED_SHA256 = 'fe4eb33f658444dfb2e395160b626ad03d41d72cba13f364ad9254c06134ed23'
+
+
+def restore_checked_selected_iterator_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8129
+    assert sha(source[start:stop]) == 'd3bcc14bcb18efa99ac009531a2b5dc0bac7e42e1a1001816dcbb1f49bded9f1'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '80ddd8e1480feed799dd107e0472fb980df139ca6286f52f9e02ee8994082f07'
+    return restored
+
+
+R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256 = '3ff94dc6866501cda4b218d3055e7bd9a48f53f2cf19decbfa7230bc645b731c'
+R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256 = '154fadabc4d7a1325b00c464a6ad4cbcd2bc9438504584b680450e5e5dff7074'
+
+
+def restore_checked_selected_wrapper_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7856
+    assert sha(source[start:stop]) == '5ccf47ee0d47c041ca40595ee46633d6816c8ef5f0cf922b4846e8ca15d0fe0d'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '94cb5c43220b92f8a7260dbab796424ca6b291dee0aa8781cc06953d7141cc8e'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4610,6 +4690,34 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_SELECTED_WRAPPER_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_SELECTED_ITERATOR_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_CHECKED_SELECTED_POINTER_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_SELECTED_POINTER_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_SELECTED_POINTER_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_CHECKED_SELECTED_COUNT_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_SELECTED_COUNT_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_SELECTED_COUNT_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_COPY_RANGE_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_COPY_RANGE_ASSIGNMENT_REGISTERED_SHA256:

@@ -27185,7 +27185,8 @@ class FunctionLowering {
   }
   void assignForwardListStorage(Expression Place, const ForwardListInput &Input,
                                  const UtilityForwardListNodeRecord &Info, SourceLocation L,
-                                 const CXXConstructExpr *Construction = nullptr) {
+                                 const CXXConstructExpr *Construction = nullptr,
+                                 const CXXMethodDecl *Assignment = nullptr) {
     auto Output = temporary("ptr:void", L);
     auto Link = temporary(type(A.Context.getPointerType(A.Context.VoidPtrTy), L), L);
     assign(Link, address(forwardListMember(Place, false, L), A.Context.VoidPtrTy, L), L);
@@ -27196,9 +27197,14 @@ class FunctionLowering {
     branch(combineForwardListConditions("&", forwardListHasInput(Input, L), cast(Output, "bool", L), L), Replace, Resize, L);
     label(Replace, L);
     const auto Element = Info.Value->getType();
-    auto Value = forwardListInputValue(forwardListInputReference(Input, Info, L),
-                                       Input.PointerElement, Element, L);
-    assign(forwardListValue(Output, Element, L), std::move(Value), L);
+    auto Reference = forwardListInputReference(Input, Info, L);
+    auto Value = Assignment ? dereference(std::move(Reference), L)
+                            : forwardListInputValue(std::move(Reference), Input.PointerElement, Element, L);
+    auto Target = forwardListValue(Output, Element, L);
+    if (Assignment)
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+    else
+      assign(std::move(Target), std::move(Value), L);
     advanceForwardListInput(Input, Info, L);
     assign(Link, address(forwardListNext(Output, L), A.Context.VoidPtrTy, L), L);
     assign(Output, dereference(Link, L), L);
@@ -27695,7 +27701,8 @@ class FunctionLowering {
       label(Copy, L);
       auto Head = snapshot(forwardListMember(dereference(Operands.front(), L), false, L), L);
       assignForwardListStorage(Place, {std::move(Head), std::nullopt}, Owner->Node, L,
-                               Proof->EmplacedRecordConstruction);
+                               Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       jump(Done, L); label(Done, L);
       return Place;
     }
@@ -27703,24 +27710,28 @@ class FunctionLowering {
         Operation == UtilityForwardListOperation::AssignInitializerListOperator) {
       const auto *Record = Method->getParamDecl(0)->getType()->getAsCXXRecordDecl();
       auto Input = forwardListInitializerInput(dereference(Operands.front(), L), Record, Element, L);
-      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       if (Operation == UtilityForwardListOperation::AssignInitializerListOperator) return Place;
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignCount) {
       auto Count = snapshot(cast(Operands[0], "u64", L), L);
       assignForwardListStorage(Place, {Operands[1], std::move(Count), ForwardListInput::RepeatedValue},
-                               Owner->Node, L, Proof->EmplacedRecordConstruction);
+                               Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignIteratorRange) {
       auto Input = forwardListIteratorInput(Operands[0], Operands[1], L);
-      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignPointerRange) {
       auto Input = forwardListPointerInput(Operands[0], Operands[1], Method->getParamDecl(0)->getType(), L);
-      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                                   Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::Resize ||
@@ -29698,7 +29709,8 @@ class FunctionLowering {
   }
 
   void listAssignValueStorage(Expression Place, const ListAssignmentInput &Input,
-      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr) {
+      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr,
+      const CXXMethodDecl *Assignment = nullptr) {
     auto Output = temporary("ptr:void", L);
     assign(Output, listMember(Place, "nct_list_next", L), L);
     auto OutputEnd = snapshot(listSentinel(Place, L), L);
@@ -29710,9 +29722,13 @@ class FunctionLowering {
     label(Store, L);
     const auto Element = Info.Value->getType();
     auto Value = dereference(listAssignmentReference(Input, Element, L), L);
-    if (!Input.PointerElement.isNull() && !A.Context.hasSameType(Input.PointerElement, Element))
+    if (!Assignment && !Input.PointerElement.isNull() && !A.Context.hasSameType(Input.PointerElement, Element))
       Value = cast(std::move(Value), type(Element, L), L);
-    assign(listValue(Output, Element, false, L), std::move(Value), L);
+    auto Target = listValue(Output, Element, false, L);
+    if (Assignment)
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+    else
+      assign(std::move(Target), std::move(Value), L);
     advanceListAssignmentInput(Input, L);
     assign(Output, snapshot(listLink(Output, false, L), L), L);
     jump(CheckInput, L);
@@ -29850,7 +29866,8 @@ class FunctionLowering {
         label(Copy, L);
         auto Input = listAssignmentInput(listMember(Source, "nct_list_next", L),
                                          listSentinel(Source, L, true), {}, L);
-        listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+        listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
         jump(Done, L); label(Done, L);
       } else {
         destroyListStorage(Place, Owner->Node, L);
@@ -29998,18 +30015,21 @@ class FunctionLowering {
     if (Operation == UtilityListOperation::AssignInitializer) {
       const auto Parameter = Method->getParamDecl(0)->getType();
       const auto Input = listInitializerInput(Operands[0], Parameter, Element, L);
-      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                             Proof->SelectedRecordAssignment);
       return AssignmentSyntax ? Place : Expression{};
     }
     if (Operation == UtilityListOperation::AssignRange) {
       const auto Parameter = Method->getParamDecl(0)->getType();
       const auto Input = listRangeInput(Operands[0], Operands[1], Parameter, L);
-      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                                   Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityListOperation::AssignCount) {
       const auto Input = listRepeatedInput(Operands[0], Operands[1], L);
-      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                            Proof->SelectedRecordAssignment);
       return Expression{};
     }
     if (Operation == UtilityListOperation::Resize || Operation == UtilityListOperation::ResizeFill) {
