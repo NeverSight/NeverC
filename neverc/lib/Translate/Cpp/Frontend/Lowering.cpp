@@ -27701,7 +27701,8 @@ class FunctionLowering {
       label(Copy, L);
       auto Head = snapshot(forwardListMember(dereference(Operands.front(), L), false, L), L);
       assignForwardListStorage(Place, {std::move(Head), std::nullopt}, Owner->Node, L,
-                               Proof->EmplacedRecordConstruction);
+                               Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       jump(Done, L); label(Done, L);
       return Place;
     }
@@ -27709,7 +27710,8 @@ class FunctionLowering {
         Operation == UtilityForwardListOperation::AssignInitializerListOperator) {
       const auto *Record = Method->getParamDecl(0)->getType()->getAsCXXRecordDecl();
       auto Input = forwardListInitializerInput(dereference(Operands.front(), L), Record, Element, L);
-      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      assignForwardListStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
       if (Operation == UtilityForwardListOperation::AssignInitializerListOperator) return Place;
       return Expression{};
     }
@@ -29864,7 +29866,8 @@ class FunctionLowering {
         label(Copy, L);
         auto Input = listAssignmentInput(listMember(Source, "nct_list_next", L),
                                          listSentinel(Source, L, true), {}, L);
-        listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+        listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                               Proof->SelectedRecordAssignment);
         jump(Done, L); label(Done, L);
       } else {
         destroyListStorage(Place, Owner->Node, L);
@@ -30012,7 +30015,8 @@ class FunctionLowering {
     if (Operation == UtilityListOperation::AssignInitializer) {
       const auto Parameter = Method->getParamDecl(0)->getType();
       const auto Input = listInitializerInput(Operands[0], Parameter, Element, L);
-      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction,
+                             Proof->SelectedRecordAssignment);
       return AssignmentSyntax ? Place : Expression{};
     }
     if (Operation == UtilityListOperation::AssignRange) {
