@@ -54202,7 +54202,7 @@ bool linkedListNodeConstructor(const CXXConstructorDecl *Constructor) {
     return true;
   if (!Constructor || !Constructor->isUserProvided() || Constructor->isTrivial() ||
       Constructor->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
-      !defaultedMoveConstructor(Constructor))
+      !defaultedCopyOrMoveConstructor(Constructor))
     return false;
   return llvm::any_of(Constructor->redecls(), [](const FunctionDecl *D) {
     return D->isExplicitlyDefaulted() && D->getDeclContext() != D->getLexicalDeclContext();
@@ -55012,7 +55012,12 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
   const bool DefaultedDefault = linkedListTrivialDefaultConstructor(Constructor);
-  const bool DefaultedTransfer = linkedListTrivialDefaultedMove(Constructor) ||
+  const auto *Prototype = Method->getType()->getAs<FunctionProtoType>();
+  const bool DefaultedAssignment = Method->isCopyAssignmentOperator() &&
+      Method->isExplicitlyDefaulted() && !Method->isUserProvided() && Method->isTrivial() &&
+      Method->getAccess() == AS_public && defaultedCopyAssignment(Method) && Prototype &&
+      !isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) && Prototype->isNothrow();
+  const bool DefaultedTransfer = DefaultedAssignment || linkedListTrivialDefaultedMove(Constructor) ||
       (Constructor && Constructor->isCopyConstructor() && Constructor->isDefaulted() &&
        !Constructor->isUserProvided() && Constructor->isTrivial());
   if (!(Constructor || Destructor || Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator()) ||
