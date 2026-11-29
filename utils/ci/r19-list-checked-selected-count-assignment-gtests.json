@@ -109,7 +109,7 @@
     "TranslateTest.CoreV2ForwardListAssignPointerRangeInvokesSelectedAssignment",
     "TranslateTest.CoreV2ListCountAssignPotentiallyThrowingSelectedAssignmentRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9661,
   "current_python_registry_tests": 414,
   "registered_source_sha256": "e217ede9c9854d1dd255484b4ab5465200d98ad19b3a61515ac9799036f39e25",
@@ -130,5 +130,7 @@
   },
   "native_reference_authentication_sha256": "dadda0c34a468f03a4c1e39727a3c4867c2ceb0e57214f2902b29db668df46b8",
   "planned_generated_c23_executions": 10,
-  "native_reference_selected_executions": 10
+  "native_reference_selected_executions": 10,
+  "selected_pointer_assignment_promotion_source_proof_sha256": "bb30fc9cc92c63fe2c297583113f1aeb037bb166600d5f11114a930528f887f8",
+  "selected_pointer_assignment_promotion_native_proof_sha256": "749e8b9f11dec3c5229e1dd504548aead46702dfb1b0c16a284a3532f5ce5bf5"
 }
