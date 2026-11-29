@@ -23,17 +23,17 @@
       "source_sha256": "6e1382df86890162963826337aac2266a3035a11e70cdaa517b5ba1f427a1d6d",
       "original_case_source_sha256": "6e1382df86890162963826337aac2266a3035a11e70cdaa517b5ba1f427a1d6d",
       "gtest_body_sha256": "d85143dfe018145e01fc13507e4857a08e95ddb110b8811a65c70017090b5080"
+    },
+    {
+      "name": "list-push-record-custom-move-needs-selected-construction",
+      "formal_test_name": "TranslateTest.CoreV2ListPushBackConstructsAnElementWithCustomMove",
+      "expected": "accept",
+      "source_sha256": "feaea9a24fd914d803fbb5919c2e56fd3b35d4600c4c7dd5711c8494eb479611",
+      "original_case_source_sha256": "feaea9a24fd914d803fbb5919c2e56fd3b35d4600c4c7dd5711c8494eb479611",
+      "gtest_body_sha256": "ed2f1ad09cf39aa256e4f7587d402efb406912811e8c342474e35a26fc4f2ebd"
     }
   ],
   "negative_cases": [
-    {
-      "name": "list-push-record-custom-move-needs-selected-construction",
-      "formal_test_name": "TranslateTest.CoreV2ListPushRecordCustomMoveNeedsSelectedConstructionRejected",
-      "expected": "reject",
-      "source_sha256": "feaea9a24fd914d803fbb5919c2e56fd3b35d4600c4c7dd5711c8494eb479611",
-      "original_case_source_sha256": "feaea9a24fd914d803fbb5919c2e56fd3b35d4600c4c7dd5711c8494eb479611",
-      "gtest_body_sha256": "4ec21f07d91fa5392693ad7b17114c99df4b20faf5cfdd17a617dcc617c40c34"
-    },
     {
       "name": "forward-list-emplace-potentially-throwing-record-move",
       "formal_test_name": "TranslateTest.CoreV2ForwardListEmplacePotentiallyThrowingRecordMoveRejected",
@@ -71,9 +71,9 @@
     {
       "name": "list-push-record-custom-move-needs-selected-construction",
       "section": "list",
-      "expected": "reject",
+      "expected": "accept",
       "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(1) {}\n  Entry(const Entry&) = default;\n  Entry(Entry&& source) noexcept : key(source.key + 2) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.push_back(static_cast<Entry&&>(rows.front()));\n  return rows.back().key != 3;\n}\n",
-      "kind": "cpp17-negative",
+      "kind": "cpp17-operation",
       "source_sha256": "feaea9a24fd914d803fbb5919c2e56fd3b35d4600c4c7dd5711c8494eb479611"
     },
     {
@@ -89,7 +89,7 @@
     "TranslateTest.CoreV2ListEmplaceBackCallsSelectedRecordMoveRunAtBothOptimizations",
     "TranslateTest.CoreV2ForwardListEmplaceAfterCallsSelectedRecordMoveRunAtBothOptimizations",
     "TranslateTest.CoreV2ListFillCallsTrivialDefaultedCopyWithCustomMoveRunAtBothOptimizations",
-    "TranslateTest.CoreV2ListPushRecordCustomMoveNeedsSelectedConstructionRejected",
+    "TranslateTest.CoreV2ListPushBackConstructsAnElementWithCustomMove",
     "TranslateTest.CoreV2ForwardListEmplacePotentiallyThrowingRecordMoveRejected"
   ],
   "source_proof_gate_pending": false,
@@ -111,5 +111,9 @@
     "forward-list-emplace-after-calls-selected-record-move": "5210cb2c1ee4bbb02eb2459ff963c87bab349ddb967c8f20fcfb599f63b9e4af",
     "list-fill-calls-trivial-defaulted-copy-with-custom-move": "6e1382df86890162963826337aac2266a3035a11e70cdaa517b5ba1f427a1d6d"
   },
-  "native_reference_authentication_sha256": "f11c594f1f86a9a99dcf7e503b11bc7494a3209ef5cc8773d5d7ccf441111afe"
+  "native_reference_authentication_sha256": "f11c594f1f86a9a99dcf7e503b11bc7494a3209ef5cc8773d5d7ccf441111afe",
+  "planned_generated_c23_executions": 8,
+  "native_reference_selected_executions": 8,
+  "move_insert_promotion_source_proof_sha256": "854c1521dae5fb40be923ff79188052fef7d0d5b7f13b56466798830c7312603",
+  "move_insert_promotion_native_proof_sha256": "4cfd539b83f4159b30f0b422792d59c14bbd207ed7966e4ff296c6dca7d69658"
 }

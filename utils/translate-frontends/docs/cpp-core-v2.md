@@ -18837,3 +18837,10 @@ Each new node evaluates the selected expression after allocation.
 Emplacing the same record as an rvalue can invoke its source-owned
 nothrow move constructor directly in the node. Checked trivial
 defaulted copy construction remains available for fill operations.
+
+## Move and copy insertion in linked lists
+
+Checked single-element pushes and inserts can move an exact record
+type directly into a new node. A checked source-owned, nothrow
+copy constructor taking a const reference can construct the new node
+from an aliased lvalue. Emplacement preserves that reference as well.
