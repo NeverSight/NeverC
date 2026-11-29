@@ -27027,9 +27027,18 @@ class FunctionLowering {
         Args.push_back(snapshot(argument(Default, Parameter), L));
       }
     }
-    chargeCall(Args, L);
-    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Constructor)},
-                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+    if (Constructor->isMoveConstructor() && Constructor->isTrivial() &&
+        defaultedCopyOrMoveConstructor(Constructor)) {
+      if (!Construction || Operands.size() != 1 || Args.size() != 2)
+        reject(L, "linked-list move construction", "The selected trivial move requires one element reference.");
+      auto Destination = dereference(std::move(*Args[0].getAsObject()), L);
+      auto Source = dereference(std::move(*Args[1].getAsObject()), L);
+      assign(std::move(Destination), std::move(Source), L);
+    } else {
+      chargeCall(Args, L);
+      Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Constructor)},
+                                  {"args", std::move(Args)}, {"loc", A.loc(L)}});
+    }
     endFullExpression();
   }
   Expression forwardListCreateNode(std::optional<Expression> ValueReference, Expression Next,
