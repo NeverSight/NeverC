@@ -1334,3 +1334,10 @@ six 64-bit targets. Each scope also passed its 750-request original
 source regression. Linux x86-64 verified the combined result through
 1,844 formal tests and 1,313 native and generated C23 comparisons at
 each of O0 and O2.
+
+## R19 Linked-list fill and range construction
+
+The two source proofs passed 10,470 and 10,506 requests across six
+64-bit targets. The 750-request original regression passed for each
+scope. Linux x86-64 passed 1,855 formal tests with 1,321 matching
+generated C23 and native C++ executions at each of O0 and O2.

@@ -18873,3 +18873,10 @@ elements into new nodes using the checked copy constructor. Empty ranges
 return the supplied position. Nonempty insertion returns the first new
 node for list and the last new node for forward_list. Initializer-list
 construction copies each element in order into the new owner.
+
+## Checked linked-list fill, range and owner-copy construction
+
+Counted fill construction copies the supplied value into each new node.
+Pointer-range and iterator-range construction copy the selected elements
+in order. Copying the container constructs independent nodes. A zero
+count or empty range constructs no elements.

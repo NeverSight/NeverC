@@ -4488,6 +4488,46 @@ def restore_checked_copy_initializer_construction_history(source, additions):
     return restored
 
 
+R19_CHECKED_COPY_COUNT_CONSTRUCTION_REGISTERED_SHA256 = '4aa792d2238cd06b73a6bce761e4649a784931ddf9bfee39cafef8c0c5e9d174'
+R19_CHECKED_COPY_COUNT_CONSTRUCTION_MAINTAINED_SHA256 = 'd86d667ecb82795060aac37090e34b84950b87949874981475ce13392e1bc807'
+
+
+def restore_checked_copy_count_construction_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_COUNT_CONSTRUCTION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5720
+    assert sha(source[start:stop]) == 'ec11edfe64cec485d15e62a5e854a219e5d7197238f0cb04e873222c3d6633af'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ListCountConstructionCopiesEachSelectedElement) {\n  const auto Source = tmpFile("list-count-construction-needs-selected-record-copy.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) noexcept : value(source.value + 2) {}\n};\nint main() {\n  Entry source;\n  std::list<Entry> rows(2, source);\n  return rows.front().value != 6;\n}\n)r19containers");\n  const auto Output = tmpFile("list-count-construction-needs-selected-record-copy.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("list-count-construction-needs-selected-record-copy" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ListCountConstructionNeedsSelectedRecordCopyRejected) {\n  const auto Source = tmpFile("list-count-construction-needs-selected-record-copy.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) noexcept : value(source.value + 2) {}\n};\nint main() {\n  Entry source;\n  std::list<Entry> rows(2, source);\n  return rows.front().value != 6;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '456edc5f1b1504019699030c44707d6ece5ca554dbc0088243ed9adf70dbfd04'
+    return restored
+
+
+R19_CHECKED_COPY_RANGE_CONSTRUCTION_REGISTERED_SHA256 = 'effa3dd9fefc7c5e095fc932b83d3a81c38d6801f5372d949a68fb3cb1e2b404'
+R19_CHECKED_COPY_RANGE_CONSTRUCTION_MAINTAINED_SHA256 = '67e0d5a83f13813f096b4cc6088c7c670b0ba5f781ebdeb9e3b1ef1a18d4b672'
+
+
+def restore_checked_copy_range_construction_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_RANGE_CONSTRUCTION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7876
+    assert sha(source[start:stop]) == '3f91eed2bb39fa207de4a636dcb0db5f5066ae6268488e68301617c3df43f3ce'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '4aa792d2238cd06b73a6bce761e4649a784931ddf9bfee39cafef8c0c5e9d174'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4530,6 +4570,20 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_COPY_RANGE_CONSTRUCTION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_RANGE_CONSTRUCTION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_RANGE_CONSTRUCTION_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_CHECKED_COPY_COUNT_CONSTRUCTION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_COUNT_CONSTRUCTION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_COUNT_CONSTRUCTION_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_COPY_INITIALIZER_CONSTRUCTION_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_COPY_INITIALIZER_CONSTRUCTION_REGISTERED_SHA256:

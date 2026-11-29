@@ -420880,7 +420880,7 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2ListCountConstructionNeedsSelectedRecordCopyRejected) {
+TEST_F(TranslateTest, CoreV2ListCountConstructionCopiesEachSelectedElement) {
   const auto Source = tmpFile("list-count-construction-needs-selected-record-copy.cpp");
   writeFile(Source, R"r19containers(#include <list>
 struct Entry {
@@ -420892,6 +420892,330 @@ int main() {
   Entry source;
   std::list<Entry> rows(2, source);
   return rows.front().value != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("list-count-construction-needs-selected-record-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-count-construction-needs-selected-record-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListCountConstructionEvaluatesCountOnceAndCopiesInOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-count-construction-evaluates-count-once-and-copies-in-order.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+int evaluations;
+struct Entry {
+  int key;
+  Entry() noexcept : key(7) {}
+  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}
+};
+int main() {
+  Entry source;
+  std::list<Entry> rows(2 + ++evaluations, source);
+  auto item = rows.begin();
+  if (evaluations != 1 || copies != 3 || rows.size() != 3 || source.key != 7) return 1;
+  if (item->key != 8 || (++item)->key != 9 || (++item)->key != 10) return 2;
+  return ++item != rows.end();
+}
+)r19containers");
+  const auto Output = tmpFile("list-count-construction-evaluates-count-once-and-copies-in-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-count-construction-evaluates-count-once-and-copies-in-order" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListCountConstructionReadsBoundSourceForEachCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-count-construction-reads-bound-source-for-each-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+int* original;
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry& source) noexcept : key(source.key + 2) {
+    ++copies;
+    ++*original;
+  }
+};
+int main() {
+  Entry source;
+  original = &source.key;
+  std::forward_list<Entry> rows(3, source);
+  auto item = rows.begin();
+  if (copies != 3 || source.key != 6) return 1;
+  if (item->key != 5 || (++item)->key != 6 || (++item)->key != 7) return 2;
+  return ++item != rows.end();
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-count-construction-reads-bound-source-for-each-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-count-construction-reads-bound-source-for-each-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListZeroCountConstructionSkipsSelectedCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-zero-count-construction-skips-selected-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+#include <list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry& source) noexcept : key(source.key) { ++copies; }
+};
+int main() {
+  const Entry source;
+  std::list<Entry> rows(0, source);
+  std::forward_list<Entry> forward(0, source);
+  return copies != 0 || !rows.empty() || !forward.empty();
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-zero-count-construction-skips-selected-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-zero-count-construction-skips-selected-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListCountConstructionPotentiallyThrowingCopyRejected) {
+  const auto Source = tmpFile("list-count-construction-potentially-throwing-copy.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry& source) : key(source.key + 1) {}
+};
+int main() {
+  Entry source;
+  std::list<Entry> rows(2, source);
+  return rows.front().key != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListCountConstructionPotentiallyThrowingCopyRejected) {
+  const auto Source = tmpFile("forward-list-count-construction-potentially-throwing-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry& source) : key(source.key + 1) {}
+};
+int main() {
+  Entry source;
+  std::forward_list<Entry> rows(2, source);
+  return rows.front().key != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ListPointerRangeAndOwnerCopySelectEachElementRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-pointer-range-and-owner-copy-select-each-element.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(3) {}
+  Entry(const Entry& source) noexcept : key(source.key * 10 + ++copies) {}
+};
+int main() {
+  Entry values[2];
+  values[1].key = 5;
+  std::list<Entry> source(values, values + 2);
+  const std::list<Entry>& view = source;
+  std::list<Entry> copied(view);
+  std::list<Entry> empty(values, values);
+  if (copies != 4 || !empty.empty() || source.size() != 2 || copied.size() != 2) return 1;
+  if (source.front().key != 31 || source.back().key != 52) return 2;
+  return copied.front().key != 313 || copied.back().key != 524 ||
+      values[0].key != 3 || values[1].key != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("list-pointer-range-and-owner-copy-select-each-element.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-pointer-range-and-owner-copy-select-each-element" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListConstPointerRangeAndOwnerCopyKeepOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-const-pointer-range-and-owner-copy-keep-order.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(4) {}
+  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}
+};
+int main() {
+  const Entry values[2];
+  const std::forward_list<Entry> source(values, values + 2);
+  std::forward_list<Entry> copied(source);
+  std::forward_list<Entry> empty(values, values);
+  auto row = copied.begin();
+  if (copies != 4 || !empty.empty() || row->key != 8) return 1;
+  if ((++row)->key != 10 || ++row != copied.end()) return 2;
+  return source.front().key != 5 || values[1].key != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-const-pointer-range-and-owner-copy-keep-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-const-pointer-range-and-owner-copy-keep-order" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListMutableAndConstIteratorRangeConstructionRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-mutable-and-const-iterator-range-construction.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(7) {}
+  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}
+};
+int main() {
+  std::list<Entry> source(2);
+  source.back().key = 10;
+  const std::list<Entry>& view = source;
+  std::list<Entry> first(source.begin(), source.end());
+  std::list<Entry> second(view.begin(), view.end());
+  if (copies != 4 || first.size() != 2 || second.size() != 2) return 1;
+  if (first.front().key != 8 || first.back().key != 12) return 2;
+  return second.front().key != 10 || second.back().key != 14 ||
+      source.front().key != 7 || source.back().key != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("list-mutable-and-const-iterator-range-construction.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-mutable-and-const-iterator-range-construction" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListIteratorRangeConstructionKeepsBothEndsRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-iterator-range-construction-keeps-both-ends.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+struct Entry {
+  int key;
+  Entry() noexcept : key(6) {}
+  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}
+};
+int main() {
+  std::forward_list<Entry> source(2);
+  auto tail = source.begin();
+  (++tail)->key = 9;
+  const std::forward_list<Entry>& view = source;
+  std::forward_list<Entry> first(source.begin(), source.end());
+  std::forward_list<Entry> second(view.begin(), view.end());
+  auto a = first.begin();
+  auto b = second.begin();
+  if (copies != 4 || a->key != 7 || b->key != 9) return 1;
+  if ((++a)->key != 11 || (++b)->key != 13) return 2;
+  return ++a != first.end() || ++b != second.end() || source.front().key != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-iterator-range-construction-keeps-both-ends.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-iterator-range-construction-keeps-both-ends" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListRangeConstructionPotentiallyThrowingCopyRejected) {
+  const auto Source = tmpFile("list-range-construction-potentially-throwing-copy.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(4) {}
+  Entry(const Entry& source) : key(source.key + 1) {}
+};
+int main() {
+  Entry source[2];
+  std::list<Entry> rows(source, source + 2);
+  return rows.front().key != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListRangeConstructionMutableCopyOverloadRejected) {
+  const auto Source = tmpFile("forward-list-range-construction-mutable-copy-overload.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Entry {
+  int key;
+  Entry() noexcept : key(4) {}
+  Entry(Entry& source) noexcept : key(source.key + 2) {}
+  Entry(const Entry& source) noexcept : key(source.key + 1) {}
+};
+int main() {
+  Entry source[2];
+  std::forward_list<Entry> rows(source, source + 2);
+  return rows.front().key != 6;
 }
 )r19containers");
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
