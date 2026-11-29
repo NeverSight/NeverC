@@ -56950,6 +56950,9 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
     const auto Cursor = Method->getParamDecl(1)->getType();
     if (const auto Iterator = approvedUtilityForwardListIteratorRecord(S, SM, forwardListRecordType(Cursor), Context))
       Emplacement.RangeReference = linkedListRangeCopyReference(Element, Iterator->Const, Context);
+  } else if (*Operation == UtilityForwardListOperation::InsertAfterInitializerList) {
+    // The authenticated initializer-list carrier exposes const element lvalues.
+    Emplacement.RangeReference = linkedListRangeCopyReference(Element, true, Context);
   }
   const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.RangeReference.isNull();
   const bool EmplaceRecord = ForwardedRecord || (Emplace && Element->isRecordType() &&
@@ -58366,6 +58369,9 @@ std::optional<UtilityListCall> approvedUtilityListCall(
       Emplacement.RangeReference = linkedListPointerRangeCopyReference(Method, Element, Context);
     else if (const auto Iterator = approvedUtilityListIteratorRecord(S, SM, listRecordType(Cursor), Context))
       Emplacement.RangeReference = linkedListRangeCopyReference(Element, Iterator->Const, Context);
+  } else if (*Operation == UtilityListOperation::InsertInitializer) {
+    // The authenticated initializer-list carrier exposes const element lvalues.
+    Emplacement.RangeReference = linkedListRangeCopyReference(Element, true, Context);
   }
   const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.RangeReference.isNull();
   const bool EmplaceRecord = ForwardedRecord || (Emplace && Element->isRecordType() &&
