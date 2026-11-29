@@ -27184,7 +27184,8 @@ class FunctionLowering {
     return cast(binary(Operation, std::move(LeftValue), std::move(RightValue), "int", L), "bool", L);
   }
   void assignForwardListStorage(Expression Place, const ForwardListInput &Input,
-                                 const UtilityForwardListNodeRecord &Info, SourceLocation L) {
+                                 const UtilityForwardListNodeRecord &Info, SourceLocation L,
+                                 const CXXConstructExpr *Construction = nullptr) {
     auto Output = temporary("ptr:void", L);
     auto Link = temporary(type(A.Context.getPointerType(A.Context.VoidPtrTy), L), L);
     assign(Link, address(forwardListMember(Place, false, L), A.Context.VoidPtrTy, L), L);
@@ -27204,7 +27205,7 @@ class FunctionLowering {
     jump(Check, L); label(Resize, L);
     branch(forwardListHasInput(Input, L), Grow, Shrink, L);
     label(Grow, L);
-    insertForwardListChain(dereference(Link, L), Input, Info, L);
+    insertForwardListChain(dereference(Link, L), Input, Info, L, std::nullopt, Construction);
     jump(Done, L); label(Shrink, L);
     // Range erasure unlinks the suffix before releasing it.
     initializeZero(dereference(Link, L), A.Context.VoidPtrTy, L);
@@ -27707,7 +27708,8 @@ class FunctionLowering {
     }
     if (Operation == UtilityForwardListOperation::AssignCount) {
       auto Count = snapshot(cast(Operands[0], "u64", L), L);
-      assignForwardListStorage(Place, {Operands[1], std::move(Count), ForwardListInput::RepeatedValue}, Owner->Node, L);
+      assignForwardListStorage(Place, {Operands[1], std::move(Count), ForwardListInput::RepeatedValue},
+                               Owner->Node, L, Proof->EmplacedRecordConstruction);
       return Expression{};
     }
     if (Operation == UtilityForwardListOperation::AssignIteratorRange) {
@@ -29695,13 +29697,13 @@ class FunctionLowering {
   }
 
   void listAssignValueStorage(Expression Place, const ListAssignmentInput &Input,
-      const UtilityListNodeRecord &Info, SourceLocation L) {
+      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr) {
     auto Output = temporary("ptr:void", L);
     assign(Output, listMember(Place, "nct_list_next", L), L);
     auto OutputEnd = snapshot(listSentinel(Place, L), L);
     const auto CheckInput = labelName(), CheckOutput = labelName(), Store = labelName(), Erase = labelName(), Append = labelName(), Done = labelName();
     jump(CheckInput, L); label(CheckInput, L);
-    branch(binary("!=", Input.Current, Input.End, "bool", L), CheckOutput, Erase, L);
+    branch(listInputHasNext(Input, L), CheckOutput, Erase, L);
     label(CheckOutput, L);
     branch(binary("!=", Output, OutputEnd, "bool", L), Store, Append, L);
     label(Store, L);
@@ -29717,7 +29719,7 @@ class FunctionLowering {
     listEraseRange(Place, Output, OutputEnd, Info, L);
     jump(Done, L);
     label(Append, L);
-    listInsertInputStorage(Place, OutputEnd, Input, Info, L);
+    listInsertInputStorage(Place, OutputEnd, Input, Info, L, Construction);
     jump(Done, L); label(Done, L);
   }
 
@@ -29766,31 +29768,6 @@ class FunctionLowering {
     jump(Done, L);
     label(Done, L);
     return Invert ? binary("==", Result, boolean(false, L), "bool", L) : Result;
-  }
-
-  void listAssignCount(Expression Place, Expression Count, Expression Value,
-                       const UtilityListNodeRecord &Info, SourceLocation L) {
-    const auto Size = type(A.Context.getSizeType(), L);
-    const auto Element = Info.Value->getType();
-    auto Target = snapshot(Count, L);
-    auto Remaining = temporary(Size, L);
-    assign(Remaining, Target, L);
-    auto Current = temporary("ptr:void", L);
-    assign(Current, listMember(Place, "nct_list_next", L), L);
-    auto End = snapshot(listSentinel(Place, L), L);
-    const auto Check = labelName(), CheckEnd = labelName(), Store = labelName(), Resize = labelName();
-    jump(Check, L);
-    label(Check, L);
-    branch(binary("!=", Remaining, quantity(0, Size, L), "bool", L), CheckEnd, Resize, L);
-    label(CheckEnd, L);
-    branch(binary("!=", Current, End, "bool", L), Store, Resize, L);
-    label(Store, L);
-    assign(listValue(Current, Element, false, L), dereference(Value, L), L);
-    assign(Current, snapshot(listLink(Current, false, L), L), L);
-    assign(Remaining, binary("-", Remaining, quantity(1, Size, L), Size, L), L);
-    jump(Check, L);
-    label(Resize, L);
-    listResizeValueStorage(Place, Target, std::move(Value), Info, L);
   }
 
   Expression utilityListOperation(const CallExpr *Call) {
@@ -30030,7 +30007,8 @@ class FunctionLowering {
       return Expression{};
     }
     if (Operation == UtilityListOperation::AssignCount) {
-      listAssignCount(Place, Operands[0], Operands[1], Owner->Node, L);
+      const auto Input = listRepeatedInput(Operands[0], Operands[1], L);
+      listAssignValueStorage(Place, Input, Owner->Node, L, Proof->EmplacedRecordConstruction);
       return Expression{};
     }
     if (Operation == UtilityListOperation::Resize || Operation == UtilityListOperation::ResizeFill) {
