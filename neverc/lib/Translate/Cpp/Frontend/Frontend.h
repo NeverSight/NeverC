@@ -4039,7 +4039,8 @@ struct UtilityForwardListCall {
 };
 std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruction(
     const State &S, const clang::SourceManager &SM,
-    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context,
+    const clang::CXXConstructExpr **ElementConstruction = nullptr);
 bool approvedUtilityForwardListDestructor(const State &S, const clang::SourceManager &SM,
     const clang::CXXDestructorDecl *Destructor, const clang::ASTContext &Context);
 std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
@@ -4093,7 +4094,8 @@ struct UtilityListCall {
 };
 std::optional<UtilityListConstruction> approvedUtilityListConstruction(
     const State &S, const clang::SourceManager &SM,
-    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context,
+    const clang::CXXConstructExpr **ElementConstruction = nullptr);
 bool approvedUtilityListDestructor(const State &S, const clang::SourceManager &SM,
     const clang::CXXDestructorDecl *Destructor, const clang::ASTContext &Context);
 std::optional<UtilityListCall> approvedUtilityListCall(

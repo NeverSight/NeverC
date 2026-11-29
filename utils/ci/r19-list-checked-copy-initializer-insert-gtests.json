@@ -1,0 +1,119 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-insert-initializer-list-copies-in-input-order",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertInitializerListCopiesInInputOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0566996654ddf9f79f9a87da740bdac5d9009b245c6665827f202f771370664b",
+      "original_case_source_sha256": "0566996654ddf9f79f9a87da740bdac5d9009b245c6665827f202f771370664b",
+      "gtest_body_sha256": "e13cc41f43e4edc5febad0e5508b4759d6004d3fcdd05fbe817b3d9dbfb61792"
+    },
+    {
+      "name": "forward-list-insert-initializer-list-returns-last-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInsertInitializerListReturnsLastCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "be881b14037a024856b298d50d69b93418b873a349af1a4027115236db117741",
+      "original_case_source_sha256": "be881b14037a024856b298d50d69b93418b873a349af1a4027115236db117741",
+      "gtest_body_sha256": "d2ced6caa7f1f1c676cc34b212bd4ca0f4157d839c931ffb34e273d4bc46934c"
+    },
+    {
+      "name": "linked-list-empty-initializer-insert-retains-position",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListEmptyInitializerInsertRetainsPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "eb0a1f64e748a1ef5aa45b4465d5be01f866797cec203b92e94bf032efd6f192",
+      "original_case_source_sha256": "eb0a1f64e748a1ef5aa45b4465d5be01f866797cec203b92e94bf032efd6f192",
+      "gtest_body_sha256": "7a7c585b2ceb93eab8712503db855c6ca805414ab61f1dfc60d13fc5ce169fa1"
+    },
+    {
+      "name": "list-initializer-list-construction-needs-selected-record-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListInitializerListConstructionCopiesEachSelectedElement",
+      "expected": "accept",
+      "source_sha256": "076b7879cc0c7cb7ef1e28134ab93ee676b43b24e8cf0878c7b534d4e2704ae1",
+      "original_case_source_sha256": "076b7879cc0c7cb7ef1e28134ab93ee676b43b24e8cf0878c7b534d4e2704ae1",
+      "gtest_body_sha256": "fbb8611e28f995e67d70b792863dbec111642e1455840947314fbb01e5efe82b"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "forward-list-insert-initializer-list-potentially-throwing-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInsertInitializerListPotentiallyThrowingCopyRejected",
+      "expected": "reject",
+      "source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba",
+      "original_case_source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba",
+      "gtest_body_sha256": "40b14959187de073a31fd1585ecb37085fefd804b2dcf4d904f408af3c67d9b2"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-insert-initializer-list-copies-in-input-order",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nstruct Entry {\n  int value;\n  Entry() noexcept : value(1) {}\n  explicit Entry(int n) noexcept : value(n) {}\n  Entry(const Entry& source) noexcept : value(source.value * 10 + ++copies) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  auto old = rows.begin();\n  auto first = rows.insert(old, {Entry(3), Entry(5)});\n  if (copies != 2 || rows.size() != 3 || first != rows.begin() || first->value != 31) return 1;\n  if ((++first)->value != 52) return 2;\n  return ++first != old || old->value != 1;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "0566996654ddf9f79f9a87da740bdac5d9009b245c6665827f202f771370664b"
+    },
+    {
+      "name": "forward-list-insert-initializer-list-returns-last-copy",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nstruct Entry {\n  int value;\n  Entry() noexcept : value(2) {}\n  explicit Entry(int n) noexcept : value(n) {}\n  Entry(const Entry& source) noexcept : value(source.value + ++copies) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  auto old = rows.begin();\n  auto last = rows.insert_after(rows.before_begin(), {Entry(4), Entry(6)});\n  auto first = rows.begin();\n  if (copies != 2 || first->value != 5 || last->value != 8) return 1;\n  if (++first != last) return 2;\n  return ++last != old || old->value != 2;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "be881b14037a024856b298d50d69b93418b873a349af1a4027115236db117741"
+    },
+    {
+      "name": "linked-list-empty-initializer-insert-retains-position",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <initializer_list>\n#include <forward_list>\n#include <list>\nint copies;\nstruct Entry {\n  int value;\n  Entry() noexcept : value(6) {}\n  Entry(const Entry& source) noexcept : value(source.value) { ++copies; }\n};\nint main() {\n  std::initializer_list<Entry> empty;\n  std::list<Entry> rows(1);\n  auto next = rows.begin();\n  if (rows.insert(next, empty) != next || rows.size() != 1) return 1;\n  std::forward_list<Entry> forward(1);\n  auto before = forward.before_begin();\n  if (forward.insert_after(before, empty) != before) return 2;\n  auto first = forward.begin();\n  return copies != 0 || first->value != 6 || ++first != forward.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "eb0a1f64e748a1ef5aa45b4465d5be01f866797cec203b92e94bf032efd6f192"
+    },
+    {
+      "name": "forward-list-insert-initializer-list-potentially-throwing-copy",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) : value(source.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows;\n  return rows.insert_after(rows.before_begin(), {Entry(), Entry()})->value != 6;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba"
+    },
+    {
+      "name": "list-initializer-list-construction-needs-selected-record-copy",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) noexcept : value(source.value + 2) {}\n};\nint main() {\n  std::list<Entry> rows{Entry(), Entry()};\n  return rows.front().value != 6;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "076b7879cc0c7cb7ef1e28134ab93ee676b43b24e8cf0878c7b534d4e2704ae1"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListInsertInitializerListCopiesInInputOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListInsertInitializerListReturnsLastCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListEmptyInitializerInsertRetainsPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListInitializerListConstructionCopiesEachSelectedElement",
+    "TranslateTest.CoreV2ForwardListInsertInitializerListPotentiallyThrowingCopyRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9627,
+  "current_python_registry_tests": 402,
+  "registered_source_sha256": "385c0becacd89ba32f19e86ae52a95706b35bd801f7db87ee849e50a0774bfd8",
+  "maintained_original_sha256": "62dc8fef7c9aa17e6a9e8ed88d3389ed4affb703765f79ea5a3a34d869d1218d",
+  "previous_registered_source_sha256": "1e166c905bc568911dc6f3cfd09001c55fcb72c04e4a73b14b67764c44fb89b4",
+  "restorer_sha256": "3bf529cb45f6299654e8f5176c5efa5e85fdf7bdb8d43cde83278bd024922fe0",
+  "extractor_sha256": "9f95b89caabed7a2df8ced0ef52d94902be978037b53621ebe9b2bdc83dad7fb",
+  "source_proof_sha256": "f98f4bb1b82afcda554cc3d111b43f2f163d3558cb5be064ff8b3b966fa3f2db",
+  "original750_proof_sha256": "75ccca1d1087545c4915db9829fc414dcd139f5f24bc270805df17d028288b09",
+  "native_reference_proofs": {
+    "linked-list-checked-copy-initializer-insert": "05b9f5ca11daca2a5bf57a63588d7d5f0395b88deabf9dc78034809b15e41d0f"
+  },
+  "native_reference_sources": {
+    "list-insert-initializer-list-needs-selected-record-copy": "bce3380eb535f46a0f09025b92f68006ea3243922bd64c4d2e68b2a8c944e638",
+    "list-insert-initializer-list-copies-in-input-order": "0566996654ddf9f79f9a87da740bdac5d9009b245c6665827f202f771370664b",
+    "forward-list-insert-initializer-list-returns-last-copy": "be881b14037a024856b298d50d69b93418b873a349af1a4027115236db117741",
+    "linked-list-empty-initializer-insert-retains-position": "eb0a1f64e748a1ef5aa45b4465d5be01f866797cec203b92e94bf032efd6f192"
+  },
+  "native_reference_authentication_sha256": "a124bcf25c76d526040e2ec4f623224d1ba6438cc48b8bf1e4a67763e140e6bb",
+  "planned_generated_c23_executions": 8,
+  "native_reference_selected_executions": 8,
+  "copy_initializer_construction_promotion_source_proof_sha256": "f3eaedd087bcb9e422a931c9e0abb187918ad5b46c7cf4aa3ae9bbd2efc080c6",
+  "copy_initializer_construction_promotion_native_proof_sha256": "0651fe2323a3ef1e0a3bc4b8a4395c1b9906091a669211c901adb1da9f1a541d"
+}
