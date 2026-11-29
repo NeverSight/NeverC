@@ -53587,6 +53587,11 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
       return UtilityValarrayScalarOperation::CopyAssign;
     if (Context.hasSameType(Parameter, Context.getRValueReferenceType(Owner)))
       return UtilityValarrayScalarOperation::MoveAssign;
+    if (Context.hasSameType(Parameter, Context.getLValueReferenceType(Context.IntTy.withConst())))
+      return UtilityValarrayScalarOperation::FillAssign;
+    const auto List = approvedUtilityInitializerListRecord(S, SM, Parameter->getAsCXXRecordDecl(), Context);
+    if (List && Context.hasSameType(List->ElementType, Context.IntTy))
+      return UtilityValarrayScalarOperation::ListAssign;
   }
   if (M->getIdentifier() && M->isConst() && !M->getNumParams()) {
     if (M->getName() == "size" &&
