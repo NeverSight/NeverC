@@ -1,0 +1,103 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-insert-mutable-pointer-range-selects-copy-and-returns-first",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertMutablePointerRangeSelectsCopyAndReturnsFirstRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b5fa8aafa6563e1f47d3f105fefcd8d88d26086eb3cb9445ce5a673632793775",
+      "original_case_source_sha256": "b5fa8aafa6563e1f47d3f105fefcd8d88d26086eb3cb9445ce5a673632793775",
+      "gtest_body_sha256": "4c22233280f904449e6083d9d1ef256c136f1d070a62f0bc4347ec26141c1357"
+    },
+    {
+      "name": "forward-list-insert-const-pointer-range-selects-copy-and-returns-last",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInsertConstPointerRangeSelectsCopyAndReturnsLastRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "637b93d8372d4ac4afdee8a819846168584adb4426818c9681ba20820d1bd579",
+      "original_case_source_sha256": "637b93d8372d4ac4afdee8a819846168584adb4426818c9681ba20820d1bd579",
+      "gtest_body_sha256": "00be484aef4b09060380b1af715da7fd5785882c45e0b327cb442086c11b4286"
+    },
+    {
+      "name": "linked-list-empty-pointer-insertion-preserves-position-and-source",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListEmptyPointerInsertionPreservesPositionAndSourceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "730ed761a4e9335d8c2238d9e9bd9bf34b13c1b1ca78d7daaf13ff78bcf944f5",
+      "original_case_source_sha256": "730ed761a4e9335d8c2238d9e9bd9bf34b13c1b1ca78d7daaf13ff78bcf944f5",
+      "gtest_body_sha256": "f0a3714bdd5074d62d8ac04780fba5a696f14e72d33bc749558adb786bc285b9"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-insert-pointer-range-potentially-throwing-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertPointerRangePotentiallyThrowingCopyRejected",
+      "expected": "reject",
+      "source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62",
+      "original_case_source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62",
+      "gtest_body_sha256": "b973dbf4724a390e63e2c57f65670a31cd57372b7a47a30d9f35c6ba5ff77d44"
+    },
+    {
+      "name": "forward-list-insert-iterator-range-needs-selected-record-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInsertIteratorRangeNeedsSelectedRecordCopyRejected",
+      "expected": "reject",
+      "source_sha256": "8091eacf5662a643961711545b20fa2d8795737b709040f544a2d09ded2169d0",
+      "original_case_source_sha256": "8091eacf5662a643961711545b20fa2d8795737b709040f544a2d09ded2169d0",
+      "gtest_body_sha256": "d3066a5276fc33eb2fef54af8f84714c5722394026847a466c1c026317be1053"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-insert-mutable-pointer-range-selects-copy-and-returns-first",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copied;\nstruct Entry {\n  int value;\n  Entry() noexcept : value(2) {}\n  Entry(const Entry& from) noexcept : value(from.value * 10 + ++copied) {}\n};\nint main() {\n  Entry source[2];\n  source[1].value = 4;\n  std::list<Entry> rows(1);\n  auto original = rows.begin();\n  auto first = rows.insert(original, source, source + 2);\n  if (copied != 2 || rows.size() != 3 || first != rows.begin() || first->value != 21) return 1;\n  if ((++first)->value != 42 || ++first != original) return 2;\n  return original->value != 2 || source[0].value != 2 || source[1].value != 4;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "b5fa8aafa6563e1f47d3f105fefcd8d88d26086eb3cb9445ce5a673632793775"
+    },
+    {
+      "name": "forward-list-insert-const-pointer-range-selects-copy-and-returns-last",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copied;\nstruct Entry {\n  int value;\n  Entry() noexcept : value(7) {}\n  Entry(const Entry& from) noexcept : value(from.value + ++copied) {}\n};\nint main() {\n  const Entry source[2];\n  std::forward_list<Entry> rows(1);\n  auto before = rows.before_begin();\n  auto original = rows.begin();\n  auto last = rows.insert_after(before, source, source + 2);\n  auto first = rows.begin();\n  if (copied != 2 || first == original || first->value != 8) return 1;\n  if (++first != last || last->value != 9) return 2;\n  return ++last != original || source[1].value != 7;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "637b93d8372d4ac4afdee8a819846168584adb4426818c9681ba20820d1bd579"
+    },
+    {
+      "name": "linked-list-empty-pointer-insertion-preserves-position-and-source",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <list>\nint copied;\nstruct Entry {\n  int value;\n  Entry() noexcept : value(5) {}\n  Entry(const Entry& from) noexcept : value(from.value) { ++copied; }\n};\nint main() {\n  const Entry source[1];\n  std::list<Entry> rows(1);\n  auto position = rows.begin();\n  if (rows.insert(position, source, source) != position || rows.size() != 1) return 1;\n  std::forward_list<Entry> forward(1);\n  auto before = forward.before_begin();\n  if (forward.insert_after(before, source, source) != before) return 2;\n  auto first = forward.begin();\n  return copied != 0 || first->value != 5 || ++first != forward.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "730ed761a4e9335d8c2238d9e9bd9bf34b13c1b1ca78d7daaf13ff78bcf944f5"
+    },
+    {
+      "name": "list-insert-pointer-range-potentially-throwing-copy",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(3) {}\n  Entry(const Entry& from) : value(from.value + 2) {}\n};\nint main() {\n  Entry source[2];\n  std::list<Entry> rows;\n  return rows.insert(rows.end(), source, source + 2)->value != 5;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62"
+    },
+    {
+      "name": "forward-list-insert-iterator-range-needs-selected-record-copy",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(3) {}\n  Entry(const Entry& from) noexcept : value(from.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> source(2), rows;\n  return rows.insert_after(rows.before_begin(), source.begin(), source.end())->value != 5;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "8091eacf5662a643961711545b20fa2d8795737b709040f544a2d09ded2169d0"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListInsertMutablePointerRangeSelectsCopyAndReturnsFirstRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListInsertConstPointerRangeSelectsCopyAndReturnsLastRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListEmptyPointerInsertionPreservesPositionAndSourceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListInsertPointerRangePotentiallyThrowingCopyRejected",
+    "TranslateTest.CoreV2ForwardListInsertIteratorRangeNeedsSelectedRecordCopyRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9617,
+  "current_python_registry_tests": 398,
+  "registered_source_sha256": "9635590f8e026a7263a76c0442266caf8d80cfca7c830cd15b366c357c4ddfc8",
+  "maintained_original_sha256": "08a4c5e5ef54afd977acc36fe338b48c11aa7eb6b2d8cede3a626a005e20effe",
+  "previous_registered_source_sha256": "813ae8b47bcd96cd6c33de8ea16bc45dca142a9a9b2271eeb3687841cca9428f",
+  "restorer_sha256": "3feeaf4138d55384a588663c23ea1bd7fd71722cff689f6c98edd1dbdc23b24f",
+  "extractor_sha256": "bdadd156aa0fa3f0f94084ec2ce64b8c037014757e1fcff37f6b7b1f0940e893"
+}
