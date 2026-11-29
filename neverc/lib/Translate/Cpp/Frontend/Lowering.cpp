@@ -27109,7 +27109,8 @@ class FunctionLowering {
   }
   void insertForwardListChain(Expression Link, const ForwardListInput &Input,
                               const UtilityForwardListNodeRecord &Info, SourceLocation L,
-                              std::optional<Expression> LastInserted = std::nullopt) {
+                              std::optional<Expression> LastInserted = std::nullopt,
+                              const CXXConstructExpr *Construction = nullptr) {
     auto First = temporary("ptr:void", L);
     auto LastLink = temporary(type(A.Context.getPointerType(A.Context.VoidPtrTy), L), L);
     initializeZero(First, A.Context.VoidPtrTy, L);
@@ -27119,8 +27120,9 @@ class FunctionLowering {
     branch(forwardListHasInput(Input, L), Add, Done, L);
     label(Add, L);
     auto Value = forwardListInputReference(Input, Info, L);
-    auto Node = forwardListCreateNode(std::move(Value), A.zero(A.Context.VoidPtrTy, L), Info, L,
-                                      Input.PointerElement);
+    const auto Inputs = Construction ? llvm::ArrayRef<Expression>(Value) : llvm::ArrayRef<Expression>{};
+    auto Node = forwardListCreateNode(Construction ? std::nullopt : std::optional{std::move(Value)},
+        A.zero(A.Context.VoidPtrTy, L), Info, L, Input.PointerElement, Construction, Inputs);
     assign(dereference(LastLink, L), Node, L);
     assign(LastLink, address(forwardListNext(Node, L), A.Context.VoidPtrTy, L), L);
     if (LastInserted) assign(*LastInserted, Node, L);
@@ -27877,7 +27879,8 @@ class FunctionLowering {
         const auto *Record = Method->getParamDecl(1)->getType()->getAsCXXRecordDecl();
         return forwardListInitializerInput(dereference(Operands[1], L), Record, Element, L);
       }();
-      insertForwardListChain(forwardListNext(Position, L), Input, Owner->Node, L, LastInserted);
+      insertForwardListChain(forwardListNext(Position, L), Input, Owner->Node, L, LastInserted,
+                             Proof->EmplacedRecordConstruction);
       return forwardListIterator(Method->getReturnType(), std::move(LastInserted), L);
     }
     const bool Insert = Operation == UtilityForwardListOperation::InsertAfter;
@@ -29990,7 +29993,8 @@ class FunctionLowering {
         Input = listRangeInput(Operands[1], Operands[2], Parameter, L);
       else
         Input = listInitializerInput(Operands[1], Parameter, Element, L);
-      auto First = listInsertInputStorage(Place, Position, Input, Owner->Node, L);
+      auto First = listInsertInputStorage(Place, Position, Input, Owner->Node, L,
+                                          Proof->EmplacedRecordConstruction);
       return listIterator(Method->getReturnType(), std::move(First), L);
     }
     const bool Insert = Operation == UtilityListOperation::Insert;
