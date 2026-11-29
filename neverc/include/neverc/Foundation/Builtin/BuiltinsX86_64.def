@@ -451,6 +451,8 @@ TARGET_BUILTIN(__builtin_ia32_tilemovrow_reg, "V16iIUcUiIUi", "nV:512:", "amx-av
 #undef X86_NATIVE_FAR_TRANSFER
 
 BUILTIN(__builtin_ia32_vmxoff_status, "Uc", "n")
+TARGET_BUILTIN(__builtin_ia32_rstorssp_cf, "Ucv*", "n", "shstk")
+TARGET_BUILTIN(__builtin_ia32_saveprevssp_cf, "vUi", "n", "shstk")
 BUILTIN(__builtin_ia32_tlbsync_control64, "vULLi", "n")
 
 #undef BUILTIN

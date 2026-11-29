@@ -6,6 +6,25 @@
 
 class X86PrivilegedIntrinTest : public X86NativeBuiltinTest {};
 
+TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {
+  constexpr const char *Source = R"(
+    __attribute__((target("shstk"))) unsigned char restore(void *token) {
+      return __builtin_ia32_rstorssp_cf(token);
+    }
+    __attribute__((target("shstk"))) void save(unsigned carry) {
+      __builtin_ia32_saveprevssp_cf(carry);
+    }
+  )";
+  for (const char *Opt : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Opt);
+    const auto [RC, Text] = compileToAsm(Source, "cet_transfer_carry", Opt);
+    ASSERT_EQ(RC, 0) << Text;
+    EXPECT_TRUE(std::regex_search(Text, std::regex("rstorssp[^\n]*\n[ \t]*set(b|c)[ \t]"))) << Text;
+    EXPECT_TRUE(std::regex_search(Text, std::regex("[ \t]bt(l)?[ \t][^\n]*\n[ \t]*saveprevssp"))) << Text;
+    EXPECT_EQ(Text.find("#APP"), std::string::npos);
+  }
+}
+
 TEST_F(X86PrivilegedIntrinTest,
        IntrinsicRenumberingPreservesChainlessPatterns) {
   constexpr const char *Source = R"(

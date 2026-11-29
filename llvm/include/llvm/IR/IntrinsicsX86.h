@@ -1339,8 +1339,10 @@ enum X86Intrinsics : unsigned {
     x86_rsm,                                         // llvm.x86.rsm
     x86_rsm_context,                                 // llvm.x86.rsm.context
     x86_rstorssp,                                    // llvm.x86.rstorssp
+    x86_rstorssp_cf,                                 // llvm.x86.rstorssp.cf
     x86_rtm_abort_pair,                              // llvm.x86.rtm.abort.pair
     x86_saveprevssp,                                 // llvm.x86.saveprevssp
+    x86_saveprevssp_cf,                              // llvm.x86.saveprevssp.cf
     x86_sdivrem16,                                   // llvm.x86.sdivrem16
     x86_sdivrem32,                                   // llvm.x86.sdivrem32
     x86_sdivrem64,                                   // llvm.x86.sdivrem64

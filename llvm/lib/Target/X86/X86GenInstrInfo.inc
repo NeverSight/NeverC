@@ -21009,7 +21009,7 @@ struct X86InstrTable {
   static_assert(alignof(MCInstrDesc) >= alignof(MCOperandInfo), "Unwanted padding between Insts and OperandInfo");
   MCOperandInfo OperandInfo[5529];
   static_assert(alignof(MCOperandInfo) >= alignof(MCPhysReg), "Unwanted padding between OperandInfo and ImplicitOps");
-  MCPhysReg ImplicitOps[1048];
+  MCPhysReg ImplicitOps[1054];
 };
 
 } // end namespace llvm
@@ -36590,7 +36590,7 @@ extern const X86InstrTable X86Descs = {
     { 3038,	6,	0,	0,	901,	1,	1,	X86ImpOpBase + 29,	280,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore), 0x41800400a3ULL },  // Inst #3038 = SBB16mi8
     { 3037,	6,	0,	0,	901,	1,	1,	X86ImpOpBase + 29,	280,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore), 0x40801000a3ULL },  // Inst #3037 = SBB16mi
     { 3036,	1,	0,	0,	885,	2,	2,	X86ImpOpBase + 37,	1,	0, 0xe80100081ULL },  // Inst #3036 = SBB16i16
-    { 3035,	0,	0,	0,	8,	1,	1,	X86ImpOpBase + 253,	1,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore)|(1ULL<<MCID::UnmodeledSideEffects), 0x8000306aULL },  // Inst #3035 = SAVEPREVSSP
+    { 3035,	0,	0,	0,	8,	2,	1,	X86ImpOpBase + 1049,	1,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore)|(1ULL<<MCID::UnmodeledSideEffects), 0x8000306aULL },  // Inst #3035 = SAVEPREVSSP
     { 3034,	3,	1,	0,	298,	0,	0,	X86ImpOpBase + 0,	388,	0, 0xa07be002502aULL },  // Inst #3034 = SARX64rr_EVEX
     { 3033,	3,	1,	0,	1575,	0,	0,	X86ImpOpBase + 0,	388,	0, 0x7ba002502aULL },  // Inst #3033 = SARX64rr
     { 3032,	7,	1,	0,	310,	0,	0,	X86ImpOpBase + 0,	364,	0|(1ULL<<MCID::MayLoad), 0xa07be002501aULL },  // Inst #3032 = SARX64rm_EVEX
@@ -36624,7 +36624,7 @@ extern const X86InstrTable X86Descs = {
     { 3004,	5,	0,	0,	603,	1,	1,	X86ImpOpBase + 401,	209,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore), 0x69800000a7ULL },  // Inst #3004 = SAR16mCL
     { 3003,	5,	0,	0,	602,	0,	1,	X86ImpOpBase + 0,	209,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore), 0x68800000a7ULL },  // Inst #3003 = SAR16m1
     { 3002,	0,	0,	0,	1129,	1,	1,	X86ImpOpBase + 403,	1,	0, 0x4f00000001ULL },  // Inst #3002 = SAHF
-    { 3001,	5,	0,	0,	8,	1,	1,	X86ImpOpBase + 253,	209,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore)|(1ULL<<MCID::UnmodeledSideEffects), 0x80003025ULL },  // Inst #3001 = RSTORSSP
+    { 3001,	5,	0,	0,	8,	1,	2,	X86ImpOpBase + 1048,	209,	0|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore)|(1ULL<<MCID::UnmodeledSideEffects), 0x80003025ULL },  // Inst #3001 = RSTORSSP
     { 3000,	3,	1,	0,	306,	0,	0,	X86ImpOpBase + 0,	438,	0, 0x2908003029ULL },  // Inst #3000 = RSQRTSSr_Int
     { 2999,	2,	1,	0,	306,	0,	0,	X86ImpOpBase + 0,	724,	0, 0x2908003029ULL },  // Inst #2999 = RSQRTSSr
     { 2998,	7,	1,	0,	305,	0,	0,	X86ImpOpBase + 0,	431,	0|(1ULL<<MCID::MayLoad), 0x2908003019ULL },  // Inst #2998 = RSQRTSSm_Int
@@ -40952,6 +40952,8 @@ extern const X86InstrTable X86Descs = {
     /* 1022 */ X86::RSP, X86::FS, X86::GS, X86::EFLAGS, X86::RAX, X86::RCX, X86::RDX, X86::RBX, X86::RSP, X86::RBP, X86::RSI, X86::RDI, X86::R8, X86::R9, X86::R10, X86::R11, X86::R12, X86::R13, X86::R14, X86::R15,
     /* 1042 */ X86::ESP, X86::ESP,
     /* 1044 */ X86::ESP, X86::ESP, X86::EFLAGS, X86::DF,
+    /* 1048 */ X86::SSP, X86::SSP, X86::EFLAGS,
+    /* 1051 */ X86::SSP, X86::EFLAGS, X86::SSP,
   }
 };
 

@@ -4372,6 +4372,10 @@ Value *FunctionEmitter::genX86BuiltinExpr(unsigned BuiltinID,
   }
   case X86::BI__builtin_ia32_vmxoff_status:
     return Builder.CreateCall(ME.getIntrinsic(Intrinsic::x86_vmxoff_status));
+  case X86::BI__builtin_ia32_rstorssp_cf:
+    return Builder.CreateCall(ME.getIntrinsic(Intrinsic::x86_rstorssp_cf), Ops);
+  case X86::BI__builtin_ia32_saveprevssp_cf:
+    return Builder.CreateCall(ME.getIntrinsic(Intrinsic::x86_saveprevssp_cf), Ops);
   case X86::BI__builtin_ia32_vmxoff:
   case X86::BI__vmx_off: {
     return Builder.CreateIntrinsic(VoidTy, llvm::Intrinsic::x86_vmxoff, {});
