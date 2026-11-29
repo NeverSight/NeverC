@@ -18886,3 +18886,9 @@ count or empty range constructs no elements.
 Counted assignment reuses the existing prefix through trivial
 copy assignment, then constructs any new nodes with the selected
 nonthrowing element copy. Shrinking only erases the old suffix.
+
+## Range and copy assignment for checked linked-list records
+
+Pointer and iterator ranges, initializer lists and source owners can
+supply values for assignment. Existing nodes use the checked trivial
+assignment. Growth uses the selected nonthrowing copy constructor.

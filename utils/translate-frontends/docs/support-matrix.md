@@ -1348,3 +1348,10 @@ The cumulative and original regressions passed 10,542 and 750 source
 requests across six 64-bit targets. Linux x86-64 passed 1,861 formal
 tests with 1,325 generated C23 programs matching their native C++
 references at each of O0 and O2.
+
+## R19 Linked-list range and copy assignment
+
+The cumulative and original regressions passed 10,578 and 750 source
+requests across six 64-bit targets. Linux x86-64 passed 1,867 formal
+tests with 1,329 generated C23 programs matching their native C++
+references at each of O0 and O2.
