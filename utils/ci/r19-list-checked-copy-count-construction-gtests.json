@@ -1,0 +1,115 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-count-construction-evaluates-count-once-and-copies-in-order",
+      "formal_test_name": "TranslateTest.CoreV2ListCountConstructionEvaluatesCountOnceAndCopiesInOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fe843695fe6297593cb5c782837453f9b250da5413d4409786da4327b51b418b",
+      "original_case_source_sha256": "fe843695fe6297593cb5c782837453f9b250da5413d4409786da4327b51b418b",
+      "gtest_body_sha256": "c4cacd5cf65d6ce84dccde1ff2cf6bdf9b62a76980daac9fed50e648cefebd0a"
+    },
+    {
+      "name": "forward-list-count-construction-reads-bound-source-for-each-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCountConstructionReadsBoundSourceForEachCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f5446592755b558af0cad387ccbfadf33087697dffa3b2b0e9cd9999debe0236",
+      "original_case_source_sha256": "f5446592755b558af0cad387ccbfadf33087697dffa3b2b0e9cd9999debe0236",
+      "gtest_body_sha256": "23b7ab3c40edbba299ef24312ababf09f4d0f31748d2d06b66da4b76677916f0"
+    },
+    {
+      "name": "linked-list-zero-count-construction-skips-selected-copy",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListZeroCountConstructionSkipsSelectedCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "285f4f73d939b9e0e5d1f120b077b2f38f737fc9710cfc09f8da388b3f7e0a20",
+      "original_case_source_sha256": "285f4f73d939b9e0e5d1f120b077b2f38f737fc9710cfc09f8da388b3f7e0a20",
+      "gtest_body_sha256": "b02be1e649dc5001693b9cff7f169f2c6112f76933be1df495e794f04927a61e"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-count-construction-potentially-throwing-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListCountConstructionPotentiallyThrowingCopyRejected",
+      "expected": "reject",
+      "source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018",
+      "original_case_source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018",
+      "gtest_body_sha256": "92061beeda4f186c7918902ca5871f4821708e4167d01813df24abb625995f10"
+    },
+    {
+      "name": "forward-list-count-construction-potentially-throwing-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCountConstructionPotentiallyThrowingCopyRejected",
+      "expected": "reject",
+      "source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a",
+      "original_case_source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a",
+      "gtest_body_sha256": "38570f8fc5e27efad14d2f9776d90d4d2aad01ecda9156b3f37568aec47db0a0"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-count-construction-evaluates-count-once-and-copies-in-order",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nint evaluations;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}\n};\nint main() {\n  Entry source;\n  std::list<Entry> rows(2 + ++evaluations, source);\n  auto item = rows.begin();\n  if (evaluations != 1 || copies != 3 || rows.size() != 3 || source.key != 7) return 1;\n  if (item->key != 8 || (++item)->key != 9 || (++item)->key != 10) return 2;\n  return ++item != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "fe843695fe6297593cb5c782837453f9b250da5413d4409786da4327b51b418b"
+    },
+    {
+      "name": "forward-list-count-construction-reads-bound-source-for-each-copy",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nint* original;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) noexcept : key(source.key + 2) {\n    ++copies;\n    ++*original;\n  }\n};\nint main() {\n  Entry source;\n  original = &source.key;\n  std::forward_list<Entry> rows(3, source);\n  auto item = rows.begin();\n  if (copies != 3 || source.key != 6) return 1;\n  if (item->key != 5 || (++item)->key != 6 || (++item)->key != 7) return 2;\n  return ++item != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "f5446592755b558af0cad387ccbfadf33087697dffa3b2b0e9cd9999debe0236"
+    },
+    {
+      "name": "linked-list-zero-count-construction-skips-selected-copy",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) noexcept : key(source.key) { ++copies; }\n};\nint main() {\n  const Entry source;\n  std::list<Entry> rows(0, source);\n  std::forward_list<Entry> forward(0, source);\n  return copies != 0 || !rows.empty() || !forward.empty();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "285f4f73d939b9e0e5d1f120b077b2f38f737fc9710cfc09f8da388b3f7e0a20"
+    },
+    {
+      "name": "list-count-construction-potentially-throwing-copy",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) : key(source.key + 1) {}\n};\nint main() {\n  Entry source;\n  std::list<Entry> rows(2, source);\n  return rows.front().key != 4;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018"
+    },
+    {
+      "name": "forward-list-count-construction-potentially-throwing-copy",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) : key(source.key + 1) {}\n};\nint main() {\n  Entry source;\n  std::forward_list<Entry> rows(2, source);\n  return rows.front().key != 4;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListCountConstructionEvaluatesCountOnceAndCopiesInOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCountConstructionReadsBoundSourceForEachCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListZeroCountConstructionSkipsSelectedCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListCountConstructionPotentiallyThrowingCopyRejected",
+    "TranslateTest.CoreV2ForwardListCountConstructionPotentiallyThrowingCopyRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9637,
+  "current_python_registry_tests": 406,
+  "registered_source_sha256": "4aa792d2238cd06b73a6bce761e4649a784931ddf9bfee39cafef8c0c5e9d174",
+  "maintained_original_sha256": "d86d667ecb82795060aac37090e34b84950b87949874981475ce13392e1bc807",
+  "previous_registered_source_sha256": "456edc5f1b1504019699030c44707d6ece5ca554dbc0088243ed9adf70dbfd04",
+  "restorer_sha256": "6eab5d462b7721775d58924ae642e96a40eebc07d6b53691b3129f40edf9ccc6",
+  "extractor_sha256": "0018b932159221e38e52b8a96756928397c7cc76b8424f18fbd18443bcd4441b",
+  "source_proof_sha256": "e81589cdcffd18c63287258af64624bddc653df7ff8a35de7c53ddd3e382304e",
+  "original750_proof_sha256": "0e241221eaabb100b318c40b3d4f3c95a27cde50f1d512037a09690886f33f89",
+  "native_reference_proofs": {
+    "linked-list-checked-copy-count-construction": "435a811ab8afd14178911829066cb380c6e04d16262683dd6ac519caebed4555"
+  },
+  "native_reference_sources": {
+    "list-count-construction-needs-selected-record-copy": "f3d0cd15e855cb7238a30e5d8405c9946acfb413931fd7782e79a4f2ab2090be",
+    "list-count-construction-evaluates-count-once-and-copies-in-order": "fe843695fe6297593cb5c782837453f9b250da5413d4409786da4327b51b418b",
+    "forward-list-count-construction-reads-bound-source-for-each-copy": "f5446592755b558af0cad387ccbfadf33087697dffa3b2b0e9cd9999debe0236",
+    "linked-list-zero-count-construction-skips-selected-copy": "285f4f73d939b9e0e5d1f120b077b2f38f737fc9710cfc09f8da388b3f7e0a20"
+  },
+  "native_reference_authentication_sha256": "2f4440bbcde067972a58e64b9b466fc064bdbd81ea5706ba7e743c08195c4e1a"
+}
