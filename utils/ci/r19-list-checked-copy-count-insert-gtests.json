@@ -92,7 +92,7 @@
     "TranslateTest.CoreV2ForwardListPointerRangeConstructsEachSelectedCopy",
     "TranslateTest.CoreV2ListInsertCountPotentiallyThrowingRecordCopyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9612,
   "current_python_registry_tests": 396,
   "registered_source_sha256": "813ae8b47bcd96cd6c33de8ea16bc45dca142a9a9b2271eeb3687841cca9428f",
@@ -113,5 +113,7 @@
   },
   "native_reference_authentication_sha256": "3c0c174f21b8797780c47dd11a82e5864a9c612c07419b74233b65de54b56883",
   "planned_generated_c23_executions": 8,
-  "native_reference_selected_executions": 8
+  "native_reference_selected_executions": 8,
+  "copy_pointer_insert_promotion_source_proof_sha256": "9043d75142589087df393e485aa122d3e28328b0436df4cf2c0d8622ae9b12b0",
+  "copy_pointer_insert_promotion_native_proof_sha256": "40b575422cc0944a798c7662bc57e05dcdb5eea11dfff086402cb97a270705c6"
 }

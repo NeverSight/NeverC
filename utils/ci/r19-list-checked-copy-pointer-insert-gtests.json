@@ -92,12 +92,24 @@
     "TranslateTest.CoreV2ListInsertPointerRangePotentiallyThrowingCopyRejected",
     "TranslateTest.CoreV2ForwardListInsertIteratorRangeNeedsSelectedRecordCopyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9617,
   "current_python_registry_tests": 398,
   "registered_source_sha256": "9635590f8e026a7263a76c0442266caf8d80cfca7c830cd15b366c357c4ddfc8",
   "maintained_original_sha256": "08a4c5e5ef54afd977acc36fe338b48c11aa7eb6b2d8cede3a626a005e20effe",
   "previous_registered_source_sha256": "813ae8b47bcd96cd6c33de8ea16bc45dca142a9a9b2271eeb3687841cca9428f",
   "restorer_sha256": "3feeaf4138d55384a588663c23ea1bd7fd71722cff689f6c98edd1dbdc23b24f",
-  "extractor_sha256": "bdadd156aa0fa3f0f94084ec2ce64b8c037014757e1fcff37f6b7b1f0940e893"
+  "extractor_sha256": "bdadd156aa0fa3f0f94084ec2ce64b8c037014757e1fcff37f6b7b1f0940e893",
+  "source_proof_sha256": "9043d75142589087df393e485aa122d3e28328b0436df4cf2c0d8622ae9b12b0",
+  "original750_proof_sha256": "3fc6da904e21e12ecb1b2c5bab39be96361df91e064c31233d815cf031a68400",
+  "native_reference_proofs": {
+    "linked-list-checked-copy-pointer-insert": "40b575422cc0944a798c7662bc57e05dcdb5eea11dfff086402cb97a270705c6"
+  },
+  "native_reference_sources": {
+    "forward-list-insert-range-with-user-copy-needs-selected-construction": "d4666cf258b670690fdc3d359340d69c0074c3c556bcde231710d18fef7f9ee1",
+    "list-insert-mutable-pointer-range-selects-copy-and-returns-first": "b5fa8aafa6563e1f47d3f105fefcd8d88d26086eb3cb9445ce5a673632793775",
+    "forward-list-insert-const-pointer-range-selects-copy-and-returns-last": "637b93d8372d4ac4afdee8a819846168584adb4426818c9681ba20820d1bd579",
+    "linked-list-empty-pointer-insertion-preserves-position-and-source": "730ed761a4e9335d8c2238d9e9bd9bf34b13c1b1ca78d7daaf13ff78bcf944f5"
+  },
+  "native_reference_authentication_sha256": "f4a7fca64af3e290f172bb56d2eb151863cb3aebb4dffab05c15cc469413c220"
 }
