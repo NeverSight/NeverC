@@ -29615,14 +29615,16 @@ class FunctionLowering {
   }
 
   void listConstructRangeStorage(Expression Place, const ListAssignmentInput &Input,
-      const UtilityListNodeRecord &Info, SourceLocation L) {
+      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction) {
     const auto Check = labelName(), Append = labelName(), Done = labelName();
     jump(Check, L);
     label(Check, L);
     branch(binary("!=", Input.Current, Input.End, "bool", L), Append, Done, L);
     label(Append, L);
     auto Value = listAssignmentReference(Input, Info.Value->getType(), L);
-    auto Node = listCreateNode(std::move(Value), Info, L, Input.PointerElement);
+    const auto Inputs = Construction ? llvm::ArrayRef<Expression>(Value) : llvm::ArrayRef<Expression>{};
+    auto Node = listCreateNode(Construction ? std::nullopt : std::optional{std::move(Value)},
+                               Info, L, Input.PointerElement, Construction, Inputs);
     listInsertNode(Place, snapshot(listSentinel(Place, L), L), Node, L);
     advanceListAssignmentInput(Input, L);
     jump(Check, L);
@@ -42484,18 +42486,21 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       }
       if (*Kind == UtilityForwardListConstruction::IteratorRange) {
         auto Input = forwardListIteratorInput(Operands[0], Operands[1], L);
-        insertForwardListChain(forwardListMember(Place, false, L), Input, Owner->Node, L);
+        insertForwardListChain(forwardListMember(Place, false, L), Input, Owner->Node, L,
+                               std::nullopt, ForwardListElementConstruction);
         return;
       }
       if (*Kind == UtilityForwardListConstruction::PointerRange) {
         auto Input = forwardListPointerInput(Operands[0], Operands[1],
                                             C->getConstructor()->getParamDecl(0)->getType(), L);
-        insertForwardListChain(forwardListMember(Place, false, L), Input, Owner->Node, L);
+        insertForwardListChain(forwardListMember(Place, false, L), Input, Owner->Node, L,
+                               std::nullopt, ForwardListElementConstruction);
         return;
       }
       if (*Kind == UtilityForwardListConstruction::Copy) {
         auto Head = snapshot(forwardListMember(dereference(Operands.front(), L), false, L), L);
-        insertForwardListChain(forwardListMember(Place, false, L), {std::move(Head), std::nullopt}, Owner->Node, L);
+        insertForwardListChain(forwardListMember(Place, false, L), {std::move(Head), std::nullopt},
+                               Owner->Node, L, std::nullopt, ForwardListElementConstruction);
         return;
       }
       if (*Kind != UtilityForwardListConstruction::InitializerList) return;
@@ -42610,7 +42615,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         if (*Kind == UtilityListConstruction::Copy) {
           auto Input = listAssignmentInput(listMember(Source, "nct_list_next", L),
                                            listSentinel(Source, L, true), {}, L);
-          listConstructRangeStorage(Place, Input, Owner->Node, L);
+          listConstructRangeStorage(Place, Input, Owner->Node, L, ListElementConstruction);
         } else {
           listSpliceAllValueStorage(Place, Source, snapshot(listSentinel(Place, L), L), L);
         }
@@ -42619,7 +42624,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (*Kind == UtilityListConstruction::Range) {
         const auto Parameter = C->getConstructor()->getParamDecl(0)->getType();
         auto Input = listRangeInput(Operands[0], Operands[1], Parameter, L);
-        listConstructRangeStorage(Place, Input, Owner->Node, L);
+        listConstructRangeStorage(Place, Input, Owner->Node, L, ListElementConstruction);
         return;
       }
       if (*Kind == UtilityListConstruction::Count || *Kind == UtilityListConstruction::CountFill) {

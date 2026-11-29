@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-pointer-range-and-owner-copy-select-each-element",
+      "formal_test_name": "TranslateTest.CoreV2ListPointerRangeAndOwnerCopySelectEachElementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c39f834175e70b672421635f83ede2b51e79fdbbeaf09f3f4d5c66d23ad9bb49",
+      "original_case_source_sha256": "c39f834175e70b672421635f83ede2b51e79fdbbeaf09f3f4d5c66d23ad9bb49",
+      "gtest_body_sha256": "bdb360db02bfdea35fb9cbb58ed776c97f6cd18c4971a2001a65645e379ad8e6"
+    },
+    {
+      "name": "forward-list-const-pointer-range-and-owner-copy-keep-order",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListConstPointerRangeAndOwnerCopyKeepOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a08ced6af3e85f5e3422d0d47c466e8381ab138a73597e08465b1e12ee5c2832",
+      "original_case_source_sha256": "a08ced6af3e85f5e3422d0d47c466e8381ab138a73597e08465b1e12ee5c2832",
+      "gtest_body_sha256": "f0c787af42af18fd9501ae9678dde5a6e7738689abdd6c8c7b1b5eebf5f0b79a"
+    },
+    {
+      "name": "list-mutable-and-const-iterator-range-construction",
+      "formal_test_name": "TranslateTest.CoreV2ListMutableAndConstIteratorRangeConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "04318ce493196b62dbaec39e0252680f58c17476651bde67257d3aad253d5f50",
+      "original_case_source_sha256": "04318ce493196b62dbaec39e0252680f58c17476651bde67257d3aad253d5f50",
+      "gtest_body_sha256": "0bd2e3bce37cd5cda6d8b102718e9e4bd590c57a7787f93ad21b5bb49fe98bc0"
+    },
+    {
+      "name": "forward-list-iterator-range-construction-keeps-both-ends",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListIteratorRangeConstructionKeepsBothEndsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "34454f5b6c7cc69aa27b5884638d5eae06337220bb3bea17224383623567bf86",
+      "original_case_source_sha256": "34454f5b6c7cc69aa27b5884638d5eae06337220bb3bea17224383623567bf86",
+      "gtest_body_sha256": "4fb0234de37f58175b5a4ca2547525a1094a1fb0c4a84409bb5d1eed6f9b31de"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-range-construction-potentially-throwing-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListRangeConstructionPotentiallyThrowingCopyRejected",
+      "expected": "reject",
+      "source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec",
+      "original_case_source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec",
+      "gtest_body_sha256": "f6851816114fa5ef9d4777e4192e0550810afda5367e11477538973008932572"
+    },
+    {
+      "name": "forward-list-range-construction-mutable-copy-overload",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListRangeConstructionMutableCopyOverloadRejected",
+      "expected": "reject",
+      "source_sha256": "72731f23dc5c792e4a02cc58b78aff971393022471efebdaa8eb86112ae91b19",
+      "original_case_source_sha256": "72731f23dc5c792e4a02cc58b78aff971393022471efebdaa8eb86112ae91b19",
+      "gtest_body_sha256": "de03cf67b51c705871252448efee126fbe05256bb65227dfb261cad8a4bc0a39"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-pointer-range-and-owner-copy-select-each-element",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) noexcept : key(source.key * 10 + ++copies) {}\n};\nint main() {\n  Entry values[2];\n  values[1].key = 5;\n  std::list<Entry> source(values, values + 2);\n  const std::list<Entry>& view = source;\n  std::list<Entry> copied(view);\n  std::list<Entry> empty(values, values);\n  if (copies != 4 || !empty.empty() || source.size() != 2 || copied.size() != 2) return 1;\n  if (source.front().key != 31 || source.back().key != 52) return 2;\n  return copied.front().key != 313 || copied.back().key != 524 ||\n      values[0].key != 3 || values[1].key != 5;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "c39f834175e70b672421635f83ede2b51e79fdbbeaf09f3f4d5c66d23ad9bb49"
+    },
+    {
+      "name": "forward-list-const-pointer-range-and-owner-copy-keep-order",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}\n};\nint main() {\n  const Entry values[2];\n  const std::forward_list<Entry> source(values, values + 2);\n  std::forward_list<Entry> copied(source);\n  std::forward_list<Entry> empty(values, values);\n  auto row = copied.begin();\n  if (copies != 4 || !empty.empty() || row->key != 8) return 1;\n  if ((++row)->key != 10 || ++row != copied.end()) return 2;\n  return source.front().key != 5 || values[1].key != 4;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "a08ced6af3e85f5e3422d0d47c466e8381ab138a73597e08465b1e12ee5c2832"
+    },
+    {
+      "name": "list-mutable-and-const-iterator-range-construction",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}\n};\nint main() {\n  std::list<Entry> source(2);\n  source.back().key = 10;\n  const std::list<Entry>& view = source;\n  std::list<Entry> first(source.begin(), source.end());\n  std::list<Entry> second(view.begin(), view.end());\n  if (copies != 4 || first.size() != 2 || second.size() != 2) return 1;\n  if (first.front().key != 8 || first.back().key != 12) return 2;\n  return second.front().key != 10 || second.back().key != 14 ||\n      source.front().key != 7 || source.back().key != 10;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "04318ce493196b62dbaec39e0252680f58c17476651bde67257d3aad253d5f50"
+    },
+    {
+      "name": "forward-list-iterator-range-construction-keeps-both-ends",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(6) {}\n  Entry(const Entry& source) noexcept : key(source.key + ++copies) {}\n};\nint main() {\n  std::forward_list<Entry> source(2);\n  auto tail = source.begin();\n  (++tail)->key = 9;\n  const std::forward_list<Entry>& view = source;\n  std::forward_list<Entry> first(source.begin(), source.end());\n  std::forward_list<Entry> second(view.begin(), view.end());\n  auto a = first.begin();\n  auto b = second.begin();\n  if (copies != 4 || a->key != 7 || b->key != 9) return 1;\n  if ((++a)->key != 11 || (++b)->key != 13) return 2;\n  return ++a != first.end() || ++b != second.end() || source.front().key != 6;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "34454f5b6c7cc69aa27b5884638d5eae06337220bb3bea17224383623567bf86"
+    },
+    {
+      "name": "list-range-construction-potentially-throwing-copy",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(const Entry& source) : key(source.key + 1) {}\n};\nint main() {\n  Entry source[2];\n  std::list<Entry> rows(source, source + 2);\n  return rows.front().key != 5;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec"
+    },
+    {
+      "name": "forward-list-range-construction-mutable-copy-overload",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(Entry& source) noexcept : key(source.key + 2) {}\n  Entry(const Entry& source) noexcept : key(source.key + 1) {}\n};\nint main() {\n  Entry source[2];\n  std::forward_list<Entry> rows(source, source + 2);\n  return rows.front().key != 6;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "72731f23dc5c792e4a02cc58b78aff971393022471efebdaa8eb86112ae91b19"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListPointerRangeAndOwnerCopySelectEachElementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListConstPointerRangeAndOwnerCopyKeepOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListMutableAndConstIteratorRangeConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListIteratorRangeConstructionKeepsBothEndsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListRangeConstructionPotentiallyThrowingCopyRejected",
+    "TranslateTest.CoreV2ForwardListRangeConstructionMutableCopyOverloadRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9643,
+  "current_python_registry_tests": 408,
+  "registered_source_sha256": "effa3dd9fefc7c5e095fc932b83d3a81c38d6801f5372d949a68fb3cb1e2b404",
+  "maintained_original_sha256": "67e0d5a83f13813f096b4cc6088c7c670b0ba5f781ebdeb9e3b1ef1a18d4b672",
+  "previous_registered_source_sha256": "4aa792d2238cd06b73a6bce761e4649a784931ddf9bfee39cafef8c0c5e9d174",
+  "restorer_sha256": "f1d5263afad880fce7cbbdc23ed90e186c655c6ca9bbcbabedf01702defe7cfe",
+  "extractor_sha256": "c04a8318ee1b941db1d9742e8de04f596047e8a188c00453cacc3d76ca32d8c3"
+}

@@ -4720,6 +4720,26 @@ def restore_checked_copy_count_construction_history(source, additions):
     return restored
 
 
+R19_CHECKED_COPY_RANGE_CONSTRUCTION_REGISTERED_SHA256 = 'effa3dd9fefc7c5e095fc932b83d3a81c38d6801f5372d949a68fb3cb1e2b404'
+R19_CHECKED_COPY_RANGE_CONSTRUCTION_MAINTAINED_SHA256 = '67e0d5a83f13813f096b4cc6088c7c670b0ba5f781ebdeb9e3b1ef1a18d4b672'
+
+
+def restore_checked_copy_range_construction_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_RANGE_CONSTRUCTION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7876
+    assert sha(source[start:stop]) == '3f91eed2bb39fa207de4a636dcb0db5f5066ae6268488e68301617c3df43f3ce'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '4aa792d2238cd06b73a6bce761e4649a784931ddf9bfee39cafef8c0c5e9d174'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4762,6 +4782,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_COPY_RANGE_CONSTRUCTION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_RANGE_CONSTRUCTION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_RANGE_CONSTRUCTION_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_COPY_COUNT_CONSTRUCTION_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_COPY_COUNT_CONSTRUCTION_REGISTERED_SHA256:

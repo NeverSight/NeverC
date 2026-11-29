@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.range_construction_registered = cls.registered
+        cls.range_construction_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.range_construction_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.range_construction_suffix)
+        cls.range_construction_predecessor = cls.adapter.restore_checked_copy_range_construction_history(
+            cls.registered, cls.range_construction_suffix)
+        cls.registered = cls.range_construction_predecessor
         cls.checked_copy_count_construction_registered = cls.registered
         cls.checked_copy_count_construction_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.checked_copy_count_construction_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_count_construction_suffix)
@@ -5068,6 +5075,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.checked_copy_count_construction_active, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9637)
+
+
+    def test_checked_copy_range_construction_preserves_previous_source(self):
+        self.assertEqual(self.range_construction_maintained + self.range_construction_suffix,
+                         self.range_construction_registered)
+        self.assertEqual(self.adapter.restore_checked_copy_range_construction_history(
+            self.range_construction_registered, self.range_construction_suffix),
+            self.range_construction_predecessor)
+
+    def test_checked_copy_range_construction_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListPointerRangeAndOwnerCopySelectEachElementRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListConstPointerRangeAndOwnerCopyKeepOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ListMutableAndConstIteratorRangeConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListIteratorRangeConstructionKeepsBothEndsRunAtBothOptimizations', 'TranslateTest.CoreV2ListRangeConstructionPotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ForwardListRangeConstructionMutableCopyOverloadRejected']
+        extractor = module('extract_range_construction_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.range_construction_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9643)
 
 
 if __name__ == '__main__':
