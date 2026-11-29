@@ -4159,7 +4159,7 @@ std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 
-enum class UtilityValarrayConstruction { Default, Count, Fill, Copy, Move };
+enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move };
 enum class UtilityValarrayScalarOperation { Size, Subscript, AddAssign, Sum, CopyAssign, MoveAssign, Resize, Swap };
 
 struct UtilityValarrayCall {

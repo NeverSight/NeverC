@@ -53546,14 +53546,22 @@ std::optional<UtilityValarrayConstruction> valarrayConstructorSignature(
       Context.hasSameType(C->getParamDecl(0)->getType(), Context.getRValueReferenceType(Owner)))
     return UtilityValarrayConstruction::Move;
   if (!C->getNumParams()) return UtilityValarrayConstruction::Default;
-  if (C->getNumParams() == 1 &&
-      Context.hasSameType(C->getParamDecl(0)->getType(), Context.getSizeType()))
-    return UtilityValarrayConstruction::Count;
+  if (C->getNumParams() == 1) {
+    const auto Parameter = C->getParamDecl(0)->getType();
+    if (Context.hasSameType(Parameter, Context.getSizeType()))
+      return UtilityValarrayConstruction::Count;
+    const auto List = approvedUtilityInitializerListRecord(S, SM, Parameter->getAsCXXRecordDecl(), Context);
+    if (List && Context.hasSameType(List->ElementType, Context.IntTy))
+      return UtilityValarrayConstruction::InitializerList;
+  }
   if (C->getNumParams() == 2 &&
-      Context.hasSameType(C->getParamDecl(0)->getType(),
-          Context.getLValueReferenceType(Context.IntTy.withConst())) &&
-      Context.hasSameType(C->getParamDecl(1)->getType(), Context.getSizeType()))
-    return UtilityValarrayConstruction::Fill;
+      Context.hasSameType(C->getParamDecl(1)->getType(), Context.getSizeType())) {
+    const auto Parameter = C->getParamDecl(0)->getType();
+    if (Context.hasSameType(Parameter, Context.getLValueReferenceType(Context.IntTy.withConst())))
+      return UtilityValarrayConstruction::Fill;
+    if (Context.hasSameType(Parameter, Context.getPointerType(Context.IntTy.withConst())))
+      return UtilityValarrayConstruction::PointerCount;
+  }
   return std::nullopt;
 }
 
@@ -53935,8 +53943,9 @@ std::optional<UtilityValarrayConstruction> approvedUtilityValarrayConstruction(
       !Context.hasSameUnqualifiedType(Construction->getType(),
           Context.getRecordType(C->getParent())) ||
       !valarraySourceGraph(S, SM, C, Context)) return std::nullopt;
-  if (*Kind == UtilityValarrayConstruction::Count || *Kind == UtilityValarrayConstruction::Fill) {
-    const unsigned CountIndex = *Kind == UtilityValarrayConstruction::Fill ? 1 : 0;
+  if (*Kind == UtilityValarrayConstruction::Count || *Kind == UtilityValarrayConstruction::Fill ||
+      *Kind == UtilityValarrayConstruction::PointerCount) {
+    const unsigned CountIndex = *Kind == UtilityValarrayConstruction::Count ? 0 : 1;
     if (!utilityAllocatorSafeCount(Construction->getArg(CountIndex), Context.IntTy, Context))
       return std::nullopt;
   }

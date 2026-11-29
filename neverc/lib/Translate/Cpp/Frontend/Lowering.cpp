@@ -42782,12 +42782,21 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         else constructValarrayCopy(Place, Source, L);
         return;
       }
-      std::optional<Expression> FillReference, Count;
-      if (*Kind == UtilityValarrayConstruction::Fill) {
-        FillReference = snapshot(argument(C->getArg(0),
-            C->getConstructor()->getParamDecl(0)->getType()), L);
-        Count = snapshot(argument(C->getArg(1),
-            C->getConstructor()->getParamDecl(1)->getType()), L);
+      std::optional<Expression> FillReference, Input, Count;
+      if (*Kind == UtilityValarrayConstruction::Fill || *Kind == UtilityValarrayConstruction::PointerCount) {
+        auto Value = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
+        if (*Kind == UtilityValarrayConstruction::Fill) FillReference = std::move(Value);
+        else Input = std::move(Value);
+        Count = snapshot(argument(C->getArg(1), C->getConstructor()->getParamDecl(1)->getType()), L);
+      } else if (*Kind == UtilityValarrayConstruction::InitializerList) {
+        const auto List = approvedUtilityInitializerListRecord(A.S, A.Sources,
+            C->getArg(0)->getType()->getAsCXXRecordDecl(), A.Context);
+        if (!List || !A.Context.hasSameType(List->ElementType, A.Context.IntTy))
+          reject(L, "valarray initializer", "The pinned integer initializer-list carrier is required.");
+        auto Address = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
+        auto Values = dereference(Address, L);
+        Input = snapshot(fieldStorage(Values, List->Begin, L), L);
+        Count = snapshot(fieldStorage(Values, List->Size, L), L);
       } else if (*Kind == UtilityValarrayConstruction::Count) {
         Count = snapshot(argument(C->getArg(0),
             C->getConstructor()->getParamDecl(0)->getType()), L);
@@ -42808,6 +42817,14 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           cast(*Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
       assign(Begin, Pointer, L);
       assign(End, Pointer, L);
+      if (Input) {
+        auto Last = snapshot(binary("+", *Input, cast(*Count, type(A.Context.getPointerDiffType(), L), L),
+            type(A.Context.getPointerType(A.Context.IntTy.withConst()), L), L), L);
+        copyValarrayElements(Pointer, *Input, Last, L);
+        assign(End, Limit, L);
+        jump(Done, L); label(Done, L);
+        return;
+      }
       auto Current = temporary("ptr:int", L);
       assign(Current, Pointer, L);
       jump(Check, L); label(Check, L);
