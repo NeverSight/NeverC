@@ -4408,6 +4408,26 @@ def restore_checked_copy_count_insert_history(source, additions):
     return restored
 
 
+R19_CHECKED_COPY_POINTER_INSERT_REGISTERED_SHA256 = '9635590f8e026a7263a76c0442266caf8d80cfca7c830cd15b366c357c4ddfc8'
+R19_CHECKED_COPY_POINTER_INSERT_MAINTAINED_SHA256 = '08a4c5e5ef54afd977acc36fe338b48c11aa7eb6b2d8cede3a626a005e20effe'
+
+
+def restore_checked_copy_pointer_insert_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_COPY_POINTER_INSERT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 6327
+    assert sha(source[start:stop]) == 'b9e14e0b762e5db01dcbdbdc4af0c7256dd6d27e4986737594ce75991a7bc9fa'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ForwardListPointerRangeConstructsEachSelectedCopy) {\n  const auto Source = tmpFile("forward-list-insert-range-with-user-copy-needs-selected-construction.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(2) {}\n  Entry(const Entry& source) noexcept : value(source.value + 3) {}\n};\nint main() {\n  Entry source[2];\n  std::forward_list<Entry> rows;\n  return rows.insert_after(rows.before_begin(), source, source + 2)->value != 5;\n}\n)r19containers");\n  const auto Output = tmpFile("forward-list-insert-range-with-user-copy-needs-selected-construction.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("forward-list-insert-range-with-user-copy-needs-selected-construction" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ForwardListInsertRangeWithUserCopyNeedsSelectedConstructionRejected) {\n  const auto Source = tmpFile("forward-list-insert-range-with-user-copy-needs-selected-construction.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(2) {}\n  Entry(const Entry& source) noexcept : value(source.value + 3) {}\n};\nint main() {\n  Entry source[2];\n  std::forward_list<Entry> rows;\n  return rows.insert_after(rows.before_begin(), source, source + 2)->value != 5;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '813ae8b47bcd96cd6c33de8ea16bc45dca142a9a9b2271eeb3687841cca9428f'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4450,6 +4470,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_COPY_POINTER_INSERT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_COPY_POINTER_INSERT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_COPY_POINTER_INSERT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_COPY_COUNT_INSERT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_COPY_COUNT_INSERT_REGISTERED_SHA256:

@@ -18858,3 +18858,10 @@ Count insertion copies the bound record once per new node and
 preserves the selected source-owned copy constructor. A zero count
 returns the supplied position. Nonempty list insertion returns the
 first new node and forward-list insertion returns the last.
+
+## Pointer-range insertion for checked linked-list records
+
+Both linked list types construct each inserted record directly from
+the exact pointer range using the checked element copy constructor.
+An empty range returns the supplied position. A nonempty insertion
+returns the first new node for list and the last for forward_list.

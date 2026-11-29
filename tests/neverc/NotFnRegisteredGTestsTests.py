@@ -44,6 +44,12 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.checked_copy_pointer_insert_registered = cls.registered
+        cls.checked_copy_pointer_insert_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.checked_copy_pointer_insert_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_pointer_insert_suffix)
+        cls.checked_copy_pointer_insert_predecessor = cls.adapter.restore_checked_copy_pointer_insert_history(
+            cls.registered, cls.checked_copy_pointer_insert_suffix)
+        cls.registered = cls.checked_copy_pointer_insert_predecessor
         cls.checked_copy_count_insert_registered = cls.registered
         cls.checked_copy_count_insert_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.checked_copy_count_insert_active = cls.adapter.restore_original_gtests(cls.registered, cls.checked_copy_count_insert_suffix)
@@ -4970,6 +4976,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.checked_copy_count_insert_active, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9612)
+
+
+    def test_checked_copy_pointer_insert_registry_preserves_previous_fixture_source(self):
+        self.assertEqual(self.checked_copy_pointer_insert_active + self.checked_copy_pointer_insert_suffix, self.checked_copy_pointer_insert_registered)
+        self.assertEqual(self.adapter.restore_checked_copy_pointer_insert_history(
+            self.checked_copy_pointer_insert_registered, self.checked_copy_pointer_insert_suffix),
+            self.checked_copy_pointer_insert_predecessor)
+
+    def test_checked_copy_pointer_insert_registry_selects_six_checked_programs(self):
+        selected = ['TranslateTest.CoreV2ListInsertMutablePointerRangeSelectsCopyAndReturnsFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInsertConstPointerRangeSelectsCopyAndReturnsLastRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListEmptyPointerInsertionPreservesPositionAndSourceRunAtBothOptimizations', 'TranslateTest.CoreV2ListInsertPointerRangePotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ForwardListInsertIteratorRangeNeedsSelectedRecordCopyRejected', 'TranslateTest.CoreV2ForwardListPointerRangeConstructsEachSelectedCopy']
+        extractor = module('extract_checked_copy_pointer_insert_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.checked_copy_pointer_insert_active, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9617)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
