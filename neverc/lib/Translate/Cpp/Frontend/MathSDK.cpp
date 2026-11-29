@@ -56956,13 +56956,16 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
       *Operation == UtilityForwardListOperation::PushFront;
   const bool ResizeFill = *Operation == UtilityForwardListOperation::ResizeFill;
   const bool InsertCount = *Operation == UtilityForwardListOperation::InsertAfterCount;
-  const bool HasLeadingArgument = ResizeFill ||
+  const auto Element = Node->Value->getType();
+  const auto *Record = Element->getAsCXXRecordDecl();
+  const bool AssignCount = *Operation == UtilityForwardListOperation::AssignCount &&
+      Record && Record->hasTrivialCopyAssignment();
+  const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
-  const auto Element = Node->Value->getType();
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
-  const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount) &&
+  const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
   if (*Operation == UtilityForwardListOperation::InsertAfterPointerRange ||
       *Operation == UtilityForwardListOperation::InsertAfterIteratorRange) {
@@ -58394,13 +58397,16 @@ std::optional<UtilityListCall> approvedUtilityListCall(
       *Operation == UtilityListOperation::PushBack;
   const bool ResizeFill = *Operation == UtilityListOperation::ResizeFill;
   const bool InsertCount = *Operation == UtilityListOperation::InsertCount;
-  const bool HasLeadingArgument = ResizeFill ||
+  const auto Element = Node->Value->getType();
+  const auto *Record = Element->getAsCXXRecordDecl();
+  const bool AssignCount = *Operation == UtilityListOperation::AssignCount &&
+      Record && Record->hasTrivialCopyAssignment();
+  const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
-  const auto Element = Node->Value->getType();
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
-  const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount) &&
+  const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
   if (*Operation == UtilityListOperation::InsertRange) {
     Emplacement.CopyReference = listRangeCopyReference(S, SM, Method->getParamDecl(1)->getType(), *Node, Context);

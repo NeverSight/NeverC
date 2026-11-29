@@ -18880,3 +18880,9 @@ Counted fill construction copies the supplied value into each new node.
 Pointer-range and iterator-range construction copy the selected elements
 in order. Copying the container constructs independent nodes. A zero
 count or empty range constructs no elements.
+
+## Counted assignment for checked linked-list records
+
+Counted assignment reuses the existing prefix through trivial
+copy assignment, then constructs any new nodes with the selected
+nonthrowing element copy. Shrinking only erases the old suffix.
