@@ -54225,7 +54225,7 @@ bool linkedListEmplaceForwardedArgument(const State &S, const SourceManager &SM,
       Context.hasSameType(Parameter->getType(), Input);
 }
 
-QualType linkedListRangeCopyReference(QualType Element, bool Const, const ASTContext &Context) {
+QualType linkedListCopyReferenceType(QualType Element, bool Const, const ASTContext &Context) {
   const auto *Record = Element->getAsCXXRecordDecl();
   if (!Record || !Record->hasNonTrivialCopyConstructor()) return {};
   return Context.getLValueReferenceType(Const ? Element.withConst() : Element);
@@ -54239,16 +54239,16 @@ QualType linkedListPointerRangeCopyReference(const CXXMethodDecl *Method,
   const auto Input = Iterator->getPointeeType();
   if (Input.isVolatileQualified() || !Context.hasSameUnqualifiedType(Input, Element))
     return {};
-  return linkedListRangeCopyReference(Element, Input.isConstQualified(), Context);
+  return linkedListCopyReferenceType(Element, Input.isConstQualified(), Context);
 }
 
 struct LinkedListEmplacement {
   unsigned Offset;
   const CXXConstructExpr *Expression = nullptr;
-  QualType RangeReference{};
+  QualType CopyReference{};
 
   unsigned explicitArguments(const FunctionDecl *Root) const {
-    return RangeReference.isNull() ? Root->getNumParams() - Offset : 1u;
+    return CopyReference.isNull() ? Root->getNumParams() - Offset : 1u;
   }
 };
 
@@ -54271,11 +54271,11 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   if (!Constructor->hasBody(Definition) || !Definition ||
       !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) { return S.owns(SM, D->getLocation()); }))
     return false;
-  if (!Selection.RangeReference.isNull() && !Constructor->isCopyConstructor())
+  if (!Selection.CopyReference.isNull() && !Constructor->isCopyConstructor())
     return false;
   if (Constructor->isCopyOrMoveConstructor()) {
     const bool Copy = Constructor->isCopyConstructor();
-    auto Input = Selection.RangeReference;
+    auto Input = Selection.CopyReference;
     if (Input.isNull()) {
       const bool Forwarded = Copy ? linkedListCopiesElement(Root, Selection.Offset, Element, Context)
                                   : linkedListMovesElement(Root, Selection.Offset, Element, Context);
@@ -56825,9 +56825,10 @@ std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruc
       !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
     return std::nullopt;
   LinkedListEmplacement Copy{0};
-  if (*Kind == UtilityForwardListConstruction::InitializerList)
-    Copy.RangeReference = linkedListRangeCopyReference(Node->Value->getType(), true, Context);
-  const bool NeedsCopyProof = !Copy.RangeReference.isNull();
+  if (*Kind == UtilityForwardListConstruction::InitializerList ||
+      *Kind == UtilityForwardListConstruction::FillCount)
+    Copy.CopyReference = linkedListCopyReferenceType(Node->Value->getType(), true, Context);
+  const bool NeedsCopyProof = !Copy.CopyReference.isNull();
   if (!forwardListSourceGraph(S, SM, C, Context, *Node, false, false, nullptr, nullptr, OO_Less,
                        NeedsCopyProof ? &Copy : nullptr) ||
       (NeedsCopyProof && !Copy.Expression) ||
@@ -56953,16 +56954,16 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
   if (*Operation == UtilityForwardListOperation::InsertAfterPointerRange) {
-    Emplacement.RangeReference = linkedListPointerRangeCopyReference(Method, Element, Context);
+    Emplacement.CopyReference = linkedListPointerRangeCopyReference(Method, Element, Context);
   } else if (*Operation == UtilityForwardListOperation::InsertAfterIteratorRange) {
     const auto Cursor = Method->getParamDecl(1)->getType();
     if (const auto Iterator = approvedUtilityForwardListIteratorRecord(S, SM, forwardListRecordType(Cursor), Context))
-      Emplacement.RangeReference = linkedListRangeCopyReference(Element, Iterator->Const, Context);
+      Emplacement.CopyReference = linkedListCopyReferenceType(Element, Iterator->Const, Context);
   } else if (*Operation == UtilityForwardListOperation::InsertAfterInitializerList) {
     // The authenticated initializer-list carrier exposes const element lvalues.
-    Emplacement.RangeReference = linkedListRangeCopyReference(Element, true, Context);
+    Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
   }
-  const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.RangeReference.isNull();
+  const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.CopyReference.isNull();
   const bool EmplaceRecord = ForwardedRecord || (Emplace && Element->isRecordType() &&
       Method->getNumParams() > Emplacement.Offset &&
       llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {
@@ -58264,9 +58265,10 @@ std::optional<UtilityListConstruction> approvedUtilityListConstruction(
       !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
     return std::nullopt;
   LinkedListEmplacement Copy{0};
-  if (*Kind == UtilityListConstruction::InitializerList)
-    Copy.RangeReference = linkedListRangeCopyReference(Node->Value->getType(), true, Context);
-  const bool NeedsCopyProof = !Copy.RangeReference.isNull();
+  if (*Kind == UtilityListConstruction::InitializerList ||
+      *Kind == UtilityListConstruction::CountFill)
+    Copy.CopyReference = linkedListCopyReferenceType(Node->Value->getType(), true, Context);
+  const bool NeedsCopyProof = !Copy.CopyReference.isNull();
   if (!listSourceGraph(S, SM, C, Context, *Node, 0, {}, nullptr, nullptr, OO_Less,
                        NeedsCopyProof ? &Copy : nullptr) ||
       (NeedsCopyProof && !Copy.Expression)) return std::nullopt;
@@ -58382,14 +58384,14 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   if (*Operation == UtilityListOperation::InsertRange) {
     const auto Cursor = Method->getParamDecl(1)->getType();
     if (Cursor->isPointerType())
-      Emplacement.RangeReference = linkedListPointerRangeCopyReference(Method, Element, Context);
+      Emplacement.CopyReference = linkedListPointerRangeCopyReference(Method, Element, Context);
     else if (const auto Iterator = approvedUtilityListIteratorRecord(S, SM, listRecordType(Cursor), Context))
-      Emplacement.RangeReference = linkedListRangeCopyReference(Element, Iterator->Const, Context);
+      Emplacement.CopyReference = linkedListCopyReferenceType(Element, Iterator->Const, Context);
   } else if (*Operation == UtilityListOperation::InsertInitializer) {
     // The authenticated initializer-list carrier exposes const element lvalues.
-    Emplacement.RangeReference = linkedListRangeCopyReference(Element, true, Context);
+    Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
   }
-  const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.RangeReference.isNull();
+  const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.CopyReference.isNull();
   const bool EmplaceRecord = ForwardedRecord || (Emplace && Element->isRecordType() &&
       Method->getNumParams() > Emplacement.Offset &&
       llvm::all_of(Method->parameters().drop_front(Emplacement.Offset), [&](const ParmVarDecl *P) {

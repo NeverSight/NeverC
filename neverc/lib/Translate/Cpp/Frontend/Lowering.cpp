@@ -29630,7 +29630,8 @@ class FunctionLowering {
   }
 
   void listConstructCountStorage(Expression Place, Expression Count,
-      std::optional<Expression> Value, const UtilityListNodeRecord &Info, SourceLocation L) {
+      std::optional<Expression> Value, const UtilityListNodeRecord &Info, SourceLocation L,
+      const CXXConstructExpr *Construction) {
     const auto Size = type(A.Context.getSizeType(), L);
     auto Remaining = temporary(Size, L);
     assign(Remaining, std::move(Count), L);
@@ -29639,7 +29640,8 @@ class FunctionLowering {
     label(Check, L);
     branch(binary("!=", Remaining, quantity(0, Size, L), "bool", L), Append, Done, L);
     label(Append, L);
-    auto Node = listCreateNode(Value, Info, L);
+    const auto Inputs = Construction ? llvm::ArrayRef<Expression>(*Value) : llvm::ArrayRef<Expression>{};
+    auto Node = listCreateNode(Construction ? std::nullopt : Value, Info, L, {}, Construction, Inputs);
     listInsertNode(Place, snapshot(listSentinel(Place, L), L), Node, L);
     assign(Remaining, binary("-", Remaining, quantity(1, Size, L), Size, L), L);
     jump(Check, L);
@@ -42476,7 +42478,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (*Kind == UtilityForwardListConstruction::FillCount) {
         auto Count = snapshot(cast(Operands[0], "u64", L), L);
         insertForwardListChain(forwardListMember(Place, false, L),
-            {Operands[1], std::move(Count), ForwardListInput::RepeatedValue}, Owner->Node, L);
+            {Operands[1], std::move(Count), ForwardListInput::RepeatedValue}, Owner->Node, L,
+            std::nullopt, ForwardListElementConstruction);
         return;
       }
       if (*Kind == UtilityForwardListConstruction::IteratorRange) {
@@ -42623,7 +42626,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         std::optional<Expression> Value;
         if (*Kind == UtilityListConstruction::CountFill)
           Value = Operands[1];
-        listConstructCountStorage(Place, Operands[0], std::move(Value), Owner->Node, L);
+        listConstructCountStorage(Place, Operands[0], std::move(Value), Owner->Node, L,
+                                  ListElementConstruction);
         return;
       }
       if (*Kind != UtilityListConstruction::InitializerList) return;
