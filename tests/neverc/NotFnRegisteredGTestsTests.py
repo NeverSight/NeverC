@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.range_assignment_registered = cls.registered
+        cls.range_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.range_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.range_assignment_suffix)
+        cls.range_assignment_predecessor = cls.adapter.restore_checked_copy_range_assignment_history(
+            cls.registered, cls.range_assignment_suffix)
+        cls.registered = cls.range_assignment_predecessor
         cls.count_assignment_registered = cls.registered
         cls.count_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.count_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5114,6 +5121,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.count_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9649)
+
+
+    def test_checked_copy_range_assignment_preserves_previous_source(self):
+        self.assertEqual(self.range_assignment_maintained + self.range_assignment_suffix,
+                         self.range_assignment_registered)
+        self.assertEqual(self.adapter.restore_checked_copy_range_assignment_history(
+            self.range_assignment_registered, self.range_assignment_suffix),
+            self.range_assignment_predecessor)
+
+    def test_checked_copy_range_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListAssignPointerRangeConstructsOnlyTheNewNodesRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListAssignIteratorRangeConstructsOnlyTheNewNodesRunAtBothOptimizations', 'TranslateTest.CoreV2ListOwnerCopyAssignmentCopiesGrowthAndGuardsSelfAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInitializerAndOwnerAssignmentCopyGrowthRunAtBothOptimizations', 'TranslateTest.CoreV2ListRangeAssignmentPotentiallyThrowingGrowthCopyRejected', 'TranslateTest.CoreV2ForwardListRangeAssignmentSelectsNontrivialMutableOverloadRejected']
+        extractor = module('extract_range_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.range_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9655)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
