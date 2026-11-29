@@ -28781,9 +28781,13 @@ static SDValue LowerINTRINSIC_W_CHAIN(SDValue Op, const X86Subtarget &Subtarget,
           X86::BT32ri8, DL, DAG.getVTList(MVT::Other, MVT::Glue),
           {Op.getOperand(2), DAG.getTargetConstant(0, DL, MVT::i8),
            Op.getOperand(0)});
-      return SDValue(DAG.getMachineNode(X86::SAVEPREVSSP, DL, MVT::Other,
-                                        {SDValue(Carry, 0), SDValue(Carry, 1)}),
-                     0);
+      // Only the explicit-carry intrinsic promises a value for EFLAGS.
+      // Give this machine instruction the physical use that keeps BT live.
+      return SDValue(
+          DAG.getMachineNode(X86::SAVEPREVSSP, DL, MVT::Other,
+                             {DAG.getRegister(X86::EFLAGS, MVT::i32),
+                              SDValue(Carry, 0), SDValue(Carry, 1)}),
+          0);
     }
     case llvm::Intrinsic::x86_vmlaunch:
     case llvm::Intrinsic::x86_vmxoff_status:

@@ -14,6 +14,9 @@ TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {
     __attribute__((target("shstk"))) void save(unsigned carry) {
       __builtin_ia32_saveprevssp_cf(carry);
     }
+    __attribute__((target("shstk"))) void save_ambient(void) {
+      __builtin_ia32_saveprevssp();
+    }
   )";
   for (const char *Opt : {"-O0", "-O2"}) {
     SCOPED_TRACE(Opt);
