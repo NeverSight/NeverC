@@ -28760,20 +28760,23 @@ static SDValue LowerINTRINSIC_W_CHAIN(SDValue Op, const X86Subtarget &Subtarget,
     case Intrinsic::x86_vmxon_address:
       return lowerVMXAddress(Op, Subtarget, DAG);
 
+    case Intrinsic::x86_clrssbsy_cf:
     case Intrinsic::x86_rstorssp_cf: {
       const SDLoc DL(Op);
       const MVT PtrVT = Subtarget.is64Bit() ? MVT::i64 : MVT::i32;
-      auto *Restore = DAG.getMachineNode(
-          X86::RSTORSSP, DL, DAG.getVTList(MVT::Other, MVT::Glue),
+      const unsigned Opcode = IntNo == Intrinsic::x86_rstorssp_cf
+                                  ? X86::RSTORSSP : X86::CLRSSBSY;
+      auto *TokenOp = DAG.getMachineNode(
+          Opcode, DL, DAG.getVTList(MVT::Other, MVT::Glue),
           {Op.getOperand(2), DAG.getTargetConstant(1, DL, MVT::i8),
            DAG.getRegister(0, PtrVT), DAG.getTargetConstant(0, DL, MVT::i32),
            DAG.getRegister(0, MVT::i16), Op.getOperand(0)});
       SDValue Carry(DAG.getMachineNode(
                         X86::SETCCr, DL, MVT::i8,
                         {DAG.getTargetConstant(X86::COND_B, DL, MVT::i8),
-                         SDValue(Restore, 1)}),
+                         SDValue(TokenOp, 1)}),
                     0);
-      return DAG.getMergeValues({Carry, SDValue(Restore, 0)}, DL);
+      return DAG.getMergeValues({Carry, SDValue(TokenOp, 0)}, DL);
     }
     case Intrinsic::x86_saveprevssp_cf: {
       const SDLoc DL(Op);

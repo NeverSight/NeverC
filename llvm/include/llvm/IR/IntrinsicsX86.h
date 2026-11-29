@@ -1059,6 +1059,7 @@ enum X86Intrinsics : unsigned {
     x86_clgi,                                        // llvm.x86.clgi
     x86_cli,                                         // llvm.x86.cli
     x86_clrssbsy,                                    // llvm.x86.clrssbsy
+    x86_clrssbsy_cf,                                 // llvm.x86.clrssbsy.cf
     x86_clts,                                        // llvm.x86.clts
     x86_clui,                                        // llvm.x86.clui
     x86_clwb,                                        // llvm.x86.clwb

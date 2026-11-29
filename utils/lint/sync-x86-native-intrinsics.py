@@ -27,6 +27,7 @@ DECLARATIONS = {
     "hle_context": ("Done", "PTR", "PTR", "PTR", "I32", "I32"),
     "rtm_abort_pair": ("I32", "I32"),
     "vmxoff_status": ("I8",),
+    "clrssbsy_cf": ("I8", "PTR"),
     "rstorssp_cf": ("I8", "PTR"),
     "saveprevssp_cf": ("Done", "I32"),
     "tlbsync_control64": ("Done", "I64"),

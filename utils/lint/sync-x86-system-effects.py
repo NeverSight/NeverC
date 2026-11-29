@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "llvm/lib/Target/X86/X86GenInstrInfo.inc"
 # Explicit operand count, implicit uses/definitions, memory effects.
 EFFECTS = {
+    "CLRSSBSY": (5, (), ("SSP", "EFLAGS"), ("MayLoad", "MayStore")),
     "RSTORSSP": (5, ("SSP",), ("SSP", "EFLAGS"), ("MayLoad", "MayStore")),
     "SAVEPREVSSP": (0, ("SSP",), ("SSP",), ("MayLoad", "MayStore")),
     "CLTS": (0, (), (), ()),

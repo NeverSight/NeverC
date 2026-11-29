@@ -11,6 +11,9 @@ TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {
     __attribute__((target("shstk"))) unsigned char restore(void *token) {
       return __builtin_ia32_rstorssp_cf(token);
     }
+    __attribute__((target("shstk"))) unsigned char clear(void *token) {
+      return __builtin_ia32_clrssbsy_cf(token);
+    }
     __attribute__((target("shstk"))) void save(unsigned carry) {
       __builtin_ia32_saveprevssp_cf(carry);
     }
@@ -23,6 +26,7 @@ TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {
     const auto [RC, Text] = compileToAsm(Source, "cet_transfer_carry", Opt);
     ASSERT_EQ(RC, 0) << Text;
     EXPECT_TRUE(std::regex_search(Text, std::regex("rstorssp[^\n]*\n[ \t]*set(b|c)[ \t]"))) << Text;
+    EXPECT_TRUE(std::regex_search(Text, std::regex("clrssbsy[^\n]*\n[ \t]*set(b|c)[ \t]"))) << Text;
     EXPECT_TRUE(std::regex_search(Text, std::regex("[ \t]bt(l)?[ \t][^\n]*\n[ \t]*saveprevssp"))) << Text;
     EXPECT_EQ(Text.find("#APP"), std::string::npos);
   }
