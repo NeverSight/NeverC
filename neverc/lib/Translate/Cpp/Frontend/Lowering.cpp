@@ -32027,7 +32027,9 @@ class FunctionLowering {
       return Result;
     }
     const bool WritesElements = Compound || Fill;
-    if (!WritesElements && Operation != UtilityValarrayScalarOperation::Sum)
+    const bool Minimum = Operation == UtilityValarrayScalarOperation::Minimum;
+    const bool Extremum = Minimum || Operation == UtilityValarrayScalarOperation::Maximum;
+    if (!WritesElements && !Extremum && Operation != UtilityValarrayScalarOperation::Sum)
       reject(L, "valarray operation", "Unknown checked scalar operation.");
     const auto Pointer = WritesElements ? "ptr:int" : "cptr:int";
     auto Current = temporary(Pointer, L);
@@ -32051,10 +32053,19 @@ class FunctionLowering {
     if (Compound) {
       const auto Spelling = StringRef(clang::getOperatorSpelling(Proof->Method->getOverloadedOperator()));
       assign(Value, binary(Spelling.drop_back(), Value, dereference(*Operand, L), "int", L), L);
-    } else if (Fill)
+    } else if (Fill) {
       assign(Value, dereference(*Operand, L), L);
-    else
+    } else if (Extremum) {
+      const auto Replace = labelName(), Advance = labelName();
+      branch(binary("<", Minimum ? Value : Result, Minimum ? Result : Value, "bool", L),
+          Replace, Advance, L);
+      label(Replace, L);
+      assign(Result, Value, L);
+      jump(Advance, L);
+      label(Advance, L);
+    } else {
       assign(Result, binary("+", Result, Value, "int", L), L);
+    }
     assign(Current, binary("+", Current,
         quantity(1, type(A.Context.getPointerDiffType(), L), L), Pointer, L), L);
     jump(Check, L); label(Done, L);

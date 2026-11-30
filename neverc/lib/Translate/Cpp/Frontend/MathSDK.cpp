@@ -53597,9 +53597,11 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (M->getName() == "size" &&
         Context.hasSameType(M->getReturnType(), Context.getSizeType()))
       return UtilityValarrayScalarOperation::Size;
-    if (M->getName() == "sum" &&
-        Context.hasSameType(M->getReturnType(), Context.IntTy))
-      return UtilityValarrayScalarOperation::Sum;
+    if (Context.hasSameType(M->getReturnType(), Context.IntTy)) {
+      if (M->getName() == "sum") return UtilityValarrayScalarOperation::Sum;
+      if (M->getName() == "min") return UtilityValarrayScalarOperation::Minimum;
+      if (M->getName() == "max") return UtilityValarrayScalarOperation::Maximum;
+    }
   }
   if (!M->isOverloadedOperator() || M->getNumParams() != 1)
     return std::nullopt;
@@ -53720,7 +53722,7 @@ bool valarrayScalarParameterDestruction(const State &S, const SourceManager &SM,
 }
 
 bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
-    const FunctionDecl *F, const ASTContext &Context) {
+    const FunctionDecl *F, const ASTContext &Context, bool ScalarExtremum) {
   if (!F || !F->getBuiltinID() || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
       isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getNumParams() != 1 ||
       F->getParamDecl(0)->hasDefaultArg() || !valarrayStandardNamespace(F->getDeclContext()) ||
@@ -53745,8 +53747,12 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
   if (Element.isVolatileQualified()) return false;
   const auto Argument = F->getParamDecl(0)->getType();
   if (Move || Forward) {
+    // The pinned min_element identity projection forwards an int lvalue.
+    const bool ForwardedElement = Forward && ScalarExtremum &&
+        Deduced->isLValueReferenceType() && Context.hasSameType(Element, Context.IntTy);
     if (!Context.hasSameUnqualifiedType(Element, Context.getPointerType(Context.IntTy)) &&
-        !Context.hasSameUnqualifiedType(Element, Context.getPointerType(Context.IntTy.withConst()))) return false;
+        !Context.hasSameUnqualifiedType(Element, Context.getPointerType(Context.IntTy.withConst())) &&
+        !ForwardedElement) return false;
     const auto Expected = Forward ? Context.getLValueReferenceType(Element) :
         Deduced->isReferenceType() ? Deduced : Context.getRValueReferenceType(Deduced);
     const auto Result = Forward && Deduced->isLValueReferenceType() ? Context.getLValueReferenceType(Element) :
@@ -53830,7 +53836,7 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
 }
 
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
-                         const FunctionDecl *Root, const ASTContext &Context) {
+    const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -53846,7 +53852,7 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (valarrayHeapBoundary(F, Context)) return true;
-    if (valarrayBuiltinUtility(S, SM, F, Context)) return true;
+    if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum)) return true;
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();
@@ -54018,6 +54024,51 @@ std::optional<UtilityValarrayCall> valarrayIteratorCall(const State &S, const So
 }
 }
 
+namespace {
+bool valarrayExtremumSource(const State &S, const SourceManager &SM,
+    const CXXMethodDecl *M, const ASTContext &Context, bool Minimum) {
+  const auto Info = approvedUtilityValarrayRecord(S, SM, M->getParent(), Context);
+  const auto *Definition = M->getDefinition();
+  const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  if (!Info || !Body || Body->size() != 2) return false;
+  const auto *Empty = dyn_cast<IfStmt>(Body->body_front());
+  if (!Empty || Empty->getInit() || Empty->getConditionVariable() || Empty->getElse()) return false;
+  const auto *Equal = dyn_cast<BinaryOperator>(Empty->getCond()->IgnoreParenImpCasts());
+  const auto *EmptyReturn = dyn_cast<ReturnStmt>(Empty->getThen());
+  const auto *Zero = EmptyReturn ? EmptyReturn->getRetValue() : nullptr;
+  if (Zero) Zero = Zero->IgnoreParenImpCasts();
+  auto Storage = [](const Expr *E, const FieldDecl *Field) {
+    const auto *Member = E ? dyn_cast<MemberExpr>(E->IgnoreParenImpCasts()) : nullptr;
+    return Member && Member->isArrow() && Member->getMemberDecl() == Field &&
+           isa<CXXThisExpr>(Member->getBase()->IgnoreParenImpCasts());
+  };
+  if (!Equal || Equal->getOpcode() != BO_EQ || !Storage(Equal->getLHS(), Info->Begin) ||
+      !Storage(Equal->getRHS(), Info->End) || !Zero ||
+      !isa<CXXScalarValueInitExpr, ImplicitValueInitExpr>(Zero) ||
+      !Context.hasSameType(Zero->getType(), Context.IntTy)) return false;
+
+  const auto *Result = dyn_cast<ReturnStmt>(Body->body_back());
+  const auto *ReturnedValue = Result ? Result->getRetValue() : nullptr;
+  const auto *Read = ReturnedValue ? dyn_cast<UnaryOperator>(ReturnedValue->IgnoreParenImpCasts()) : nullptr;
+  if (!Read || Read->getOpcode() != UO_Deref || !Read->isLValue() ||
+      !Context.hasSameType(Read->getType(), Context.IntTy)) return false;
+  const auto *Selection = dyn_cast<CallExpr>(Read->getSubExpr()->IgnoreParenImpCasts());
+  const auto *Delegate = Selection ? Selection->getDirectCallee() : nullptr;
+  const auto *Arguments = Delegate ? Delegate->getTemplateSpecializationArgs() : nullptr;
+  const auto Pointer = Context.getPointerType(Context.IntTy);
+  return Selection && Selection->getNumArgs() == 2 &&
+      utilitySwapSDKFunction(S, SM, Delegate, Minimum ? "min_element" : "max_element",
+          Minimum ? "__algorithm/min_element.h" : "__algorithm/max_element.h") &&
+      Delegate->getNumParams() == 2 && Arguments && Arguments->size() == 1 &&
+      Arguments->get(0).getKind() == TemplateArgument::Type &&
+      Context.hasSameType(Arguments->get(0).getAsType(), Pointer) &&
+      Context.hasSameType(Delegate->getReturnType(), Pointer) &&
+      Context.hasSameType(Delegate->getParamDecl(0)->getType(), Pointer) &&
+      Context.hasSameType(Delegate->getParamDecl(1)->getType(), Pointer) &&
+      Storage(Selection->getArg(0), Info->Begin) && Storage(Selection->getArg(1), Info->End);
+}
+}
+
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     const ASTContext &Context) {
@@ -54061,8 +54112,11 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     Offset = 1;
   } else return std::nullopt;
   const auto Operation = valarrayMethodSignature(S, SM, M, Context);
-  if (!Operation || !Receiver || Call->getNumArgs() != M->getNumParams() + Offset ||
-      !valarraySourceGraph(S, SM, M, Context)) return std::nullopt;
+  if (!Operation || !Receiver || Call->getNumArgs() != M->getNumParams() + Offset) return std::nullopt;
+  const bool Minimum = *Operation == UtilityValarrayScalarOperation::Minimum;
+  const bool Extremum = Minimum || *Operation == UtilityValarrayScalarOperation::Maximum;
+  if ((Extremum && !valarrayExtremumSource(S, SM, M, Context, Minimum)) ||
+      !valarraySourceGraph(S, SM, M, Context, Extremum)) return std::nullopt;
   if (*Operation == UtilityValarrayScalarOperation::Resize &&
       !utilityAllocatorSafeCount(Call->getArg(Offset), Context.IntTy, Context)) return std::nullopt;
   const auto ObjectType = Receiver->getType()->isPointerType()
