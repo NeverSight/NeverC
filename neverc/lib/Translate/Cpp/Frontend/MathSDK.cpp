@@ -53574,10 +53574,12 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
       M->getPrimaryTemplate() || !valarrayFunctionDeclarations(S, SM, M))
     return std::nullopt;
   const auto Owner = Context.getRecordType(Info->Record);
-  if (M->isConst() && M->getIdentifier() && M->getName() == "cshift" &&
-      M->getNumParams() == 1 && Context.hasSameType(M->getReturnType(), Owner) &&
-      Context.hasSameType(M->getParamDecl(0)->getType(), Context.IntTy))
-    return UtilityValarrayScalarOperation::CircularShift;
+  if (M->isConst() && M->getIdentifier() && M->getNumParams() == 1 &&
+      Context.hasSameType(M->getReturnType(), Owner) &&
+      Context.hasSameType(M->getParamDecl(0)->getType(), Context.IntTy)) {
+    if (M->getName() == "shift") return UtilityValarrayScalarOperation::Shift;
+    if (M->getName() == "cshift") return UtilityValarrayScalarOperation::CircularShift;
+  }
   if (!M->isConst() && M->getIdentifier() && M->getName() == "resize" && M->getNumParams() == 2 &&
       M->getReturnType()->isVoidType() && Context.hasSameType(M->getParamDecl(0)->getType(), Context.getSizeType()) &&
       Context.hasSameType(M->getParamDecl(1)->getType(), Context.IntTy)) return UtilityValarrayScalarOperation::Resize;

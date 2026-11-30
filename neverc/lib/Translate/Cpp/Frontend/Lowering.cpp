@@ -31973,8 +31973,56 @@ class FunctionLowering {
     return Place;
   }
 
-  Expression utilityValarrayCircularShift(const CallExpr *Call, const UtilityValarrayCall &Proof,
-                                            std::optional<Expression> Destination) {
+  void copyValarrayShifted(Expression Output, Expression Begin, Expression Count,
+                           Expression Offset, SourceLocation L) {
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    // The pinned body narrows the size before clamping the offset. Widen
+    // the operands before negation so the C23 loop has a signed index.
+    auto Maximum = snapshot(cast(cast(Count, "int", L), Difference, L), L);
+    auto Minimum = snapshot(binary("-", quantity(0, Difference, L), Maximum, Difference, L), L);
+    auto SourceIndex = temporary(Difference, L);
+    assign(SourceIndex, cast(Offset, Difference, L), L);
+    const auto ClampUpper = labelName(), CheckLower = labelName();
+    const auto ClampLower = labelName(), Initialize = labelName();
+    branch(binary(">", SourceIndex, Maximum, "bool", L), ClampUpper, CheckLower, L);
+    label(ClampUpper, L);
+    assign(SourceIndex, Maximum, L);
+    jump(Initialize, L);
+    label(CheckLower, L);
+    branch(binary("<", SourceIndex, Minimum, "bool", L), ClampLower, Initialize, L);
+    label(ClampLower, L);
+    assign(SourceIndex, Minimum, L);
+    jump(Initialize, L);
+
+    label(Initialize, L);
+    auto Current = temporary("ptr:int", L);
+    assign(Current, Output, L);
+    auto End = snapshot(binary("+", Output, cast(Count, Difference, L), "ptr:int", L), L);
+    const auto Check = labelName(), CheckSource = labelName();
+    const auto Copy = labelName(), Pad = labelName(), Advance = labelName(), Done = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("!=", Current, End, "bool", L), CheckSource, Done, L);
+    label(CheckSource, L);
+    // A negative index converts to a value above any admitted allocation count.
+    branch(binary("<", cast(SourceIndex, "u64", L), Count, "bool", L), Copy, Pad, L);
+    label(Copy, L);
+    assign(dereference(Current, L),
+        dereference(binary("+", Begin, SourceIndex, "cptr:int", L), L), L);
+    jump(Advance, L);
+    label(Pad, L);
+    assign(dereference(Current, L), quantity(0, "int", L), L);
+    jump(Advance, L);
+    label(Advance, L);
+    auto One = quantity(1, Difference, L);
+    assign(Current, binary("+", Current, One, "ptr:int", L), L);
+    assign(SourceIndex, binary("+", SourceIndex, One, Difference, L), L);
+    jump(Check, L);
+    label(Done, L);
+  }
+
+  Expression utilityValarrayShift(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                  std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto *Object = Proof.Receiver;
     auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
@@ -31983,7 +32031,7 @@ class FunctionLowering {
     auto Source = dereference(Receiver, L);
     const auto ResultType = type(Call->getType(), L);
     if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
-      reject(L, "valarray circular shift", "The checked integer record destination is required.");
+      reject(L, "valarray shift", "The checked integer record destination is required.");
     auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
     const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
     initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
@@ -31996,6 +32044,15 @@ class FunctionLowering {
         binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
     assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
     assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+    if (Proof.Operation == UtilityValarrayScalarOperation::Shift) {
+      auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+      copyValarrayShifted(Output, Begin, Count, Offset, L);
+      assign(valarrayMember(Result, "nct_valarray_end", L),
+          binary("+", Output, cast(Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+      jump(Done, L);
+      label(Done, L);
+      return Result;
+    }
     auto Remainder = snapshot(binary("%", Offset, cast(Count, "int", L), "int", L), L);
     // The pinned method reads the source pointers after the allocation call.
     auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
@@ -32031,8 +32088,9 @@ class FunctionLowering {
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
-    if (Proof->Operation == UtilityValarrayScalarOperation::CircularShift)
-      return utilityValarrayCircularShift(Call, *Proof, std::move(Destination));
+    if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
+        Proof->Operation == UtilityValarrayScalarOperation::CircularShift)
+      return utilityValarrayShift(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::MoveAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::ListAssign ||
