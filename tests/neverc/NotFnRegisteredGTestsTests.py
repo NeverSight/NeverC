@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.move_only_list_record_registered = cls.registered
+        cls.move_only_list_record_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.move_only_list_record_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.move_only_list_record_suffix)
+        cls.move_only_list_record_predecessor = cls.adapter.restore_move_only_list_record_history(
+            cls.registered, cls.move_only_list_record_suffix)
+        cls.registered = cls.move_only_list_record_predecessor
         cls.defaulted_list_record_registered = cls.registered
         cls.defaulted_list_record_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.defaulted_list_record_maintained = cls.adapter.restore_original_gtests(
@@ -5310,6 +5317,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.defaulted_list_record_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9702)
+
+
+    def test_move_only_list_record_preserves_previous_source(self):
+        self.assertEqual(self.move_only_list_record_maintained + self.move_only_list_record_suffix,
+                         self.move_only_list_record_registered)
+        self.assertEqual(self.adapter.restore_move_only_list_record_history(
+            self.move_only_list_record_registered, self.move_only_list_record_suffix),
+            self.move_only_list_record_predecessor)
+
+    def test_move_only_list_record_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListMoveOnlyElementInsertionAndResizeRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListMoveOnlyElementEmplacementAndErasureRunAtBothOptimizations', 'TranslateTest.CoreV2ListMoveOnlyElementWholeOwnerMoveConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListMoveOnlyElementMoveAssignmentAndOwnerTransferRunAtBothOptimizations', 'TranslateTest.CoreV2ListMoveOnlyElementPotentiallyThrowingMoveConstructorRejected', 'TranslateTest.CoreV2ForwardListMoveOnlyElementPotentiallyThrowingMoveAssignmentRejected']
+        extractor = module('extract_move_only_list_record_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.move_only_list_record_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9708)
 
 
 if __name__ == '__main__':
