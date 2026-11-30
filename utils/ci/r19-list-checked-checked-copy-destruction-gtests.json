@@ -1,0 +1,132 @@
+{
+  "positive_cases": [
+    {
+      "name": "linked-list-combined-copy-destruction-counted-growth-and-shrink",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListCombinedCopyDestructionCountedGrowthAndShrinkRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c6c60dedffd995b1791b4488832ded6f1a05c47c5b471bfcb02d6ed61523ca0d",
+      "original_case_source_sha256": "c6c60dedffd995b1791b4488832ded6f1a05c47c5b471bfcb02d6ed61523ca0d",
+      "gtest_body_sha256": "0f5dad695d506c503ab97dcbc30f2e634beffc59eedc961d3b5696d194267ea9"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-pointer-range-erases-unused-node",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListCombinedCopyDestructionPointerRangeErasesUnusedNodeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bb724bca38bb2ff6d787167157234b561df18aaa7cd339d99d3e8a42abd5bfba",
+      "original_case_source_sha256": "bb724bca38bb2ff6d787167157234b561df18aaa7cd339d99d3e8a42abd5bfba",
+      "gtest_body_sha256": "cc6ff574639720a520681770b6e641b143400ae4d0f276b73fa494bc8581e8c3"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-owner-copy-and-self-assignment",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListCombinedCopyDestructionOwnerCopyAndSelfAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0c43b5702bbaa4e78e03731673549908ec999baccaa79354b9aa5534b1dfff1f",
+      "original_case_source_sha256": "0c43b5702bbaa4e78e03731673549908ec999baccaa79354b9aa5534b1dfff1f",
+      "gtest_body_sha256": "3326f447ef3ab76eb088778f845cc2f0074a19469ee0bed8d42dd190847ef38d"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-iterator-trim-and-clear",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListCombinedCopyDestructionIteratorTrimAndClearRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f25af12bd91f95425a762e203ec4e7b9839159474d3ab7e9eb7cf302bf817af6",
+      "original_case_source_sha256": "f25af12bd91f95425a762e203ec4e7b9839159474d3ab7e9eb7cf302bf817af6",
+      "gtest_body_sha256": "0f3ad923e04491261fc1beb0263759090a6471eba9c9ce6fbf02979fea70553f"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "linked-list-combined-copy-destruction-potentially-throwing-destructor",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingDestructorRejected",
+      "expected": "reject",
+      "source_sha256": "bb035f2c19cc5761d6cf4495eccc000af6cf78a9ccae3156443e517ff97539ad",
+      "original_case_source_sha256": "bb035f2c19cc5761d6cf4495eccc000af6cf78a9ccae3156443e517ff97539ad",
+      "gtest_body_sha256": "2e8f4eb585cee08b29d66f27783f60731018c16b9b1ae38d045e11708562837a"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-potentially-throwing-copy-constructor",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingCopyConstructorRejected",
+      "expected": "reject",
+      "source_sha256": "aa1e897e8ce223ec75ab57f1b77120e28ae5d5d509e439d7ccd2d7821507cb47",
+      "original_case_source_sha256": "aa1e897e8ce223ec75ab57f1b77120e28ae5d5d509e439d7ccd2d7821507cb47",
+      "gtest_body_sha256": "6c3e87634af84a878bdfee5cd553ebe17d7ba84596e03dd492eab46f70479f15"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "linked-list-combined-copy-destruction-counted-growth-and-shrink",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nint assignments;\nint destructions;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }\n  Entry& operator=(const Entry& value) noexcept {\n    ++assignments;\n    key = value.key;\n    return *this;\n  }\n  ~Entry() noexcept { ++destructions; }\n};\nint main() {\n  Entry value;\n  value.key = 7;\n  {\n    std::list<Entry> rows(2);\n    rows.assign(4, value);\n    if (copies != 2 || assignments != 2 || destructions || rows.size() != 4) return 1;\n    rows.assign(1, value);\n    if (copies != 2 || assignments != 3 || destructions != 3 || rows.front().key != 7) return 2;\n  }\n  return destructions != 4 || value.key != 7;\n}\n",
+      "source_sha256": "c6c60dedffd995b1791b4488832ded6f1a05c47c5b471bfcb02d6ed61523ca0d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-pointer-range-erases-unused-node",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nint assignments;\nint destructions;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }\n  Entry& operator=(const Entry& value) noexcept {\n    ++assignments;\n    key = value.key;\n    return *this;\n  }\n  ~Entry() noexcept { ++destructions; }\n};\nint main() {\n  Entry value;\n  value.key = 6;\n  {\n    std::forward_list<Entry> rows(2);\n    const Entry* first = &value;\n    rows.assign(first, first + 1);\n    auto current = rows.begin();\n    if (copies || assignments != 1 || destructions != 1 ||\n        current->key != 6 || ++current != rows.end()) return 1;\n  }\n  return destructions != 2 || value.key != 6;\n}\n",
+      "source_sha256": "bb724bca38bb2ff6d787167157234b561df18aaa7cd339d99d3e8a42abd5bfba",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-owner-copy-and-self-assignment",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copies;\nint assignments;\nint destructions;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }\n  Entry& operator=(const Entry& value) noexcept {\n    ++assignments;\n    key = value.key;\n    return *this;\n  }\n  ~Entry() noexcept { ++destructions; }\n};\nint main() {\n  std::forward_list<Entry> source(3);\n  auto input = source.begin();\n  input->key = 4;\n  (++input)->key = 5;\n  (++input)->key = 6;\n  {\n    std::forward_list<Entry> rows(1);\n    auto& result = rows = source;\n    const std::forward_list<Entry>* alias = &rows;\n    rows = *alias;\n    auto current = rows.begin();\n    if (copies != 2 || assignments != 1 || destructions || &result != &rows ||\n        current->key != 4 || (++current)->key != 5 || (++current)->key != 6 || ++current != rows.end()) return 1;\n  }\n  return destructions != 3 || source.front().key != 4;\n}\n",
+      "source_sha256": "0c43b5702bbaa4e78e03731673549908ec999baccaa79354b9aa5534b1dfff1f",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-iterator-trim-and-clear",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copies;\nint assignments;\nint destructions;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }\n  Entry& operator=(const Entry& value) noexcept {\n    ++assignments;\n    key = value.key;\n    return *this;\n  }\n  ~Entry() noexcept { ++destructions; }\n};\nint main() {\n  std::list<Entry> source(3);\n  auto first = source.begin();\n  (++first)->key = 5;\n  source.back().key = 8;\n  std::list<Entry> rows(4);\n  rows.assign(first, source.end());\n  if (copies || assignments != 2 || destructions != 2 || rows.size() != 2 ||\n      rows.front().key != 5 || rows.back().key != 8) return 1;\n  rows.clear();\n  return destructions != 4 || !rows.empty() || source.size() != 3;\n}\n",
+      "source_sha256": "f25af12bd91f95425a762e203ec4e7b9839159474d3ab7e9eb7cf302bf817af6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-potentially-throwing-destructor",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nint copies;\nint assignments;\nint destructions;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }\n  Entry& operator=(const Entry& value) noexcept {\n    ++assignments;\n    key = value.key;\n    return *this;\n  }\n  ~Entry() noexcept(false) { ++destructions; }\n};\nint main() {\n  Entry value;\n  value.key = 9;\n  std::list<Entry> rows(1);\n  rows.assign(2, value);\n  return rows.back().key != 9;\n}\n",
+      "source_sha256": "bb035f2c19cc5761d6cf4495eccc000af6cf78a9ccae3156443e517ff97539ad",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "linked-list-combined-copy-destruction-potentially-throwing-copy-constructor",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint copies;\nint assignments;\nint destructions;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& value) : key(value.key) { ++copies; }\n  Entry& operator=(const Entry& value) noexcept {\n    ++assignments;\n    key = value.key;\n    return *this;\n  }\n  ~Entry() noexcept { ++destructions; }\n};\nint main() {\n  Entry value;\n  value.key = 8;\n  std::forward_list<Entry> rows;\n  rows.assign(&value, &value + 1);\n  return rows.front().key != 8;\n}\n",
+      "source_sha256": "aa1e897e8ce223ec75ab57f1b77120e28ae5d5d509e439d7ccd2d7821507cb47",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2LinkedListCombinedCopyDestructionCountedGrowthAndShrinkRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListCombinedCopyDestructionPointerRangeErasesUnusedNodeRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListCombinedCopyDestructionOwnerCopyAndSelfAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListCombinedCopyDestructionIteratorTrimAndClearRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingDestructorRejected",
+    "TranslateTest.CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingCopyConstructorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9690,
+  "current_python_registry_tests": 424,
+  "registered_source_sha256": "921c95fbd1de20e4bd96b0c920dff20658cf8c361a90a7916aba72fd9d07a8ac",
+  "maintained_original_sha256": "57ac3d128e1a7f3d47f775818fe06a527eb092353ce1ce4c3b00768879151503",
+  "previous_registered_source_sha256": "c56f02c13539861b1d8672d360a222a048f97ce48a80843622eb9c4c492da499",
+  "restorer_sha256": "cfb0c9556783dc334837efeaa0fb80fe1775401086a72e73c46d8d02fd3c29bc",
+  "extractor_sha256": "e7b1c68ba5bec2e805e6061b7ee4a6006833e2f78d0677ac79c00c5b91ba13fe",
+  "source_proof_sha256": "96d81e960af1db3520a770f7d5f798cd4336d4f12e538a836327e5e0908dacfb",
+  "original750_proof_sha256": "5b1bf913b6ec4efd817f3bb68243af87ed194724913af1dd313a3c593349df64",
+  "native_reference_proofs": {
+    "linked-list-checked-copy-destruction": "9d4c8588365a2611b14fe3a516233474ef0c103110c0f4528e0485ee9db5fe2d"
+  },
+  "native_reference_sources": {
+    "linked-list-combined-copy-destruction-counted-growth-and-shrink": "c6c60dedffd995b1791b4488832ded6f1a05c47c5b471bfcb02d6ed61523ca0d",
+    "linked-list-combined-copy-destruction-pointer-range-erases-unused-node": "bb724bca38bb2ff6d787167157234b561df18aaa7cd339d99d3e8a42abd5bfba",
+    "linked-list-combined-copy-destruction-owner-copy-and-self-assignment": "0c43b5702bbaa4e78e03731673549908ec999baccaa79354b9aa5534b1dfff1f",
+    "linked-list-combined-copy-destruction-iterator-trim-and-clear": "f25af12bd91f95425a762e203ec4e7b9839159474d3ab7e9eb7cf302bf817af6"
+  },
+  "native_reference_authentication_sha256": "2d7ca4b96d7c64aba7c335194bae1b064a5f2fa721a09fdf233f83c7eaa88c47"
+}

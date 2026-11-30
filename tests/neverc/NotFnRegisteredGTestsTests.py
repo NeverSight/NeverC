@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.copy_destruction_registered = cls.registered
+        cls.copy_destruction_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.copy_destruction_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.copy_destruction_suffix)
+        cls.copy_destruction_predecessor = cls.adapter.restore_checked_checked_copy_destruction_history(
+            cls.registered, cls.copy_destruction_suffix)
+        cls.registered = cls.copy_destruction_predecessor
         cls.copy_and_assignment_registered = cls.registered
         cls.copy_and_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.copy_and_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5246,6 +5253,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.copy_and_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9684)
+
+
+    def test_checked_checked_copy_destruction_preserves_previous_source(self):
+        self.assertEqual(self.copy_destruction_maintained + self.copy_destruction_suffix,
+                         self.copy_destruction_registered)
+        self.assertEqual(self.adapter.restore_checked_checked_copy_destruction_history(
+            self.copy_destruction_registered, self.copy_destruction_suffix),
+            self.copy_destruction_predecessor)
+
+    def test_checked_checked_copy_destruction_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2LinkedListCombinedCopyDestructionCountedGrowthAndShrinkRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListCombinedCopyDestructionPointerRangeErasesUnusedNodeRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListCombinedCopyDestructionOwnerCopyAndSelfAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListCombinedCopyDestructionIteratorTrimAndClearRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingDestructorRejected', 'TranslateTest.CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingCopyConstructorRejected']
+        extractor = module('extract_copy_destruction_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.copy_destruction_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9690)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

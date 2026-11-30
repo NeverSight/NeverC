@@ -422583,6 +422583,246 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2LinkedListCombinedCopyDestructionCountedGrowthAndShrinkRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-combined-copy-destruction-counted-growth-and-shrink.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+int assignments;
+int destructions;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }
+  Entry& operator=(const Entry& value) noexcept {
+    ++assignments;
+    key = value.key;
+    return *this;
+  }
+  ~Entry() noexcept { ++destructions; }
+};
+int main() {
+  Entry value;
+  value.key = 7;
+  {
+    std::list<Entry> rows(2);
+    rows.assign(4, value);
+    if (copies != 2 || assignments != 2 || destructions || rows.size() != 4) return 1;
+    rows.assign(1, value);
+    if (copies != 2 || assignments != 3 || destructions != 3 || rows.front().key != 7) return 2;
+  }
+  return destructions != 4 || value.key != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-combined-copy-destruction-counted-growth-and-shrink.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-combined-copy-destruction-counted-growth-and-shrink" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListCombinedCopyDestructionPointerRangeErasesUnusedNodeRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-combined-copy-destruction-pointer-range-erases-unused-node.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+int assignments;
+int destructions;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }
+  Entry& operator=(const Entry& value) noexcept {
+    ++assignments;
+    key = value.key;
+    return *this;
+  }
+  ~Entry() noexcept { ++destructions; }
+};
+int main() {
+  Entry value;
+  value.key = 6;
+  {
+    std::forward_list<Entry> rows(2);
+    const Entry* first = &value;
+    rows.assign(first, first + 1);
+    auto current = rows.begin();
+    if (copies || assignments != 1 || destructions != 1 ||
+        current->key != 6 || ++current != rows.end()) return 1;
+  }
+  return destructions != 2 || value.key != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-combined-copy-destruction-pointer-range-erases-unused-node.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-combined-copy-destruction-pointer-range-erases-unused-node" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListCombinedCopyDestructionOwnerCopyAndSelfAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-combined-copy-destruction-owner-copy-and-self-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+int assignments;
+int destructions;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }
+  Entry& operator=(const Entry& value) noexcept {
+    ++assignments;
+    key = value.key;
+    return *this;
+  }
+  ~Entry() noexcept { ++destructions; }
+};
+int main() {
+  std::forward_list<Entry> source(3);
+  auto input = source.begin();
+  input->key = 4;
+  (++input)->key = 5;
+  (++input)->key = 6;
+  {
+    std::forward_list<Entry> rows(1);
+    auto& result = rows = source;
+    const std::forward_list<Entry>* alias = &rows;
+    rows = *alias;
+    auto current = rows.begin();
+    if (copies != 2 || assignments != 1 || destructions || &result != &rows ||
+        current->key != 4 || (++current)->key != 5 || (++current)->key != 6 || ++current != rows.end()) return 1;
+  }
+  return destructions != 3 || source.front().key != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-combined-copy-destruction-owner-copy-and-self-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-combined-copy-destruction-owner-copy-and-self-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListCombinedCopyDestructionIteratorTrimAndClearRunAtBothOptimizations) {
+  const auto Source = tmpFile("linked-list-combined-copy-destruction-iterator-trim-and-clear.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+int assignments;
+int destructions;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }
+  Entry& operator=(const Entry& value) noexcept {
+    ++assignments;
+    key = value.key;
+    return *this;
+  }
+  ~Entry() noexcept { ++destructions; }
+};
+int main() {
+  std::list<Entry> source(3);
+  auto first = source.begin();
+  (++first)->key = 5;
+  source.back().key = 8;
+  std::list<Entry> rows(4);
+  rows.assign(first, source.end());
+  if (copies || assignments != 2 || destructions != 2 || rows.size() != 2 ||
+      rows.front().key != 5 || rows.back().key != 8) return 1;
+  rows.clear();
+  return destructions != 4 || !rows.empty() || source.size() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("linked-list-combined-copy-destruction-iterator-trim-and-clear.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("linked-list-combined-copy-destruction-iterator-trim-and-clear" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingDestructorRejected) {
+  const auto Source = tmpFile("linked-list-combined-copy-destruction-potentially-throwing-destructor.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copies;
+int assignments;
+int destructions;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& value) noexcept : key(value.key) { ++copies; }
+  Entry& operator=(const Entry& value) noexcept {
+    ++assignments;
+    key = value.key;
+    return *this;
+  }
+  ~Entry() noexcept(false) { ++destructions; }
+};
+int main() {
+  Entry value;
+  value.key = 9;
+  std::list<Entry> rows(1);
+  rows.assign(2, value);
+  return rows.back().key != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2LinkedListCombinedCopyDestructionPotentiallyThrowingCopyConstructorRejected) {
+  const auto Source = tmpFile("linked-list-combined-copy-destruction-potentially-throwing-copy-constructor.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copies;
+int assignments;
+int destructions;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& value) : key(value.key) { ++copies; }
+  Entry& operator=(const Entry& value) noexcept {
+    ++assignments;
+    key = value.key;
+    return *this;
+  }
+  ~Entry() noexcept { ++destructions; }
+};
+int main() {
+  Entry value;
+  value.key = 8;
+  std::forward_list<Entry> rows;
+  rows.assign(&value, &value + 1);
+  return rows.front().key != 8;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

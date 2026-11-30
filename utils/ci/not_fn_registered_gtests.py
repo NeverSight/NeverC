@@ -4668,6 +4668,26 @@ def restore_checked_checked_copy_and_assignment_history(source, additions):
     return restored
 
 
+R19_CHECKED_CHECKED_COPY_DESTRUCTION_REGISTERED_SHA256 = '921c95fbd1de20e4bd96b0c920dff20658cf8c361a90a7916aba72fd9d07a8ac'
+R19_CHECKED_CHECKED_COPY_DESTRUCTION_MAINTAINED_SHA256 = '57ac3d128e1a7f3d47f775818fe06a527eb092353ce1ce4c3b00768879151503'
+
+
+def restore_checked_checked_copy_destruction_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_CHECKED_CHECKED_COPY_DESTRUCTION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 9092
+    assert sha(source[start:stop]) == 'a84d19867a21d784abac4337f299feaee7d7f9060a8cf3be3bf3d2feb82d2961'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'c56f02c13539861b1d8672d360a222a048f97ce48a80843622eb9c4c492da499'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4710,6 +4730,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_CHECKED_CHECKED_COPY_DESTRUCTION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_CHECKED_CHECKED_COPY_DESTRUCTION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_CHECKED_CHECKED_COPY_DESTRUCTION_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_CHECKED_COPY_AND_ASSIGNMENT_REGISTERED_SHA256:

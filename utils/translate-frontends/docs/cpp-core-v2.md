@@ -18906,3 +18906,10 @@ When both element operations have checked source-owned noexcept bodies,
 assignment invokes the selected operator when reusing nodes and the
 selected copy constructor when growing. The compiler checks the two
 operations independently against the selected SDK call sites.
+
+## Checked linked-list element copy construction, assignment and destruction
+
+Linked lists can call checked source-owned noexcept copy constructors,
+copy assignment operators and destructors on the same element type.
+Reused nodes receive assignments, new nodes are copy-constructed,
+and removed nodes run their destructor before storage is released.
