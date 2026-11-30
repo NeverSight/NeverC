@@ -109,7 +109,7 @@
     "TranslateTest.CoreV2ForwardListCountAssignmentInvokesSelectedCopyAssignment",
     "TranslateTest.CoreV2ListCountAssignmentPotentiallyThrowingGrowthCopyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9649,
   "current_python_registry_tests": 410,
   "registered_source_sha256": "eb054a8b0cf49850c5f1de9cb653faefe0dcd9e7eeb509bccf32ef84560f6b85",
@@ -120,15 +120,19 @@
   "source_proof_sha256": "bc90eb282b8ae9b46d09bab9a2a336a6ef7fcf34665a2f87adb22ce031b3f995",
   "original750_proof_sha256": "a088e09173a134c11181b0895242bf9390651ca08bdafcff130805448840d680",
   "native_reference_proofs": {
-    "linked-list-checked-copy-count-assignment": "8e5b1608eda935c9d1096ffc22f83382b82627845648563b8bf6f0d3b934bb6d"
+    "linked-list-checked-copy-count-assignment": "8e5b1608eda935c9d1096ffc22f83382b82627845648563b8bf6f0d3b934bb6d",
+    "forward-list-promoted-count-assignment": "20062f2d9d06b3c22defd405368b6f76f9fce854884dd10cb74a79b44c7ffad5"
   },
   "native_reference_sources": {
     "list-count-assignment-copies-growth-from-an-external-value": "bf8dcdf06277914140e603c47f65d3dfdeb85094751f0c630b6e7265f045c825",
     "forward-list-count-assignment-reuses-prefix-and-appends-selected-copies": "4ecc25ff836d033d0ec6840f376e98471d4a4651bbdc2a3b93e60898ba593f03",
     "linked-list-zero-count-assignment-erases-without-copy": "19836c78e7be67f7d5759ec16fe4be819b1fb831acab52de89972754a92ac26a",
-    "list-count-assignment-shrinks-after-assigning-prefix": "d177ccc0bdc833a505329bd44521c9b40b484bdcacfd197ca40d522db5068828"
+    "list-count-assignment-shrinks-after-assigning-prefix": "d177ccc0bdc833a505329bd44521c9b40b484bdcacfd197ca40d522db5068828",
+    "forward-list-count-assignment-user-defined-assignment-guard": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d"
   },
-  "native_reference_authentication_sha256": "1ab096b70a9b4c97681b20fef39efe69761814a08d9a9154522ece97296f5e47",
+  "native_reference_authentication_sha256": "d5b06e6e00a5908ee3da802fd15912a85a1e665c3142d1490f0f9264bd983f53",
   "planned_generated_c23_executions": 10,
-  "native_reference_selected_executions": 10
+  "native_reference_selected_executions": 10,
+  "promoted_count_assignment_source_proof_sha256": "27428ce9c2b7c5f39bbd765dc9a0f8274b582c7d7322335cef407bd037fb1631",
+  "promoted_count_assignment_native_proof_sha256": "20062f2d9d06b3c22defd405368b6f76f9fce854884dd10cb74a79b44c7ffad5"
 }

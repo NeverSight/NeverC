@@ -109,12 +109,26 @@
     "TranslateTest.CoreV2ListCountAssignmentWithUserCopyOperatorAndThrowingGrowthCopyRejected",
     "TranslateTest.CoreV2ForwardListPointerAssignmentPotentiallyThrowingPrefixAssignmentRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9684,
   "current_python_registry_tests": 422,
   "registered_source_sha256": "c56f02c13539861b1d8672d360a222a048f97ce48a80843622eb9c4c492da499",
   "maintained_original_sha256": "e4ed6317fc62c2ddd4b6ceeae11c8a190715e111bed2627bce5cffb3ee447a4d",
   "previous_registered_source_sha256": "3ff94dc6866501cda4b218d3055e7bd9a48f53f2cf19decbfa7230bc645b731c",
   "restorer_sha256": "eef7e0c7e1122a2e98ae60f09c139ec9c1d5ceb6b853d13fd0d621599401cbca",
-  "extractor_sha256": "ba98ea4e071ce17bf60f8ce0269d863dd69a86bdb6a0d2d5284b10656b382fb9"
+  "extractor_sha256": "ba98ea4e071ce17bf60f8ce0269d863dd69a86bdb6a0d2d5284b10656b382fb9",
+  "source_proof_sha256": "27428ce9c2b7c5f39bbd765dc9a0f8274b582c7d7322335cef407bd037fb1631",
+  "original750_proof_sha256": "e7f6c953aafba24fc5db62c385094a93b76529fa8593aed226ec028d14f8a5d0",
+  "native_reference_proofs": {
+    "linked-list-checked-copy-and-assignment": "c31b3e429214af8489bd1e37ce9f8b095a6f38f7c77a4e70b40f24fa74fa0f8f",
+    "forward-list-promoted-count-assignment": "20062f2d9d06b3c22defd405368b6f76f9fce854884dd10cb74a79b44c7ffad5"
+  },
+  "native_reference_sources": {
+    "list-count-assign-invokes-selected-assignment-then-selected-copy": "3415e076d7329c1bbfa65b427b422aecdb6d2e1c285dfbfae8882ad5b1689f89",
+    "forward-list-pointer-assign-with-checked-assignment-copies-into-an-empty-owner": "5973cddb461246bf6b6aaa8f5ea667a11c509f11b2ca5a6d83cbfdaac6bfb498",
+    "forward-list-iterator-assign-reuses-prefix-before-invoking-checked-copies": "2b65eee366c105ba48b59bc94e3e9e3d936ee0f64fd529336712af4e7488d97d",
+    "list-owner-copy-assignment-preserves-selected-copy-and-assignment": "20762bf346e44ca54e0bedba5307c23c30bb0633afe7c5086c966e6f264b8cf4",
+    "forward-list-count-assignment-user-defined-assignment-guard": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d"
+  },
+  "native_reference_authentication_sha256": "0434c7046bee6b37e31b690cbed9b84c7c793f7bbf803d315bdac47124ae872d"
 }
