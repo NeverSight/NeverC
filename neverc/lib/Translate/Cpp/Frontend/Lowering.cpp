@@ -32002,6 +32002,11 @@ class FunctionLowering {
     }
     if (AssignmentSyntax) CaptureReceiver();
     auto Place = dereference(*Receiver, L);
+    if (Operation == UtilityValarrayScalarOperation::Begin || Operation == UtilityValarrayScalarOperation::End) {
+      const auto *Field = Operation == UtilityValarrayScalarOperation::Begin
+          ? "nct_valarray_begin" : "nct_valarray_end";
+      return cast(valarrayMember(Place, Field, L), type(Call->getType(), L), L);
+    }
     auto Begin = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
     if (Operation == UtilityValarrayScalarOperation::Subscript) {
       auto Position = *Operand;

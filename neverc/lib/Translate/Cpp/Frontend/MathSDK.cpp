@@ -53973,12 +53973,58 @@ bool approvedUtilityValarrayDestructor(const State &S, const SourceManager &SM,
          valarrayFunctionDeclarations(S, SM, D) && valarraySourceGraph(S, SM, D, Context);
 }
 
+namespace {
+std::optional<UtilityValarrayCall> valarrayIteratorCall(const State &S, const SourceManager &SM,
+    const CallExpr *Call, const FunctionDecl *F, const ASTContext &Context) {
+  if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getNumParams() != 1 ||
+      Call->getNumArgs() != 1 || !valarrayStandardNamespace(F->getDeclContext()) ||
+      F->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return std::nullopt;
+  const bool Begin = F->getName() == "begin";
+  if (!Begin && F->getName() != "end") return std::nullopt;
+  const auto Parameter = F->getParamDecl(0)->getType();
+  if (!Parameter->isLValueReferenceType()) return std::nullopt;
+  const auto Input = Parameter->getPointeeType();
+  const auto Info = approvedUtilityValarrayRecord(S, SM, Input->getAsCXXRecordDecl(), Context);
+  const auto *Primary = F->getPrimaryTemplate();
+  const auto *Arguments = F->getTemplateSpecializationArgs();
+  const auto *Argument = Call->getArg(0)->IgnoreParenImpCasts();
+  if (!Info || !Primary || Primary->getTemplateParameters()->size() != 1 ||
+      !Arguments || Arguments->size() != 1 || Arguments->get(0).getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Arguments->get(0).getAsType(), Context.IntTy) ||
+      !Argument->isLValue() || isa<MaterializeTemporaryExpr>(Argument) ||
+      !Context.hasSameType(Call->getArg(0)->getType(), Input))
+    return std::nullopt;
+  const auto Record = Context.getRecordType(Info->Record);
+  if (!Context.hasSameType(Input, Input.isConstQualified() ? Record.withConst() : Record))
+    return std::nullopt;
+  const auto Element = Input.isConstQualified() ? Context.IntTy.withConst() : Context.IntTy;
+  const auto *Reference = directFunctionReference(Call);
+  if (!Context.hasSameType(F->getReturnType(), Context.getPointerType(Element)) ||
+      !Reference || !S.owns(SM, Reference->getExprLoc()) || !valarraySourceGraph(S, SM, F, Context))
+    return std::nullopt;
+
+  const auto *Definition = F->getDefinition();
+  const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Value = Return ? Return->getRetValue() : nullptr;
+  const auto *Member = Value ? dyn_cast<MemberExpr>(Value->IgnoreParenImpCasts()) : nullptr;
+  const auto *Owner = Member ? dyn_cast<DeclRefExpr>(Member->getBase()->IgnoreParenImpCasts()) : nullptr;
+  if (!Owner || Member->isArrow() || Owner->getDecl() != Definition->getParamDecl(0) ||
+      Member->getMemberDecl() != (Begin ? Info->Begin : Info->End))
+    return std::nullopt;
+  return UtilityValarrayCall{Begin ? UtilityValarrayScalarOperation::Begin : UtilityValarrayScalarOperation::End,
+                             Call->getArg(0), nullptr, 1, F};
+}
+}
+
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     const ASTContext &Context) {
   if (!S.coreV2() || !Call || Call->isTypeDependent() || Call->isValueDependent() ||
       Call->isInstantiationDependent() || !S.owns(SM, Call->getExprLoc())) return std::nullopt;
   const auto *F = Call->getDirectCallee();
+  if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
   if (F && !isa<CXXMethodDecl>(F) && F->getIdentifier() && F->getName() == "swap" &&
       valarrayStandardNamespace(F->getDeclContext()) && F->getNumParams() == 2 && Call->getNumArgs() == 2 &&
       F->getReturnType()->isVoidType() && F->getTemplateSpecializationKind() == TSK_ImplicitInstantiation) {
