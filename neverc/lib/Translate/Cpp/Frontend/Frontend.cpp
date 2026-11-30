@@ -28754,6 +28754,15 @@ public:
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->UnaryInput)) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceFill) {
+        if (!WalkUpFromCXXOperatorCallExpr(Call) ||
+            !TraverseStmt(Call->getArg(Proof->ArgumentOffset)) ||
+            !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
+          return false;
+        for (const auto *Argument : Proof->Slice->arguments())
+          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        return true;
+      }
     }
     if (!lazyNamespaceFunctionSignature(Call->getDirectCallee()))
       return RecursiveASTVisitor<Allowlist>::TraverseCXXOperatorCallExpr(Call, Queue);

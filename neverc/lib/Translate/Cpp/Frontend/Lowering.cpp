@@ -32084,10 +32084,9 @@ class FunctionLowering {
     return Place;
   }
 
-  void copyValarraySlice(Expression Result, Expression Source, Expression Count,
-                         Expression Start, Expression Stride, SourceLocation L) {
-    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
-    auto Output = valarrayMember(Result, "nct_valarray_end", L);
+  template <typename ElementAccess>
+  void visitValarraySlice(Expression Count, Expression Start, Expression Stride,
+                          ElementAccess Access, SourceLocation L) {
     auto Index = temporary("u64", L);
     assign(Index, Start, L);
     auto Remaining = temporary("u64", L);
@@ -32097,14 +32096,48 @@ class FunctionLowering {
     label(Check, L);
     branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Store, Done, L);
     label(Store, L);
-    const auto Difference = type(A.Context.getPointerDiffType(), L);
-    auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
-    assign(dereference(Output, L), dereference(Input, L), L);
-    assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
+    Access(Index);
     assign(Index, binary("+", Index, Stride, "u64", L), L);
     assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
     jump(Check, L);
     label(Done, L);
+  }
+
+  std::tuple<Expression, Expression, Expression>
+  captureValarraySlice(const CXXConstructExpr *Construction, SourceLocation L) {
+    const auto *Constructor = Construction->getConstructor();
+    auto Start = snapshot(argument(Construction->getArg(0), Constructor->getParamDecl(0)->getType()), L);
+    auto Count = snapshot(argument(Construction->getArg(1), Constructor->getParamDecl(1)->getType()), L);
+    auto Stride = snapshot(argument(Construction->getArg(2), Constructor->getParamDecl(2)->getType()), L);
+    return {Start, Count, Stride};
+  }
+
+  void copyValarraySlice(Expression Result, Expression Source, Expression Count,
+                         Expression Start, Expression Stride, SourceLocation L) {
+    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto Output = valarrayMember(Result, "nct_valarray_end", L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
+      auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
+      assign(dereference(Output, L), dereference(Input, L), L);
+      assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
+    }, L);
+  }
+
+  Expression utilityValarraySliceFill(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
+                                   Proof.Method->getParamDecl(0)->getType()), L);
+    auto Receiver = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
+    auto [Start, Count, Stride] = captureValarraySlice(Proof.Slice, L);
+    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
+      auto Output = binary("+", Begin, cast(Index, Difference, L), "ptr:int", L);
+      // The selected scalar parameter is a reference and remains live throughout the assignment.
+      assign(dereference(Output, L), dereference(Value, L), L);
+    }, L);
+    return quantity(0, "int", L);
   }
 
   Expression utilityValarrayTransform(const CallExpr *Call, const UtilityValarrayCall &Proof,
@@ -32119,11 +32152,7 @@ class FunctionLowering {
     const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
     Expression Start, Size, Stride;
     if (Slice) {
-      const auto *Construction = Proof.Slice;
-      const auto *C = Construction->getConstructor();
-      Start = snapshot(argument(Construction->getArg(0), C->getParamDecl(0)->getType()), L);
-      Size = snapshot(argument(Construction->getArg(1), C->getParamDecl(1)->getType()), L);
-      Stride = snapshot(argument(Construction->getArg(2), C->getParamDecl(2)->getType()), L);
+      std::tie(Start, Size, Stride) = captureValarraySlice(Proof.Slice, L);
     } else if (!Unary) {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
@@ -32209,6 +32238,8 @@ class FunctionLowering {
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill)
+      return utilityValarraySliceFill(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
       return utilityValarrayUnaryAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
