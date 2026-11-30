@@ -54607,6 +54607,18 @@ const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
   return nullptr;
 }
 
+bool linkedListDeletedTransferMember(const CXXMethodDecl *Member, QualType Input,
+    const LinkedListRecordSource *Source) {
+  const auto &Context = Member->getASTContext();
+  return Member->isDeleted() && Member->getCanonicalDecl()->isDeletedAsWritten() &&
+      !Member->isInvalidDecl() && Member->getAccess() == AS_public &&
+      Member->getNumParams() == 1 &&
+      Context.hasSameType(Member->getParamDecl(0)->getType(), Input) &&
+      (!Source || llvm::all_of(Member->redecls(), [&](const FunctionDecl *Declaration) {
+        return Source->Program.owns(Source->Sources, Declaration->getLocation());
+      }));
+}
+
 bool linkedListHasDeletedCopies(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source) {
   if (!Record->hasUserDeclaredCopyConstructor() || !Record->hasUserDeclaredCopyAssignment())
@@ -54614,25 +54626,39 @@ bool linkedListHasDeletedCopies(const CXXRecordDecl *Record,
   auto &Context = Record->getASTContext();
   const auto Element = Context.getRecordType(Record);
   const auto ConstReference = Context.getLValueReferenceType(Element.withConst());
-  auto DeletedCopy = [&](const CXXMethodDecl *Member) {
-    return Member->isDeleted() && Member->getCanonicalDecl()->isDeletedAsWritten() &&
-        !Member->isInvalidDecl() && Member->getAccess() == AS_public &&
-        Member->getNumParams() == 1 &&
-        Context.hasSameType(Member->getParamDecl(0)->getType(), ConstReference) &&
-        (!Source || llvm::all_of(Member->redecls(), [&](const FunctionDecl *D) {
-          return Source->Program.owns(Source->Sources, D->getLocation());
-        }));
-  };
   bool DeletedConstructor = false;
   for (const auto *Constructor : Record->ctors()) {
     if (!Constructor->isCopyConstructor()) continue;
-    if (DeletedConstructor || !DeletedCopy(Constructor)) return false;
+    if (DeletedConstructor || !linkedListDeletedTransferMember(Constructor, ConstReference, Source)) return false;
     DeletedConstructor = true;
   }
   bool DeletedAssignment = false;
   for (const auto *Method : Record->methods()) {
     if (!Method->isCopyAssignmentOperator()) continue;
-    if (DeletedAssignment || !DeletedCopy(Method) ||
+    if (DeletedAssignment || !linkedListDeletedTransferMember(Method, ConstReference, Source) ||
+        !Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(Element)))
+      return false;
+    DeletedAssignment = true;
+  }
+  return DeletedConstructor && DeletedAssignment;
+}
+
+bool linkedListHasDeletedMoves(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source) {
+  auto &Context = Record->getASTContext();
+  const auto Element = Context.getRecordType(Record);
+  const auto Reference = Context.getRValueReferenceType(Element);
+  bool DeletedConstructor = false;
+  for (const auto *Constructor : Record->ctors()) {
+    if (!Constructor->isMoveConstructor()) continue;
+    if (DeletedConstructor || !linkedListDeletedTransferMember(Constructor, Reference, Source))
+      return false;
+    DeletedConstructor = true;
+  }
+  bool DeletedAssignment = false;
+  for (const auto *Method : Record->methods()) {
+    if (!Method->isMoveAssignmentOperator()) continue;
+    if (DeletedAssignment || !linkedListDeletedTransferMember(Method, Reference, Source) ||
         !Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(Element)))
       return false;
     DeletedAssignment = true;
@@ -54642,6 +54668,8 @@ bool linkedListHasDeletedCopies(const CXXRecordDecl *Record,
 
 bool linkedListHasCheckedMoveOperations(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source) {
+  // Link-only operations never construct an element from an rvalue.
+  if (linkedListHasDeletedMoves(Record, Source)) return true;
   return linkedListHasCheckedTransferConstructor(Record, Source, /*Move=*/true) &&
          (!Record->hasNonTrivialMoveAssignment() ||
           linkedListSourceAssignment(Record, Source, /*Move=*/true));

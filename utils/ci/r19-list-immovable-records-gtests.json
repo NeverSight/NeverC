@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-immovable-element-emplace-and-default-grow",
+      "formal_test_name": "TranslateTest.CoreV2ListImmovableElementEmplaceAndDefaultGrowRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bbf9899b1fd2b4affb2a80f53a79a3850faf5e59c283785f46bee40f7aee0618",
+      "original_case_source_sha256": "bbf9899b1fd2b4affb2a80f53a79a3850faf5e59c283785f46bee40f7aee0618",
+      "gtest_body_sha256": "9b19d266ba4de706b212768b2a33d80668f4f1201fe9b4151b3cb350e9ae3fd9"
+    },
+    {
+      "name": "forward-list-immovable-element-emplace-and-remove",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListImmovableElementEmplaceAndRemoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ba4c1ced969bc40dea13c32194cee6c0ffabc2a6873843b874d1bee527e33b6c",
+      "original_case_source_sha256": "ba4c1ced969bc40dea13c32194cee6c0ffabc2a6873843b874d1bee527e33b6c",
+      "gtest_body_sha256": "a5256545f09491a9b8d7e281d2c92138288b32d3c916e0f49757c916053ccfd8"
+    },
+    {
+      "name": "list-immovable-element-owner-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListImmovableElementOwnerMoveAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e379298d843e5b85a3b1d4556f29b2397e47492ca1dc8797d6aec163ff9809e2",
+      "original_case_source_sha256": "e379298d843e5b85a3b1d4556f29b2397e47492ca1dc8797d6aec163ff9809e2",
+      "gtest_body_sha256": "ed54377a3b5f95a893474fd2e5fde3092739932e2edd4d1472d38784de221017"
+    },
+    {
+      "name": "forward-list-immovable-element-whole-splice",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListImmovableElementWholeSpliceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9e49b658cec438cf2765f13fdef0aa3fa9c3a747ebad4f22db4271b7a2d34528",
+      "original_case_source_sha256": "9e49b658cec438cf2765f13fdef0aa3fa9c3a747ebad4f22db4271b7a2d34528",
+      "gtest_body_sha256": "3d447a29b8785e4a32b8fede779c5eca5ef6734e08ad26f4e56abc81c8c0171f"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-immovable-element-rejects-throwing-move",
+      "formal_test_name": "TranslateTest.CoreV2ListImmovableElementRejectsThrowingMoveRejected",
+      "expected": "reject",
+      "source_sha256": "5a48522f709d289e44f62a6f2004d2e4adae178fb3a51b39f360cf3f9a4a2428",
+      "original_case_source_sha256": "5a48522f709d289e44f62a6f2004d2e4adae178fb3a51b39f360cf3f9a4a2428",
+      "gtest_body_sha256": "f8209c7a6da529a6217a34f210530a1bbc429114061ac9a6b87e6512e17d7872"
+    },
+    {
+      "name": "forward-list-immovable-element-rejects-throwing-destructor",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListImmovableElementRejectsThrowingDestructorRejected",
+      "expected": "reject",
+      "source_sha256": "a4919cf99a5c150405e117ea2f404ed1e44c409e79776ad6c2fc5c88b3139703",
+      "original_case_source_sha256": "a4919cf99a5c150405e117ea2f404ed1e44c409e79776ad6c2fc5c88b3139703",
+      "gtest_body_sha256": "f8a7f7d8043dcccbd97df1d2b72b9924c4d5ddefffa19a28e47af9256a4c9cb2"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-immovable-element-emplace-and-default-grow",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint constructed;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) { ++constructed; }\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry(Entry&&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry& operator=(Entry&&) = delete;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> rows;\n  auto& first = rows.emplace_back(7);\n  rows.resize(2);\n  if (rows.size() != 2 || &first != &rows.front() || first.key != 7 ||\n      rows.back().key != 0 || constructed != 2 || destroyed)\n    return 1;\n  rows.clear();\n  return destroyed != 2;\n}\n",
+      "source_sha256": "bbf9899b1fd2b4affb2a80f53a79a3850faf5e59c283785f46bee40f7aee0618",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-immovable-element-emplace-and-remove",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint constructed;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry(Entry&&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry& operator=(Entry&&) = delete;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> rows;\n  rows.emplace_front(4);\n  auto it = rows.emplace_after(rows.before_begin(), 9);\n  if (it == rows.end() || it->key != 9 || constructed != 2 || destroyed)\n    return 1;\n  it = rows.erase_after(rows.before_begin());\n  return it == rows.end() || it->key != 4 || destroyed != 1;\n}\n",
+      "source_sha256": "ba4c1ced969bc40dea13c32194cee6c0ffabc2a6873843b874d1bee527e33b6c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-immovable-element-owner-move-assignment",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint constructed;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry(Entry&&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry& operator=(Entry&&) = delete;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> from;\n  from.emplace_back(8);\n  Entry* address = &from.front();\n  std::list<Entry> to;\n  to.emplace_back(3);\n  to = std::move(from);\n  if (to.size() != 1 || &to.front() != address || to.front().key != 8 ||\n      constructed != 2 || destroyed != 1)\n    return 1;\n  to.clear();\n  return destroyed != 2;\n}\n",
+      "source_sha256": "e379298d843e5b85a3b1d4556f29b2397e47492ca1dc8797d6aec163ff9809e2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-immovable-element-whole-splice",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint constructed;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry(Entry&&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry& operator=(Entry&&) = delete;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> from;\n  auto& moved_node = from.emplace_front(6);\n  std::forward_list<Entry> to;\n  to.emplace_front(2);\n  to.splice_after(to.before_begin(), from);\n  auto it = to.begin();\n  if (!from.empty() || it == to.end() || &*it != &moved_node || it->key != 6 ||\n      constructed != 2 || destroyed)\n    return 1;\n  ++it;\n  if (it == to.end() || it->key != 2 || ++it != to.end())\n    return 2;\n  to.clear();\n  return destroyed != 2;\n}\n",
+      "source_sha256": "9e49b658cec438cf2765f13fdef0aa3fa9c3a747ebad4f22db4271b7a2d34528",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-immovable-element-rejects-throwing-move",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nint constructed;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry(Entry&& from) noexcept(false) : key(from.key) { ++constructed; }\n  Entry& operator=(const Entry&) = delete;\n  Entry& operator=(Entry&&) = delete;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> rows;\n  return rows.emplace_back(4).key;\n}\n",
+      "source_sha256": "5a48522f709d289e44f62a6f2004d2e4adae178fb3a51b39f360cf3f9a4a2428",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "forward-list-immovable-element-rejects-throwing-destructor",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint constructed;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) { ++constructed; }\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry(Entry&&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry& operator=(Entry&&) = delete;\n  ~Entry() noexcept(false) { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  return rows.front().key;\n}\n",
+      "source_sha256": "a4919cf99a5c150405e117ea2f404ed1e44c409e79776ad6c2fc5c88b3139703",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListImmovableElementEmplaceAndDefaultGrowRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListImmovableElementEmplaceAndRemoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListImmovableElementOwnerMoveAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListImmovableElementWholeSpliceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListImmovableElementRejectsThrowingMoveRejected",
+    "TranslateTest.CoreV2ForwardListImmovableElementRejectsThrowingDestructorRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9720,
+  "current_python_registry_tests": 434,
+  "registered_source_sha256": "bda8b18e500fc5db0d1efcfcbff225638a79b0e1884c2ce288d25f4307bdc31e",
+  "maintained_original_sha256": "6d1434b86e99f175690a1d481500c1b87c38258409c12184939e8c0739b12afa",
+  "previous_registered_source_sha256": "d1702b4b4bf9a9d62eb86ebbbc47e38cffe479b363779dcc4f3f15a7770e89fc",
+  "restorer_sha256": "6d1bc7833da12c30e673ecc178256a80ecd7ade0c02e932b8879be12bdb41f9f",
+  "extractor_sha256": "91bb47126ad925206186d68fd4c9fd3c88f7ee91b87e1ce85c2d6be16168a964"
+}
