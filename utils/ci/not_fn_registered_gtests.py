@@ -4960,6 +4960,26 @@ def restore_move_only_list_record_history(source, additions):
     return restored
 
 
+R19_MOVE_ONLY_NO_DEFAULT_REGISTERED_SHA256 = 'd1702b4b4bf9a9d62eb86ebbbc47e38cffe479b363779dcc4f3f15a7770e89fc'
+R19_MOVE_ONLY_NO_DEFAULT_MAINTAINED_SHA256 = '25fded761c136cc146872288bdacc7ed3545c7159dce321b1f8e97d83e33488f'
+
+
+def restore_move_only_no_default_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_MOVE_ONLY_NO_DEFAULT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8640
+    assert sha(source[start:stop]) == '2bc7cd0a41e16e0ee7355133cebac7ef87f1c4a21b71b10b4ff861487c14c2ae'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '271e1931cf492397286595e791acb3e7a82ef1c4638c82aa38e07ae9d2b7782b'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5002,6 +5022,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_MOVE_ONLY_NO_DEFAULT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_MOVE_ONLY_NO_DEFAULT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_MOVE_ONLY_NO_DEFAULT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_MOVE_ONLY_LIST_RECORD_MAINTAINED_SHA256:
         return source
     if source_digest == R19_MOVE_ONLY_LIST_RECORD_REGISTERED_SHA256:
