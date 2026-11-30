@@ -27312,7 +27312,7 @@ class FunctionLowering {
     const auto *Record = Element->getAsCXXRecordDecl();
     Record = Record ? Record->getDefinition() : nullptr;
     // Value-initialization skips zero-initialization for a user-provided constructor.
-    if (!Record || Record->isAggregate())
+    if (!Record || Record->isAggregate() || Record->hasTrivialDefaultConstructor())
       initializeZero(Place, Element, L);
     initializeLinkedListDefaults(std::move(Place), Element, L);
   }

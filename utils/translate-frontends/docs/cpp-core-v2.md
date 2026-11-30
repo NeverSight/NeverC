@@ -18913,3 +18913,11 @@ Linked lists can call checked source-owned noexcept copy constructors,
 copy assignment operators and destructors on the same element type.
 Reused nodes receive assignments, new nodes are copy-constructed,
 and removed nodes run their destructor before storage is released.
+
+## Checked linked-list record operations
+
+The checked record layouts support coexisting source-owned copy and move
+assignment and trivial default initialization with checked copy members.
+For selected move-only records, emplacement can construct nodes even
+when there is no default constructor. Whole-list moves transfer existing
+nodes, and removed records are destroyed before storage is released.
