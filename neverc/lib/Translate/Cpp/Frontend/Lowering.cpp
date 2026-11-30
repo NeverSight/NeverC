@@ -32143,13 +32143,16 @@ class FunctionLowering {
     }, L);
   }
 
+  Expression valarrayLeftShift(Expression Left, Expression Right, SourceLocation L) {
+    // C++17 permits a nonnegative operand to shift into the sign bit.
+    const auto Unsigned = type(A.Context.UnsignedIntTy, L);
+    return cast(binary("<<", cast(Left, Unsigned, L), Right, Unsigned, L), "int", L);
+  }
+
   void assignValarrayCompound(Expression Value, Expression OperandValue,
                               OverloadedOperatorKind Selected, SourceLocation L) {
     if (Selected == OO_LessLessEqual) {
-      // C++17 permits a nonnegative operand to shift into the sign bit.
-      const auto Unsigned = type(A.Context.UnsignedIntTy, L);
-      auto Shifted = binary("<<", cast(Value, Unsigned, L), OperandValue, Unsigned, L);
-      assign(Value, cast(std::move(Shifted), "int", L), L);
+      assign(Value, valarrayLeftShift(Value, OperandValue, L), L);
     } else {
       const auto Spelling = StringRef(clang::getOperatorSpelling(Selected));
       assign(Value, binary(Spelling.drop_back(), Value, OperandValue, "int", L), L);
@@ -32191,13 +32194,19 @@ class FunctionLowering {
     auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
         : address(lvalue(Object), Object->getType(), L), L);
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
+    const bool Binary = Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization;
+    Expression OtherReceiver;
+    if (Binary) {
+      const auto *Other = Proof.ExpressionInput;
+      OtherReceiver = snapshot(address(lvalue(Other), Other->getType(), L), L);
+    }
     QualType OperandType;
     Expression Operand;
     const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
     Expression Start, Size, Stride;
     if (Slice) {
       std::tie(Start, Size, Stride) = captureValarraySlice(Proof.Slice, L);
-    } else if (!Unary) {
+    } else if (!Unary && !Binary) {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
     }
@@ -32220,6 +32229,22 @@ class FunctionLowering {
     if (Slice) {
       copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L),
                        snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
+      jump(Done, L);
+      label(Done, L);
+      return Result;
+    }
+    if (Binary) {
+      auto Other = snapshotValarrayReadPointer(dereference(OtherReceiver, L), L);
+      const auto Difference = type(A.Context.getPointerDiffType(), L);
+      const auto Operation = Proof.Function->getOverloadedOperator();
+      transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L),
+          [&](Expression Input) {
+            auto Left = dereference(Input, L);
+            auto Right = snapshot(dereference(Other, L), L);
+            assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
+            if (Operation == OO_LessLess) return valarrayLeftShift(Left, Right, L);
+            return binary(clang::getOperatorSpelling(Operation), Left, Right, "int", L);
+          }, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -32294,6 +32319,7 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
         Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization)
       return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
