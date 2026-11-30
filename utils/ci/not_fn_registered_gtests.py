@@ -5040,6 +5040,26 @@ def restore_out_of_line_defaulted_list_move_history(source, additions):
     return restored
 
 
+R19_OUT_OF_LINE_DEFAULTED_LIST_COPY_REGISTERED_SHA256 = '3fede41ac8a80492190cb7afbd9a8c77b6fd5ec4db140e09f48ce922b8f0ea90'
+R19_OUT_OF_LINE_DEFAULTED_LIST_COPY_MAINTAINED_SHA256 = '77990db6be405be866b8f0c8d053af69b845f4027465400e065d7a74faf52f54'
+
+
+def restore_out_of_line_defaulted_list_copy_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_OUT_OF_LINE_DEFAULTED_LIST_COPY_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8833
+    assert sha(source[start:stop]) == '917d3604d43dfdcb6eeca2d436bc3f215a568c75f319b55bf88a9c9abc8b408f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '8829a4b82855c30b50ee8b3755e11c8a448dac95004db7fb03b100fbdd71d6ed'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5082,6 +5102,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_OUT_OF_LINE_DEFAULTED_LIST_COPY_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_OUT_OF_LINE_DEFAULTED_LIST_COPY_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_OUT_OF_LINE_DEFAULTED_LIST_COPY_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_OUT_OF_LINE_DEFAULTED_LIST_MOVE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_OUT_OF_LINE_DEFAULTED_LIST_MOVE_REGISTERED_SHA256:
