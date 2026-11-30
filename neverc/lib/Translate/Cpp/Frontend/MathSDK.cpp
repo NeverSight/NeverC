@@ -1,5 +1,6 @@
 #include "BuiltinCppSdkData.h"
 #include "Frontend.h"
+#include "llvm/Support/raw_ostream.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/DeclFriend.h"
@@ -53883,6 +53884,18 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
     const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false,
     const ParmVarDecl *Callback = nullptr) {
+  const auto *TraceMethod = dyn_cast_or_null<CXXMethodDecl>(Root);
+  const bool Trace = (Root && isa<CXXConversionDecl>(Root)) ||
+      (TraceMethod && TraceMethod->isOverloadedOperator() && TraceMethod->getNumParams() == 0 &&
+       (TraceMethod->getOverloadedOperator() == OO_Plus ||
+        TraceMethod->getOverloadedOperator() == OO_Minus ||
+        TraceMethod->getOverloadedOperator() == OO_Tilde));
+  auto Failure = [&](const char *Phase, const char *Detail, unsigned Depth) {
+    if (Trace)
+      llvm::errs() << "NCT_VALARRAY_UNARY_PROOF graph " << Phase << " " << Detail
+                   << " depth=" << Depth << "\n";
+    return false;
+  };
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0, CallbackCalls = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -53909,13 +53922,13 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
         valarrayPinned(S, SM, Variable);
   };
   Function = [&](const FunctionDecl *F, unsigned Depth) {
-    if (!F || F->isInvalidDecl() || Depth > 64 || ++Nodes > 4096) return false;
+    if (!F || F->isInvalidDecl() || Depth > 64 || ++Nodes > 4096) return Failure("predicate-1", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (valarrayHeapBoundary(F, Context)) return true;
     if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum)) return true;
     if (F->getBuiltinID()) {
-      if (!F->getIdentifier() || F->hasBody()) return false;
+      if (!F->getIdentifier() || F->hasBody()) return Failure("predicate-2", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
       const auto Name = F->getName();
       const auto VoidPointer = Context.getPointerType(Context.VoidTy);
       const bool Memory = Name == "__builtin_memmove" && F->getBuiltinID() == Builtin::BI__builtin_memmove &&
@@ -53928,27 +53941,27 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
       if (!Memory && !Constant && Name != "__builtin_is_constant_evaluated" &&
           Name != "__builtin_operator_new" && Name != "__builtin_operator_delete" &&
           Name != "__builtin_expect" && Name != "__builtin_assume" &&
-          Name != "__builtin_unreachable") return false;
+          Name != "__builtin_unreachable") return Failure("predicate-3", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
       for (const auto *D : F->redecls()) {
         if (valarrayDependencyDeclaration(S, SM, D)) continue;
         if (!D->isImplicit() || D->hasBody() ||
-            !D->getDeclContext()->getRedeclContext()->isTranslationUnit()) return false;
+            !D->getDeclContext()->getRedeclContext()->isTranslationUnit()) return Failure("predicate-4", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
         if (D->getLocation().isValid()) {
           const auto File = S.sdkFile(SM, D->getLocation());
-          if (!File || (File->Root != "libcxx" && File->Root != "resource")) return false;
+          if (!File || (File->Root != "libcxx" && File->Root != "resource")) return Failure("predicate-5", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
         }
       }
       return true;
     }
     for (const auto *D : F->redecls())
-      if (!valarrayDependencyDeclaration(S, SM, D)) return false;
+      if (!valarrayDependencyDeclaration(S, SM, D)) return Failure("predicate-6", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
     if (const auto *Pattern = F->getTemplateInstantiationPattern())
       for (const auto *D : Pattern->redecls())
-        if (!valarrayDependencyDeclaration(S, SM, D)) return false;
+        if (!valarrayDependencyDeclaration(S, SM, D)) return Failure("predicate-7", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
     if (const auto *T = F->getPrimaryTemplate())
       for (const auto *D : T->redecls())
         if (!valarrayDependencyDeclaration(S, SM, D) ||
-            !valarrayDependencyDeclaration(S, SM, D->getTemplatedDecl())) return false;
+            !valarrayDependencyDeclaration(S, SM, D->getTemplatedDecl())) return Failure("predicate-8", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
     if (!Seen.insert(F->getCanonicalDecl()).second) return true;
     // Every admitted construction count has already passed the existing
     // allocator max-size proof, making this pinned error branch unreachable.
@@ -53958,24 +53971,26 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
         M && M->isImplicit() && M->isTrivial()) return true;
     if (const auto *C = dyn_cast<CXXConstructorDecl>(F))
       for (const auto *Init : C->inits())
-        if (!Statement(Init->getInit(), Depth + 1)) return false;
+        if (!Statement(Init->getInit(), Depth + 1)) return Failure("predicate-9", F ? F->getQualifiedNameAsString().c_str() : "null", Depth);
     const auto *Body = F->getBody();
-    return Body && Statement(Body, Depth + 1);
+    if (!Body || !Statement(Body, Depth + 1))
+      return Failure("function", F->getQualifiedNameAsString().c_str(), Depth);
+    return true;
   };
   Statement = [&](const Stmt *Node, unsigned Depth) {
     if (!Node) return true;
     if (Depth > 64 || ++Nodes > 4096 || !PinnedMacro(Node->getBeginLoc()) ||
-        !PinnedMacro(Node->getEndLoc())) return false;
+        !PinnedMacro(Node->getEndLoc())) return Failure("predicate-10", Node ? Node->getStmtClassName() : "null", Depth);
     if (const auto *E = dyn_cast<Expr>(Node))
-      if (!PinnedMacro(E->getExprLoc())) return false;
+      if (!PinnedMacro(E->getExprLoc())) return Failure("predicate-11", Node ? Node->getStmtClassName() : "null", Depth);
     if (const auto *E = dyn_cast<MemberExpr>(Node))
-      if (!PinnedMacro(E->getMemberLoc())) return false;
+      if (!PinnedMacro(E->getMemberLoc())) return Failure("predicate-12", Node ? Node->getStmtClassName() : "null", Depth);
     if (const auto *D = dyn_cast<DeclStmt>(Node))
       for (const auto *Declaration : D->decls())
-        if (!PinnedMacro(Declaration->getLocation())) return false;
+        if (!PinnedMacro(Declaration->getLocation())) return Failure("predicate-13", Node ? Node->getStmtClassName() : "null", Depth);
     if (const auto *Default = dyn_cast<CXXDefaultArgExpr>(Node)) {
       if (!valarrayDependencyDeclaration(S, SM, Default->getParam()) ||
-          !Statement(Default->getExpr(), Depth + 1)) return false;
+          !Statement(Default->getExpr(), Depth + 1)) return Failure("predicate-14", Node ? Node->getStmtClassName() : "null", Depth);
     }
     if (const auto *Call = dyn_cast<CallExpr>(Node)) {
       const auto *Callee = Call->getDirectCallee();
@@ -53983,26 +53998,26 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
         const auto File = S.sdkFile(SM, Call->getExprLoc());
         if (!File || File->Root != "libcxx" || File->Path != "__utility/is_pointer_in_range.h" ||
             Call->getNumArgs() != 1 || !Context.hasSameType(Call->getType(), Context.IntTy) ||
-            !Call->getArg(0)->getType()->isIntegerType()) return false;
+            !Call->getArg(0)->getType()->isIntegerType()) return Failure("predicate-15", Node ? Node->getStmtClassName() : "null", Depth);
       }
       if (PinnedCallbackCall(Call)) {
         ++CallbackCalls;
       } else if (!valarrayScalarEndDestruction(S, SM, Call, Context) &&
                  !valarrayScalarParameterDestruction(S, SM, Call, Context) &&
                  !Function(Call->getDirectCallee(), Depth + 1)) {
-        return false;
+        return Failure("predicate-16", Node ? Node->getStmtClassName() : "null", Depth);
       }
     }
     if (const auto *C = dyn_cast<CXXConstructExpr>(Node))
-      if (!Function(C->getConstructor(), Depth + 1)) return false;
+      if (!Function(C->getConstructor(), Depth + 1)) return Failure("predicate-17", Node ? Node->getStmtClassName() : "null", Depth);
     if (const auto *N = dyn_cast<CXXNewExpr>(Node)) {
       if (N->isArray() || !Context.hasSameType(N->getAllocatedType(), Context.IntTy) ||
           N->getNumPlacementArgs() != 1 ||
-          !Function(N->getOperatorNew(), Depth + 1)) return false;
-      if (N->getOperatorDelete() && !Function(N->getOperatorDelete(), Depth + 1)) return false;
+          !Function(N->getOperatorNew(), Depth + 1)) return Failure("predicate-18", Node ? Node->getStmtClassName() : "null", Depth);
+      if (N->getOperatorDelete() && !Function(N->getOperatorDelete(), Depth + 1)) return Failure("predicate-19", Node ? Node->getStmtClassName() : "null", Depth);
     }
     for (const auto *Child : Node->children())
-      if (!Statement(Child, Depth + 1)) return false;
+      if (!Statement(Child, Depth + 1)) return Failure("predicate-20", Node ? Node->getStmtClassName() : "null", Depth);
     return true;
   };
   return Root && valarrayFunctionDeclarations(S, SM, Root) && Function(Root, 0) &&
@@ -54135,6 +54150,109 @@ bool valarrayExtremumSource(const State &S, const SourceManager &SM,
 }
 }
 
+namespace {
+const ClassTemplateSpecializationDecl *valarrayExpressionRecord(
+    const State &S, const SourceManager &SM, QualType Type, StringRef Name,
+    StringRef Header, unsigned Arity) {
+  const auto *Record = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Type->getAsCXXRecordDecl());
+  const auto *Primary = Record ? Record->getSpecializedTemplate() : nullptr;
+  if (!Primary || Primary->getName() != Name ||
+      !valarrayStandardNamespace(Primary->getDeclContext()) ||
+      Record->isInvalidDecl() || Record->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      Record->getTemplateArgs().size() != Arity)
+    return nullptr;
+  auto Pinned = [&](const Decl *D) {
+    const auto File = D ? S.sdkFile(SM, D->getLocation()) : std::nullopt;
+    return File && File->Root == "libcxx" && File->Path == Header &&
+           valarrayDependencyDeclaration(S, SM, D);
+  };
+  for (const auto *D : Primary->redecls())
+    if (!Pinned(D) || !Pinned(D->getTemplatedDecl())) return nullptr;
+  for (const auto *D : Record->redecls())
+    if (!Pinned(D)) return nullptr;
+  const auto *Definition = Record->getDefinition();
+  return Definition && Pinned(Definition) ? Record : nullptr;
+}
+
+std::optional<UtilityValarrayCall> valarrayUnaryMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Conversion = Member ? dyn_cast_or_null<CXXConversionDecl>(Member->getMethodDecl()) : nullptr;
+  auto Reject = [&](const char *Reason) -> std::optional<UtilityValarrayCall> {
+    if (Conversion) {
+      llvm::errs() << "NCT_VALARRAY_UNARY_PROOF selection " << Reason
+                   << " result=" << Call->getType().getAsString();
+      if (const auto *Object = Member->getImplicitObjectArgument()) {
+        const auto *Base = Object->IgnoreParenImpCasts();
+        llvm::errs() << " object=" << Base->getStmtClassName();
+        if (const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Base))
+          llvm::errs() << " inside=" << Temporary->getSubExpr()->IgnoreParenImpCasts()->getStmtClassName();
+      }
+      llvm::errs() << "\n";
+    }
+    return std::nullopt;
+  };
+  if (!Conversion || !Conversion->isConst() || Conversion->getNumParams() ||
+      Call->getNumArgs() || !Call->isPRValue() ||
+      !Context.hasSameType(Call->getType(), Conversion->getConversionType()) ||
+      !valarrayFunctionDeclarations(S, SM, Conversion))
+    return Reject("conversion signature");
+  const auto Result = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Result) return Reject("owning return carrier");
+
+  // Consume only the temporary proxy immediately produced by this operator.
+  // An lvalue proxy may have captured references in an earlier full-expression.
+  const auto *Object = Member->getImplicitObjectArgument();
+  const auto *Temporary = Object
+      ? dyn_cast<MaterializeTemporaryExpr>(Object->IgnoreParenImpCasts()) : nullptr;
+  const auto *Operator = Temporary && !Temporary->getExtendingDecl()
+      ? dyn_cast<CXXOperatorCallExpr>(Temporary->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  if (!Operator || Operator->getNumArgs() != 1 || !Operator->isPRValue() ||
+      !S.owns(SM, Operator->getExprLoc()))
+    return Reject("immediate unary operand");
+  const auto *Unary = dyn_cast_or_null<CXXMethodDecl>(Operator->getDirectCallee());
+  if (!Unary || Unary->isStatic() || !Unary->isConst() || Unary->getNumParams() ||
+      !Context.hasSameType(Unary->getReturnType(), Operator->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Unary))
+    return Reject("pinned unary selection");
+  const auto *Input = Operator->getArg(0);
+  if (!Input->isLValue() || Input->getType().isVolatileQualified() ||
+      !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Result->Record)) ||
+      Unary->getParent()->getCanonicalDecl() != Result->Record->getCanonicalDecl())
+    return Reject("original lvalue");
+
+  StringRef Functor, Header = "valarray";
+  switch (Operator->getOperator()) {
+  case OO_Plus: Functor = "__unary_plus"; break;
+  case OO_Minus: Functor = "negate"; Header = "__functional/operations.h"; break;
+  case OO_Tilde: Functor = "__bit_not"; break;
+  default: return Reject("unary operator kind");
+  }
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1);
+  if (!Proxy || Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl())
+    return Reject("carrier identity");
+  const auto &Expression = Proxy->getTemplateArgs().get(0);
+  const auto *Node = Expression.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Expression.getAsType(), "_UnaryOp", "valarray", 2) : nullptr;
+  if (!Node) return Reject("unary template");
+  const auto &Action = Node->getTemplateArgs().get(0);
+  const auto &Source = Node->getTemplateArgs().get(1);
+  const auto Reference = Context.getLValueReferenceType(Context.getRecordType(Result->Record).withConst());
+  if (Source.getKind() != TemplateArgument::Type || !Context.hasSameType(Source.getAsType(), Reference))
+    return Reject("borrowed input argument");
+  const auto *Operation = Action.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Action.getAsType(), Functor, Header, 1) : nullptr;
+  if (!Operation) return Reject("functor provenance");
+  const auto &Element = Operation->getTemplateArgs().get(0);
+  if (Element.getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Element.getAsType(), Context.IntTy) ||
+      !valarraySourceGraph(S, SM, Unary, Context) || !valarraySourceGraph(S, SM, Conversion, Context))
+    return Reject("integer functor and graph");
+  llvm::errs() << "NCT_VALARRAY_UNARY_PROOF selection success\n";
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryMaterialization, Input, Unary};
+}
+}
+
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     const ASTContext &Context) {
@@ -54142,6 +54260,8 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
       Call->isInstantiationDependent() || !S.owns(SM, Call->getExprLoc())) return std::nullopt;
   const auto *F = Call->getDirectCallee();
   if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
+  if (const auto Materialized = valarrayUnaryMaterialization(S, SM, Call, Context))
+    return Materialized;
   if (F && !isa<CXXMethodDecl>(F) && F->getIdentifier() && F->getName() == "swap" &&
       valarrayStandardNamespace(F->getDeclContext()) && F->getNumParams() == 2 && Call->getNumArgs() == 2 &&
       F->getReturnType()->isVoidType() && F->getTemplateSpecializationKind() == TSK_ImplicitInstantiation) {

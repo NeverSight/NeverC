@@ -28719,6 +28719,18 @@ public:
       return RecursiveASTVisitor<Allowlist>::TraverseCallExpr(Call, nullptr);
     });
   }
+  bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
+    if (A.S.coreV2()) {
+      const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization) {
+        // The SDK proxy is consumed by the checked conversion. Its original
+        // receiver is still evaluated and checked as an ordinary source expression.
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Proof->Receiver));
+      }
+    }
+    return RecursiveASTVisitor<Allowlist>::TraverseCXXMemberCallExpr(Call, Queue);
+  }
   bool TraverseCXXOperatorCallExpr(CXXOperatorCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCall(Call)) return *Bind;
     if (auto NotFn = traverseNotFnCall(Call)) return *NotFn;
