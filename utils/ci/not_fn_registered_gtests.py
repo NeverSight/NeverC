@@ -4920,6 +4920,26 @@ def restore_checked_checked_move_assignment_history(source, additions):
     return restored
 
 
+R19_DEFAULTED_LIST_RECORD_REGISTERED_SHA256 = '070980837ee29297e3b58d31192a2a8db4b9eb4d4e446024272c9d549a59907f'
+R19_DEFAULTED_LIST_RECORD_MAINTAINED_SHA256 = '985ed508599b892658781e9de191134200cf6ce6e3f64a098ed4dd55d3ce5679'
+
+
+def restore_defaulted_list_record_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEFAULTED_LIST_RECORD_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8499
+    assert sha(source[start:stop]) == '5edaf639305dff0d686097769a0f00d9f1dae277834e23cce783cb9c1a248e0f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'fd2956244cc451f8774ab99b6c98a4cff735eca520a5abe1f2d09d2bb3b09e41'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4962,6 +4982,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_DEFAULTED_LIST_RECORD_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEFAULTED_LIST_RECORD_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEFAULTED_LIST_RECORD_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_CHECKED_CHECKED_MOVE_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CHECKED_CHECKED_MOVE_ASSIGNMENT_REGISTERED_SHA256:

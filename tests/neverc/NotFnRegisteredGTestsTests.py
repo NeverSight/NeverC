@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.defaulted_list_record_registered = cls.registered
+        cls.defaulted_list_record_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.defaulted_list_record_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.defaulted_list_record_suffix)
+        cls.defaulted_list_record_predecessor = cls.adapter.restore_defaulted_list_record_history(
+            cls.registered, cls.defaulted_list_record_suffix)
+        cls.registered = cls.defaulted_list_record_predecessor
         cls.move_assignment_registered = cls.registered
         cls.move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.move_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5288,6 +5295,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.move_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9696)
+
+
+    def test_defaulted_list_record_preserves_previous_source(self):
+        self.assertEqual(self.defaulted_list_record_maintained + self.defaulted_list_record_suffix,
+                         self.defaulted_list_record_registered)
+        self.assertEqual(self.adapter.restore_defaulted_list_record_history(
+            self.defaulted_list_record_registered, self.defaulted_list_record_suffix),
+            self.defaulted_list_record_predecessor)
+
+    def test_defaulted_list_record_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListDefaultedRecordValueInitCountAndCopyAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListDefaultedRecordValueInitEmplacedNodeRunAtBothOptimizations', 'TranslateTest.CoreV2ListDefaultedRecordResizeValueInitPreservesExistingNodeRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListDefaultedRecordOwnerCopyAndDestroyRunAtBothOptimizations', 'TranslateTest.CoreV2ListDefaultedRecordRejectsPotentiallyThrowingDestructorRejected', 'TranslateTest.CoreV2ForwardListDefaultedRecordRejectsPotentiallyThrowingCopyRejected']
+        extractor = module('extract_defaulted_list_record_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.defaulted_list_record_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9702)
 
 
 if __name__ == '__main__':
