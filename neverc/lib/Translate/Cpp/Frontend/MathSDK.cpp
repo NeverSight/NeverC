@@ -53571,9 +53571,38 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
   const auto Info = M ? approvedUtilityValarrayRecord(S, SM, M->getParent(), Context)
                       : std::nullopt;
   if (!M || !Info || M->isStatic() || M->isVolatile() ||
-      M->getPrimaryTemplate() || !valarrayFunctionDeclarations(S, SM, M))
+      !valarrayFunctionDeclarations(S, SM, M))
     return std::nullopt;
   const auto Owner = Context.getRecordType(Info->Record);
+  static constexpr OverloadedOperatorKind CompoundAssignments[] = {
+    OO_PlusEqual, OO_MinusEqual, OO_StarEqual, OO_SlashEqual, OO_PercentEqual,
+    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual, OO_LessLessEqual, OO_GreaterGreaterEqual,
+  };
+  if (const auto *Template = M->getPrimaryTemplate()) {
+    if (M->isConst() || !M->isOverloadedOperator() || M->getNumParams() != 1 ||
+        !llvm::is_contained(CompoundAssignments, M->getOverloadedOperator()) ||
+        M->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+        !Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)) ||
+        !Context.hasSameType(M->getParamDecl(0)->getType(),
+                            Context.getLValueReferenceType(Owner.withConst())))
+      return std::nullopt;
+    const auto *Arguments = M->getTemplateSpecializationArgs();
+    const auto *Parameters = Template->getTemplateParameters();
+    if (!Arguments || Arguments->size() != 2 || Parameters->size() != 2 ||
+        !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
+        !isa<NonTypeTemplateParmDecl>(Parameters->getParam(1)) ||
+        !valarrayPinned(S, SM, Parameters->getParam(0)) ||
+        !valarrayPinned(S, SM, Parameters->getParam(1)))
+      return std::nullopt;
+    const auto &Array = Arguments->get(0);
+    const auto &Constraint = Arguments->get(1);
+    if (Array.getKind() != TemplateArgument::Type || !Context.hasSameType(Array.getAsType(), Owner) ||
+        Constraint.getKind() != TemplateArgument::Integral ||
+        !Context.hasSameType(Constraint.getIntegralType(), Context.IntTy) ||
+        Constraint.getAsIntegral() != 0)
+      return std::nullopt;
+    return UtilityValarrayScalarOperation::ArrayCompoundAssign;
+  }
   if (M->isConst() && M->getIdentifier() && M->getNumParams() == 1 &&
       Context.hasSameType(M->getReturnType(), Owner) &&
       Context.hasSameType(M->getParamDecl(0)->getType(), Context.IntTy)) {
@@ -53631,11 +53660,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Element)))
       return UtilityValarrayScalarOperation::Subscript;
   }
-  static constexpr OverloadedOperatorKind ScalarAssignments[] = {
-    OO_PlusEqual, OO_MinusEqual, OO_StarEqual, OO_SlashEqual, OO_PercentEqual,
-    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual, OO_LessLessEqual, OO_GreaterGreaterEqual,
-  };
-  if (!M->isConst() && llvm::is_contained(ScalarAssignments, M->getOverloadedOperator()) &&
+  if (!M->isConst() && llvm::is_contained(CompoundAssignments, M->getOverloadedOperator()) &&
       Context.hasSameType(M->getParamDecl(0)->getType(),
           Context.getLValueReferenceType(Context.IntTy.withConst())) &&
       Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)))

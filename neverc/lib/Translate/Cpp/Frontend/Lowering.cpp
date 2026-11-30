@@ -32133,7 +32133,8 @@ class FunctionLowering {
       return utilityValarrayValueOperation(Call, *Proof);
     const auto *Object = Proof->Receiver;
     const auto Operation = Proof->Operation;
-    const bool Compound = Operation == UtilityValarrayScalarOperation::CompoundAssign;
+    const bool ArrayCompound = Operation == UtilityValarrayScalarOperation::ArrayCompoundAssign;
+    const bool Compound = ArrayCompound || Operation == UtilityValarrayScalarOperation::CompoundAssign;
     const bool Fill = Operation == UtilityValarrayScalarOperation::FillAssign;
     std::optional<Expression> Receiver, Operand;
     auto CaptureReceiver = [&] {
@@ -32173,6 +32174,10 @@ class FunctionLowering {
       jump(Done, L); label(Done, L);
       return Result;
     }
+    std::optional<Expression> Input;
+    if (ArrayCompound)
+      Input = snapshot(cast(valarrayMember(dereference(*Operand, L), "nct_valarray_begin", L),
+                            "cptr:int", L), L);
     const bool WritesElements = Compound || Fill;
     const bool Minimum = Operation == UtilityValarrayScalarOperation::Minimum;
     const bool Extremum = Minimum || Operation == UtilityValarrayScalarOperation::Maximum;
@@ -32199,7 +32204,7 @@ class FunctionLowering {
     auto Value = dereference(Current, L);
     if (Compound) {
       const auto Selected = Proof->Method->getOverloadedOperator();
-      const auto OperandValue = dereference(*Operand, L);
+      const auto OperandValue = dereference(Input ? *Input : *Operand, L);
       if (Selected == OO_LessLessEqual) {
         // C++17 permits a nonnegative operand to shift into the sign bit.
         const auto Unsigned = type(A.Context.UnsignedIntTy, L);
@@ -32222,8 +32227,9 @@ class FunctionLowering {
     } else {
       assign(Result, binary("+", Result, Value, "int", L), L);
     }
-    assign(Current, binary("+", Current,
-        quantity(1, type(A.Context.getPointerDiffType(), L), L), Pointer, L), L);
+    const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
+    assign(Current, binary("+", Current, Step, Pointer, L), L);
+    if (Input) assign(*Input, binary("+", *Input, Step, "cptr:int", L), L);
     jump(Check, L); label(Done, L);
     return WritesElements ? Place : Result;
   }
