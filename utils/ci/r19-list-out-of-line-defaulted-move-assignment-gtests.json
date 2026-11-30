@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-out-of-line-defaulted-move-assignment-lvalue-element",
+      "formal_test_name": "TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentLvalueElementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c7d197560106d9e9afa233ea8c339dba85107838bcdd8348865992b0d3616d35",
+      "original_case_source_sha256": "c7d197560106d9e9afa233ea8c339dba85107838bcdd8348865992b0d3616d35",
+      "gtest_body_sha256": "dea4d51061788d83aa9f3a01f94fb876a9d562efc7ec67db9e803e2318711633"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-assignment-array",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentArrayRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ca7c82487dd5c506a4346a74dd7228473f90b5ceceb78cfa6d984ee64fbf7732",
+      "original_case_source_sha256": "ca7c82487dd5c506a4346a74dd7228473f90b5ceceb78cfa6d984ee64fbf7732",
+      "gtest_body_sha256": "83311890977238f2590ad25ee5686040fb40dcd86c1d95b9f1e57ac3dd354c9b"
+    },
+    {
+      "name": "list-out-of-line-defaulted-move-assignment-with-counted-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentWithCountedCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "027ed251b4b66a3f0b4470c8dfaf5c8886292191495c3bd92f26ba36b78c6359",
+      "original_case_source_sha256": "027ed251b4b66a3f0b4470c8dfaf5c8886292191495c3bd92f26ba36b78c6359",
+      "gtest_body_sha256": "e12401f8d437809a83d5c494bb1c57b5db1d8634bfcf0700ea7daa775e97f749"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-assignment-owner-transfer",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentOwnerTransferRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2c63041acdd1167907adbf81ded9698b7bd86e2fef1debfc2c20ca1b52d2bfda",
+      "original_case_source_sha256": "2c63041acdd1167907adbf81ded9698b7bd86e2fef1debfc2c20ca1b52d2bfda",
+      "gtest_body_sha256": "eaed8640edff6b58edde68060b05ad1a68e55fa490f847284a7c31dc492fb0a6"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-out-of-line-move-assignment-guard-potentially-throwing-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListOutOfLineMoveAssignmentGuardPotentiallyThrowingAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "9fc21e4566c83bffb75024039c165f8bbfb135d840658ff8f3a83ed4018681b3",
+      "original_case_source_sha256": "9fc21e4566c83bffb75024039c165f8bbfb135d840658ff8f3a83ed4018681b3",
+      "gtest_body_sha256": "7382c3b7066daf45a3d7cedeba2ddda6e3f2fac93fdf2a50fded871f824c0fba"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-assignment-guard-potentially-throwing-destructor",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentGuardPotentiallyThrowingDestructorRejected",
+      "expected": "reject",
+      "source_sha256": "23efa872dbb754cccae636fb35ee3d560c5a7c0b84f4a02cf0d9a9ba65181019",
+      "original_case_source_sha256": "23efa872dbb754cccae636fb35ee3d560c5a7c0b84f4a02cf0d9a9ba65181019",
+      "gtest_body_sha256": "ab70179e1b526ed0abd09c3dc6f1be2f826766526befc6fe34e4a3fd609d6456"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-out-of-line-defaulted-move-assignment-lvalue-element",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& other) noexcept : key(other.key), link(other.link) {}\n  Entry& operator=(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry& Entry::operator=(Entry&& other) noexcept = default;\nint main() {\n  Entry source(12);\n  source.link = &source.key;\n  std::list<Entry> rows;\n  auto& element = rows.emplace_back(4);\n  auto& result = (element = std::move(source));\n  source.key = 15;\n  if (&result != &rows.front() || &result == &source || result.key != 12 ||\n      result.link != &source.key || *result.link != 15 || destroyed)\n    return 1;\n  rows.clear();\n  return destroyed != 1;\n}\n",
+      "source_sha256": "c7d197560106d9e9afa233ea8c339dba85107838bcdd8348865992b0d3616d35",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-assignment-array",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  int payload[2] = {1, 2};\n  Entry() noexcept : key(0), link(nullptr) {}\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& other) noexcept : key(other.key), link(other.link) {}\n  Entry& operator=(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry& Entry::operator=(Entry&& other) noexcept = default;\nint main() {\n  Entry source(6);\n  source.payload[1] = 9;\n  source.link = &source.payload[1];\n  std::forward_list<Entry> rows;\n  rows.emplace_front(2);\n  rows.front() = std::move(source);\n  rows.front().payload[1] = 7;\n  return source.payload[1] != 9 || rows.front().payload[0] != 1 ||\n         rows.front().payload[1] != 7 || rows.front().link != &source.payload[1] ||\n         *rows.front().link != 9 || destroyed;\n}\n",
+      "source_sha256": "ca7c82487dd5c506a4346a74dd7228473f90b5ceceb78cfa6d984ee64fbf7732",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-out-of-line-defaulted-move-assignment-with-counted-copy",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) noexcept = default;\n  Entry& operator=(const Entry&) noexcept = default;\n  Entry(Entry&& other) noexcept : key(other.key), link(other.link) {}\n  Entry& operator=(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry& Entry::operator=(Entry&& other) noexcept = default;\nint main() {\n  Entry seed(4);\n  Entry source(11);\n  source.link = &source.key;\n  std::list<Entry> rows;\n  rows.assign(2, seed);\n  rows.back() = std::move(source);\n  if (rows.size() != 2 || rows.front().key != 4 ||\n      rows.back().key != 11 || rows.back().link != &source.key || destroyed)\n    return 1;\n  rows.clear();\n  return destroyed != 2;\n}\n",
+      "source_sha256": "027ed251b4b66a3f0b4470c8dfaf5c8886292191495c3bd92f26ba36b78c6359",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-assignment-owner-transfer",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& other) noexcept : key(other.key), link(other.link) {}\n  Entry& operator=(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry& Entry::operator=(Entry&& other) noexcept = default;\nint main() {\n  std::forward_list<Entry> rows;\n  rows.emplace_front(5);\n  Entry* original = &rows.front();\n  std::forward_list<Entry> destination;\n  destination.emplace_front(1);\n  destination = std::move(rows);\n  if (destination.empty() || &destination.front() != original ||\n      destination.front().key != 5 || destroyed != 1)\n    return 1;\n  destination.clear();\n  return destroyed != 2;\n}\n",
+      "source_sha256": "2c63041acdd1167907adbf81ded9698b7bd86e2fef1debfc2c20ca1b52d2bfda",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-out-of-line-move-assignment-guard-potentially-throwing-assignment",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& other) noexcept : key(other.key), link(other.link) {}\n  Entry& operator=(Entry&&) noexcept(false);\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry& Entry::operator=(Entry&& other) noexcept(false) {\n  key = other.key;\n  link = other.link;\n  return *this;\n}\nint main() {\n  std::list<Entry> rows;\n  rows.emplace_back(3);\n  return rows.back().key;\n}\n",
+      "source_sha256": "9fc21e4566c83bffb75024039c165f8bbfb135d840658ff8f3a83ed4018681b3",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-assignment-guard-potentially-throwing-destructor",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& other) noexcept : key(other.key), link(other.link) {}\n  Entry& operator=(Entry&&) noexcept;\n  ~Entry() noexcept(false) { ++destroyed; }\n};\nEntry& Entry::operator=(Entry&& other) noexcept = default;\nint main() {\n  std::forward_list<Entry> rows;\n  rows.emplace_front(3);\n  return rows.front().key;\n}\n",
+      "source_sha256": "23efa872dbb754cccae636fb35ee3d560c5a7c0b84f4a02cf0d9a9ba65181019",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentLvalueElementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentArrayRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentWithCountedCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentOwnerTransferRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListOutOfLineMoveAssignmentGuardPotentiallyThrowingAssignmentRejected",
+    "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentGuardPotentiallyThrowingDestructorRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9744,
+  "current_python_registry_tests": 442,
+  "registered_source_sha256": "ab174c48f2ee972051bfced9dcc7caae702a50461af9031917dc780540fc8e17",
+  "maintained_original_sha256": "b9dbb54c7b778ca7b1a9c3836e8e75675e224c22cecd7db2ee3c0548b6a18899",
+  "previous_registered_source_sha256": "3fede41ac8a80492190cb7afbd9a8c77b6fd5ec4db140e09f48ce922b8f0ea90",
+  "restorer_sha256": "7385607ebb9bad3e73af693307e6c44aaa940c24be915a324c0e21f31405981b",
+  "extractor_sha256": "7e12208d4eb5199974f86f271393f15eb268559a28ee24a368567141359ceed6"
+}

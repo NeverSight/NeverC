@@ -54610,8 +54610,9 @@ const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
   const auto Input = Move ? Context.getRValueReferenceType(Element)
                           : Context.getLValueReferenceType(Element.withConst());
   for (const auto *Method : Record->methods()) {
-    if (!Method->isUserProvided() ||
-        !(Move ? ordinaryMoveAssignment(Method) : supportedCopyAssignment(Method)) ||
+    const bool Supported = Move ? ordinaryMoveAssignment(Method) || defaultedMoveAssignment(Method)
+                                : supportedCopyAssignment(Method);
+    if (!Method->isUserProvided() || !Supported ||
         (Move && Method->getRefQualifier() == RQ_RValue) ||
         Method->getAccess() != AS_public ||
         Method->getNumParams() != 1 || !Method->hasBody() ||

@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.out_of_line_defaulted_list_move_assignment_registered = cls.registered
+        cls.out_of_line_defaulted_list_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.out_of_line_defaulted_list_move_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.out_of_line_defaulted_list_move_assignment_suffix)
+        cls.out_of_line_defaulted_list_move_assignment_predecessor = cls.adapter.restore_out_of_line_defaulted_list_move_assignment_history(
+            cls.registered, cls.out_of_line_defaulted_list_move_assignment_suffix)
+        cls.registered = cls.out_of_line_defaulted_list_move_assignment_predecessor
         cls.out_of_line_defaulted_list_copy_registered = cls.registered
         cls.out_of_line_defaulted_list_copy_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.out_of_line_defaulted_list_copy_maintained = cls.adapter.restore_original_gtests(
@@ -5442,6 +5449,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.out_of_line_defaulted_list_copy_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9738)
+
+
+    def test_out_of_line_defaulted_list_move_assignment_preserves_previous_source(self):
+        self.assertEqual(self.out_of_line_defaulted_list_move_assignment_maintained + self.out_of_line_defaulted_list_move_assignment_suffix,
+                         self.out_of_line_defaulted_list_move_assignment_registered)
+        self.assertEqual(self.adapter.restore_out_of_line_defaulted_list_move_assignment_history(
+            self.out_of_line_defaulted_list_move_assignment_registered, self.out_of_line_defaulted_list_move_assignment_suffix),
+            self.out_of_line_defaulted_list_move_assignment_predecessor)
+
+    def test_out_of_line_defaulted_list_move_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentLvalueElementRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentArrayRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentWithCountedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentOwnerTransferRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineMoveAssignmentGuardPotentiallyThrowingAssignmentRejected', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentGuardPotentiallyThrowingDestructorRejected']
+        extractor = module('extract_out_of_line_defaulted_list_move_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.out_of_line_defaulted_list_move_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9744)
 
 
 if __name__ == '__main__':
