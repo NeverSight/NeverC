@@ -31986,16 +31986,16 @@ class FunctionLowering {
       return utilityValarrayValueOperation(Call, *Proof);
     const auto *Object = Proof->Receiver;
     const auto Operation = Proof->Operation;
-    const bool Add = Operation == UtilityValarrayScalarOperation::AddAssign;
+    const bool Compound = Operation == UtilityValarrayScalarOperation::CompoundAssign;
     const bool Fill = Operation == UtilityValarrayScalarOperation::FillAssign;
     std::optional<Expression> Receiver, Operand;
     auto CaptureReceiver = [&] {
       Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
           : address(lvalue(Object), Object->getType(), L), L);
     };
-    const bool AssignmentSyntax = (Add || Fill) && isa<CXXOperatorCallExpr>(Call);
+    const bool AssignmentSyntax = (Compound || Fill) && isa<CXXOperatorCallExpr>(Call);
     if (!AssignmentSyntax) CaptureReceiver();
-    if (Add || Fill || Operation == UtilityValarrayScalarOperation::Subscript) {
+    if (Compound || Fill || Operation == UtilityValarrayScalarOperation::Subscript) {
       // Keep the reference live: v += v[0] rereads the changing first element.
       Operand = snapshot(argument(Call->getArg(Proof->ArgumentOffset),
           Proof->Method->getParamDecl(0)->getType()), L);
@@ -32021,7 +32021,7 @@ class FunctionLowering {
       jump(Done, L); label(Done, L);
       return Result;
     }
-    const bool WritesElements = Add || Fill;
+    const bool WritesElements = Compound || Fill;
     if (!WritesElements && Operation != UtilityValarrayScalarOperation::Sum)
       reject(L, "valarray operation", "Unknown checked scalar operation.");
     const auto Pointer = WritesElements ? "ptr:int" : "cptr:int";
@@ -32043,9 +32043,10 @@ class FunctionLowering {
     branch(binary("!=", Current, Limit, "bool", L), Element, Done, L);
     label(Element, L);
     auto Value = dereference(Current, L);
-    if (Add)
-      assign(Value, binary("+", Value, dereference(*Operand, L), "int", L), L);
-    else if (Fill)
+    if (Compound) {
+      const auto Spelling = StringRef(clang::getOperatorSpelling(Proof->Method->getOverloadedOperator()));
+      assign(Value, binary(Spelling.drop_back(), Value, dereference(*Operand, L), "int", L), L);
+    } else if (Fill)
       assign(Value, dereference(*Operand, L), L);
     else
       assign(Result, binary("+", Result, Value, "int", L), L);

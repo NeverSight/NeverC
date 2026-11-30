@@ -53609,12 +53609,15 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Element)))
       return UtilityValarrayScalarOperation::Subscript;
   }
-  if (M->getOverloadedOperator() == OO_PlusEqual && !M->isConst() &&
+  static constexpr OverloadedOperatorKind ScalarAssignments[] = {
+    OO_PlusEqual, OO_MinusEqual, OO_StarEqual, OO_SlashEqual, OO_PercentEqual,
+    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual,
+  };
+  if (!M->isConst() && llvm::is_contained(ScalarAssignments, M->getOverloadedOperator()) &&
       Context.hasSameType(M->getParamDecl(0)->getType(),
           Context.getLValueReferenceType(Context.IntTy.withConst())) &&
-      Context.hasSameType(M->getReturnType(),
-          Context.getLValueReferenceType(Context.getRecordType(Info->Record))))
-    return UtilityValarrayScalarOperation::AddAssign;
+      Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)))
+    return UtilityValarrayScalarOperation::CompoundAssign;
   return std::nullopt;
 }
 }
