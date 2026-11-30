@@ -5100,6 +5100,26 @@ def restore_copyable_list_without_default_history(source, additions):
     return restored
 
 
+R19_LIST_AND_VALARRAY_REPAIRED_REGISTERED_SHA256 = 'f4bc29c3987b229a70039a852a605a2278f4429cf86c17435abae2f6ada422f7'
+R19_LIST_AND_VALARRAY_REPAIRED_MAINTAINED_SHA256 = '7c0a143b2cb1e49bb839ed31833233d23c99217cd41e1cb83efba459fe17d623'
+
+
+def restore_list_and_valarray_repaired_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_LIST_AND_VALARRAY_REPAIRED_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 145781
+    assert sha(source[start:stop]) == '85e298eed9d40baddf2c2b152f1a3f5ef2316717d9c27976bbe4cddb7001c8cf'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '951dba4f993ee621d26de3bdecb0c4b622553782ad1584d06cfb08aec7d9a5b9'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5142,6 +5162,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_LIST_AND_VALARRAY_REPAIRED_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_LIST_AND_VALARRAY_REPAIRED_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_LIST_AND_VALARRAY_REPAIRED_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_COPYABLE_LIST_WITHOUT_DEFAULT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_COPYABLE_LIST_WITHOUT_DEFAULT_REGISTERED_SHA256:
