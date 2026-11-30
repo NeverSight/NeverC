@@ -109,12 +109,24 @@
     "TranslateTest.CoreV2ListCheckedElementPotentiallyThrowingMoveAssignmentRejected",
     "TranslateTest.CoreV2ForwardListCheckedElementMoveAssignmentVoidResultRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9696,
   "current_python_registry_tests": 426,
   "registered_source_sha256": "fd2956244cc451f8774ab99b6c98a4cff735eca520a5abe1f2d09d2bb3b09e41",
   "maintained_original_sha256": "5d4324896f49bc8b82ee24f630218957b5650166837f3590e5a5e3bfa5a2c63d",
   "previous_registered_source_sha256": "921c95fbd1de20e4bd96b0c920dff20658cf8c361a90a7916aba72fd9d07a8ac",
   "restorer_sha256": "d68a673831be67bede2a1fc450e963dc6e36fb8e07b88c4f21058a45067a2d30",
-  "extractor_sha256": "50e152bd01a79631ed22ae82b090aa56b5c610f498d7d229b10fc75d5687ba24"
+  "extractor_sha256": "50e152bd01a79631ed22ae82b090aa56b5c610f498d7d229b10fc75d5687ba24",
+  "source_proof_sha256": "a4a3ae66c5388eca6daa23d2b909f766f260477e433b7fad242884522d7c6952",
+  "original750_proof_sha256": "8038f7172ab757248e1698231c524d4927bb9b4a74c2ccbbe5117f7e756d17fb",
+  "native_reference_proofs": {
+    "linked-list-checked-move-assignment": "a7c77cb4b8cac6962beaf523e37901d035e015fb5a50ebd9a4dacc3d048ff909"
+  },
+  "native_reference_sources": {
+    "list-checked-copy-with-element-move-assignment": "fe1f44ea5d46f7e66269acc21113e1d3a65dd60d422732e387bbcfd43e69d7dc",
+    "forward-list-checked-insert-move-and-assign-copy": "5e9e7c0433cb1f6f492f4b7d479a91c327dd52895b512b9478ede51611ce55c1",
+    "list-checked-owner-move-with-element-move-assignment": "c937534f7dd67e95f862cce444063ed01617eb03e639f6d4410b3cdd98c68ba7",
+    "forward-list-checked-explicit-element-move-assignment": "0edaad7c6e0b3515bf46412f6e3342a364c7fe4940ac0ecb91087f0a2e0cd075"
+  },
+  "native_reference_authentication_sha256": "5b9054e95a1892f780272dae86ab20317172d30ae4ed2aad9b9a5b4fda84f37b"
 }
