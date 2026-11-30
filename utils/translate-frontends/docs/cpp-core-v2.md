@@ -18921,3 +18921,7 @@ assignment and trivial default initialization with checked copy members.
 For selected move-only records, emplacement can construct nodes even
 when there is no default constructor. Whole-list moves transfer existing
 nodes, and removed records are destroyed before storage is released.
+
+## Checked linked-list record construction
+
+The checked emplacement path can build an immovable element directly in its node. Selected trivial defaulted moves preserve the element values and the checked destruction order.

@@ -4768,6 +4768,46 @@ def restore_move_only_no_default_history(source, additions):
     return restored
 
 
+R19_IMMOVABLE_LIST_RECORD_REGISTERED_SHA256 = 'bda8b18e500fc5db0d1efcfcbff225638a79b0e1884c2ce288d25f4307bdc31e'
+R19_IMMOVABLE_LIST_RECORD_MAINTAINED_SHA256 = '6d1434b86e99f175690a1d481500c1b87c38258409c12184939e8c0739b12afa'
+
+
+def restore_immovable_list_record_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_IMMOVABLE_LIST_RECORD_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8317
+    assert sha(source[start:stop]) == '030dd13050626409b07dd8f6044d43f3dab2c8b253425cfe826264b96b2de67f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd1702b4b4bf9a9d62eb86ebbbc47e38cffe479b363779dcc4f3f15a7770e89fc'
+    return restored
+
+
+R19_TRIVIAL_DEFAULTED_LIST_MOVE_REGISTERED_SHA256 = 'b79e22dcdeef3c5f661aa4cc9c51da12105b352e8a2a32365eb17bc2bd863343'
+R19_TRIVIAL_DEFAULTED_LIST_MOVE_MAINTAINED_SHA256 = 'c428862a5b7296c343c58f6ce5b4d4d349e2f61de1df9e0aeb96548c8207d95d'
+
+
+def restore_trivial_defaulted_list_move_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_TRIVIAL_DEFAULTED_LIST_MOVE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8318
+    assert sha(source[start:stop]) == '7368272cbdd7d22090d27002a848a43971f8a5e676a8f5f88efd26d65ea92db2'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'bda8b18e500fc5db0d1efcfcbff225638a79b0e1884c2ce288d25f4307bdc31e'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4810,6 +4850,20 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_TRIVIAL_DEFAULTED_LIST_MOVE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_TRIVIAL_DEFAULTED_LIST_MOVE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_TRIVIAL_DEFAULTED_LIST_MOVE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_IMMOVABLE_LIST_RECORD_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_IMMOVABLE_LIST_RECORD_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_IMMOVABLE_LIST_RECORD_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_MOVE_ONLY_NO_DEFAULT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_MOVE_ONLY_NO_DEFAULT_REGISTERED_SHA256:

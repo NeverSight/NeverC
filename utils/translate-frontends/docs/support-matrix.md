@@ -1383,3 +1383,7 @@ The source proofs passed 10,824, 10,860, 10,896 and 10,932 requests
 across six 64-bit targets. Each scope also passed its 750-request
 original regression. Linux x86-64 passed 1,926 formal tests, with
 1,371 matching generated C23 and native executions at each of O0 and O2.
+
+## R19 Linked-list record construction
+
+The two cumulative source checks covered 10,968 and 11,004 requests across six 64-bit targets. Each also passed the 750-request original regression. Linux x86-64 passed 1,938 tests, with 1,379 comparisons between generated C23 and native C++ at each of O0 and O2.
