@@ -31,6 +31,14 @@
       "source_sha256": "d177ccc0bdc833a505329bd44521c9b40b484bdcacfd197ca40d522db5068828",
       "original_case_source_sha256": "d177ccc0bdc833a505329bd44521c9b40b484bdcacfd197ca40d522db5068828",
       "gtest_body_sha256": "5a8bcf6af65d7ee97adade23fd1a7b8a37c7e312b7ff6245f769bb47f62bd213"
+    },
+    {
+      "name": "forward-list-count-assignment-user-defined-assignment-guard",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCountAssignmentInvokesSelectedCopyAssignment",
+      "expected": "accept",
+      "source_sha256": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d",
+      "original_case_source_sha256": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d",
+      "gtest_body_sha256": "45fd79471f1ff0a34e1feb7e5f07c82a20959a85962e7a12a907426d8ca1942f"
     }
   ],
   "negative_cases": [
@@ -41,14 +49,6 @@
       "source_sha256": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66",
       "original_case_source_sha256": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66",
       "gtest_body_sha256": "f1dbe5893d6b50906ea99e5f3e31e2c79d88ffacf903d6b066445872ace2d55f"
-    },
-    {
-      "name": "forward-list-count-assignment-user-defined-assignment-guard",
-      "formal_test_name": "TranslateTest.CoreV2ForwardListCountAssignmentUserDefinedAssignmentGuardRejected",
-      "expected": "reject",
-      "source_sha256": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d",
-      "original_case_source_sha256": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d",
-      "gtest_body_sha256": "37770a9488580a08cb1fe05f5ba29584b9aa885fe85ff0031361229382988395"
     }
   ],
   "source_cases": [
@@ -95,9 +95,9 @@
     {
       "name": "forward-list-count-assignment-user-defined-assignment-guard",
       "section": "forward_list",
-      "expected": "reject",
+      "expected": "accept",
       "source": "#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& from) noexcept : key(from.key) {}\n  Entry& operator=(const Entry& from) noexcept {\n    key = from.key;\n    ++assigned;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  Entry value;\n  rows.assign(2, value);\n  return assigned != 1 || rows.front().key != 3;\n}\n",
-      "kind": "cpp17-negative",
+      "kind": "cpp17-operation",
       "source_sha256": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d"
     }
   ],
@@ -106,8 +106,8 @@
     "TranslateTest.CoreV2ForwardListCountAssignmentReusesPrefixAndAppendsSelectedCopiesRunAtBothOptimizations",
     "TranslateTest.CoreV2LinkedListZeroCountAssignmentErasesWithoutCopyRunAtBothOptimizations",
     "TranslateTest.CoreV2ListCountAssignmentShrinksAfterAssigningPrefixRunAtBothOptimizations",
-    "TranslateTest.CoreV2ListCountAssignmentPotentiallyThrowingGrowthCopyRejected",
-    "TranslateTest.CoreV2ForwardListCountAssignmentUserDefinedAssignmentGuardRejected"
+    "TranslateTest.CoreV2ForwardListCountAssignmentInvokesSelectedCopyAssignment",
+    "TranslateTest.CoreV2ListCountAssignmentPotentiallyThrowingGrowthCopyRejected"
   ],
   "source_proof_gate_pending": false,
   "current_registry_count": 9649,
@@ -120,13 +120,19 @@
   "source_proof_sha256": "bc90eb282b8ae9b46d09bab9a2a336a6ef7fcf34665a2f87adb22ce031b3f995",
   "original750_proof_sha256": "a088e09173a134c11181b0895242bf9390651ca08bdafcff130805448840d680",
   "native_reference_proofs": {
-    "linked-list-checked-copy-count-assignment": "8e5b1608eda935c9d1096ffc22f83382b82627845648563b8bf6f0d3b934bb6d"
+    "linked-list-checked-copy-count-assignment": "8e5b1608eda935c9d1096ffc22f83382b82627845648563b8bf6f0d3b934bb6d",
+    "forward-list-promoted-count-assignment": "20062f2d9d06b3c22defd405368b6f76f9fce854884dd10cb74a79b44c7ffad5"
   },
   "native_reference_sources": {
     "list-count-assignment-copies-growth-from-an-external-value": "bf8dcdf06277914140e603c47f65d3dfdeb85094751f0c630b6e7265f045c825",
     "forward-list-count-assignment-reuses-prefix-and-appends-selected-copies": "4ecc25ff836d033d0ec6840f376e98471d4a4651bbdc2a3b93e60898ba593f03",
     "linked-list-zero-count-assignment-erases-without-copy": "19836c78e7be67f7d5759ec16fe4be819b1fb831acab52de89972754a92ac26a",
-    "list-count-assignment-shrinks-after-assigning-prefix": "d177ccc0bdc833a505329bd44521c9b40b484bdcacfd197ca40d522db5068828"
+    "list-count-assignment-shrinks-after-assigning-prefix": "d177ccc0bdc833a505329bd44521c9b40b484bdcacfd197ca40d522db5068828",
+    "forward-list-count-assignment-user-defined-assignment-guard": "c9c53b90179b05f7e37578427ba72760e94dbff962a5bf198c5cf446c5733b2d"
   },
-  "native_reference_authentication_sha256": "1ab096b70a9b4c97681b20fef39efe69761814a08d9a9154522ece97296f5e47"
+  "native_reference_authentication_sha256": "d5b06e6e00a5908ee3da802fd15912a85a1e665c3142d1490f0f9264bd983f53",
+  "planned_generated_c23_executions": 10,
+  "native_reference_selected_executions": 10,
+  "promoted_count_assignment_source_proof_sha256": "27428ce9c2b7c5f39bbd765dc9a0f8274b582c7d7322335cef407bd037fb1631",
+  "promoted_count_assignment_native_proof_sha256": "20062f2d9d06b3c22defd405368b6f76f9fce854884dd10cb74a79b44c7ffad5"
 }

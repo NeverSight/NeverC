@@ -54576,11 +54576,39 @@ bool linkedListHasCheckedCopyConstructor(const CXXRecordDecl *Record,
   });
 }
 
+const CXXMethodDecl *linkedListSourceCopyAssignment(const CXXRecordDecl *Record,
+    const LinkedListRecordSource *Source) {
+  if (Record->hasNonTrivialMoveAssignment()) return nullptr;
+  auto &Context = Record->getASTContext();
+  const auto Element = Context.getRecordType(Record);
+  const auto Reference = Context.getLValueReferenceType(Element);
+  const auto ConstReference = Context.getLValueReferenceType(Element.withConst());
+  for (const auto *Method : Record->methods()) {
+    if (!Method->isCopyAssignmentOperator() || !Method->isUserProvided() ||
+        !supportedCopyAssignment(Method) || Method->getAccess() != AS_public ||
+        Method->getNumParams() != 1 || !Method->hasBody() ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(), ConstReference) ||
+        !Context.hasSameType(Method->getReturnType(), Reference))
+      continue;
+    const auto *Prototype = Method->getType()->getAs<FunctionProtoType>();
+    if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
+        !Prototype->isNothrow())
+      continue;
+    if (!Source || llvm::all_of(Method->redecls(), [&](const FunctionDecl *Declaration) {
+          return Source->Program.owns(Source->Sources, Declaration->getLocation());
+        }))
+      return Method;
+  }
+  return nullptr;
+}
+
 const CXXConstructorDecl *linkedListCheckedUserDefaultConstructor(
     const CXXRecordDecl *Record, const LinkedListRecordSource *Source, bool AllowDirectCopy) {
   const auto *Constructor = selectUtilityMemoryDefaultConstructor(Record, /*AllowDefaultArguments=*/true);
   if (!Constructor || !Constructor->isUserProvided() || Constructor->getAccess() != AS_public ||
-      !Record->hasTrivialCopyAssignment() || Record->hasNonTrivialMoveAssignment() ||
+      Record->hasNonTrivialMoveAssignment() ||
+      (!Record->hasTrivialCopyAssignment() &&
+       !(AllowDirectCopy && Record->hasTrivialDestructor() && linkedListSourceCopyAssignment(Record, Source))) ||
       (!Record->hasTrivialCopyConstructor() &&
        !(AllowDirectCopy && linkedListHasCheckedCopyConstructor(Record, Source))))
     return nullptr;
@@ -54635,31 +54663,14 @@ bool linkedListCheckedRecordDestructor(const CXXRecordDecl *Record,
 
 const CXXMethodDecl *linkedListCheckedCopyAssignment(const CXXRecordDecl *Record,
     const LinkedListRecordSource *Source) {
-  if (!Record->isAggregate() || !Record->hasTrivialDefaultConstructor() ||
-      !Record->hasTrivialCopyConstructor() || !Record->hasTrivialDestructor() ||
-      Record->hasNonTrivialMoveAssignment())
+  if (!Record->hasTrivialDestructor()) return nullptr;
+  if (Record->isAggregate()) {
+    if (!Record->hasTrivialDefaultConstructor() || !Record->hasTrivialCopyConstructor())
+      return nullptr;
+  } else if (!linkedListCheckedUserDefaultConstructor(Record, Source, /*AllowDirectCopy=*/true)) {
     return nullptr;
-  auto &Context = Record->getASTContext();
-  const auto Element = Context.getRecordType(Record);
-  const auto Reference = Context.getLValueReferenceType(Element);
-  const auto ConstReference = Context.getLValueReferenceType(Element.withConst());
-  for (const auto *Method : Record->methods()) {
-    if (!Method->isCopyAssignmentOperator() || !Method->isUserProvided() ||
-        !supportedCopyAssignment(Method) || Method->getAccess() != AS_public ||
-        Method->getNumParams() != 1 || !Method->hasBody() ||
-        !Context.hasSameType(Method->getParamDecl(0)->getType(), ConstReference) ||
-        !Context.hasSameType(Method->getReturnType(), Reference))
-      continue;
-    const auto *Prototype = Method->getType()->getAs<FunctionProtoType>();
-    if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-        !Prototype->isNothrow())
-      continue;
-    if (!Source || llvm::all_of(Method->redecls(), [&](const FunctionDecl *Declaration) {
-          return Source->Program.owns(Source->Sources, Declaration->getLocation());
-        }))
-      return Method;
   }
-  return nullptr;
+  return linkedListSourceCopyAssignment(Record, Source);
 }
 
 const CXXRecordDecl *linkedListRecordLayout(
@@ -57094,10 +57105,11 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const auto Element = Node->Value->getType();
   const auto *Record = Element->getAsCXXRecordDecl();
   const bool TrivialAssignment = Record && Record->hasTrivialCopyAssignment();
-  const bool AssignCount = *Operation == UtilityForwardListOperation::AssignCount && TrivialAssignment;
   const LinkedListRecordSource AssignmentSource{S, SM};
   const bool SourceCountAssignment = *Operation == UtilityForwardListOperation::AssignCount && Record &&
       linkedListCheckedCopyAssignment(Record, &AssignmentSource);
+  const bool AssignCount = *Operation == UtilityForwardListOperation::AssignCount &&
+      (TrivialAssignment || SourceCountAssignment);
   const CXXMethodDecl *CountAssignment = nullptr;
   const bool CopyOwner = *Operation == UtilityForwardListOperation::CopyAssign;
   const bool Initializer = *Operation == UtilityForwardListOperation::AssignInitializerList ||
@@ -57133,12 +57145,9 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   } else if (*Operation == UtilityForwardListOperation::InsertAfterInitializerList) {
     // The authenticated initializer-list carrier exposes const element lvalues.
     Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
-  } else if (TrivialAssignment && (*Operation == UtilityForwardListOperation::AssignPointerRange ||
-              *Operation == UtilityForwardListOperation::AssignIteratorRange)) {
+  } else if ((TrivialAssignment || RangeAssignment) && AssignRange) {
     Emplacement.CopyReference = forwardListRangeCopyReference(S, SM, Method->getParamDecl(0)->getType(), *Node, Context);
-  } else if (TrivialAssignment && (*Operation == UtilityForwardListOperation::CopyAssign ||
-              *Operation == UtilityForwardListOperation::AssignInitializerList ||
-              *Operation == UtilityForwardListOperation::AssignInitializerListOperator)) {
+  } else if ((TrivialAssignment || RangeAssignment) && (CopyOwner || Initializer)) {
     Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
   }
   const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.CopyReference.isNull();
@@ -58569,10 +58578,11 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const auto Element = Node->Value->getType();
   const auto *Record = Element->getAsCXXRecordDecl();
   const bool TrivialAssignment = Record && Record->hasTrivialCopyAssignment();
-  const bool AssignCount = *Operation == UtilityListOperation::AssignCount && TrivialAssignment;
   const LinkedListRecordSource AssignmentSource{S, SM};
   const bool SourceCountAssignment = *Operation == UtilityListOperation::AssignCount && Record &&
       linkedListCheckedCopyAssignment(Record, &AssignmentSource);
+  const bool AssignCount = *Operation == UtilityListOperation::AssignCount &&
+      (TrivialAssignment || SourceCountAssignment);
   const CXXMethodDecl *CountAssignment = nullptr;
   const bool CopyOwner = *Operation == UtilityListOperation::CopyAssign;
   const bool Initializer = *Operation == UtilityListOperation::AssignInitializer;
@@ -58605,10 +58615,9 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   } else if (*Operation == UtilityListOperation::InsertInitializer) {
     // The authenticated initializer-list carrier exposes const element lvalues.
     Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
-  } else if (TrivialAssignment && *Operation == UtilityListOperation::AssignRange) {
+  } else if ((TrivialAssignment || RangeAssignment) && AssignRange) {
     Emplacement.CopyReference = listRangeCopyReference(S, SM, Method->getParamDecl(0)->getType(), *Node, Context);
-  } else if (TrivialAssignment && (*Operation == UtilityListOperation::CopyAssign ||
-              *Operation == UtilityListOperation::AssignInitializer)) {
+  } else if ((TrivialAssignment || RangeAssignment) && (CopyOwner || Initializer)) {
     Emplacement.CopyReference = linkedListCopyReferenceType(Element, true, Context);
   }
   const bool ForwardedRecord = MovesRecord || CopiesRecord || !Emplacement.CopyReference.isNull();

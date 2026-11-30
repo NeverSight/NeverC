@@ -18899,3 +18899,10 @@ Counted, pointer-range, iterator-range, container-copy and initializer-list
 assignment call the checked source-owned copy assignment for existing
 nodes. When growing the destination, they copy-construct new elements.
 When shrinking it, they destroy the excess elements.
+
+## Checked copy construction and assignment for linked-list elements
+
+When both element operations have checked source-owned noexcept bodies,
+assignment invokes the selected operator when reusing nodes and the
+selected copy constructor when growing. The compiler checks the two
+operations independently against the selected SDK call sites.

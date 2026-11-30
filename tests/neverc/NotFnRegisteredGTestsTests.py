@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.copy_and_assignment_registered = cls.registered
+        cls.copy_and_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.copy_and_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.copy_and_assignment_suffix)
+        cls.copy_and_assignment_predecessor = cls.adapter.restore_checked_checked_copy_and_assignment_history(
+            cls.registered, cls.copy_and_assignment_suffix)
+        cls.registered = cls.copy_and_assignment_predecessor
         cls.wrapper_assignment_registered = cls.registered
         cls.wrapper_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.wrapper_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5224,6 +5231,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.wrapper_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9678)
+
+
+    def test_checked_checked_copy_and_assignment_preserves_previous_source(self):
+        self.assertEqual(self.copy_and_assignment_maintained + self.copy_and_assignment_suffix,
+                         self.copy_and_assignment_registered)
+        self.assertEqual(self.adapter.restore_checked_checked_copy_and_assignment_history(
+            self.copy_and_assignment_registered, self.copy_and_assignment_suffix),
+            self.copy_and_assignment_predecessor)
+
+    def test_checked_checked_copy_and_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListCountAssignInvokesSelectedAssignmentThenSelectedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListPointerAssignWithCheckedAssignmentCopiesIntoAnEmptyOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListIteratorAssignReusesPrefixBeforeInvokingCheckedCopiesRunAtBothOptimizations', 'TranslateTest.CoreV2ListOwnerCopyAssignmentPreservesSelectedCopyAndAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ListCountAssignmentWithUserCopyOperatorAndThrowingGrowthCopyRejected', 'TranslateTest.CoreV2ForwardListPointerAssignmentPotentiallyThrowingPrefixAssignmentRejected']
+        extractor = module('extract_copy_and_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.copy_and_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9684)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
