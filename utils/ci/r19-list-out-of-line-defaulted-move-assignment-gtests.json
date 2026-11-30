@@ -109,12 +109,24 @@
     "TranslateTest.CoreV2ListOutOfLineMoveAssignmentGuardPotentiallyThrowingAssignmentRejected",
     "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentGuardPotentiallyThrowingDestructorRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9744,
   "current_python_registry_tests": 442,
   "registered_source_sha256": "ab174c48f2ee972051bfced9dcc7caae702a50461af9031917dc780540fc8e17",
   "maintained_original_sha256": "b9dbb54c7b778ca7b1a9c3836e8e75675e224c22cecd7db2ee3c0548b6a18899",
   "previous_registered_source_sha256": "3fede41ac8a80492190cb7afbd9a8c77b6fd5ec4db140e09f48ce922b8f0ea90",
   "restorer_sha256": "7385607ebb9bad3e73af693307e6c44aaa940c24be915a324c0e21f31405981b",
-  "extractor_sha256": "7e12208d4eb5199974f86f271393f15eb268559a28ee24a368567141359ceed6"
+  "extractor_sha256": "7e12208d4eb5199974f86f271393f15eb268559a28ee24a368567141359ceed6",
+  "source_proof_sha256": "c8637fed5d9c52ee8603355118a6b998b37842aa2a72ebb8fa56787c9b5d7535",
+  "original750_proof_sha256": "f62cafabe0b524547f14cd3ef17c6822dd5f39b8ceae99b5c3f4aa98922658a8",
+  "native_reference_proofs": {
+    "linked-list-out-of-line-defaulted-move-assignment": "8c4262d2bc414374b17be126789dc07c78c3b6ddd4b87285c0f2d48e4f4e2af9"
+  },
+  "native_reference_sources": {
+    "list-out-of-line-defaulted-move-assignment-lvalue-element": "c7d197560106d9e9afa233ea8c339dba85107838bcdd8348865992b0d3616d35",
+    "forward-list-out-of-line-defaulted-move-assignment-array": "ca7c82487dd5c506a4346a74dd7228473f90b5ceceb78cfa6d984ee64fbf7732",
+    "list-out-of-line-defaulted-move-assignment-with-counted-copy": "027ed251b4b66a3f0b4470c8dfaf5c8886292191495c3bd92f26ba36b78c6359",
+    "forward-list-out-of-line-defaulted-move-assignment-owner-transfer": "2c63041acdd1167907adbf81ded9698b7bd86e2fef1debfc2c20ca1b52d2bfda"
+  },
+  "native_reference_authentication_sha256": "62b0937644ebd40f6e9f4f3cd52f7313a70a6bb7496d4c4414bc20a449290a5b"
 }
