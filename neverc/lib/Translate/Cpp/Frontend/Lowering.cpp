@@ -32084,6 +32084,29 @@ class FunctionLowering {
     return Place;
   }
 
+  void copyValarraySlice(Expression Result, Expression Source, Expression Count,
+                         Expression Start, Expression Stride, SourceLocation L) {
+    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto Output = valarrayMember(Result, "nct_valarray_end", L);
+    auto Index = temporary("u64", L);
+    assign(Index, Start, L);
+    auto Remaining = temporary("u64", L);
+    assign(Remaining, Count, L);
+    const auto Check = labelName(), Store = labelName(), Done = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Store, Done, L);
+    label(Store, L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
+    assign(dereference(Output, L), dereference(Input, L), L);
+    assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
+    assign(Index, binary("+", Index, Stride, "u64", L), L);
+    assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
+    jump(Check, L);
+    label(Done, L);
+  }
+
   Expression utilityValarrayTransform(const CallExpr *Call, const UtilityValarrayCall &Proof,
                                       std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
@@ -32093,7 +32116,15 @@ class FunctionLowering {
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
     QualType OperandType;
     Expression Operand;
-    if (!Unary) {
+    const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
+    Expression Start, Size, Stride;
+    if (Slice) {
+      const auto *Construction = Proof.Slice;
+      const auto *C = Construction->getConstructor();
+      Start = snapshot(argument(Construction->getArg(0), C->getParamDecl(0)->getType()), L);
+      Size = snapshot(argument(Construction->getArg(1), C->getParamDecl(1)->getType()), L);
+      Stride = snapshot(argument(Construction->getArg(2), C->getParamDecl(2)->getType()), L);
+    } else if (!Unary) {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
     }
@@ -32105,7 +32136,7 @@ class FunctionLowering {
     const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
     initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
     initializeZero(valarrayMember(Result, "nct_valarray_end", L), IntegerPointer, L);
-    auto Count = snapshot(valarraySize(Source, L), L);
+    auto Count = Slice ? Size : snapshot(valarraySize(Source, L), L);
     const auto Allocate = labelName(), Rotate = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
     label(Allocate, L);
@@ -32113,6 +32144,12 @@ class FunctionLowering {
         binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
     assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
     assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+    if (Slice) {
+      copyValarraySlice(Result, Source, Count, Start, Stride, L);
+      jump(Done, L);
+      label(Done, L);
+      return Result;
+    }
     if (Unary || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
       auto Element = [&](Expression Input) -> Expression {
         if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
@@ -32177,7 +32214,8 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
-        Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization)
+        Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization)
       return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::MoveAssign ||
