@@ -28719,6 +28719,13 @@ public:
       return RecursiveASTVisitor<Allowlist>::TraverseCallExpr(Call, nullptr);
     });
   }
+  bool traverseValarrayExpressionInput(const UtilityValarrayCall &Proof) {
+    if (!TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput))) return false;
+    if (Proof.Slice)
+      for (const auto *Argument : Proof.Slice->arguments())
+        if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+    return true;
+  }
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
@@ -28738,10 +28745,11 @@ public:
           if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
         return true;
       }
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
-               TraverseStmt(const_cast<Expr *>(Proof->UnaryInput));
+               traverseValarrayExpressionInput(*Proof);
     }
     return RecursiveASTVisitor<Allowlist>::TraverseCXXMemberCallExpr(Call, Queue);
   }
@@ -28750,9 +28758,10 @@ public:
     if (auto NotFn = traverseNotFnCall(Call)) return *NotFn;
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) &&
-               TraverseStmt(const_cast<Expr *>(Proof->UnaryInput)) &&
+               traverseValarrayExpressionInput(*Proof) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
                     Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)) {

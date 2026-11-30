@@ -32053,23 +32053,28 @@ class FunctionLowering {
                       {"args", json::Array{std::move(Value)}}, {"loc", A.loc(L)}};
   }
 
-  Expression utilityValarrayUnaryAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+  Expression utilityValarrayExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Capture = [&](const Expr *Object) {
       return snapshot(Object->getType()->isPointerType() ? expression(Object)
           : address(lvalue(Object), Object->getType(), L), L);
     };
-    Expression Input, Target;
+    Expression Input, Target, Start, Count, Stride;
+    auto CaptureInput = [&] {
+      Input = Capture(Proof.ExpressionInput);
+      if (Proof.Slice)
+        std::tie(Start, Count, Stride) = captureValarraySlice(Proof.Slice, L);
+    };
     if (isa<CXXOperatorCallExpr>(Call)) {
-      Input = Capture(Proof.UnaryInput);
+      CaptureInput();
       Target = Capture(Proof.Receiver);
     } else {
       Target = Capture(Proof.Receiver);
-      Input = Capture(Proof.UnaryInput);
+      CaptureInput();
     }
     auto Source = dereference(Input, L);
     auto Place = dereference(Target, L);
-    auto Count = snapshot(valarraySize(Source, L), L);
+    if (!Proof.Slice) Count = snapshot(valarraySize(Source, L), L);
     auto Existing = snapshot(valarraySize(Place, L), L);
     const auto Resize = labelName(), Store = labelName();
     branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
@@ -32078,9 +32083,13 @@ class FunctionLowering {
     jump(Store, L);
     label(Store, L);
     auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
-    transformValarrayElements(Source, Count, Output, [&](Expression Current) {
-      return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
-    }, L);
+    if (Proof.Slice) {
+      copyValarraySlice(Output, Source, Count, Start, Stride, L);
+    } else {
+      transformValarrayElements(Source, Count, Output, [&](Expression Current) {
+        return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
+      }, L);
+    }
     return Place;
   }
 
@@ -32112,10 +32121,9 @@ class FunctionLowering {
     return {Start, Count, Stride};
   }
 
-  void copyValarraySlice(Expression Result, Expression Source, Expression Count,
+  void copyValarraySlice(Expression Output, Expression Source, Expression Count,
                          Expression Start, Expression Stride, SourceLocation L) {
     auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
-    auto Output = valarrayMember(Result, "nct_valarray_end", L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
@@ -32199,7 +32207,7 @@ class FunctionLowering {
     assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
     assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
     if (Slice) {
-      copyValarraySlice(Result, Source, Count, Start, Stride, L);
+      copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L), Source, Count, Start, Stride, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -32266,8 +32274,9 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
-    if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
-      return utilityValarrayUnaryAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment)
+      return utilityValarrayExpressionAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
