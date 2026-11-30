@@ -1,0 +1,132 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-move-only-without-default-emplace-and-clear",
+      "formal_test_name": "TranslateTest.CoreV2ListMoveOnlyWithoutDefaultEmplaceAndClearRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1125dca78523e1e0949818b3a77968533fa4dc6435e6b7dbc29a40b8f35db46c",
+      "original_case_source_sha256": "1125dca78523e1e0949818b3a77968533fa4dc6435e6b7dbc29a40b8f35db46c",
+      "gtest_body_sha256": "d9a2c6217210f7944c39873e2951bc93dddb46565a98e8688994ef946f30bfba"
+    },
+    {
+      "name": "forward-list-move-only-without-default-rvalue-emplace",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListMoveOnlyWithoutDefaultRvalueEmplaceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "195fc5f88f121bf5355f51d56293b5582275febdc490819dcd90f91179ec9269",
+      "original_case_source_sha256": "195fc5f88f121bf5355f51d56293b5582275febdc490819dcd90f91179ec9269",
+      "gtest_body_sha256": "212898f410f0b9655377e21baf6653be6534418ba4074686a493cb78b5022b3c"
+    },
+    {
+      "name": "list-move-only-without-default-owner-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListMoveOnlyWithoutDefaultOwnerMoveAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "405e151c0425bfce29e899f61a18a5622b931b4ecfa851427e327bfe1ea2a1ca",
+      "original_case_source_sha256": "405e151c0425bfce29e899f61a18a5622b931b4ecfa851427e327bfe1ea2a1ca",
+      "gtest_body_sha256": "a80ab4812142b8f67c76a74f085d3f3067939ee16cfe094ab42b9692508bd5db"
+    },
+    {
+      "name": "forward-list-move-only-without-default-owner-move-construction",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListMoveOnlyWithoutDefaultOwnerMoveConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "14be47baea7c33e12444ecf0dd423cbddbafa2858131dc5ab33b3e8cf759e0fd",
+      "original_case_source_sha256": "14be47baea7c33e12444ecf0dd423cbddbafa2858131dc5ab33b3e8cf759e0fd",
+      "gtest_body_sha256": "008c18f6c2eb53b8e86bbb0ea9374fea75eb26aa5d886c52034bc8f74975613f"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-move-only-without-default-rejects-throwing-emplacement",
+      "formal_test_name": "TranslateTest.CoreV2ListMoveOnlyWithoutDefaultRejectsThrowingEmplacementRejected",
+      "expected": "reject",
+      "source_sha256": "7a9fdce9d65d95869dbd1cc467705ad746ef109d9d5565b0e6a257aa327b6b22",
+      "original_case_source_sha256": "7a9fdce9d65d95869dbd1cc467705ad746ef109d9d5565b0e6a257aa327b6b22",
+      "gtest_body_sha256": "2188fa40504babefcfbc83754b08680b92c905b8486dad80be71cafdbf70f92e"
+    },
+    {
+      "name": "forward-list-move-only-without-default-rejects-throwing-destructor",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListMoveOnlyWithoutDefaultRejectsThrowingDestructorRejected",
+      "expected": "reject",
+      "source_sha256": "c71ab2061f1bde7751076a41c5f03a0013b2b09363d203acd6f6810a75bcf4d3",
+      "original_case_source_sha256": "c71ab2061f1bde7751076a41c5f03a0013b2b09363d203acd6f6810a75bcf4d3",
+      "gtest_body_sha256": "3a196e556c2e62e7fbb8447be319cc71d0730a4dbc065ff30d7ca60a50c10c73"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-move-only-without-default-emplace-and-clear",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint constructed;\nint moved;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> sequence;\n  Entry& left = sequence.emplace_back(4);\n  Entry& right = sequence.emplace_front(9);\n  if (&left != &sequence.back() || &right != &sequence.front() ||\n      left.key != 4 || right.key != 9 || constructed != 2 || moved || destroyed)\n    return 1;\n  sequence.clear();\n  return destroyed != 2;\n}\n",
+      "source_sha256": "1125dca78523e1e0949818b3a77968533fa4dc6435e6b7dbc29a40b8f35db46c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-move-only-without-default-rvalue-emplace",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint constructed;\nint moved;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry seed(5);\n  std::forward_list<Entry> sequence;\n  auto at = sequence.emplace_after(sequence.before_begin(), std::move(seed));\n  if (at == sequence.end() || at->key != 5 || seed.key != -1 ||\n      constructed != 1 || moved != 1 || destroyed)\n    return 1;\n  sequence.pop_front();\n  return destroyed != 1 || !sequence.empty();\n}\n",
+      "source_sha256": "195fc5f88f121bf5355f51d56293b5582275febdc490819dcd90f91179ec9269",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-move-only-without-default-owner-move-assignment",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint constructed;\nint moved;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> source;\n  source.emplace_back(3);\n  source.emplace_back(6);\n  std::list<Entry> target;\n  target.emplace_back(9);\n  auto& assigned = (target = std::move(source));\n  if (&assigned != &target || target.size() != 2 ||\n      target.front().key != 3 || target.back().key != 6 ||\n      constructed != 3 || moved || destroyed != 1)\n    return 1;\n  target.clear();\n  return destroyed != 3;\n}\n",
+      "source_sha256": "405e151c0425bfce29e899f61a18a5622b931b4ecfa851427e327bfe1ea2a1ca",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-move-only-without-default-owner-move-construction",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint constructed;\nint moved;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> source;\n  source.emplace_front(7);\n  {\n    std::forward_list<Entry> target(std::move(source));\n    if (target.empty() || target.front().key != 7 || constructed != 1 || moved || destroyed)\n      return 1;\n    auto current = target.begin();\n    if (++current != target.end()) return 2;\n  }\n  return destroyed != 1;\n}\n",
+      "source_sha256": "14be47baea7c33e12444ecf0dd423cbddbafa2858131dc5ab33b3e8cf759e0fd",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-move-only-without-default-rejects-throwing-emplacement",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nint constructed;\nint moved;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept(false) : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> sequence;\n  return sequence.emplace_back(3).key;\n}\n",
+      "source_sha256": "7a9fdce9d65d95869dbd1cc467705ad746ef109d9d5565b0e6a257aa327b6b22",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "forward-list-move-only-without-default-rejects-throwing-destructor",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint constructed;\nint moved;\nint destroyed;\nstruct Entry {\n  int key;\n  explicit Entry(int value) noexcept : key(value) { ++constructed; }\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  ~Entry() noexcept(false) { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> sequence;\n  return sequence.emplace_front(3).key;\n}\n",
+      "source_sha256": "c71ab2061f1bde7751076a41c5f03a0013b2b09363d203acd6f6810a75bcf4d3",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListMoveOnlyWithoutDefaultEmplaceAndClearRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListMoveOnlyWithoutDefaultRvalueEmplaceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListMoveOnlyWithoutDefaultOwnerMoveAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListMoveOnlyWithoutDefaultOwnerMoveConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListMoveOnlyWithoutDefaultRejectsThrowingEmplacementRejected",
+    "TranslateTest.CoreV2ForwardListMoveOnlyWithoutDefaultRejectsThrowingDestructorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9714,
+  "current_python_registry_tests": 432,
+  "registered_source_sha256": "d1702b4b4bf9a9d62eb86ebbbc47e38cffe479b363779dcc4f3f15a7770e89fc",
+  "maintained_original_sha256": "25fded761c136cc146872288bdacc7ed3545c7159dce321b1f8e97d83e33488f",
+  "previous_registered_source_sha256": "271e1931cf492397286595e791acb3e7a82ef1c4638c82aa38e07ae9d2b7782b",
+  "restorer_sha256": "5d56ef69f825c4521d4c73c5e731485347dbe1e9fec46e8c289ccfe2c3e8e479",
+  "extractor_sha256": "fab680a087687326451f6be15e5027becac1441bc349851b6fe45818fdb7c80c",
+  "source_proof_sha256": "cd8bb44d681f90222b4e57e954863ffb0db676bb0ef59974e0500be48db325ba",
+  "original750_proof_sha256": "e3646bbf50266918dfe16c5d7e2687d7d59cb4ec77b01a3b047d09c4036a1aac",
+  "native_reference_proofs": {
+    "linked-list-move-only-without-default": "368f306daf6013d0a4d80a568abfa4bc966d458a03d703c594a18bd83ad6e008"
+  },
+  "native_reference_sources": {
+    "list-move-only-without-default-emplace-and-clear": "1125dca78523e1e0949818b3a77968533fa4dc6435e6b7dbc29a40b8f35db46c",
+    "forward-list-move-only-without-default-rvalue-emplace": "195fc5f88f121bf5355f51d56293b5582275febdc490819dcd90f91179ec9269",
+    "list-move-only-without-default-owner-move-assignment": "405e151c0425bfce29e899f61a18a5622b931b4ecfa851427e327bfe1ea2a1ca",
+    "forward-list-move-only-without-default-owner-move-construction": "14be47baea7c33e12444ecf0dd423cbddbafa2858131dc5ab33b3e8cf759e0fd"
+  },
+  "native_reference_authentication_sha256": "15d62580a6dcdece3fb798492489b39f92cd62c72b6dcd587d20db534df7cb91"
+}
