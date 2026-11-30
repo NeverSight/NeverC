@@ -31826,19 +31826,31 @@ class FunctionLowering {
     return Count;
   }
 
+  std::pair<Expression, Expression> valarrayInitializerListElements(
+      Expression Source, QualType Type, SourceLocation L) {
+    const auto List = approvedUtilityInitializerListRecord(A.S, A.Sources, Type->getAsCXXRecordDecl(), A.Context);
+    if (!List || !A.Context.hasSameType(List->ElementType, A.Context.IntTy))
+      reject(L, "valarray initializer", "The pinned integer initializer-list carrier is required.");
+    return {snapshot(fieldStorage(Source, List->Begin, L), L),
+            snapshot(fieldStorage(Source, List->Size, L), L)};
+  }
+
   void copyValarrayElements(Expression Destination, Expression First,
-                            Expression Last, SourceLocation L) {
-    auto Input = temporary("ptr:int", L), Output = temporary("ptr:int", L);
-    assign(Input, cast(First, "ptr:int", L), L);
+                            Expression Count, SourceLocation L) {
+    auto Input = temporary("cptr:int", L), Output = temporary("ptr:int", L);
+    auto Remaining = temporary("u64", L);
+    assign(Input, cast(First, "cptr:int", L), L);
     assign(Output, cast(Destination, "ptr:int", L), L);
+    assign(Remaining, Count, L);
     const auto Check = labelName(), Store = labelName(), Done = labelName();
     jump(Check, L); label(Check, L);
-    branch(binary("!=", Input, Last, "bool", L), Store, Done, L);
+    branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Store, Done, L);
     label(Store, L);
     assign(dereference(Output, L), dereference(Input, L), L);
     auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
-    assign(Input, binary("+", Input, Step, "ptr:int", L), L);
+    assign(Input, binary("+", Input, Step, "cptr:int", L), L);
     assign(Output, binary("+", Output, Step, "ptr:int", L), L);
+    assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
     jump(Check, L); label(Done, L);
   }
 
@@ -31875,6 +31887,28 @@ class FunctionLowering {
     initializeZero(valarrayMember(Source, "nct_valarray_end", L), A.Context.getPointerType(A.Context.IntTy), L);
   }
 
+  void resizeValarrayStorage(Expression Place, Expression Count, Expression Fill, SourceLocation L) {
+    destroyValarrayStorage(Place, L);
+    const auto Allocate = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    auto Pointer = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
+        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
+    assign(valarrayMember(Place, "nct_valarray_begin", L), Pointer, L);
+    assign(valarrayMember(Place, "nct_valarray_end", L), Pointer, L);
+    auto Limit = snapshot(binary("+", Pointer,
+        cast(Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+    const auto Check = labelName(), Store = labelName();
+    jump(Check, L); label(Check, L);
+    auto End = snapshot(valarrayMember(Place, "nct_valarray_end", L), L);
+    branch(binary("!=", End, Limit, "bool", L), Store, Done, L);
+    label(Store, L);
+    assign(dereference(End, L), Fill, L);
+    assign(valarrayMember(Place, "nct_valarray_end", L), binary("+", End,
+        quantity(1, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+    jump(Check, L); label(Done, L);
+  }
+
   Expression utilityValarrayValueOperation(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     const auto Operation = Proof.Operation;
@@ -31886,7 +31920,9 @@ class FunctionLowering {
           : address(lvalue(Object), Object->getType(), L), L);
     };
     const bool AssignmentSyntax = isa<CXXOperatorCallExpr>(Call) &&
-        (Operation == UtilityValarrayScalarOperation::CopyAssign || Operation == UtilityValarrayScalarOperation::MoveAssign);
+        (Operation == UtilityValarrayScalarOperation::CopyAssign ||
+         Operation == UtilityValarrayScalarOperation::MoveAssign ||
+         Operation == UtilityValarrayScalarOperation::ListAssign);
     if (!AssignmentSyntax) CaptureReceiver();
     const unsigned ParameterOffset = Proof.Method ? 0 : 1;
     Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
@@ -31896,25 +31932,7 @@ class FunctionLowering {
     if (AssignmentSyntax) CaptureReceiver();
     auto Place = dereference(*Receiver, L);
     if (Operation == UtilityValarrayScalarOperation::Resize) {
-      destroyValarrayStorage(Place, L);
-      const auto Allocate = labelName(), Done = labelName();
-      branch(binary("!=", *Operand, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
-      label(Allocate, L);
-      auto Pointer = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
-          binary("*", *Operand, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
-      assign(valarrayMember(Place, "nct_valarray_begin", L), Pointer, L);
-      assign(valarrayMember(Place, "nct_valarray_end", L), Pointer, L);
-      auto Limit = snapshot(binary("+", Pointer,
-          cast(*Operand, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
-      const auto Check = labelName(), Store = labelName();
-      jump(Check, L); label(Check, L);
-      auto End = snapshot(valarrayMember(Place, "nct_valarray_end", L), L);
-      branch(binary("!=", End, Limit, "bool", L), Store, Done, L);
-      label(Store, L);
-      assign(dereference(End, L), *Fill, L);
-      assign(valarrayMember(Place, "nct_valarray_end", L), binary("+", End,
-          quantity(1, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
-      jump(Check, L); label(Done, L);
+      resizeValarrayStorage(Place, *Operand, *Fill, L);
       return quantity(0, "int", L);
     }
     auto Source = dereference(*Operand, L);
@@ -31932,12 +31950,16 @@ class FunctionLowering {
       }
       return quantity(0, "int", L);
     }
-    const auto Copy = labelName(), Done = labelName();
-    branch(binary("!=", cast(*Receiver, "ptr:void", L), cast(*Operand, "ptr:void", L), "bool", L), Copy, Done, L);
-    label(Copy, L);
-    auto First = snapshot(valarrayMember(Source, "nct_valarray_begin", L), L);
-    auto Last = snapshot(valarrayMember(Source, "nct_valarray_end", L), L);
-    auto Count = snapshot(valarraySize(Source, L), L);
+    const auto Done = labelName();
+    if (Operation == UtilityValarrayScalarOperation::CopyAssign) {
+      const auto Copy = labelName();
+      branch(binary("!=", cast(*Receiver, "ptr:void", L), cast(*Operand, "ptr:void", L), "bool", L), Copy, Done, L);
+      label(Copy, L);
+    }
+    auto [First, Count] = Operation == UtilityValarrayScalarOperation::ListAssign
+        ? valarrayInitializerListElements(Source, Selected->getParamDecl(0)->getType(), L)
+        : std::pair{snapshot(valarrayMember(Source, "nct_valarray_begin", L), L),
+                    snapshot(valarraySize(Source, L), L)};
     auto Existing = snapshot(valarraySize(Place, L), L);
     const auto Replace = labelName(), Store = labelName();
     branch(binary("!=", Count, Existing, "bool", L), Replace, Store, L);
@@ -31950,33 +31972,311 @@ class FunctionLowering {
     assign(valarrayMember(Place, "nct_valarray_end", L), binary("+", Pointer,
         cast(Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
     jump(Store, L); label(Store, L);
-    copyValarrayElements(valarrayMember(Place, "nct_valarray_begin", L), First, Last, L);
+    copyValarrayElements(valarrayMember(Place, "nct_valarray_begin", L), First, Count, L);
     jump(Done, L); label(Done, L);
     return Place;
   }
 
-  Expression utilityValarrayScalarOperation(const CallExpr *Call) {
+  void copyValarrayShifted(Expression Output, Expression Begin, Expression Count,
+                           Expression Offset, SourceLocation L) {
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    // The pinned body narrows the size before clamping the offset. Widen
+    // the operands before negation so the C23 loop has a signed index.
+    auto Maximum = snapshot(cast(cast(Count, "int", L), Difference, L), L);
+    auto Minimum = snapshot(binary("-", quantity(0, Difference, L), Maximum, Difference, L), L);
+    auto SourceIndex = temporary(Difference, L);
+    assign(SourceIndex, cast(Offset, Difference, L), L);
+    const auto ClampUpper = labelName(), CheckLower = labelName();
+    const auto ClampLower = labelName(), Initialize = labelName();
+    branch(binary(">", SourceIndex, Maximum, "bool", L), ClampUpper, CheckLower, L);
+    label(ClampUpper, L);
+    assign(SourceIndex, Maximum, L);
+    jump(Initialize, L);
+    label(CheckLower, L);
+    branch(binary("<", SourceIndex, Minimum, "bool", L), ClampLower, Initialize, L);
+    label(ClampLower, L);
+    assign(SourceIndex, Minimum, L);
+    jump(Initialize, L);
+
+    label(Initialize, L);
+    auto Current = temporary("ptr:int", L);
+    assign(Current, Output, L);
+    auto End = snapshot(binary("+", Output, cast(Count, Difference, L), "ptr:int", L), L);
+    const auto Check = labelName(), CheckSource = labelName();
+    const auto Copy = labelName(), Pad = labelName(), Advance = labelName(), Done = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("!=", Current, End, "bool", L), CheckSource, Done, L);
+    label(CheckSource, L);
+    // A negative index converts to a value above any admitted allocation count.
+    branch(binary("<", cast(SourceIndex, "u64", L), Count, "bool", L), Copy, Pad, L);
+    label(Copy, L);
+    assign(dereference(Current, L),
+        dereference(binary("+", Begin, SourceIndex, "cptr:int", L), L), L);
+    jump(Advance, L);
+    label(Pad, L);
+    assign(dereference(Current, L), quantity(0, "int", L), L);
+    jump(Advance, L);
+    label(Advance, L);
+    auto One = quantity(1, Difference, L);
+    assign(Current, binary("+", Current, One, "ptr:int", L), L);
+    assign(SourceIndex, binary("+", SourceIndex, One, Difference, L), L);
+    jump(Check, L);
+    label(Done, L);
+  }
+
+  template <typename Transform>
+  void transformValarrayElements(Expression Source, Expression Count, Expression Output,
+                                 Transform Element, SourceLocation L) {
+    // Read the first input after any allocation hook.
+    auto Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto Remaining = temporary("u64", L);
+    assign(Remaining, Count, L);
+    const auto Check = labelName(), Apply = labelName(), Done = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Apply, Done, L);
+    label(Apply, L);
+    assign(dereference(Output, L), Element(Input), L);
+    const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
+    assign(Output, binary("+", Output, Step, "ptr:int", L), L);
+    assign(Input, binary("+", Input, Step, "cptr:int", L), L);
+    assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
+    jump(Check, L);
+    label(Done, L);
+  }
+
+  Expression valarrayUnaryElement(Expression Input, OverloadedOperatorKind Kind, SourceLocation L) {
+    auto Value = dereference(Input, L);
+    if (Kind == OO_Plus) return Value;
+    return Expression{{"kind", "unary"}, {"type", "int"}, {"operator", Kind == OO_Minus ? "-" : "~"},
+                      {"args", json::Array{std::move(Value)}}, {"loc", A.loc(L)}};
+  }
+
+  Expression utilityValarrayUnaryAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    auto Capture = [&](const Expr *Object) {
+      return snapshot(Object->getType()->isPointerType() ? expression(Object)
+          : address(lvalue(Object), Object->getType(), L), L);
+    };
+    Expression Input, Target;
+    if (isa<CXXOperatorCallExpr>(Call)) {
+      Input = Capture(Proof.UnaryInput);
+      Target = Capture(Proof.Receiver);
+    } else {
+      Target = Capture(Proof.Receiver);
+      Input = Capture(Proof.UnaryInput);
+    }
+    auto Source = dereference(Input, L);
+    auto Place = dereference(Target, L);
+    auto Count = snapshot(valarraySize(Source, L), L);
+    auto Existing = snapshot(valarraySize(Place, L), L);
+    const auto Resize = labelName(), Store = labelName();
+    branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
+    label(Resize, L);
+    resizeValarrayStorage(Place, Count, quantity(0, "int", L), L);
+    jump(Store, L);
+    label(Store, L);
+    auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
+    transformValarrayElements(Source, Count, Output, [&](Expression Current) {
+      return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
+    }, L);
+    return Place;
+  }
+
+  template <typename ElementAccess>
+  void visitValarraySlice(Expression Count, Expression Start, Expression Stride,
+                          ElementAccess Access, SourceLocation L) {
+    auto Index = temporary("u64", L);
+    assign(Index, Start, L);
+    auto Remaining = temporary("u64", L);
+    assign(Remaining, Count, L);
+    const auto Check = labelName(), Store = labelName(), Done = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Store, Done, L);
+    label(Store, L);
+    Access(Index);
+    assign(Index, binary("+", Index, Stride, "u64", L), L);
+    assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
+    jump(Check, L);
+    label(Done, L);
+  }
+
+  std::tuple<Expression, Expression, Expression>
+  captureValarraySlice(const CXXConstructExpr *Construction, SourceLocation L) {
+    const auto *Constructor = Construction->getConstructor();
+    auto Start = snapshot(argument(Construction->getArg(0), Constructor->getParamDecl(0)->getType()), L);
+    auto Count = snapshot(argument(Construction->getArg(1), Constructor->getParamDecl(1)->getType()), L);
+    auto Stride = snapshot(argument(Construction->getArg(2), Constructor->getParamDecl(2)->getType()), L);
+    return {Start, Count, Stride};
+  }
+
+  void copyValarraySlice(Expression Result, Expression Source, Expression Count,
+                         Expression Start, Expression Stride, SourceLocation L) {
+    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto Output = valarrayMember(Result, "nct_valarray_end", L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
+      auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
+      assign(dereference(Output, L), dereference(Input, L), L);
+      assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
+    }, L);
+  }
+
+  Expression utilityValarraySliceFill(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
+                                   Proof.Method->getParamDecl(0)->getType()), L);
+    auto Receiver = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
+    auto [Start, Count, Stride] = captureValarraySlice(Proof.Slice, L);
+    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
+      auto Output = binary("+", Begin, cast(Index, Difference, L), "ptr:int", L);
+      // The selected scalar parameter is a reference and remains live throughout the assignment.
+      assign(dereference(Output, L), dereference(Value, L), L);
+    }, L);
+    return quantity(0, "int", L);
+  }
+
+  Expression utilityValarrayTransform(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                      std::optional<Expression> Destination) {
+    const auto L = Call->getExprLoc();
+    const auto *Object = Proof.Receiver;
+    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
+        : address(lvalue(Object), Object->getType(), L), L);
+    const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
+    QualType OperandType;
+    Expression Operand;
+    const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
+    Expression Start, Size, Stride;
+    if (Slice) {
+      std::tie(Start, Size, Stride) = captureValarraySlice(Proof.Slice, L);
+    } else if (!Unary) {
+      OperandType = Proof.Method->getParamDecl(0)->getType();
+      Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
+    }
+    auto Source = dereference(Receiver, L);
+    const auto ResultType = type(Call->getType(), L);
+    if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
+      reject(L, "valarray result", "The checked integer record destination is required.");
+    auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
+    const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
+    initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
+    initializeZero(valarrayMember(Result, "nct_valarray_end", L), IntegerPointer, L);
+    auto Count = Slice ? Size : snapshot(valarraySize(Source, L), L);
+    const auto Allocate = labelName(), Rotate = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    auto Output = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
+        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
+    assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
+    assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+    if (Slice) {
+      copyValarraySlice(Result, Source, Count, Start, Stride, L);
+      jump(Done, L);
+      label(Done, L);
+      return Result;
+    }
+    if (Unary || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
+      auto Element = [&](Expression Input) -> Expression {
+        if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
+        const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
+        const auto Parameter = Prototype->getParamType(0);
+        // The reference overload binds directly to the current source element.
+        auto Argument = Parameter->isReferenceType() ? cast(Input, type(Parameter, L), L)
+                                                    : dereference(Input, L);
+        return emitIndirectCall(Operand, json::Array{std::move(Argument)}, A.Context.IntTy, L);
+      };
+      transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L), Element, L);
+      jump(Done, L);
+      label(Done, L);
+      return Result;
+    }
+    if (Proof.Operation == UtilityValarrayScalarOperation::Shift) {
+      auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+      copyValarrayShifted(Output, Begin, Count, Operand, L);
+      assign(valarrayMember(Result, "nct_valarray_end", L),
+          binary("+", Output, cast(Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+      jump(Done, L);
+      label(Done, L);
+      return Result;
+    }
+    auto Remainder = snapshot(binary("%", Operand, cast(Count, "int", L), "int", L), L);
+    // The pinned method reads the source pointers after the allocation call.
+    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto End = snapshot(cast(valarrayMember(Source, "nct_valarray_end", L), "cptr:int", L), L);
+    branch(cast(Begin, "bool", L), Rotate, Done, L);
+    label(Rotate, L);
+    auto Pivot = temporary("cptr:int", L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    auto Step = cast(Remainder, Difference, L);
+    const auto BeforeEnd = labelName(), AfterBegin = labelName(), Copy = labelName();
+    branch(binary("<", Remainder, quantity(0, "int", L), "bool", L), BeforeEnd, AfterBegin, L);
+    label(BeforeEnd, L);
+    assign(Pivot, binary("+", End, Step, "cptr:int", L), L);
+    jump(Copy, L);
+    label(AfterBegin, L);
+    assign(Pivot, binary("+", Begin, Step, "cptr:int", L), L);
+    jump(Copy, L);
+    label(Copy, L);
+    auto Tail = snapshot(binary("-", End, Pivot, Difference, L), L);
+    auto Head = snapshot(binary("-", Pivot, Begin, Difference, L), L);
+    copyValarrayElements(Output, Pivot, cast(Tail, "u64", L), L);
+    copyValarrayElements(binary("+", Output, Tail, "ptr:int", L), Begin, cast(Head, "u64", L), L);
+    assign(valarrayMember(Result, "nct_valarray_end", L),
+        binary("+", Output, binary("-", End, Begin, Difference, L), "ptr:int", L), L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
+  Expression utilityValarrayScalarOperation(const CallExpr *Call,
+                                           std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill)
+      return utilityValarraySliceFill(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
+      return utilityValarrayUnaryAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
+        Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
+        Proof->Operation == UtilityValarrayScalarOperation::Apply ||
+        Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization)
+      return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::MoveAssign ||
+        Proof->Operation == UtilityValarrayScalarOperation::ListAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::Resize ||
         Proof->Operation == UtilityValarrayScalarOperation::Swap)
       return utilityValarrayValueOperation(Call, *Proof);
     const auto *Object = Proof->Receiver;
-    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
-        : address(lvalue(Object), Object->getType(), L), L);
-    auto Place = dereference(Receiver, L);
     const auto Operation = Proof->Operation;
-    std::optional<Expression> Operand;
-    if (Operation == UtilityValarrayScalarOperation::AddAssign ||
-        Operation == UtilityValarrayScalarOperation::Subscript) {
-      // Argument effects occur before the method reads receiver storage.
+    const bool ArrayCompound = Operation == UtilityValarrayScalarOperation::ArrayCompoundAssign;
+    const bool Compound = ArrayCompound || Operation == UtilityValarrayScalarOperation::CompoundAssign;
+    const bool Fill = Operation == UtilityValarrayScalarOperation::FillAssign;
+    std::optional<Expression> Receiver, Operand;
+    auto CaptureReceiver = [&] {
+      Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
+          : address(lvalue(Object), Object->getType(), L), L);
+    };
+    const bool AssignmentSyntax = (Compound || Fill) && isa<CXXOperatorCallExpr>(Call);
+    if (!AssignmentSyntax) CaptureReceiver();
+    if (Compound || Fill || Operation == UtilityValarrayScalarOperation::Subscript) {
       // Keep the reference live: v += v[0] rereads the changing first element.
       Operand = snapshot(argument(Call->getArg(Proof->ArgumentOffset),
           Proof->Method->getParamDecl(0)->getType()), L);
+    }
+    if (AssignmentSyntax) CaptureReceiver();
+    auto Place = dereference(*Receiver, L);
+    if (Operation == UtilityValarrayScalarOperation::Begin || Operation == UtilityValarrayScalarOperation::End) {
+      const auto *Field = Operation == UtilityValarrayScalarOperation::Begin
+          ? "nct_valarray_begin" : "nct_valarray_end";
+      return cast(valarrayMember(Place, Field, L), type(Call->getType(), L), L);
     }
     auto Begin = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
     if (Operation == UtilityValarrayScalarOperation::Subscript) {
@@ -31997,17 +32297,23 @@ class FunctionLowering {
       jump(Done, L); label(Done, L);
       return Result;
     }
-    const bool Add = Operation == UtilityValarrayScalarOperation::AddAssign;
-    if (!Add && Operation != UtilityValarrayScalarOperation::Sum)
+    std::optional<Expression> Input;
+    if (ArrayCompound)
+      Input = snapshot(cast(valarrayMember(dereference(*Operand, L), "nct_valarray_begin", L),
+                            "cptr:int", L), L);
+    const bool WritesElements = Compound || Fill;
+    const bool Minimum = Operation == UtilityValarrayScalarOperation::Minimum;
+    const bool Extremum = Minimum || Operation == UtilityValarrayScalarOperation::Maximum;
+    if (!WritesElements && !Extremum && Operation != UtilityValarrayScalarOperation::Sum)
       reject(L, "valarray operation", "Unknown checked scalar operation.");
-    const auto Pointer = Add ? "ptr:int" : "cptr:int";
+    const auto Pointer = WritesElements ? "ptr:int" : "cptr:int";
     auto Current = temporary(Pointer, L);
     assign(Current, cast(Begin, Pointer, L), L);
     auto Limit = snapshot(cast(End, Pointer, L), L);
     auto Result = temporary("int", L);
     assign(Result, quantity(0, "int", L), L);
     const auto Check = labelName(), Element = labelName(), Done = labelName();
-    if (!Add) {
+    if (!WritesElements) {
       const auto First = labelName();
       branch(binary("!=", Current, Limit, "bool", L), First, Done, L);
       label(First, L);
@@ -32019,14 +32325,36 @@ class FunctionLowering {
     branch(binary("!=", Current, Limit, "bool", L), Element, Done, L);
     label(Element, L);
     auto Value = dereference(Current, L);
-    if (Add)
-      assign(Value, binary("+", Value, dereference(*Operand, L), "int", L), L);
-    else
+    if (Compound) {
+      const auto Selected = Proof->Method->getOverloadedOperator();
+      const auto OperandValue = dereference(Input ? *Input : *Operand, L);
+      if (Selected == OO_LessLessEqual) {
+        // C++17 permits a nonnegative operand to shift into the sign bit.
+        const auto Unsigned = type(A.Context.UnsignedIntTy, L);
+        auto Shifted = binary("<<", cast(Value, Unsigned, L), OperandValue, Unsigned, L);
+        assign(Value, cast(std::move(Shifted), "int", L), L);
+      } else {
+        const auto Spelling = StringRef(clang::getOperatorSpelling(Selected));
+        assign(Value, binary(Spelling.drop_back(), Value, OperandValue, "int", L), L);
+      }
+    } else if (Fill) {
+      assign(Value, dereference(*Operand, L), L);
+    } else if (Extremum) {
+      const auto Replace = labelName(), Advance = labelName();
+      branch(binary("<", Minimum ? Value : Result, Minimum ? Result : Value, "bool", L),
+          Replace, Advance, L);
+      label(Replace, L);
+      assign(Result, Value, L);
+      jump(Advance, L);
+      label(Advance, L);
+    } else {
       assign(Result, binary("+", Result, Value, "int", L), L);
-    assign(Current, binary("+", Current,
-        quantity(1, type(A.Context.getPointerDiffType(), L), L), Pointer, L), L);
+    }
+    const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
+    assign(Current, binary("+", Current, Step, Pointer, L), L);
+    if (Input) assign(*Input, binary("+", *Input, Step, "cptr:int", L), L);
     jump(Check, L); label(Done, L);
-    return Add ? Place : Result;
+    return WritesElements ? Place : Result;
   }
 
 
@@ -32678,7 +33006,8 @@ class FunctionLowering {
       }
       return Result;
     }
-    if (Operation == UtilityOperation::ValarrayScalar) return utilityValarrayScalarOperation(Call);
+    if (Operation == UtilityOperation::ValarrayScalar)
+      return utilityValarrayScalarOperation(Call, std::move(Destination));
     if (Operation >= UtilityOperation::BitsetProxySubscript &&
         Operation <= UtilityOperation::BitsetProxySwap)
       return utilityBitsetProxyOperation(Call, Operation, std::move(Destination));
@@ -42782,12 +43111,18 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         else constructValarrayCopy(Place, Source, L);
         return;
       }
-      std::optional<Expression> FillReference, Count;
-      if (*Kind == UtilityValarrayConstruction::Fill) {
-        FillReference = snapshot(argument(C->getArg(0),
-            C->getConstructor()->getParamDecl(0)->getType()), L);
-        Count = snapshot(argument(C->getArg(1),
-            C->getConstructor()->getParamDecl(1)->getType()), L);
+      std::optional<Expression> FillReference, Input, Count;
+      if (*Kind == UtilityValarrayConstruction::Fill || *Kind == UtilityValarrayConstruction::PointerCount) {
+        auto Value = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
+        if (*Kind == UtilityValarrayConstruction::Fill) FillReference = std::move(Value);
+        else Input = std::move(Value);
+        Count = snapshot(argument(C->getArg(1), C->getConstructor()->getParamDecl(1)->getType()), L);
+      } else if (*Kind == UtilityValarrayConstruction::InitializerList) {
+        const auto Type = C->getConstructor()->getParamDecl(0)->getType();
+        auto Address = snapshot(argument(C->getArg(0), Type), L);
+        auto [First, Size] = valarrayInitializerListElements(dereference(Address, L), Type, L);
+        Input = std::move(First);
+        Count = std::move(Size);
       } else if (*Kind == UtilityValarrayConstruction::Count) {
         Count = snapshot(argument(C->getArg(0),
             C->getConstructor()->getParamDecl(0)->getType()), L);
@@ -42808,6 +43143,12 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           cast(*Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
       assign(Begin, Pointer, L);
       assign(End, Pointer, L);
+      if (Input) {
+        copyValarrayElements(Pointer, *Input, *Count, L);
+        assign(End, Limit, L);
+        jump(Done, L); label(Done, L);
+        return;
+      }
       auto Current = temporary("ptr:int", L);
       assign(Current, Pointer, L);
       jump(Check, L); label(Check, L);
