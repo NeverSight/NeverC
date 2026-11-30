@@ -28748,7 +28748,7 @@ public:
   bool TraverseCXXOperatorCallExpr(CXXOperatorCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCall(Call)) return *Bind;
     if (auto NotFn = traverseNotFnCall(Call)) return *NotFn;
-    if (A.S.coreV2() && Call->getOperator() == OO_Equal) {
+    if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
         return WalkUpFromCXXOperatorCallExpr(Call) &&

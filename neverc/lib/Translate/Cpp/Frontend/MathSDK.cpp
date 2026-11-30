@@ -53565,6 +53565,37 @@ std::optional<UtilityValarrayConstruction> valarrayConstructorSignature(
   return std::nullopt;
 }
 
+bool valarrayCompoundKind(OverloadedOperatorKind Kind) {
+  static constexpr OverloadedOperatorKind CompoundAssignments[] = {
+    OO_PlusEqual, OO_MinusEqual, OO_StarEqual, OO_SlashEqual, OO_PercentEqual,
+    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual, OO_LessLessEqual, OO_GreaterGreaterEqual,
+  };
+  return llvm::is_contained(CompoundAssignments, Kind);
+}
+
+bool valarrayCompoundSpecialization(const State &S, const SourceManager &SM, const CXXMethodDecl *M,
+                                    QualType Owner, const ASTContext &Context) {
+  const auto *Template = M->getPrimaryTemplate();
+  if (!Template || M->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return false;
+  const auto *Arguments = M->getTemplateSpecializationArgs();
+  const auto *Parameters = Template->getTemplateParameters();
+  if (!Arguments || Arguments->size() != 2 || Parameters->size() != 2 ||
+      !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
+      !isa<NonTypeTemplateParmDecl>(Parameters->getParam(1)) ||
+      !valarrayPinned(S, SM, Parameters->getParam(0)) ||
+      !valarrayPinned(S, SM, Parameters->getParam(1)))
+    return false;
+  const auto &Array = Arguments->get(0);
+  const auto &Constraint = Arguments->get(1);
+  if (Array.getKind() != TemplateArgument::Type || !Context.hasSameType(Array.getAsType(), Owner) ||
+      Constraint.getKind() != TemplateArgument::Integral ||
+      !Context.hasSameType(Constraint.getIntegralType(), Context.IntTy) ||
+      Constraint.getAsIntegral() != 0)
+    return false;
+  return true;
+}
+
 std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     const State &S, const SourceManager &SM, const CXXMethodDecl *M,
     const ASTContext &Context) {
@@ -53574,32 +53605,12 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
       !valarrayFunctionDeclarations(S, SM, M))
     return std::nullopt;
   const auto Owner = Context.getRecordType(Info->Record);
-  static constexpr OverloadedOperatorKind CompoundAssignments[] = {
-    OO_PlusEqual, OO_MinusEqual, OO_StarEqual, OO_SlashEqual, OO_PercentEqual,
-    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual, OO_LessLessEqual, OO_GreaterGreaterEqual,
-  };
-  if (const auto *Template = M->getPrimaryTemplate()) {
-    if (M->isConst() || !M->isOverloadedOperator() || M->getNumParams() != 1 ||
-        !llvm::is_contained(CompoundAssignments, M->getOverloadedOperator()) ||
-        M->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+  if (M->getPrimaryTemplate()) {
+    if (M->isConst() || M->getNumParams() != 1 || !valarrayCompoundKind(M->getOverloadedOperator()) ||
         !Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)) ||
         !Context.hasSameType(M->getParamDecl(0)->getType(),
-                            Context.getLValueReferenceType(Owner.withConst())))
-      return std::nullopt;
-    const auto *Arguments = M->getTemplateSpecializationArgs();
-    const auto *Parameters = Template->getTemplateParameters();
-    if (!Arguments || Arguments->size() != 2 || Parameters->size() != 2 ||
-        !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
-        !isa<NonTypeTemplateParmDecl>(Parameters->getParam(1)) ||
-        !valarrayPinned(S, SM, Parameters->getParam(0)) ||
-        !valarrayPinned(S, SM, Parameters->getParam(1)))
-      return std::nullopt;
-    const auto &Array = Arguments->get(0);
-    const auto &Constraint = Arguments->get(1);
-    if (Array.getKind() != TemplateArgument::Type || !Context.hasSameType(Array.getAsType(), Owner) ||
-        Constraint.getKind() != TemplateArgument::Integral ||
-        !Context.hasSameType(Constraint.getIntegralType(), Context.IntTy) ||
-        Constraint.getAsIntegral() != 0)
+                            Context.getLValueReferenceType(Owner.withConst())) ||
+        !valarrayCompoundSpecialization(S, SM, M, Owner, Context))
       return std::nullopt;
     return UtilityValarrayScalarOperation::ArrayCompoundAssign;
   }
@@ -53660,7 +53671,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Element)))
       return UtilityValarrayScalarOperation::Subscript;
   }
-  if (!M->isConst() && llvm::is_contained(CompoundAssignments, M->getOverloadedOperator()) &&
+  if (!M->isConst() && valarrayCompoundKind(M->getOverloadedOperator()) &&
       Context.hasSameType(M->getParamDecl(0)->getType(),
           Context.getLValueReferenceType(Context.IntTy.withConst())) &&
       Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)))
@@ -54341,12 +54352,14 @@ std::optional<UtilityValarrayCall> valarraySliceMaterialization(
 std::optional<UtilityValarrayCall> valarraySliceAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
-  if (!Operator || Operator->getOperator() != OO_Equal || Operator->getNumArgs() != 2 ||
-      !Call->getType()->isVoidType())
+  if (!Operator || Operator->getNumArgs() != 2 || !Call->getType()->isVoidType())
     return std::nullopt;
+  const auto Kind = Operator->getOperator();
+  const bool Compound = valarrayCompoundKind(Kind);
+  if (!Compound && Kind != OO_Equal) return std::nullopt;
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Operator->getDirectCallee());
   if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
-      Method->getPrimaryTemplate() || Method->getNumParams() != 1 ||
+      Method->getNumParams() != 1 ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
   const auto Parameter = Method->getParamDecl(0)->getType();
@@ -54358,6 +54371,12 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   const bool Scalar = Context.hasSameType(Value, Context.IntTy.withConst());
   if (!Scalar && !approvedUtilityValarrayRecord(S, SM, Value->getAsCXXRecordDecl(), Context))
     return std::nullopt;
+  if (Compound) {
+    if (Scalar || !valarrayCompoundSpecialization(S, SM, Method, Value.getUnqualifiedType(), Context))
+      return std::nullopt;
+  } else if (Method->getPrimaryTemplate()) {
+    return std::nullopt;
+  }
   const auto Operand = valarraySliceOperand(S, SM, Operator->getArg(0), false, Context);
   if (!Operand) return std::nullopt;
 

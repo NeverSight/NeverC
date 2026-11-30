@@ -32124,6 +32124,19 @@ class FunctionLowering {
     }, L);
   }
 
+  void assignValarrayCompound(Expression Value, Expression OperandValue,
+                              OverloadedOperatorKind Selected, SourceLocation L) {
+    if (Selected == OO_LessLessEqual) {
+      // C++17 permits a nonnegative operand to shift into the sign bit.
+      const auto Unsigned = type(A.Context.UnsignedIntTy, L);
+      auto Shifted = binary("<<", cast(Value, Unsigned, L), OperandValue, Unsigned, L);
+      assign(Value, cast(std::move(Shifted), "int", L), L);
+    } else {
+      const auto Spelling = StringRef(clang::getOperatorSpelling(Selected));
+      assign(Value, binary(Spelling.drop_back(), Value, OperandValue, "int", L), L);
+    }
+  }
+
   Expression utilityValarraySliceAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
@@ -32131,17 +32144,22 @@ class FunctionLowering {
     auto Receiver = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
     auto [Start, Count, Stride] = captureValarraySlice(Proof.Slice, L);
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::SliceArrayAssignment;
+    const auto Kind = Proof.Method->getOverloadedOperator();
+    const bool Compound = Kind != OO_Equal;
     auto Input = Value;
     if (Array) {
       auto Source = dereference(Value, L);
-      Count = snapshot(valarraySize(Source, L), L);
+      if (!Compound) Count = snapshot(valarraySize(Source, L), L);
       Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
     }
     auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Output = binary("+", Begin, cast(Index, Difference, L), "ptr:int", L);
-      assign(dereference(Output, L), dereference(Input, L), L);
+      if (Compound)
+        assignValarrayCompound(dereference(Output, L), dereference(Input, L), Kind, L);
+      else
+        assign(dereference(Output, L), dereference(Input, L), L);
       if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), "cptr:int", L), L);
     }, L);
     return quantity(0, "int", L);
@@ -32334,17 +32352,8 @@ class FunctionLowering {
     label(Element, L);
     auto Value = dereference(Current, L);
     if (Compound) {
-      const auto Selected = Proof->Method->getOverloadedOperator();
-      const auto OperandValue = dereference(Input ? *Input : *Operand, L);
-      if (Selected == OO_LessLessEqual) {
-        // C++17 permits a nonnegative operand to shift into the sign bit.
-        const auto Unsigned = type(A.Context.UnsignedIntTy, L);
-        auto Shifted = binary("<<", cast(Value, Unsigned, L), OperandValue, Unsigned, L);
-        assign(Value, cast(std::move(Shifted), "int", L), L);
-      } else {
-        const auto Spelling = StringRef(clang::getOperatorSpelling(Selected));
-        assign(Value, binary(Spelling.drop_back(), Value, OperandValue, "int", L), L);
-      }
+      assignValarrayCompound(Value, dereference(Input ? *Input : *Operand, L),
+                             Proof->Method->getOverloadedOperator(), L);
     } else if (Fill) {
       assign(Value, dereference(*Operand, L), L);
     } else if (Extremum) {
