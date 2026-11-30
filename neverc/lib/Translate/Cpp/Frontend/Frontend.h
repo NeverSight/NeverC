@@ -4161,7 +4161,7 @@ std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift
+  Size, Subscript, CompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply
 };
 
 struct UtilityValarrayCall {

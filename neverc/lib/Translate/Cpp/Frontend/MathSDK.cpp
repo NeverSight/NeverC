@@ -53580,6 +53580,20 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (M->getName() == "shift") return UtilityValarrayScalarOperation::Shift;
     if (M->getName() == "cshift") return UtilityValarrayScalarOperation::CircularShift;
   }
+  if (M->isConst() && M->getIdentifier() && M->getName() == "apply" &&
+      M->getNumParams() == 1 && Context.hasSameType(M->getReturnType(), Owner)) {
+    const auto Type = M->getParamDecl(0)->getType();
+    const auto *Function = Type->isFunctionPointerType()
+        ? Type->getPointeeType()->getAs<FunctionProtoType>() : nullptr;
+    if (!Function || Function->isVariadic() || Function->getNumParams() != 1 ||
+        !Context.hasSameType(Function->getReturnType(), Context.IntTy))
+      return std::nullopt;
+    const auto Element = Function->getParamType(0);
+    if (Context.hasSameType(Element, Context.IntTy) ||
+        Context.hasSameType(Element, Context.getLValueReferenceType(Context.IntTy.withConst())))
+      return UtilityValarrayScalarOperation::Apply;
+    return std::nullopt;
+  }
   if (!M->isConst() && M->getIdentifier() && M->getName() == "resize" && M->getNumParams() == 2 &&
       M->getReturnType()->isVoidType() && Context.hasSameType(M->getParamDecl(0)->getType(), Context.getSizeType()) &&
       Context.hasSameType(M->getParamDecl(1)->getType(), Context.IntTy)) return UtilityValarrayScalarOperation::Resize;
@@ -53842,9 +53856,10 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
 }
 
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
-    const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false) {
+    const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false,
+    const ParmVarDecl *Callback = nullptr) {
   std::set<const FunctionDecl *> Seen;
-  unsigned Nodes = 0;
+  unsigned Nodes = 0, CallbackCalls = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
   std::function<bool(const Stmt *, unsigned)> Statement;
   auto PinnedMacro = [&](SourceLocation L) {
@@ -53852,6 +53867,21 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
     if (valarrayCompilerAlignmentMacro(S, SM, L, Context)) return true;
     const auto File = S.sdkFile(SM, SM.getSpellingLoc(L));
     return File && (File->Root == "libcxx" || File->Root == "resource");
+  };
+  auto PinnedCallbackCall = [&](const CallExpr *Call) {
+    if (!Callback || Call->getDirectCallee() || Call->getNumArgs() != 1 ||
+        !Context.hasSameType(Call->getType(), Context.IntTy))
+      return false;
+    const auto *Target = dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreParenImpCasts());
+    const auto *Element = dyn_cast<UnaryOperator>(Call->getArg(0)->IgnoreParenImpCasts());
+    if (!Target || Target->getDecl() != Callback || !Element || Element->getOpcode() != UO_Deref ||
+        !Context.hasSameType(Element->getType(), Context.IntTy.withConst()))
+      return false;
+    const auto *Pointer = dyn_cast<DeclRefExpr>(Element->getSubExpr()->IgnoreParenImpCasts());
+    const auto *Variable = Pointer ? dyn_cast<VarDecl>(Pointer->getDecl()) : nullptr;
+    return Variable && Variable->getDeclContext() == Callback->getDeclContext() &&
+        Context.hasSameType(Variable->getType(), Context.getPointerType(Context.IntTy.withConst())) &&
+        valarrayPinned(S, SM, Variable);
   };
   Function = [&](const FunctionDecl *F, unsigned Depth) {
     if (!F || F->isInvalidDecl() || Depth > 64 || ++Nodes > 4096) return false;
@@ -53930,9 +53960,13 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
             Call->getNumArgs() != 1 || !Context.hasSameType(Call->getType(), Context.IntTy) ||
             !Call->getArg(0)->getType()->isIntegerType()) return false;
       }
-      if (!valarrayScalarEndDestruction(S, SM, Call, Context) &&
-          !valarrayScalarParameterDestruction(S, SM, Call, Context) &&
-          !Function(Call->getDirectCallee(), Depth + 1)) return false;
+      if (PinnedCallbackCall(Call)) {
+        ++CallbackCalls;
+      } else if (!valarrayScalarEndDestruction(S, SM, Call, Context) &&
+                 !valarrayScalarParameterDestruction(S, SM, Call, Context) &&
+                 !Function(Call->getDirectCallee(), Depth + 1)) {
+        return false;
+      }
     }
     if (const auto *C = dyn_cast<CXXConstructExpr>(Node))
       if (!Function(C->getConstructor(), Depth + 1)) return false;
@@ -53946,7 +53980,8 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
       if (!Statement(Child, Depth + 1)) return false;
     return true;
   };
-  return Root && valarrayFunctionDeclarations(S, SM, Root) && Function(Root, 0);
+  return Root && valarrayFunctionDeclarations(S, SM, Root) && Function(Root, 0) &&
+         (!Callback || CallbackCalls == 1);
 }
 }
 
@@ -54121,8 +54156,14 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
   if (!Operation || !Receiver || Call->getNumArgs() != M->getNumParams() + Offset) return std::nullopt;
   const bool Minimum = *Operation == UtilityValarrayScalarOperation::Minimum;
   const bool Extremum = Minimum || *Operation == UtilityValarrayScalarOperation::Maximum;
+  const ParmVarDecl *Callback = nullptr;
+  if (*Operation == UtilityValarrayScalarOperation::Apply) {
+    const auto *Definition = M->getDefinition();
+    Callback = Definition ? Definition->getParamDecl(0) : nullptr;
+    if (!Callback || !valarrayPinned(S, SM, Callback)) return std::nullopt;
+  }
   if ((Extremum && !valarrayExtremumSource(S, SM, M, Context, Minimum)) ||
-      !valarraySourceGraph(S, SM, M, Context, Extremum)) return std::nullopt;
+      !valarraySourceGraph(S, SM, M, Context, Extremum, Callback)) return std::nullopt;
   if (*Operation == UtilityValarrayScalarOperation::Resize &&
       !utilityAllocatorSafeCount(Call->getArg(Offset), Context.IntTy, Context)) return std::nullopt;
   const auto ObjectType = Receiver->getType()->isPointerType()
