@@ -54447,9 +54447,8 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const auto *Primary = Method ? Method->getPrimaryTemplate() : nullptr;
-  if (!Primary || Method->isStatic() || Method->isConst() || Method->isVolatile() ||
-      Method->getOverloadedOperator() != OO_Equal || Method->getNumParams() != 1 ||
-      Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation || !Call->isLValue() ||
+  if (!Method || Method->isStatic() || Method->isConst() || Method->isVolatile() ||
+      Method->getOverloadedOperator() != OO_Equal || Method->getNumParams() != 1 || !Call->isLValue() ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
   const auto Info = approvedUtilityValarrayRecord(S, SM, Method->getParent(), Context);
@@ -54475,6 +54474,20 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (!Context.hasSameType(Object, Owner)) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
+  if (!Primary) {
+    const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
+    if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
+      return std::nullopt;
+    const auto *Proxy = valarrayMutableSliceProxy(S, SM, Slice->Subscript->getType(), Context);
+    if (!Proxy || !Context.hasSameType(Method->getParamDecl(0)->getType(),
+                                     Context.getLValueReferenceType(Context.getRecordType(Proxy).withConst())) ||
+        !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::MutableSliceOwnerAssignment, Receiver,
+                              Method, Offset, nullptr, Slice->Source, Slice->Slice};
+  }
+  if (Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return std::nullopt;
   const auto Unary = valarrayUnaryOperand(S, SM, Input, Info->Record, Context);
   const auto Slice = valarraySliceOperand(S, SM, Input, true, Context);
   const auto *Proxy = Unary ? Unary->Proxy : nullptr;

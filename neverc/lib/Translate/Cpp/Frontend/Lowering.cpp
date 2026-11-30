@@ -32059,11 +32059,14 @@ class FunctionLowering {
       return snapshot(Object->getType()->isPointerType() ? expression(Object)
           : address(lvalue(Object), Object->getType(), L), L);
     };
-    Expression Input, Target, Start, Count, Stride;
+    const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
+    Expression Input, Target, Start, Count, Stride, SourcePointer;
     auto CaptureInput = [&] {
       Input = Capture(Proof.ExpressionInput);
-      if (Proof.Slice)
+      if (Proof.Slice) {
         std::tie(Start, Count, Stride) = captureValarraySlice(Proof.Slice, L);
+        if (MutableSlice) SourcePointer = snapshotValarrayReadPointer(dereference(Input, L), L);
+      }
     };
     if (isa<CXXOperatorCallExpr>(Call)) {
       CaptureInput();
@@ -32074,6 +32077,11 @@ class FunctionLowering {
     }
     auto Source = dereference(Input, L);
     auto Place = dereference(Target, L);
+    if (MutableSlice) {
+      auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
+      copyValarraySlice(Output, SourcePointer, Count, Start, Stride, L);
+      return Place;
+    }
     if (!Proof.Slice) Count = snapshot(valarraySize(Source, L), L);
     auto Existing = snapshot(valarraySize(Place, L), L);
     const auto Resize = labelName(), Store = labelName();
@@ -32279,7 +32287,8 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
-        Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment)
+        Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment)
       return utilityValarrayExpressionAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||

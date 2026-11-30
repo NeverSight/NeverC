@@ -28748,7 +28748,7 @@ public:
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
-         (Method->getPrimaryTemplate() && Method->getOverloadedOperator() == OO_Equal))) {
+         Method->getOverloadedOperator() == OO_Equal)) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization) {
         // The SDK proxy is consumed by the checked conversion. Its original
@@ -28764,7 +28764,8 @@ public:
         return true;
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment))
+                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
                traverseValarrayExpressionInput(*Proof);
@@ -28777,7 +28778,8 @@ public:
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment))
+                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                traverseValarrayExpressionInput(*Proof) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
