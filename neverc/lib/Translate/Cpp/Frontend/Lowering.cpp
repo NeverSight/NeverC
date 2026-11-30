@@ -32021,10 +32021,10 @@ class FunctionLowering {
     label(Done, L);
   }
 
-  void applyValarrayElements(Expression Result, Expression Source, Expression Count,
-                            Expression Callback, QualType Parameter, SourceLocation L) {
-    // Read the first input after any allocation hook. Reference arguments
-    // bind directly to the current source element for each callback.
+  template <typename Transform>
+  void transformValarrayElements(Expression Result, Expression Source, Expression Count,
+                                 Transform Element, SourceLocation L) {
+    // Read the first input after any allocation hook.
     auto Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
     auto Output = valarrayMember(Result, "nct_valarray_end", L);
     auto Remaining = temporary("u64", L);
@@ -32034,10 +32034,7 @@ class FunctionLowering {
     label(Check, L);
     branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Apply, Done, L);
     label(Apply, L);
-    auto Element = Parameter->isReferenceType() ? cast(Input, type(Parameter, L), L)
-                                               : dereference(Input, L);
-    auto Value = emitIndirectCall(Callback, json::Array{std::move(Element)}, A.Context.IntTy, L);
-    assign(dereference(Output, L), Value, L);
+    assign(dereference(Output, L), Element(Input), L);
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     assign(Output, binary("+", Output, Step, "ptr:int", L), L);
     assign(Input, binary("+", Input, Step, "cptr:int", L), L);
@@ -32052,8 +32049,13 @@ class FunctionLowering {
     const auto *Object = Proof.Receiver;
     auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
         : address(lvalue(Object), Object->getType(), L), L);
-    const auto OperandType = Proof.Method->getParamDecl(0)->getType();
-    auto Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
+    const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
+    QualType OperandType;
+    Expression Operand;
+    if (!Unary) {
+      OperandType = Proof.Method->getParamDecl(0)->getType();
+      Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
+    }
     auto Source = dereference(Receiver, L);
     const auto ResultType = type(Call->getType(), L);
     if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
@@ -32070,9 +32072,24 @@ class FunctionLowering {
         binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
     assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
     assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
-    if (Proof.Operation == UtilityValarrayScalarOperation::Apply) {
-      const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
-      applyValarrayElements(Result, Source, Count, Operand, Prototype->getParamType(0), L);
+    if (Unary || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
+      auto Element = [&](Expression Input) -> Expression {
+        if (Unary) {
+          const auto Kind = Proof.Method->getOverloadedOperator();
+          auto Value = dereference(Input, L);
+          if (Kind == OO_Plus) return Value;
+          return Expression{{"kind", "unary"}, {"type", "int"},
+                            {"operator", Kind == OO_Minus ? "-" : "~"},
+                            {"args", json::Array{std::move(Value)}}, {"loc", A.loc(L)}};
+        }
+        const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
+        const auto Parameter = Prototype->getParamType(0);
+        // The reference overload binds directly to the current source element.
+        auto Argument = Parameter->isReferenceType() ? cast(Input, type(Parameter, L), L)
+                                                    : dereference(Input, L);
+        return emitIndirectCall(Operand, json::Array{std::move(Argument)}, A.Context.IntTy, L);
+      };
+      transformValarrayElements(Result, Source, Count, Element, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -32123,7 +32140,8 @@ class FunctionLowering {
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
-        Proof->Operation == UtilityValarrayScalarOperation::Apply)
+        Proof->Operation == UtilityValarrayScalarOperation::Apply ||
+        Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization)
       return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::MoveAssign ||
