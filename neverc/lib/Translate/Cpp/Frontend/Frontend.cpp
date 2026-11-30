@@ -28754,7 +28754,8 @@ public:
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->UnaryInput)) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceFill) {
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)) {
         if (!WalkUpFromCXXOperatorCallExpr(Call) ||
             !TraverseStmt(Call->getArg(Proof->ArgumentOffset)) ||
             !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))

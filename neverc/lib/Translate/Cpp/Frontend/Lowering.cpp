@@ -32124,18 +32124,25 @@ class FunctionLowering {
     }, L);
   }
 
-  Expression utilityValarraySliceFill(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+  Expression utilityValarraySliceAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
                                    Proof.Method->getParamDecl(0)->getType()), L);
     auto Receiver = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
     auto [Start, Count, Stride] = captureValarraySlice(Proof.Slice, L);
+    const bool Array = Proof.Operation == UtilityValarrayScalarOperation::SliceArrayAssignment;
+    auto Input = Value;
+    if (Array) {
+      auto Source = dereference(Value, L);
+      Count = snapshot(valarraySize(Source, L), L);
+      Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    }
     auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Output = binary("+", Begin, cast(Index, Difference, L), "ptr:int", L);
-      // The selected scalar parameter is a reference and remains live throughout the assignment.
-      assign(dereference(Output, L), dereference(Value, L), L);
+      assign(dereference(Output, L), dereference(Input, L), L);
+      if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), "cptr:int", L), L);
     }, L);
     return quantity(0, "int", L);
   }
@@ -32238,8 +32245,9 @@ class FunctionLowering {
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
-    if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill)
-      return utilityValarraySliceFill(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
+        Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
+      return utilityValarraySliceAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
       return utilityValarrayUnaryAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||

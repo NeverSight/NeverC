@@ -54338,7 +54338,7 @@ std::optional<UtilityValarrayCall> valarraySliceMaterialization(
                             Operand->Method, 0, nullptr, nullptr, Operand->Slice};
 }
 
-std::optional<UtilityValarrayCall> valarraySliceFill(
+std::optional<UtilityValarrayCall> valarraySliceAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
   if (!Operator || Operator->getOperator() != OO_Equal || Operator->getNumArgs() != 2 ||
@@ -54347,13 +54347,19 @@ std::optional<UtilityValarrayCall> valarraySliceFill(
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Operator->getDirectCallee());
   if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
       Method->getPrimaryTemplate() || Method->getNumParams() != 1 ||
-      !Context.hasSameType(Method->getParamDecl(0)->getType(),
-                           Context.getLValueReferenceType(Context.IntTy.withConst())) ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
-  const auto Operand = valarraySliceOperand(S, SM, Operator->getArg(0), false, Context);
-  if (!Operand || !Context.hasSameUnqualifiedType(Operator->getArg(1)->getType(), Context.IntTy))
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  if (!Parameter->isLValueReferenceType()) return std::nullopt;
+  const auto Value = Parameter->getPointeeType();
+  if (!Value.isConstQualified() || Value.isVolatileQualified() ||
+      !Context.hasSameUnqualifiedType(Operator->getArg(1)->getType(), Value))
     return std::nullopt;
+  const bool Scalar = Context.hasSameType(Value, Context.IntTy.withConst());
+  if (!Scalar && !approvedUtilityValarrayRecord(S, SM, Value->getAsCXXRecordDecl(), Context))
+    return std::nullopt;
+  const auto Operand = valarraySliceOperand(S, SM, Operator->getArg(0), false, Context);
+  if (!Operand) return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Operand->Subscript->getType(), "slice_array", "valarray", 1);
   if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor() ||
@@ -54364,8 +54370,9 @@ std::optional<UtilityValarrayCall> valarraySliceFill(
       !Context.hasSameType(Argument.getAsType(), Context.IntTy) ||
       !valarraySourceGraph(S, SM, Method, Context))
     return std::nullopt;
-  return UtilityValarrayCall{UtilityValarrayScalarOperation::SliceFill, Operand->Source,
-                            Method, 1, nullptr, nullptr, Operand->Slice};
+  const auto Operation = Scalar ? UtilityValarrayScalarOperation::SliceFill
+                                : UtilityValarrayScalarOperation::SliceArrayAssignment;
+  return UtilityValarrayCall{Operation, Operand->Source, Method, 1, nullptr, nullptr, Operand->Slice};
 }
 
 std::optional<UtilityValarrayCall> valarrayUnaryAssignment(
@@ -54428,7 +54435,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     return Materialized;
   if (const auto Slice = valarraySliceMaterialization(S, SM, Call, Context))
     return Slice;
-  if (const auto Fill = valarraySliceFill(S, SM, Call, Context))
+  if (const auto Fill = valarraySliceAssignment(S, SM, Call, Context))
     return Fill;
   if (const auto Assignment = valarrayUnaryAssignment(S, SM, Call, Context))
     return Assignment;
