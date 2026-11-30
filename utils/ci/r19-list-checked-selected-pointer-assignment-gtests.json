@@ -1,0 +1,116 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-assign-const-pointer-range-calls-user-assignment-before-growth",
+      "formal_test_name": "TranslateTest.CoreV2ListAssignConstPointerRangeCallsUserAssignmentBeforeGrowthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "02d8a3c64228be8237bf86d3526793df0a6322f9fc9ed129d77b8b29f8233230",
+      "original_case_source_sha256": "02d8a3c64228be8237bf86d3526793df0a6322f9fc9ed129d77b8b29f8233230",
+      "gtest_body_sha256": "5bba55452d48ec0e12ed0f21c45ea0615d1880349b75493c0c6832b5e1a253d0"
+    },
+    {
+      "name": "forward-list-assign-mutable-pointer-range-reuses-and-erases",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignMutablePointerRangeReusesAndErasesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ac70c9a4bfc8a35c097978fbe206c9f472668a66b1d2176096f03218f9e2cab8",
+      "original_case_source_sha256": "ac70c9a4bfc8a35c097978fbe206c9f472668a66b1d2176096f03218f9e2cab8",
+      "gtest_body_sha256": "52ba20e5fea4492e7c2b06c01a477e630d535920e1888d2a32b4dbd9a0dd30af"
+    },
+    {
+      "name": "linked-list-empty-pointer-assignment-retains-no-elements",
+      "formal_test_name": "TranslateTest.CoreV2LinkedListEmptyPointerAssignmentRetainsNoElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "54e5625ff863cfb2516959c1af89ecebd75b0d411780b7f42f03500cdaef9d06",
+      "original_case_source_sha256": "54e5625ff863cfb2516959c1af89ecebd75b0d411780b7f42f03500cdaef9d06",
+      "gtest_body_sha256": "88245a6a533d4e4c6496179991c1e6db54c2cd3ed205c375bb22eecf6ad37a93"
+    },
+    {
+      "name": "forward-list-assign-const-pointer-range-copies-an-empty-owner",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignConstPointerRangeCopiesAnEmptyOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "88012e4bc205e1b44183c98d240ae0f4f6f6711cf945f6f056ebd3359849edbe",
+      "original_case_source_sha256": "88012e4bc205e1b44183c98d240ae0f4f6f6711cf945f6f056ebd3359849edbe",
+      "gtest_body_sha256": "97bc873df033edf9d5932c9824ba426e8fcfeea7d52a1fdbed00010854082e37"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-assign-pointer-range-potentially-throwing-copy-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListAssignPointerRangePotentiallyThrowingCopyAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "905d0d34b4cf6bf43cc97c39d0aadd99ea973745c946a7141a08cda5fdf991bb",
+      "original_case_source_sha256": "905d0d34b4cf6bf43cc97c39d0aadd99ea973745c946a7141a08cda5fdf991bb",
+      "gtest_body_sha256": "5b3b3bf8b5fade3dd16ba51f13a52b3dc8ebcb435065092bc292ce4a75c40368"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-assign-const-pointer-range-calls-user-assignment-before-growth",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    trace = 10 * trace + value.key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry values[] = {{5}, {6}, {7}};\n  std::list<Entry> rows(2);\n  rows.assign(values, values + 3);\n  auto current = rows.begin();\n  if (trace != 56 || rows.size() != 3 || current->key != 5) return 1;\n  if ((++current)->key != 6 || (++current)->key != 7 || ++current != rows.end()) return 2;\n  return values[0].key != 5 || values[2].key != 7;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "02d8a3c64228be8237bf86d3526793df0a6322f9fc9ed129d77b8b29f8233230"
+    },
+    {
+      "name": "forward-list-assign-mutable-pointer-range-reuses-and-erases",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    assigned = 10 * assigned + key;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  Entry values[] = {{5}, {6}};\n  std::forward_list<Entry> rows(3);\n  auto first = rows.begin();\n  first->key = 2;\n  (++first)->key = 3;\n  (++first)->key = 4;\n  rows.assign(values, values + 2);\n  first = rows.begin();\n  if (assigned != 23 || first->key != 5 || (++first)->key != 6 || ++first != rows.end()) return 1;\n  return values[0].key != 5 || values[1].key != 6;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "ac70c9a4bfc8a35c097978fbe206c9f472668a66b1d2176096f03218f9e2cab8"
+    },
+    {
+      "name": "linked-list-empty-pointer-assignment-retains-no-elements",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    ++assigned;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry value{8};\n  const Entry* boundary = &value;\n  std::list<Entry> list(2);\n  std::forward_list<Entry> forward(2);\n  list.assign(boundary, boundary);\n  forward.assign(boundary, boundary);\n  return assigned || !list.empty() || !forward.empty();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "54e5625ff863cfb2516959c1af89ecebd75b0d411780b7f42f03500cdaef9d06"
+    },
+    {
+      "name": "forward-list-assign-const-pointer-range-copies-an-empty-owner",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) noexcept {\n    ++assigned;\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  std::forward_list<Entry> rows;\n  const Entry values[] = {{4}, {2}};\n  rows.assign(values, values + 2);\n  auto first = rows.begin();\n  return assigned || first->key != 4 || (++first)->key != 2 || ++first != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "88012e4bc205e1b44183c98d240ae0f4f6f6711cf945f6f056ebd3359849edbe"
+    },
+    {
+      "name": "list-assign-pointer-range-potentially-throwing-copy-assignment",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& value) {\n    key = value.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry values[] = {{2}, {3}};\n  std::list<Entry> rows(1);\n  rows.assign(values, values + 2);\n  return rows.front().key != 2 || rows.back().key != 3;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "905d0d34b4cf6bf43cc97c39d0aadd99ea973745c946a7141a08cda5fdf991bb"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListAssignConstPointerRangeCallsUserAssignmentBeforeGrowthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListAssignMutablePointerRangeReusesAndErasesRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedListEmptyPointerAssignmentRetainsNoElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListAssignConstPointerRangeCopiesAnEmptyOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListAssignPointerRangePotentiallyThrowingCopyAssignmentRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9666,
+  "current_python_registry_tests": 416,
+  "registered_source_sha256": "80ddd8e1480feed799dd107e0472fb980df139ca6286f52f9e02ee8994082f07",
+  "maintained_original_sha256": "e9ae750d7a2885c6a2377e24abe44f076fc64a134e5606e882c3472ec4116745",
+  "previous_registered_source_sha256": "e217ede9c9854d1dd255484b4ab5465200d98ad19b3a61515ac9799036f39e25",
+  "restorer_sha256": "609965e655c2575d969eb27d4b65cb2f5f4984f854d67184acc618645907a845",
+  "extractor_sha256": "f1584d3ab323380301be8a50180e6c26a9815c76538adb28c4b5782ccb7d7ff9",
+  "source_proof_sha256": "bb30fc9cc92c63fe2c297583113f1aeb037bb166600d5f11114a930528f887f8",
+  "original750_proof_sha256": "d6a355a183eb97adff85b5ac1f6f70342da8f3fdedf2cf5f8b6e7c2a1d85c7f5",
+  "native_reference_proofs": {
+    "linked-list-selected-pointer-assignment": "749e8b9f11dec3c5229e1dd504548aead46702dfb1b0c16a284a3532f5ce5bf5"
+  },
+  "native_reference_sources": {
+    "forward-list-range-assign-unbound-source-assignment": "08f259ab01c4786ca42d5ff9e693f873639c5cacef5bfcc05ce9eb3333192614",
+    "list-assign-const-pointer-range-calls-user-assignment-before-growth": "02d8a3c64228be8237bf86d3526793df0a6322f9fc9ed129d77b8b29f8233230",
+    "forward-list-assign-mutable-pointer-range-reuses-and-erases": "ac70c9a4bfc8a35c097978fbe206c9f472668a66b1d2176096f03218f9e2cab8",
+    "linked-list-empty-pointer-assignment-retains-no-elements": "54e5625ff863cfb2516959c1af89ecebd75b0d411780b7f42f03500cdaef9d06",
+    "forward-list-assign-const-pointer-range-copies-an-empty-owner": "88012e4bc205e1b44183c98d240ae0f4f6f6711cf945f6f056ebd3359849edbe"
+  },
+  "native_reference_authentication_sha256": "fdd0765706b74fd2668e0d7b97196134b928727d334a1fd982c0e2abf2b6ae83"
+}

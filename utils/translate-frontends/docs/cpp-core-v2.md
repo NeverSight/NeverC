@@ -18892,3 +18892,10 @@ nonthrowing element copy. Shrinking only erases the old suffix.
 Pointer and iterator ranges, initializer lists and source owners can
 supply values for assignment. Existing nodes use the checked trivial
 assignment. Growth uses the selected nonthrowing copy constructor.
+
+## Selected linked-list assignment
+
+Counted, pointer-range, iterator-range, container-copy and initializer-list
+assignment call the checked source-owned copy assignment for existing
+nodes. When growing the destination, they copy-construct new elements.
+When shrinking it, they destroy the excess elements.

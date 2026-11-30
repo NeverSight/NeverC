@@ -1,0 +1,136 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-count-assign-calls-source-assignment-on-the-existing-prefix",
+      "formal_test_name": "TranslateTest.CoreV2ListCountAssignCallsSourceAssignmentOnTheExistingPrefixRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5f9569850565d6ee138a12b34a52da0c1e5e0acbf975aec4bf5a001bc2ba98dd",
+      "original_case_source_sha256": "5f9569850565d6ee138a12b34a52da0c1e5e0acbf975aec4bf5a001bc2ba98dd",
+      "gtest_body_sha256": "6c0fa4cdc7c97ab2c2e0a8797043985bece68527376c04a0f9cd9d87d5003710"
+    },
+    {
+      "name": "forward-list-count-assign-applies-source-assignment-before-shrinking",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCountAssignAppliesSourceAssignmentBeforeShrinkingRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "df7e54c38febf4146566800d288c4654667868600e228582f004918a19c6c5dc",
+      "original_case_source_sha256": "df7e54c38febf4146566800d288c4654667868600e228582f004918a19c6c5dc",
+      "gtest_body_sha256": "d7bec23fbee11f31ecad3f51747695515627be97d7e53c95f412b4fcb0d8e63d"
+    },
+    {
+      "name": "list-count-assign-visits-existing-nodes-in-iterator-order",
+      "formal_test_name": "TranslateTest.CoreV2ListCountAssignVisitsExistingNodesInIteratorOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1a095b3a2f9d873f250de31a814c4953341c7a8a11885fe5d163c832679f9bc9",
+      "original_case_source_sha256": "1a095b3a2f9d873f250de31a814c4953341c7a8a11885fe5d163c832679f9bc9",
+      "gtest_body_sha256": "c0c46fce4fb3297297b8a7030333ed90fceb5ea2c082b10c8bf440ba345309b0"
+    },
+    {
+      "name": "forward-list-count-assign-copies-into-an-empty-owner",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCountAssignCopiesIntoAnEmptyOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8c036590f172607dc73aa432f488559cb209f4069c574106369404643e3db6be",
+      "original_case_source_sha256": "8c036590f172607dc73aa432f488559cb209f4069c574106369404643e3db6be",
+      "gtest_body_sha256": "bdf8c7a3c07f74589790e452178cb583dcda30653dbd930ada568caa19a456cf"
+    },
+    {
+      "name": "forward-list-range-assign-unbound-source-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListAssignPointerRangeInvokesSelectedAssignment",
+      "expected": "accept",
+      "source_sha256": "08f259ab01c4786ca42d5ff9e693f873639c5cacef5bfcc05ce9eb3333192614",
+      "original_case_source_sha256": "08f259ab01c4786ca42d5ff9e693f873639c5cacef5bfcc05ce9eb3333192614",
+      "gtest_body_sha256": "cbd12dd48fe57277915b16db32895c04de8f2f628d4802f9b205ae7092fd5789"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-count-assign-potentially-throwing-selected-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListCountAssignPotentiallyThrowingSelectedAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "21b65b46e16247a4cd741858f4cda3670d82ffcbd1cb70f6480c71872e9e3b8e",
+      "original_case_source_sha256": "21b65b46e16247a4cd741858f4cda3670d82ffcbd1cb70f6480c71872e9e3b8e",
+      "gtest_body_sha256": "3505a6a3962b2b71fe45822a31f046d5f90aaa2fbff9cf8d36421dab6dc10e76"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-count-assign-calls-source-assignment-on-the-existing-prefix",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    key = source.key;\n    ++assigned;\n    return *this;\n  }\n};\nint main() {\n  const Entry seed{4};\n  std::list<Entry> rows(2, seed);\n  rows.assign(4, seed);\n  auto it = rows.begin();\n  if (assigned != 2 || rows.size() != 4 || it->key != 4) return 1;\n  if ((++it)->key != 4 || (++it)->key != 4 || (++it)->key != 4) return 2;\n  rows.assign(0, seed);\n  return assigned != 2 || !rows.empty() || seed.key != 4;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "5f9569850565d6ee138a12b34a52da0c1e5e0acbf975aec4bf5a001bc2ba98dd"
+    },
+    {
+      "name": "forward-list-count-assign-applies-source-assignment-before-shrinking",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    key = source.key;\n    ++assigned;\n    return *this;\n  }\n};\nint main() {\n  const Entry seed{6};\n  std::forward_list<Entry> rows(3, seed);\n  rows.assign(2, seed);\n  auto it = rows.begin();\n  if (assigned != 2 || it->key != 6 || (++it)->key != 6 || ++it != rows.end()) return 1;\n  rows.assign(4, seed);\n  it = rows.begin();\n  if (assigned != 4 || it->key != 6 || (++it)->key != 6) return 2;\n  return (++it)->key != 6 || (++it)->key != 6 || ++it != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "df7e54c38febf4146566800d288c4654667868600e228582f004918a19c6c5dc"
+    },
+    {
+      "name": "list-count-assign-visits-existing-nodes-in-iterator-order",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint trace;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    trace = trace * 10 + key;\n    key = source.key;\n    return *this;\n  }\n};\nint main() {\n  std::list<Entry> rows(2);\n  rows.front().key = 2;\n  rows.back().key = 3;\n  const Entry value{5};\n  rows.assign(3, value);\n  auto it = rows.begin();\n  return trace != 23 || rows.size() != 3 || it->key != 5 ||\n      (++it)->key != 5 || (++it)->key != 5 || value.key != 5;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "1a095b3a2f9d873f250de31a814c4953341c7a8a11885fe5d163c832679f9bc9"
+    },
+    {
+      "name": "forward-list-count-assign-copies-into-an-empty-owner",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint assigned;\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    key = source.key;\n    ++assigned;\n    return *this;\n  }\n};\nint main() {\n  const Entry seed{2};\n  std::forward_list<Entry> rows;\n  rows.assign(2, seed);\n  auto it = rows.begin();\n  if (assigned || it->key != 2 || (++it)->key != 2 || ++it != rows.end()) return 1;\n  rows.assign(1, seed);\n  it = rows.begin();\n  return assigned != 1 || it->key != 2 || ++it != rows.end();\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "8c036590f172607dc73aa432f488559cb209f4069c574106369404643e3db6be"
+    },
+    {
+      "name": "list-count-assign-potentially-throwing-selected-assignment",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) {\n    key = source.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry seed{2};\n  std::list<Entry> rows(1, seed);\n  rows.assign(2, seed);\n  return rows.front().key != 2;\n}\n",
+      "kind": "cpp17-negative",
+      "source_sha256": "21b65b46e16247a4cd741858f4cda3670d82ffcbd1cb70f6480c71872e9e3b8e"
+    },
+    {
+      "name": "forward-list-range-assign-unbound-source-assignment",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry& operator=(const Entry& source) noexcept {\n    key = source.key;\n    return *this;\n  }\n};\nint main() {\n  const Entry values[] = {{2}, {3}};\n  std::forward_list<Entry> rows(1, values[0]);\n  rows.assign(values, values + 2);\n  return rows.front().key != 2;\n}\n",
+      "kind": "cpp17-operation",
+      "source_sha256": "08f259ab01c4786ca42d5ff9e693f873639c5cacef5bfcc05ce9eb3333192614"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListCountAssignCallsSourceAssignmentOnTheExistingPrefixRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCountAssignAppliesSourceAssignmentBeforeShrinkingRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListCountAssignVisitsExistingNodesInIteratorOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCountAssignCopiesIntoAnEmptyOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListAssignPointerRangeInvokesSelectedAssignment",
+    "TranslateTest.CoreV2ListCountAssignPotentiallyThrowingSelectedAssignmentRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9661,
+  "current_python_registry_tests": 414,
+  "registered_source_sha256": "e217ede9c9854d1dd255484b4ab5465200d98ad19b3a61515ac9799036f39e25",
+  "maintained_original_sha256": "eab529ff968c7d645fa7d6a90fce8a936ce49704825f7d95fbf5ec4ad0a30184",
+  "previous_registered_source_sha256": "a5beae2616b59d4a3a73eac0767442821d9d529867fe465065e772400b46107f",
+  "restorer_sha256": "985e5eb4539b50176d8609618784942306f8ae5cd00ada60e0021769e0606712",
+  "extractor_sha256": "74532e9acf01883b3e36de3ce81af4b52ea8b9fbd221ab68c40e574ddbbb8584",
+  "source_proof_sha256": "5dfdd86016153bb3e53d3c7686db79890243e1d0acb8bce84e23ef7a808c182f",
+  "original750_proof_sha256": "1a180aaf82bcf9d61ed43a688e28ff518b06825fd1152edab01d5907ba74b7e5",
+  "native_reference_proofs": {
+    "linked-list-selected-count-assignment": "c524f4de3882e04de9e0c540df96ec69e94ac125bc0c193453dfc9b17d73ff5c"
+  },
+  "native_reference_sources": {
+    "list-count-assign-calls-source-assignment-on-the-existing-prefix": "5f9569850565d6ee138a12b34a52da0c1e5e0acbf975aec4bf5a001bc2ba98dd",
+    "forward-list-count-assign-applies-source-assignment-before-shrinking": "df7e54c38febf4146566800d288c4654667868600e228582f004918a19c6c5dc",
+    "list-count-assign-visits-existing-nodes-in-iterator-order": "1a095b3a2f9d873f250de31a814c4953341c7a8a11885fe5d163c832679f9bc9",
+    "forward-list-count-assign-copies-into-an-empty-owner": "8c036590f172607dc73aa432f488559cb209f4069c574106369404643e3db6be"
+  },
+  "native_reference_authentication_sha256": "dadda0c34a468f03a4c1e39727a3c4867c2ceb0e57214f2902b29db668df46b8",
+  "planned_generated_c23_executions": 10,
+  "native_reference_selected_executions": 10,
+  "selected_pointer_assignment_promotion_source_proof_sha256": "bb30fc9cc92c63fe2c297583113f1aeb037bb166600d5f11114a930528f887f8",
+  "selected_pointer_assignment_promotion_native_proof_sha256": "749e8b9f11dec3c5229e1dd504548aead46702dfb1b0c16a284a3532f5ce5bf5"
+}
