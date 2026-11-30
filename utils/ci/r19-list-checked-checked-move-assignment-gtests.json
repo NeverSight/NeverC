@@ -1,0 +1,120 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-checked-copy-with-element-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListCheckedCopyWithElementMoveAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fe1f44ea5d46f7e66269acc21113e1d3a65dd60d422732e387bbcfd43e69d7dc",
+      "original_case_source_sha256": "fe1f44ea5d46f7e66269acc21113e1d3a65dd60d422732e387bbcfd43e69d7dc",
+      "gtest_body_sha256": "cf7ae42e9c38ff674787f3c36ee18c1ce1250218c3673f3aa60d500ec7ad735b"
+    },
+    {
+      "name": "forward-list-checked-insert-move-and-assign-copy",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCheckedInsertMoveAndAssignCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5e9e7c0433cb1f6f492f4b7d479a91c327dd52895b512b9478ede51611ce55c1",
+      "original_case_source_sha256": "5e9e7c0433cb1f6f492f4b7d479a91c327dd52895b512b9478ede51611ce55c1",
+      "gtest_body_sha256": "fe4cfab8dbb365cff67ca3fe66b7cbec09d1d9761173b957455bf9ab0af795cb"
+    },
+    {
+      "name": "list-checked-owner-move-with-element-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListCheckedOwnerMoveWithElementMoveAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c937534f7dd67e95f862cce444063ed01617eb03e639f6d4410b3cdd98c68ba7",
+      "original_case_source_sha256": "c937534f7dd67e95f862cce444063ed01617eb03e639f6d4410b3cdd98c68ba7",
+      "gtest_body_sha256": "b7df6065bed5f986257a9fbfd117703a92fa5591b04ec42d07763ad19c263389"
+    },
+    {
+      "name": "forward-list-checked-explicit-element-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCheckedExplicitElementMoveAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0edaad7c6e0b3515bf46412f6e3342a364c7fe4940ac0ecb91087f0a2e0cd075",
+      "original_case_source_sha256": "0edaad7c6e0b3515bf46412f6e3342a364c7fe4940ac0ecb91087f0a2e0cd075",
+      "gtest_body_sha256": "169a93d714421ed57837b2092cc217bb7a0c16704d93767cb805ea3cc2cde015"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-checked-element-potentially-throwing-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ListCheckedElementPotentiallyThrowingMoveAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "2a8b1238a57244c3a4043f78d58648db0fdd5bf259d28bdff9520693a704be9f",
+      "original_case_source_sha256": "2a8b1238a57244c3a4043f78d58648db0fdd5bf259d28bdff9520693a704be9f",
+      "gtest_body_sha256": "6efa76f76fbff0f515b4f84c2ecedfbd140a01118b81de1eae74d6b461f9d636"
+    },
+    {
+      "name": "forward-list-checked-element-move-assignment-void-result",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCheckedElementMoveAssignmentVoidResultRejected",
+      "expected": "reject",
+      "source_sha256": "1059c47ecdbcd24b1b294448a18484c9fd2559e9c8d5a8b29218600da0107de8",
+      "original_case_source_sha256": "1059c47ecdbcd24b1b294448a18484c9fd2559e9c8d5a8b29218600da0107de8",
+      "gtest_body_sha256": "c1b8ae0f493c39467a0bda4603c82d393e08873186794dcb0fa3f475b7866eda"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-checked-copy-with-element-move-assignment",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copied;\nint copy_assigned;\nint moved;\nint move_assigned;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  Entry& operator=(const Entry& from) noexcept {\n    ++copy_assigned;\n    key = from.key;\n    return *this;\n  }\n  Entry& operator=(Entry&& from) noexcept {\n    ++move_assigned;\n    key = from.key;\n    from.key = -1;\n    return *this;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry value;\n  value.key = 9;\n  std::list<Entry> rows(2);\n  rows.assign(3, value);\n  if (copied != 1 || copy_assigned != 2 || moved || move_assigned || destroyed ||\n      rows.size() != 3 || rows.front().key != 9 || rows.back().key != 9 || value.key != 9)\n    return 1;\n  rows.clear();\n  return destroyed != 3;\n}\n",
+      "source_sha256": "fe1f44ea5d46f7e66269acc21113e1d3a65dd60d422732e387bbcfd43e69d7dc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-checked-insert-move-and-assign-copy",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint copied;\nint copy_assigned;\nint moved;\nint move_assigned;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  Entry& operator=(const Entry& from) noexcept {\n    ++copy_assigned;\n    key = from.key;\n    return *this;\n  }\n  Entry& operator=(Entry&& from) noexcept {\n    ++move_assigned;\n    key = from.key;\n    from.key = -1;\n    return *this;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry value;\n  Entry replacement;\n  value.key = 3;\n  replacement.key = 7;\n  std::forward_list<Entry> rows;\n  rows.push_front(std::move(value));\n  if (moved != 1 || copied || copy_assigned || move_assigned ||\n      value.key != -1 || rows.front().key != 3)\n    return 1;\n  rows.assign(&replacement, &replacement + 1);\n  return moved != 1 || copied || copy_assigned != 1 || move_assigned || destroyed ||\n         rows.front().key != 7 || replacement.key != 7;\n}\n",
+      "source_sha256": "5e9e7c0433cb1f6f492f4b7d479a91c327dd52895b512b9478ede51611ce55c1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-checked-owner-move-with-element-move-assignment",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint copied;\nint copy_assigned;\nint moved;\nint move_assigned;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  Entry& operator=(const Entry& from) noexcept {\n    ++copy_assigned;\n    key = from.key;\n    return *this;\n  }\n  Entry& operator=(Entry&& from) noexcept {\n    ++move_assigned;\n    key = from.key;\n    from.key = -1;\n    return *this;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> from(2);\n  from.front().key = 1;\n  from.back().key = 6;\n  std::list<Entry> to(1);\n  auto& result = (to = std::move(from));\n  if (&result != &to || to.size() != 2 || to.front().key != 1 || to.back().key != 6 ||\n      copied || copy_assigned || moved || move_assigned || destroyed != 1)\n    return 1;\n  to.clear();\n  return destroyed != 3;\n}\n",
+      "source_sha256": "c937534f7dd67e95f862cce444063ed01617eb03e639f6d4410b3cdd98c68ba7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-checked-explicit-element-move-assignment",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint copied;\nint copy_assigned;\nint moved;\nint move_assigned;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  Entry& operator=(const Entry& from) noexcept {\n    ++copy_assigned;\n    key = from.key;\n    return *this;\n  }\n  Entry& operator=(Entry&& from) noexcept {\n    ++move_assigned;\n    key = from.key;\n    from.key = -1;\n    return *this;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  Entry other;\n  other.key = 8;\n  auto& result = (rows.front() = std::move(other));\n  return &result != &rows.front() || rows.front().key != 8 || other.key != -1 ||\n         copied || copy_assigned || moved || move_assigned != 1 || destroyed;\n}\n",
+      "source_sha256": "0edaad7c6e0b3515bf46412f6e3342a364c7fe4940ac0ecb91087f0a2e0cd075",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-checked-element-potentially-throwing-move-assignment",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nint copied;\nint copy_assigned;\nint moved;\nint move_assigned;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  Entry& operator=(const Entry& from) noexcept {\n    ++copy_assigned;\n    key = from.key;\n    return *this;\n  }\n  Entry& operator=(Entry&& from) noexcept(false) {\n    ++move_assigned;\n    key = from.key;\n    from.key = -1;\n    return *this;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::list<Entry> rows(1);\n  return rows.front().key;\n}\n",
+      "source_sha256": "2a8b1238a57244c3a4043f78d58648db0fdd5bf259d28bdff9520693a704be9f",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "forward-list-checked-element-move-assignment-void-result",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint copied;\nint copy_assigned;\nint moved;\nint move_assigned;\nint destroyed;\nstruct Entry {\n  int key;\n  Entry() noexcept : key(0) {}\n  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }\n  Entry(Entry&& from) noexcept : key(from.key) {\n    ++moved;\n    from.key = -1;\n  }\n  Entry& operator=(const Entry& from) noexcept {\n    ++copy_assigned;\n    key = from.key;\n    return *this;\n  }\n  void operator=(Entry&& from) noexcept {\n    ++move_assigned;\n    key = from.key;\n    from.key = -1;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  return rows.front().key;\n}\n",
+      "source_sha256": "1059c47ecdbcd24b1b294448a18484c9fd2559e9c8d5a8b29218600da0107de8",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListCheckedCopyWithElementMoveAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCheckedInsertMoveAndAssignCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListCheckedOwnerMoveWithElementMoveAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCheckedExplicitElementMoveAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListCheckedElementPotentiallyThrowingMoveAssignmentRejected",
+    "TranslateTest.CoreV2ForwardListCheckedElementMoveAssignmentVoidResultRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 9696,
+  "current_python_registry_tests": 426,
+  "registered_source_sha256": "fd2956244cc451f8774ab99b6c98a4cff735eca520a5abe1f2d09d2bb3b09e41",
+  "maintained_original_sha256": "5d4324896f49bc8b82ee24f630218957b5650166837f3590e5a5e3bfa5a2c63d",
+  "previous_registered_source_sha256": "921c95fbd1de20e4bd96b0c920dff20658cf8c361a90a7916aba72fd9d07a8ac",
+  "restorer_sha256": "d68a673831be67bede2a1fc450e963dc6e36fb8e07b88c4f21058a45067a2d30",
+  "extractor_sha256": "50e152bd01a79631ed22ae82b090aa56b5c610f498d7d229b10fc75d5687ba24"
+}

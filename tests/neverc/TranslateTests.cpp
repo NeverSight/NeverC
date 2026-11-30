@@ -422823,6 +422823,305 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ListCheckedCopyWithElementMoveAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-checked-copy-with-element-move-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copied;
+int copy_assigned;
+int moved;
+int move_assigned;
+int destroyed;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }
+  Entry(Entry&& from) noexcept : key(from.key) {
+    ++moved;
+    from.key = -1;
+  }
+  Entry& operator=(const Entry& from) noexcept {
+    ++copy_assigned;
+    key = from.key;
+    return *this;
+  }
+  Entry& operator=(Entry&& from) noexcept {
+    ++move_assigned;
+    key = from.key;
+    from.key = -1;
+    return *this;
+  }
+  ~Entry() noexcept { ++destroyed; }
+};
+int main() {
+  Entry value;
+  value.key = 9;
+  std::list<Entry> rows(2);
+  rows.assign(3, value);
+  if (copied != 1 || copy_assigned != 2 || moved || move_assigned || destroyed ||
+      rows.size() != 3 || rows.front().key != 9 || rows.back().key != 9 || value.key != 9)
+    return 1;
+  rows.clear();
+  return destroyed != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("list-checked-copy-with-element-move-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-checked-copy-with-element-move-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListCheckedInsertMoveAndAssignCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-checked-insert-move-and-assign-copy.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+#include <utility>
+int copied;
+int copy_assigned;
+int moved;
+int move_assigned;
+int destroyed;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }
+  Entry(Entry&& from) noexcept : key(from.key) {
+    ++moved;
+    from.key = -1;
+  }
+  Entry& operator=(const Entry& from) noexcept {
+    ++copy_assigned;
+    key = from.key;
+    return *this;
+  }
+  Entry& operator=(Entry&& from) noexcept {
+    ++move_assigned;
+    key = from.key;
+    from.key = -1;
+    return *this;
+  }
+  ~Entry() noexcept { ++destroyed; }
+};
+int main() {
+  Entry value;
+  Entry replacement;
+  value.key = 3;
+  replacement.key = 7;
+  std::forward_list<Entry> rows;
+  rows.push_front(std::move(value));
+  if (moved != 1 || copied || copy_assigned || move_assigned ||
+      value.key != -1 || rows.front().key != 3)
+    return 1;
+  rows.assign(&replacement, &replacement + 1);
+  return moved != 1 || copied || copy_assigned != 1 || move_assigned || destroyed ||
+         rows.front().key != 7 || replacement.key != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-checked-insert-move-and-assign-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-checked-insert-move-and-assign-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListCheckedOwnerMoveWithElementMoveAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-checked-owner-move-with-element-move-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+#include <utility>
+int copied;
+int copy_assigned;
+int moved;
+int move_assigned;
+int destroyed;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }
+  Entry(Entry&& from) noexcept : key(from.key) {
+    ++moved;
+    from.key = -1;
+  }
+  Entry& operator=(const Entry& from) noexcept {
+    ++copy_assigned;
+    key = from.key;
+    return *this;
+  }
+  Entry& operator=(Entry&& from) noexcept {
+    ++move_assigned;
+    key = from.key;
+    from.key = -1;
+    return *this;
+  }
+  ~Entry() noexcept { ++destroyed; }
+};
+int main() {
+  std::list<Entry> from(2);
+  from.front().key = 1;
+  from.back().key = 6;
+  std::list<Entry> to(1);
+  auto& result = (to = std::move(from));
+  if (&result != &to || to.size() != 2 || to.front().key != 1 || to.back().key != 6 ||
+      copied || copy_assigned || moved || move_assigned || destroyed != 1)
+    return 1;
+  to.clear();
+  return destroyed != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("list-checked-owner-move-with-element-move-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-checked-owner-move-with-element-move-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListCheckedExplicitElementMoveAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-checked-explicit-element-move-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+#include <utility>
+int copied;
+int copy_assigned;
+int moved;
+int move_assigned;
+int destroyed;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }
+  Entry(Entry&& from) noexcept : key(from.key) {
+    ++moved;
+    from.key = -1;
+  }
+  Entry& operator=(const Entry& from) noexcept {
+    ++copy_assigned;
+    key = from.key;
+    return *this;
+  }
+  Entry& operator=(Entry&& from) noexcept {
+    ++move_assigned;
+    key = from.key;
+    from.key = -1;
+    return *this;
+  }
+  ~Entry() noexcept { ++destroyed; }
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  Entry other;
+  other.key = 8;
+  auto& result = (rows.front() = std::move(other));
+  return &result != &rows.front() || rows.front().key != 8 || other.key != -1 ||
+         copied || copy_assigned || moved || move_assigned != 1 || destroyed;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-checked-explicit-element-move-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-checked-explicit-element-move-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListCheckedElementPotentiallyThrowingMoveAssignmentRejected) {
+  const auto Source = tmpFile("list-checked-element-potentially-throwing-move-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+int copied;
+int copy_assigned;
+int moved;
+int move_assigned;
+int destroyed;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }
+  Entry(Entry&& from) noexcept : key(from.key) {
+    ++moved;
+    from.key = -1;
+  }
+  Entry& operator=(const Entry& from) noexcept {
+    ++copy_assigned;
+    key = from.key;
+    return *this;
+  }
+  Entry& operator=(Entry&& from) noexcept(false) {
+    ++move_assigned;
+    key = from.key;
+    from.key = -1;
+    return *this;
+  }
+  ~Entry() noexcept { ++destroyed; }
+};
+int main() {
+  std::list<Entry> rows(1);
+  return rows.front().key;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListCheckedElementMoveAssignmentVoidResultRejected) {
+  const auto Source = tmpFile("forward-list-checked-element-move-assignment-void-result.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+int copied;
+int copy_assigned;
+int moved;
+int move_assigned;
+int destroyed;
+struct Entry {
+  int key;
+  Entry() noexcept : key(0) {}
+  Entry(const Entry& from) noexcept : key(from.key) { ++copied; }
+  Entry(Entry&& from) noexcept : key(from.key) {
+    ++moved;
+    from.key = -1;
+  }
+  Entry& operator=(const Entry& from) noexcept {
+    ++copy_assigned;
+    key = from.key;
+    return *this;
+  }
+  void operator=(Entry&& from) noexcept {
+    ++move_assigned;
+    key = from.key;
+    from.key = -1;
+  }
+  ~Entry() noexcept { ++destroyed; }
+};
+int main() {
+  std::forward_list<Entry> rows(1);
+  return rows.front().key;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

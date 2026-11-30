@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.move_assignment_registered = cls.registered
+        cls.move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.move_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.move_assignment_suffix)
+        cls.move_assignment_predecessor = cls.adapter.restore_checked_checked_move_assignment_history(
+            cls.registered, cls.move_assignment_suffix)
+        cls.registered = cls.move_assignment_predecessor
         cls.copy_destruction_registered = cls.registered
         cls.copy_destruction_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.copy_destruction_maintained = cls.adapter.restore_original_gtests(
@@ -5266,6 +5273,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.copy_destruction_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9690)
+
+
+    def test_checked_checked_move_assignment_preserves_previous_source(self):
+        self.assertEqual(self.move_assignment_maintained + self.move_assignment_suffix,
+                         self.move_assignment_registered)
+        self.assertEqual(self.adapter.restore_checked_checked_move_assignment_history(
+            self.move_assignment_registered, self.move_assignment_suffix),
+            self.move_assignment_predecessor)
+
+    def test_checked_checked_move_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListCheckedCopyWithElementMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCheckedInsertMoveAndAssignCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListCheckedOwnerMoveWithElementMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCheckedExplicitElementMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ListCheckedElementPotentiallyThrowingMoveAssignmentRejected', 'TranslateTest.CoreV2ForwardListCheckedElementMoveAssignmentVoidResultRejected']
+        extractor = module('extract_move_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.move_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9696)
 
 
 if __name__ == '__main__':
