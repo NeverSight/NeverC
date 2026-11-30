@@ -28687,12 +28687,30 @@ public:
       if (!TraverseStmt(Call->getArg(I))) return false;
     return true;
   }
+  template <typename Visit>
+  std::optional<bool> traverseValarraySliceConstruction(const CXXConstructExpr *Construction, Visit Walk) {
+    if (Construction->getNumArgs() != 1) return std::nullopt;
+    const auto Proof = approvedUtilityValarrayConstruction(A.S, A.Sources, Construction, A.Context);
+    if (!Proof || !Proof->Slice) return std::nullopt;
+    if (!Walk() || !TraverseStmt(const_cast<Expr *>(Proof->SliceInput))) return false;
+    for (const auto *Argument : Proof->Slice->arguments())
+      if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+    return true;
+  }
   bool TraverseCXXConstructExpr(CXXConstructExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
+    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+          return WalkUpFromCXXConstructExpr(Construction);
+        }))
+      return *Slice;
     return RecursiveASTVisitor<Allowlist>::TraverseCXXConstructExpr(Construction, Queue);
   }
   bool TraverseCXXTemporaryObjectExpr(CXXTemporaryObjectExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
+    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+          return WalkUpFromCXXTemporaryObjectExpr(Construction);
+        }))
+      return *Slice;
     return RecursiveASTVisitor<Allowlist>::TraverseCXXTemporaryObjectExpr(Construction, Queue);
   }
   bool TraverseCallExpr(CallExpr *Call, DataRecursionQueue *Queue = nullptr) {

@@ -32084,7 +32084,7 @@ class FunctionLowering {
     label(Store, L);
     auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
     if (Proof.Slice) {
-      copyValarraySlice(Output, Source, Count, Start, Stride, L);
+      copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
     } else {
       transformValarrayElements(Source, Count, Output, [&](Expression Current) {
         return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
@@ -32121,9 +32121,12 @@ class FunctionLowering {
     return {Start, Count, Stride};
   }
 
-  void copyValarraySlice(Expression Output, Expression Source, Expression Count,
+  Expression snapshotValarrayReadPointer(Expression Source, SourceLocation L) {
+    return snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+  }
+
+  void copyValarraySlice(Expression Output, Expression Begin, Expression Count,
                          Expression Start, Expression Stride, SourceLocation L) {
-    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
@@ -32207,7 +32210,8 @@ class FunctionLowering {
     assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
     assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
     if (Slice) {
-      copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L), Source, Count, Start, Stride, L);
+      copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L),
+                       snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -43124,32 +43128,41 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       return;
     }
 
-    if (auto Kind = approvedUtilityValarrayConstruction(A.S, A.Sources, C, A.Context)) {
+    if (auto Proof = approvedUtilityValarrayConstruction(A.S, A.Sources, C, A.Context)) {
+      const auto Kind = Proof->Kind;
       const auto Info = approvedUtilityValarrayRecord(A.S, A.Sources,
           T->getAsCXXRecordDecl(), A.Context);
       if (!Info) reject(L, "valarray construction", "The authenticated two-pointer layout is required.");
-      if (*Kind == UtilityValarrayConstruction::Copy || *Kind == UtilityValarrayConstruction::Move) {
+      if (Kind == UtilityValarrayConstruction::Copy || Kind == UtilityValarrayConstruction::Move) {
         auto SourceAddress = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
         initializeZero(valarrayMember(Place, "nct_valarray_begin", L), A.Context.getPointerType(A.Context.IntTy), L);
         initializeZero(valarrayMember(Place, "nct_valarray_end", L), A.Context.getPointerType(A.Context.IntTy), L);
         auto Source = dereference(SourceAddress, L);
-        if (*Kind == UtilityValarrayConstruction::Move) transferValarrayStorage(Place, Source, L);
+        if (Kind == UtilityValarrayConstruction::Move) transferValarrayStorage(Place, Source, L);
         else constructValarrayCopy(Place, Source, L);
         return;
       }
       std::optional<Expression> FillReference, Input, Count;
-      if (*Kind == UtilityValarrayConstruction::Fill || *Kind == UtilityValarrayConstruction::PointerCount) {
+      Expression Start, Stride;
+      if (Kind == UtilityValarrayConstruction::MutableSlice) {
+        auto Receiver = snapshot(address(lvalue(Proof->SliceInput), Proof->SliceInput->getType(), L), L);
+        auto [First, Size, Step] = captureValarraySlice(Proof->Slice, L);
+        Start = std::move(First);
+        Count = std::move(Size);
+        Stride = std::move(Step);
+        Input = snapshotValarrayReadPointer(dereference(Receiver, L), L);
+      } else if (Kind == UtilityValarrayConstruction::Fill || Kind == UtilityValarrayConstruction::PointerCount) {
         auto Value = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
-        if (*Kind == UtilityValarrayConstruction::Fill) FillReference = std::move(Value);
+        if (Kind == UtilityValarrayConstruction::Fill) FillReference = std::move(Value);
         else Input = std::move(Value);
         Count = snapshot(argument(C->getArg(1), C->getConstructor()->getParamDecl(1)->getType()), L);
-      } else if (*Kind == UtilityValarrayConstruction::InitializerList) {
+      } else if (Kind == UtilityValarrayConstruction::InitializerList) {
         const auto Type = C->getConstructor()->getParamDecl(0)->getType();
         auto Address = snapshot(argument(C->getArg(0), Type), L);
         auto [First, Size] = valarrayInitializerListElements(dereference(Address, L), Type, L);
         Input = std::move(First);
         Count = std::move(Size);
-      } else if (*Kind == UtilityValarrayConstruction::Count) {
+      } else if (Kind == UtilityValarrayConstruction::Count) {
         Count = snapshot(argument(C->getArg(0),
             C->getConstructor()->getParamDecl(0)->getType()), L);
       }
@@ -43159,7 +43172,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       auto End = valarrayMember(Place, "nct_valarray_end", L);
       initializeZero(Begin, A.Context.getPointerType(A.Context.IntTy), L);
       initializeZero(End, A.Context.getPointerType(A.Context.IntTy), L);
-      if (*Kind == UtilityValarrayConstruction::Default) return;
+      if (Kind == UtilityValarrayConstruction::Default) return;
       const auto Allocate = labelName(), Check = labelName(), Store = labelName(), Done = labelName();
       branch(binary("!=", *Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
       label(Allocate, L);
@@ -43170,8 +43183,12 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       assign(Begin, Pointer, L);
       assign(End, Pointer, L);
       if (Input) {
-        copyValarrayElements(Pointer, *Input, *Count, L);
-        assign(End, Limit, L);
+        if (Kind == UtilityValarrayConstruction::MutableSlice) {
+          copyValarraySlice(End, *Input, *Count, Start, Stride, L);
+        } else {
+          copyValarrayElements(Pointer, *Input, *Count, L);
+          assign(End, Limit, L);
+        }
         jump(Done, L); label(Done, L);
         return;
       }
