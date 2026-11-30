@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.copyable_list_without_default_registered = cls.registered
+        cls.copyable_list_without_default_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.copyable_list_without_default_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.copyable_list_without_default_suffix)
+        cls.copyable_list_without_default_predecessor = cls.adapter.restore_copyable_list_without_default_history(
+            cls.registered, cls.copyable_list_without_default_suffix)
+        cls.registered = cls.copyable_list_without_default_predecessor
         cls.out_of_line_defaulted_list_move_assignment_registered = cls.registered
         cls.out_of_line_defaulted_list_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.out_of_line_defaulted_list_move_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5464,6 +5471,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.out_of_line_defaulted_list_move_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9744)
+
+
+    def test_copyable_list_without_default_preserves_previous_source(self):
+        self.assertEqual(self.copyable_list_without_default_maintained + self.copyable_list_without_default_suffix,
+                         self.copyable_list_without_default_registered)
+        self.assertEqual(self.adapter.restore_copyable_list_without_default_history(
+            self.copyable_list_without_default_registered, self.copyable_list_without_default_suffix),
+            self.copyable_list_without_default_predecessor)
+
+    def test_copyable_list_without_default_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListCopyWithoutDefaultLvaluePushRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCopyWithoutDefaultEmplaceAfterRunAtBothOptimizations', 'TranslateTest.CoreV2ListCopyWithoutDefaultOwnerCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCopyWithoutDefaultCountedAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ListCopyWithoutDefaultRejectsPotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ForwardListCopyWithoutDefaultRejectsPotentiallyThrowingAssignmentRejected']
+        extractor = module('extract_copyable_list_without_default_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.copyable_list_without_default_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9750)
 
 
 if __name__ == '__main__':
