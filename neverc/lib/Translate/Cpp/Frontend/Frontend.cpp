@@ -28701,12 +28701,30 @@ public:
       if (!TraverseStmt(Call->getArg(I))) return false;
     return true;
   }
+  template <typename Visit>
+  std::optional<bool> traverseValarraySliceConstruction(const CXXConstructExpr *Construction, Visit Walk) {
+    if (Construction->getNumArgs() != 1) return std::nullopt;
+    const auto Proof = approvedUtilityValarrayConstruction(A.S, A.Sources, Construction, A.Context);
+    if (!Proof || !Proof->Slice) return std::nullopt;
+    if (!Walk() || !TraverseStmt(const_cast<Expr *>(Proof->SliceInput))) return false;
+    for (const auto *Argument : Proof->Slice->arguments())
+      if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+    return true;
+  }
   bool TraverseCXXConstructExpr(CXXConstructExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
+    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+          return WalkUpFromCXXConstructExpr(Construction);
+        }))
+      return *Slice;
     return RecursiveASTVisitor<Allowlist>::TraverseCXXConstructExpr(Construction, Queue);
   }
   bool TraverseCXXTemporaryObjectExpr(CXXTemporaryObjectExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
+    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+          return WalkUpFromCXXTemporaryObjectExpr(Construction);
+        }))
+      return *Slice;
     return RecursiveASTVisitor<Allowlist>::TraverseCXXTemporaryObjectExpr(Construction, Queue);
   }
   bool TraverseCallExpr(CallExpr *Call, DataRecursionQueue *Queue = nullptr) {
@@ -28733,9 +28751,63 @@ public:
       return RecursiveASTVisitor<Allowlist>::TraverseCallExpr(Call, nullptr);
     });
   }
+  bool traverseValarrayExpressionInput(const UtilityValarrayCall &Proof) {
+    if (!TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput))) return false;
+    if (Proof.Slice)
+      for (const auto *Argument : Proof.Slice->arguments())
+        if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+    return true;
+  }
+  bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
+    const auto *Method = Call->getMethodDecl();
+    if (A.S.coreV2() && Method &&
+        (isa<CXXConversionDecl>(Method) ||
+         Method->getOverloadedOperator() == OO_Equal)) {
+      const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization) {
+        // The SDK proxy is consumed by the checked conversion. Its original
+        // receiver is still evaluated and checked as an ordinary source expression.
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Proof->Receiver));
+      }
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
+        if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
+          return false;
+        for (const auto *Argument : Proof->Slice->arguments())
+          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        return true;
+      }
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
+               traverseValarrayExpressionInput(*Proof);
+    }
+    return RecursiveASTVisitor<Allowlist>::TraverseCXXMemberCallExpr(Call, Queue);
+  }
   bool TraverseCXXOperatorCallExpr(CXXOperatorCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCall(Call)) return *Bind;
     if (auto NotFn = traverseNotFnCall(Call)) return *NotFn;
+    if (A.S.coreV2() && Call->isAssignmentOp()) {
+      const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
+        return WalkUpFromCXXOperatorCallExpr(Call) &&
+               traverseValarrayExpressionInput(*Proof) &&
+               TraverseStmt(const_cast<Expr *>(Proof->Receiver));
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)) {
+        if (!WalkUpFromCXXOperatorCallExpr(Call) ||
+            !TraverseStmt(Call->getArg(Proof->ArgumentOffset)) ||
+            !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
+          return false;
+        for (const auto *Argument : Proof->Slice->arguments())
+          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        return true;
+      }
+    }
     if (!lazyNamespaceFunctionSignature(Call->getDirectCallee()))
       return RecursiveASTVisitor<Allowlist>::TraverseCXXOperatorCallExpr(Call, Queue);
     return traverseTypeQuerySource(Call, [&] {

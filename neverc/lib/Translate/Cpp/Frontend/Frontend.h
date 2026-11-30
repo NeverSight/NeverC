@@ -4159,8 +4159,10 @@ std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 
-enum class UtilityValarrayConstruction { Default, Count, Fill, Copy, Move };
-enum class UtilityValarrayScalarOperation { Size, Subscript, AddAssign, Sum, CopyAssign, MoveAssign, Resize, Swap };
+enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice };
+enum class UtilityValarrayScalarOperation {
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment
+};
 
 struct UtilityValarrayCall {
   UtilityValarrayScalarOperation Operation;
@@ -4168,8 +4170,15 @@ struct UtilityValarrayCall {
   const clang::CXXMethodDecl *Method = nullptr;
   unsigned ArgumentOffset = 0;
   const clang::FunctionDecl *Function = nullptr;
+  const clang::Expr *ExpressionInput = nullptr;
+  const clang::CXXConstructExpr *Slice = nullptr;
 };
-std::optional<UtilityValarrayConstruction> approvedUtilityValarrayConstruction(
+struct UtilityValarrayConstructionProof {
+  UtilityValarrayConstruction Kind;
+  const clang::Expr *SliceInput = nullptr;
+  const clang::CXXConstructExpr *Slice = nullptr;
+};
+std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruction(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 bool approvedUtilityValarrayDestructor(const State &S, const clang::SourceManager &SM,
