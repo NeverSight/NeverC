@@ -31973,11 +31973,66 @@ class FunctionLowering {
     return Place;
   }
 
-  Expression utilityValarrayScalarOperation(const CallExpr *Call) {
+  Expression utilityValarrayCircularShift(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                            std::optional<Expression> Destination) {
+    const auto L = Call->getExprLoc();
+    const auto *Object = Proof.Receiver;
+    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
+        : address(lvalue(Object), Object->getType(), L), L);
+    auto Offset = snapshot(argument(Call->getArg(Proof.ArgumentOffset), A.Context.IntTy), L);
+    auto Source = dereference(Receiver, L);
+    const auto ResultType = type(Call->getType(), L);
+    if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
+      reject(L, "valarray circular shift", "The checked integer record destination is required.");
+    auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
+    const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
+    initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
+    initializeZero(valarrayMember(Result, "nct_valarray_end", L), IntegerPointer, L);
+    auto Count = snapshot(valarraySize(Source, L), L);
+    const auto Allocate = labelName(), Rotate = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    auto Output = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
+        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
+    assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
+    assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+    auto Remainder = snapshot(binary("%", Offset, cast(Count, "int", L), "int", L), L);
+    // The pinned method reads the source pointers after the allocation call.
+    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto End = snapshot(cast(valarrayMember(Source, "nct_valarray_end", L), "cptr:int", L), L);
+    branch(cast(Begin, "bool", L), Rotate, Done, L);
+    label(Rotate, L);
+    auto Pivot = temporary("cptr:int", L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    auto Step = cast(Remainder, Difference, L);
+    const auto BeforeEnd = labelName(), AfterBegin = labelName(), Copy = labelName();
+    branch(binary("<", Remainder, quantity(0, "int", L), "bool", L), BeforeEnd, AfterBegin, L);
+    label(BeforeEnd, L);
+    assign(Pivot, binary("+", End, Step, "cptr:int", L), L);
+    jump(Copy, L);
+    label(AfterBegin, L);
+    assign(Pivot, binary("+", Begin, Step, "cptr:int", L), L);
+    jump(Copy, L);
+    label(Copy, L);
+    auto Tail = snapshot(binary("-", End, Pivot, Difference, L), L);
+    auto Head = snapshot(binary("-", Pivot, Begin, Difference, L), L);
+    copyValarrayElements(Output, Pivot, cast(Tail, "u64", L), L);
+    copyValarrayElements(binary("+", Output, Tail, "ptr:int", L), Begin, cast(Head, "u64", L), L);
+    assign(valarrayMember(Result, "nct_valarray_end", L),
+        binary("+", Output, binary("-", End, Begin, Difference, L), "ptr:int", L), L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
+  Expression utilityValarrayScalarOperation(const CallExpr *Call,
+                                           std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
+    if (Proof->Operation == UtilityValarrayScalarOperation::CircularShift)
+      return utilityValarrayCircularShift(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::MoveAssign ||
         Proof->Operation == UtilityValarrayScalarOperation::ListAssign ||
@@ -32730,7 +32785,8 @@ class FunctionLowering {
       }
       return Result;
     }
-    if (Operation == UtilityOperation::ValarrayScalar) return utilityValarrayScalarOperation(Call);
+    if (Operation == UtilityOperation::ValarrayScalar)
+      return utilityValarrayScalarOperation(Call, std::move(Destination));
     if (Operation >= UtilityOperation::BitsetProxySubscript &&
         Operation <= UtilityOperation::BitsetProxySwap)
       return utilityBitsetProxyOperation(Call, Operation, std::move(Destination));
