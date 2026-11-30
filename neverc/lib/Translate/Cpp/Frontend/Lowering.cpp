@@ -32051,8 +32051,17 @@ class FunctionLowering {
     label(Element, L);
     auto Value = dereference(Current, L);
     if (Compound) {
-      const auto Spelling = StringRef(clang::getOperatorSpelling(Proof->Method->getOverloadedOperator()));
-      assign(Value, binary(Spelling.drop_back(), Value, dereference(*Operand, L), "int", L), L);
+      const auto Selected = Proof->Method->getOverloadedOperator();
+      const auto OperandValue = dereference(*Operand, L);
+      if (Selected == OO_LessLessEqual) {
+        // C++17 permits a nonnegative operand to shift into the sign bit.
+        const auto Unsigned = type(A.Context.UnsignedIntTy, L);
+        auto Shifted = binary("<<", cast(Value, Unsigned, L), OperandValue, Unsigned, L);
+        assign(Value, cast(std::move(Shifted), "int", L), L);
+      } else {
+        const auto Spelling = StringRef(clang::getOperatorSpelling(Selected));
+        assign(Value, binary(Spelling.drop_back(), Value, OperandValue, "int", L), L);
+      }
     } else if (Fill) {
       assign(Value, dereference(*Operand, L), L);
     } else if (Extremum) {

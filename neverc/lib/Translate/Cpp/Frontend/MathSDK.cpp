@@ -53613,7 +53613,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
   }
   static constexpr OverloadedOperatorKind ScalarAssignments[] = {
     OO_PlusEqual, OO_MinusEqual, OO_StarEqual, OO_SlashEqual, OO_PercentEqual,
-    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual,
+    OO_AmpEqual, OO_PipeEqual, OO_CaretEqual, OO_LessLessEqual, OO_GreaterGreaterEqual,
   };
   if (!M->isConst() && llvm::is_contained(ScalarAssignments, M->getOverloadedOperator()) &&
       Context.hasSameType(M->getParamDecl(0)->getType(),
