@@ -31887,6 +31887,28 @@ class FunctionLowering {
     initializeZero(valarrayMember(Source, "nct_valarray_end", L), A.Context.getPointerType(A.Context.IntTy), L);
   }
 
+  void resizeValarrayStorage(Expression Place, Expression Count, Expression Fill, SourceLocation L) {
+    destroyValarrayStorage(Place, L);
+    const auto Allocate = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    auto Pointer = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
+        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
+    assign(valarrayMember(Place, "nct_valarray_begin", L), Pointer, L);
+    assign(valarrayMember(Place, "nct_valarray_end", L), Pointer, L);
+    auto Limit = snapshot(binary("+", Pointer,
+        cast(Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+    const auto Check = labelName(), Store = labelName();
+    jump(Check, L); label(Check, L);
+    auto End = snapshot(valarrayMember(Place, "nct_valarray_end", L), L);
+    branch(binary("!=", End, Limit, "bool", L), Store, Done, L);
+    label(Store, L);
+    assign(dereference(End, L), Fill, L);
+    assign(valarrayMember(Place, "nct_valarray_end", L), binary("+", End,
+        quantity(1, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+    jump(Check, L); label(Done, L);
+  }
+
   Expression utilityValarrayValueOperation(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     const auto Operation = Proof.Operation;
@@ -31910,25 +31932,7 @@ class FunctionLowering {
     if (AssignmentSyntax) CaptureReceiver();
     auto Place = dereference(*Receiver, L);
     if (Operation == UtilityValarrayScalarOperation::Resize) {
-      destroyValarrayStorage(Place, L);
-      const auto Allocate = labelName(), Done = labelName();
-      branch(binary("!=", *Operand, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
-      label(Allocate, L);
-      auto Pointer = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
-          binary("*", *Operand, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
-      assign(valarrayMember(Place, "nct_valarray_begin", L), Pointer, L);
-      assign(valarrayMember(Place, "nct_valarray_end", L), Pointer, L);
-      auto Limit = snapshot(binary("+", Pointer,
-          cast(*Operand, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
-      const auto Check = labelName(), Store = labelName();
-      jump(Check, L); label(Check, L);
-      auto End = snapshot(valarrayMember(Place, "nct_valarray_end", L), L);
-      branch(binary("!=", End, Limit, "bool", L), Store, Done, L);
-      label(Store, L);
-      assign(dereference(End, L), *Fill, L);
-      assign(valarrayMember(Place, "nct_valarray_end", L), binary("+", End,
-          quantity(1, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
-      jump(Check, L); label(Done, L);
+      resizeValarrayStorage(Place, *Operand, *Fill, L);
       return quantity(0, "int", L);
     }
     auto Source = dereference(*Operand, L);
@@ -32022,11 +32026,10 @@ class FunctionLowering {
   }
 
   template <typename Transform>
-  void transformValarrayElements(Expression Result, Expression Source, Expression Count,
+  void transformValarrayElements(Expression Source, Expression Count, Expression Output,
                                  Transform Element, SourceLocation L) {
     // Read the first input after any allocation hook.
     auto Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
-    auto Output = valarrayMember(Result, "nct_valarray_end", L);
     auto Remaining = temporary("u64", L);
     assign(Remaining, Count, L);
     const auto Check = labelName(), Apply = labelName(), Done = labelName();
@@ -32041,6 +32044,44 @@ class FunctionLowering {
     assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
     jump(Check, L);
     label(Done, L);
+  }
+
+  Expression valarrayUnaryElement(Expression Input, OverloadedOperatorKind Kind, SourceLocation L) {
+    auto Value = dereference(Input, L);
+    if (Kind == OO_Plus) return Value;
+    return Expression{{"kind", "unary"}, {"type", "int"}, {"operator", Kind == OO_Minus ? "-" : "~"},
+                      {"args", json::Array{std::move(Value)}}, {"loc", A.loc(L)}};
+  }
+
+  Expression utilityValarrayUnaryAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    auto Capture = [&](const Expr *Object) {
+      return snapshot(Object->getType()->isPointerType() ? expression(Object)
+          : address(lvalue(Object), Object->getType(), L), L);
+    };
+    Expression Input, Target;
+    if (isa<CXXOperatorCallExpr>(Call)) {
+      Input = Capture(Proof.UnaryInput);
+      Target = Capture(Proof.Receiver);
+    } else {
+      Target = Capture(Proof.Receiver);
+      Input = Capture(Proof.UnaryInput);
+    }
+    auto Source = dereference(Input, L);
+    auto Place = dereference(Target, L);
+    auto Count = snapshot(valarraySize(Source, L), L);
+    auto Existing = snapshot(valarraySize(Place, L), L);
+    const auto Resize = labelName(), Store = labelName();
+    branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
+    label(Resize, L);
+    resizeValarrayStorage(Place, Count, quantity(0, "int", L), L);
+    jump(Store, L);
+    label(Store, L);
+    auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
+    transformValarrayElements(Source, Count, Output, [&](Expression Current) {
+      return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
+    }, L);
+    return Place;
   }
 
   Expression utilityValarrayTransform(const CallExpr *Call, const UtilityValarrayCall &Proof,
@@ -32074,14 +32115,7 @@ class FunctionLowering {
     assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
     if (Unary || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
       auto Element = [&](Expression Input) -> Expression {
-        if (Unary) {
-          const auto Kind = Proof.Method->getOverloadedOperator();
-          auto Value = dereference(Input, L);
-          if (Kind == OO_Plus) return Value;
-          return Expression{{"kind", "unary"}, {"type", "int"},
-                            {"operator", Kind == OO_Minus ? "-" : "~"},
-                            {"args", json::Array{std::move(Value)}}, {"loc", A.loc(L)}};
-        }
+        if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
         const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
         const auto Parameter = Prototype->getParamType(0);
         // The reference overload binds directly to the current source element.
@@ -32089,7 +32123,7 @@ class FunctionLowering {
                                                     : dereference(Input, L);
         return emitIndirectCall(Operand, json::Array{std::move(Argument)}, A.Context.IntTy, L);
       };
-      transformValarrayElements(Result, Source, Count, Element, L);
+      transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L), Element, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -32138,6 +32172,8 @@ class FunctionLowering {
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
+    if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment)
+      return utilityValarrayUnaryAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
