@@ -28741,7 +28741,8 @@ public:
     if (Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
-        Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment) {
+        Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
+        Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CXXOperatorCallExpr *Binary) -> bool {
         for (const auto *Operand : Binary->arguments()) {
           if (const auto *Child = Proof.nestedOperand(Operand)) {
@@ -28764,7 +28765,8 @@ public:
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
-         Method->getOverloadedOperator() == OO_Equal)) {
+         Method->getOverloadedOperator() == OO_Equal ||
+         (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization)) {
@@ -28774,7 +28776,8 @@ public:
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization))
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
