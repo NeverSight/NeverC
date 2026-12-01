@@ -117,8 +117,8 @@
   "previous_registered_source_sha256": "8829a4b82855c30b50ee8b3755e11c8a448dac95004db7fb03b100fbdd71d6ed",
   "restorer_sha256": "cb4e6486b7fd6afb8b1fb5733313fc3bbed91527d16323d950718f328a33d043",
   "extractor_sha256": "cc6921273696d56fea46fb809d2f51bba1f68e91b34a25c21ef4b1d62c0fe630",
-  "source_proof_sha256": "16b93499015433de33a2290983d96a7bf4af75938f04c577294ac686ab2c95de",
-  "original750_proof_sha256": "b8c10eda5eece75dff21a4a1d7a91f6fabf03d2fc987dcfe34c5e1535be6d716",
+  "source_proof_sha256": "3ea584658373ac7fe97ff6aeb96a90daed9021625c82d7b808fdf402dad19f88",
+  "original750_proof_sha256": "c5dce4c36abc18d6cd37ffb77b4a1bd93e5d7a625de7bbf9484a287875de7283",
   "native_reference_proofs": {
     "linked-list-out-of-line-defaulted-copy": "48753b0034553084458b08bf62f8f2f83f10ce4f7f56f4890bde9d53187b75bd"
   },
