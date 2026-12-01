@@ -1,0 +1,132 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-copy-without-default-lvalue-push",
+      "formal_test_name": "TranslateTest.CoreV2ListCopyWithoutDefaultLvaluePushRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2e112fe496d9d669b78329664318a5f20e80c3124ad29d61578c3fb81019f288",
+      "original_case_source_sha256": "2e112fe496d9d669b78329664318a5f20e80c3124ad29d61578c3fb81019f288",
+      "gtest_body_sha256": "967cc0f8f461edcd8764bef672196c851a74f04fe9ceca6b21705943b53cfe77"
+    },
+    {
+      "name": "forward-list-copy-without-default-emplace-after",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCopyWithoutDefaultEmplaceAfterRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "feb5c56c11c54595f02cc7222e7b5aeebddbef766048964c02a972234bf09ed1",
+      "original_case_source_sha256": "feb5c56c11c54595f02cc7222e7b5aeebddbef766048964c02a972234bf09ed1",
+      "gtest_body_sha256": "48df6acd65f8a9d382333eefb21b7dae8d08ddbe82396867008145ba72fbd062"
+    },
+    {
+      "name": "list-copy-without-default-owner-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListCopyWithoutDefaultOwnerCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1bae8c404ff942ede510c942496eb11c4eeb84672c484f124b6f722b0487b60c",
+      "original_case_source_sha256": "1bae8c404ff942ede510c942496eb11c4eeb84672c484f124b6f722b0487b60c",
+      "gtest_body_sha256": "19fd78f4daa75d3844692f14af0a641d577316d8915695c8d42d2efe1e07aeba"
+    },
+    {
+      "name": "forward-list-copy-without-default-counted-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCopyWithoutDefaultCountedAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "064525896f8b872e435dd973bef3f91572011e06a6087ac0b8a7de875182c86e",
+      "original_case_source_sha256": "064525896f8b872e435dd973bef3f91572011e06a6087ac0b8a7de875182c86e",
+      "gtest_body_sha256": "c2ef01092559364fdf0011578c50a4229b3cdee38532095415f17054345da46c"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-copy-without-default-rejects-potentially-throwing-copy",
+      "formal_test_name": "TranslateTest.CoreV2ListCopyWithoutDefaultRejectsPotentiallyThrowingCopyRejected",
+      "expected": "reject",
+      "source_sha256": "6433a2c679cf2ae84d7c1ff1d039eb6de840f2fa2036b26be1346acc59b952ba",
+      "original_case_source_sha256": "6433a2c679cf2ae84d7c1ff1d039eb6de840f2fa2036b26be1346acc59b952ba",
+      "gtest_body_sha256": "d9ea73797a329879f636cdf81ba140770d238391645a336130fc783f8c5ea2ce"
+    },
+    {
+      "name": "forward-list-copy-without-default-rejects-potentially-throwing-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCopyWithoutDefaultRejectsPotentiallyThrowingAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "bf14708dbde9bdd8270ef0da60ad24e501b06808aa2222b5f4429a35d1320020",
+      "original_case_source_sha256": "bf14708dbde9bdd8270ef0da60ad24e501b06808aa2222b5f4429a35d1320020",
+      "gtest_body_sha256": "feaf9facb6b9af6fa36c422262fd926fb2b0047ca981c8b97ee7a05f881b25d7"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-copy-without-default-lvalue-push",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copied;\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry& other) noexcept : key(other.key + 1), link(other.link) { ++copied; }\n  Entry& operator=(const Entry&) noexcept = default;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry source(4);\n  source.link = &source.key;\n  std::list<Entry> rows;\n  rows.push_front(source);\n  if (rows.size() != 1 || rows.front().key != 5 || rows.front().link != &source.key ||\n      *rows.front().link != 4 || copied != 1 || destroyed)\n    return 1;\n  rows.clear();\n  return destroyed != 1;\n}\n",
+      "source_sha256": "2e112fe496d9d669b78329664318a5f20e80c3124ad29d61578c3fb81019f288",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-copy-without-default-emplace-after",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copied;\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry& other) noexcept : key(other.key + 1), link(other.link) { ++copied; }\n  Entry& operator=(const Entry&) noexcept = default;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry source(8);\n  source.link = &source.key;\n  const Entry& from = source;\n  std::forward_list<Entry> rows;\n  auto node = rows.emplace_after(rows.before_begin(), from);\n  if (node == rows.end() || &*node != &rows.front() || node->key != 9 ||\n      node->link != &source.key || copied != 1 || destroyed)\n    return 1;\n  rows.pop_front();\n  return !rows.empty() || destroyed != 1;\n}\n",
+      "source_sha256": "feb5c56c11c54595f02cc7222e7b5aeebddbef766048964c02a972234bf09ed1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-copy-without-default-owner-copy",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\nint copied;\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry& other) noexcept : key(other.key + 1), link(other.link) { ++copied; }\n  Entry& operator=(const Entry&) noexcept = default;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry source(4);\n  source.link = &source.key;\n  std::list<Entry> first;\n  first.push_back(source);\n  {\n    std::list<Entry> second(first);\n    if (second.size() != 1 || &second.front() == &first.front() ||\n        first.front().key != 5 || second.front().key != 6 ||\n        second.front().link != &source.key || copied != 2 || destroyed)\n      return 1;\n  }\n  return destroyed != 1;\n}\n",
+      "source_sha256": "1bae8c404ff942ede510c942496eb11c4eeb84672c484f124b6f722b0487b60c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-copy-without-default-counted-assignment",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\nint copied;\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry& other) noexcept : key(other.key + 1), link(other.link) { ++copied; }\n  Entry& operator=(const Entry&) noexcept = default;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry source(6);\n  source.link = &source.key;\n  std::forward_list<Entry> rows;\n  rows.assign(2, source);\n  if (copied != 2 || destroyed || rows.empty() || rows.front().key != 7)\n    return 1;\n  source.key = 12;\n  rows.assign(1, source);\n  if (copied != 2 || destroyed != 1 || rows.empty() || rows.front().key != 12 ||\n      rows.front().link != &source.key || *rows.front().link != 12)\n    return 2;\n  rows.clear();\n  return !rows.empty() || destroyed != 2;\n}\n",
+      "source_sha256": "064525896f8b872e435dd973bef3f91572011e06a6087ac0b8a7de875182c86e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-copy-without-default-rejects-potentially-throwing-copy",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\nint copied;\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry& other) noexcept(false) : key(other.key + 1), link(other.link) { ++copied; }\n  Entry& operator=(const Entry&) noexcept = default;\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry source(3);\n  std::list<Entry> rows;\n  rows.push_back(source);\n  return rows.front().key;\n}\n",
+      "source_sha256": "6433a2c679cf2ae84d7c1ff1d039eb6de840f2fa2036b26be1346acc59b952ba",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "forward-list-copy-without-default-rejects-potentially-throwing-assignment",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\nint copied;\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry& other) noexcept : key(other.key + 1), link(other.link) { ++copied; }\n  Entry& operator=(const Entry& other) noexcept(false) {\n    key = other.key;\n    link = other.link;\n    return *this;\n  }\n  ~Entry() noexcept { ++destroyed; }\n};\nint main() {\n  Entry source(3);\n  std::forward_list<Entry> rows;\n  rows.assign(2, source);\n  return rows.front().key;\n}\n",
+      "source_sha256": "bf14708dbde9bdd8270ef0da60ad24e501b06808aa2222b5f4429a35d1320020",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListCopyWithoutDefaultLvaluePushRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCopyWithoutDefaultEmplaceAfterRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListCopyWithoutDefaultOwnerCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListCopyWithoutDefaultCountedAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListCopyWithoutDefaultRejectsPotentiallyThrowingCopyRejected",
+    "TranslateTest.CoreV2ForwardListCopyWithoutDefaultRejectsPotentiallyThrowingAssignmentRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9750,
+  "current_python_registry_tests": 444,
+  "registered_source_sha256": "951dba4f993ee621d26de3bdecb0c4b622553782ad1584d06cfb08aec7d9a5b9",
+  "maintained_original_sha256": "ba81e441daf77fdd6e2bbd023d16280d174da9d605da41ac4773a2daa9c16370",
+  "previous_registered_source_sha256": "ab174c48f2ee972051bfced9dcc7caae702a50461af9031917dc780540fc8e17",
+  "restorer_sha256": "03ca1befff21aff9fb2fcb0202c635dbf9288f8c02b3929fcc3499ea1623f07a",
+  "extractor_sha256": "bcf3e17b40ccdf5616b7266ba57a0f9357b92e6af7443c25066198a06b6e1250",
+  "source_proof_sha256": "96cc93432e1208a18e381707d342949544ef107441d56c6628cd93da566cbd79",
+  "original750_proof_sha256": "47be429fe4ca8d9d1dda0daeb0cd9f4914c633917ad8d4a7812523b56b6e5d12",
+  "native_reference_proofs": {
+    "linked-list-copyable-without-default": "a8ac9809101fd533da3a6fd5e3d74530eddf573024c9bac6e5b56aba75161dc1"
+  },
+  "native_reference_sources": {
+    "list-copy-without-default-lvalue-push": "2e112fe496d9d669b78329664318a5f20e80c3124ad29d61578c3fb81019f288",
+    "forward-list-copy-without-default-emplace-after": "feb5c56c11c54595f02cc7222e7b5aeebddbef766048964c02a972234bf09ed1",
+    "list-copy-without-default-owner-copy": "1bae8c404ff942ede510c942496eb11c4eeb84672c484f124b6f722b0487b60c",
+    "forward-list-copy-without-default-counted-assignment": "064525896f8b872e435dd973bef3f91572011e06a6087ac0b8a7de875182c86e"
+  },
+  "native_reference_authentication_sha256": "4ddec512f90df95668b4001193ba7cff14bf18f555efbc508366976a15b4932a"
+}

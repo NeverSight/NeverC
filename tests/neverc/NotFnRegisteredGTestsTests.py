@@ -44,6 +44,41 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.list_and_valarray_repaired_registered = cls.registered
+        cls.list_and_valarray_repaired_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.list_and_valarray_repaired_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.list_and_valarray_repaired_suffix)
+        cls.list_and_valarray_repaired_predecessor = cls.adapter.restore_list_and_valarray_repaired_history(
+            cls.registered, cls.list_and_valarray_repaired_suffix)
+        cls.registered = cls.list_and_valarray_repaired_predecessor
+        cls.copyable_list_without_default_registered = cls.registered
+        cls.copyable_list_without_default_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.copyable_list_without_default_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.copyable_list_without_default_suffix)
+        cls.copyable_list_without_default_predecessor = cls.adapter.restore_copyable_list_without_default_history(
+            cls.registered, cls.copyable_list_without_default_suffix)
+        cls.registered = cls.copyable_list_without_default_predecessor
+        cls.out_of_line_defaulted_list_move_assignment_registered = cls.registered
+        cls.out_of_line_defaulted_list_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.out_of_line_defaulted_list_move_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.out_of_line_defaulted_list_move_assignment_suffix)
+        cls.out_of_line_defaulted_list_move_assignment_predecessor = cls.adapter.restore_out_of_line_defaulted_list_move_assignment_history(
+            cls.registered, cls.out_of_line_defaulted_list_move_assignment_suffix)
+        cls.registered = cls.out_of_line_defaulted_list_move_assignment_predecessor
+        cls.out_of_line_defaulted_list_copy_registered = cls.registered
+        cls.out_of_line_defaulted_list_copy_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.out_of_line_defaulted_list_copy_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.out_of_line_defaulted_list_copy_suffix)
+        cls.out_of_line_defaulted_list_copy_predecessor = cls.adapter.restore_out_of_line_defaulted_list_copy_history(
+            cls.registered, cls.out_of_line_defaulted_list_copy_suffix)
+        cls.registered = cls.out_of_line_defaulted_list_copy_predecessor
+        cls.out_of_line_defaulted_list_move_registered = cls.registered
+        cls.out_of_line_defaulted_list_move_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.out_of_line_defaulted_list_move_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.out_of_line_defaulted_list_move_suffix)
+        cls.out_of_line_defaulted_list_move_predecessor = cls.adapter.restore_out_of_line_defaulted_list_move_history(
+            cls.registered, cls.out_of_line_defaulted_list_move_suffix)
+        cls.registered = cls.out_of_line_defaulted_list_move_predecessor
         cls.trivial_defaulted_list_move_registered = cls.registered
         cls.trivial_defaulted_list_move_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.trivial_defaulted_list_move_maintained = cls.adapter.restore_original_gtests(
@@ -5400,6 +5435,81 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.trivial_defaulted_list_move_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9726)
+
+
+    def test_out_of_line_defaulted_list_move_preserves_previous_source(self):
+        self.assertEqual(self.out_of_line_defaulted_list_move_maintained + self.out_of_line_defaulted_list_move_suffix,
+                         self.out_of_line_defaulted_list_move_registered)
+        self.assertEqual(self.adapter.restore_out_of_line_defaulted_list_move_history(
+            self.out_of_line_defaulted_list_move_registered, self.out_of_line_defaulted_list_move_suffix),
+            self.out_of_line_defaulted_list_move_predecessor)
+
+    def test_out_of_line_defaulted_list_move_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListOutOfLineDefaultedMoveRvaluePushRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveWithoutDefaultConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineDefaultedMovePreservesArrayAndPointerRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveOwnerTransfersNodeRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineMoveGuardPotentiallyThrowingMoveRejected', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveGuardPotentiallyThrowingDestructorRejected']
+        extractor = module('extract_out_of_line_defaulted_list_move_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.out_of_line_defaulted_list_move_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9732)
+
+
+    def test_out_of_line_defaulted_list_copy_preserves_previous_source(self):
+        self.assertEqual(self.out_of_line_defaulted_list_copy_maintained + self.out_of_line_defaulted_list_copy_suffix,
+                         self.out_of_line_defaulted_list_copy_registered)
+        self.assertEqual(self.adapter.restore_out_of_line_defaulted_list_copy_history(
+            self.out_of_line_defaulted_list_copy_registered, self.out_of_line_defaulted_list_copy_suffix),
+            self.out_of_line_defaulted_list_copy_predecessor)
+
+    def test_out_of_line_defaulted_list_copy_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListOutOfLineDefaultedCopyLvaluePushRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedCopyEmplacementKeepsArrayAndPointerRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineDefaultedCopyOwnerConstructsNewNodesRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedCopyCountAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineCopyGuardPotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedCopyGuardPotentiallyThrowingDestructorRejected']
+        extractor = module('extract_out_of_line_defaulted_list_copy_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.out_of_line_defaulted_list_copy_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9738)
+
+
+    def test_out_of_line_defaulted_list_move_assignment_preserves_previous_source(self):
+        self.assertEqual(self.out_of_line_defaulted_list_move_assignment_maintained + self.out_of_line_defaulted_list_move_assignment_suffix,
+                         self.out_of_line_defaulted_list_move_assignment_registered)
+        self.assertEqual(self.adapter.restore_out_of_line_defaulted_list_move_assignment_history(
+            self.out_of_line_defaulted_list_move_assignment_registered, self.out_of_line_defaulted_list_move_assignment_suffix),
+            self.out_of_line_defaulted_list_move_assignment_predecessor)
+
+    def test_out_of_line_defaulted_list_move_assignment_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentLvalueElementRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentArrayRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineDefaultedMoveAssignmentWithCountedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentOwnerTransferRunAtBothOptimizations', 'TranslateTest.CoreV2ListOutOfLineMoveAssignmentGuardPotentiallyThrowingAssignmentRejected', 'TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveAssignmentGuardPotentiallyThrowingDestructorRejected']
+        extractor = module('extract_out_of_line_defaulted_list_move_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.out_of_line_defaulted_list_move_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9744)
+
+
+    def test_copyable_list_without_default_preserves_previous_source(self):
+        self.assertEqual(self.copyable_list_without_default_maintained + self.copyable_list_without_default_suffix,
+                         self.copyable_list_without_default_registered)
+        self.assertEqual(self.adapter.restore_copyable_list_without_default_history(
+            self.copyable_list_without_default_registered, self.copyable_list_without_default_suffix),
+            self.copyable_list_without_default_predecessor)
+
+    def test_copyable_list_without_default_extracts_six_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListCopyWithoutDefaultLvaluePushRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCopyWithoutDefaultEmplaceAfterRunAtBothOptimizations', 'TranslateTest.CoreV2ListCopyWithoutDefaultOwnerCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCopyWithoutDefaultCountedAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ListCopyWithoutDefaultRejectsPotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ForwardListCopyWithoutDefaultRejectsPotentiallyThrowingAssignmentRejected']
+        extractor = module('extract_copyable_list_without_default_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.copyable_list_without_default_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9750)
+
+
+    def test_list_and_valarray_repaired_preserves_previous_source(self):
+        self.assertEqual(self.list_and_valarray_repaired_maintained + self.list_and_valarray_repaired_suffix,
+                         self.list_and_valarray_repaired_registered)
+        self.assertEqual(self.adapter.restore_list_and_valarray_repaired_history(
+            self.list_and_valarray_repaired_registered, self.list_and_valarray_repaired_suffix),
+            self.list_and_valarray_repaired_predecessor)
+
+    def test_list_and_valarray_repaired_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ListSelectedCountAssignmentWithoutDefaultConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListSelectedPointerAssignmentWithoutDefaultConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ListSelectedOwnerAssignmentWithoutDefaultConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListSelectedCountAssignmentWithoutDefaultConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2ListDefaultlessImplicitCopyAndCountedAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListDefaultlessExplicitTrivialCopyAndRangeAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ListDefaultlessCoexistingCopyAndMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListDefaultlessCoexistingCopyAndOwnerMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPointerCountReadsSelectedArrayAfterAllocationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayInitializerListEvaluatesElementsInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayInitializerListCopiesANamedViewRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptyPointerCountAndInitializerListRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCompoundAssignmentSyntaxSequencesRhsFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarFillAssignmentRetainsStorageAndSequencingRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayInitializerAssignmentReusesAndReplacesStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayInitializerAssignmentEvaluatesElementsBeforeOperatorReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarArithmeticCompoundAssignmentsRetainStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarBitwiseCompoundAssignmentsPreserveLiveAliasRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOtherScalarCompoundAssignmentsSequenceOperandAndReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarCompoundAssignmentSignedQuotientRemainderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableEndpointsPreserveElementIdentityRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstEndpointsComposeWithPointerAccumulateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptyEndpointsCompareEqualRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEndpointsEvaluateTheOwnerOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExtremaMixedSignedRepeatedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExtremaSingletonAndNegativeRangeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExtremaObserveConstViewAndWriteThroughPointerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExtremaEvaluatePointerReceiverOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarShiftsPreserveTheSignBitRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarShiftsReloadTheLiveCountReferenceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarShiftsSequenceTheOperatorAndExplicitCallRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarShiftsEvaluateOperandsForEmptyStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCshiftReducesPositiveAndNegativeOffsetsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCshiftHandlesEmptyAndSingletonInputsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCshiftEvaluatesReceiverBeforeOffsetOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCshiftMoveAssignmentPreservesIndependentStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftZeroPadsBothDirectionsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftHandlesEmptyExactAndExcessOffsetsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftEvaluatesReceiverBeforeOffsetOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftZeroOffsetUsesIndependentStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayApplyValueCallbackTraversesInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayApplyReferenceCallbackReceivesLiveElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayApplyEvaluatesReceiverAndCallbackBeforeEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayApplyResultHasIndependentStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayArrayCompoundAssignArithmeticRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayArrayCompoundAssignShiftsAndBitwiseRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayArrayCompoundAssignSequencesTheOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayArrayCompoundAssignHandlesSelfAndEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaterializesPositiveAndNegativeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaterializesComplementInSignedWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryEvaluatesAnEmptyReceiverOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaterializesIndependentStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryAssignResizesAndReturnsOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryAssignUsesCurrentElementsOnSelfAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryAssignSequencesOperatorAndMemberSyntaxRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryAssignClearsNonemptyOwnerFromEmptyExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceMaterializesStridedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceMaterializesIndependentStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceMaterializesEmptySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceCapturesReceiverBeforeIndexOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceFillMutatesOnlyStridedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceFillBindsBeforeSelectionAndReadsLiveScalarRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceFillHandlesEmptySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceFillEvaluatesADynamicCountOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceAssignArrayWritesInStrideOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceAssignArrayBindsBeforeSelectingElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceAssignArrayHandlesEmptySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceAssignArrayKeepsTemporaryThroughAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundArrayArithmeticRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundArrayShiftsAndBitwiseRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundArrayBindsBeforeSelectingElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundArrayHandlesEmptySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceAssignResizesAndReturnsOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceAssignSequencesBothSyntaxesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceAssignKeepsMatchingStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceAssignClearsOwnerFromEmptySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceConstructsIndependentStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceConstructsFromOrderedSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceConstructionReadsElementsAfterAllocatingRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceConstructsEmptyStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceOwnerAssignsStridedElementsInPlaceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceOwnerEvaluatesOperatorSourceFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceOwnerEvaluatesMemberReceiverFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMutableSliceOwnerPreservesEmptyStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ListSelectedAssignmentWithoutDefaultRejectsPotentiallyThrowingCopyRejected', 'TranslateTest.CoreV2ForwardListSelectedAssignmentWithoutDefaultRejectsPotentiallyThrowingAssignmentRejected', 'TranslateTest.CoreV2ListDefaultlessCopyRejectsNonconstOnlyCopyRejected', 'TranslateTest.CoreV2ForwardListDefaultlessCopyRejectsPotentiallyThrowingMoveAssignmentRejected', 'TranslateTest.CoreV2ValarrayPointerCountRejectsUnboundedSizeRejected', 'TranslateTest.CoreV2ValarrayInitializerListRejectsSourceReplacedLoopTokenRejected', 'TranslateTest.CoreV2ValarrayScalarFillAssignmentRejectsSourceReplacedFillRejected', 'TranslateTest.CoreV2ValarrayInitializerAssignmentRejectsSourceReplacedRangeRejected', 'TranslateTest.CoreV2ValarrayScalarCompoundAssignRejectsSourceReplacedLoopVariableRejected', 'TranslateTest.CoreV2ValarrayScalarCompoundAssignRejectsSourceReplacedStorageRejected', 'TranslateTest.CoreV2ValarrayBeginRejectsSourceReplacedDeclarationRejected', 'TranslateTest.CoreV2ValarrayEndRejectsSourceReplacedStorageRejected', 'TranslateTest.CoreV2ValarrayMinRejectsSourceSpelledSelectedAlgorithmRejected', 'TranslateTest.CoreV2ValarrayMaxRejectsSourceSpelledComparatorRejected', 'TranslateTest.CoreV2ValarrayScalarLeftShiftRejectsSourceSpelledLimitRejected', 'TranslateTest.CoreV2ValarrayScalarRightShiftRejectsSourceSpelledStartRejected', 'TranslateTest.CoreV2ValarrayCshiftRejectsSourceSpelledMethodRejected', 'TranslateTest.CoreV2ValarrayCshiftRejectsSourceSpelledEndpointRejected', 'TranslateTest.CoreV2ValarrayShiftRejectsSourceSpelledMethodRejected', 'TranslateTest.CoreV2ValarrayShiftRejectsSourceSpelledCopyLimitRejected', 'TranslateTest.CoreV2ValarrayApplyRejectsSourceSpelledMethodRejected', 'TranslateTest.CoreV2ValarrayApplyRejectsSourceSpelledCallbackRejected', 'TranslateTest.CoreV2ValarrayArrayCompoundAssignRejectsSourceSpelledHelperRejected', 'TranslateTest.CoreV2ValarrayArrayCompoundAssignRejectsLazySliceExpressionRejected', 'TranslateTest.CoreV2ValarrayUnaryRejectsSourceSpelledExpressionMemberRejected', 'TranslateTest.CoreV2ValarrayUnaryRejectsEscapingLazyResultRejected', 'TranslateTest.CoreV2ValarrayUnaryAssignRejectsEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayUnaryAssignRejectsSourceSpelledProxyMemberRejected', 'TranslateTest.CoreV2ValarrayConstSliceRejectsSourceSpelledStorageRejected', 'TranslateTest.CoreV2ValarrayConstSliceRejectsStoredLazyObjectRejected', 'TranslateTest.CoreV2ValarraySliceFillRejectsSavedProxyRejected', 'TranslateTest.CoreV2ValarraySliceFillRejectsSourceSpelledPointerFieldRejected', 'TranslateTest.CoreV2ValarraySliceAssignArrayRejectsSavedProxyRejected', 'TranslateTest.CoreV2ValarraySliceAssignArrayRejectsUnmaterializedExpressionRejected', 'TranslateTest.CoreV2ValarraySliceCompoundArrayRejectsSavedProxyRejected', 'TranslateTest.CoreV2ValarraySliceCompoundArrayRejectsLazyOperandRejected', 'TranslateTest.CoreV2ValarrayConstSliceAssignRejectsEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayConstSliceAssignRejectsSourceSpelledStorageRejected', 'TranslateTest.CoreV2ValarrayMutableSliceConstructionRejectsSavedProxyRejected', 'TranslateTest.CoreV2ValarrayMutableSliceConstructionRejectsSourceSpelledStorageRejected', 'TranslateTest.CoreV2ValarrayMutableSliceOwnerRejectsSavedProxyRejected', 'TranslateTest.CoreV2ValarrayMutableSliceOwnerRejectsSourceSpelledStorageRejected']
+        extractor = module('extract_list_and_valarray_repaired_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.list_and_valarray_repaired_maintained, selected)
+        self.assertEqual(report['selected_count'], 126)
+        self.assertEqual(report['original_test_names'], 9876)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
