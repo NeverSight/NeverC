@@ -54277,7 +54277,8 @@ bool valarrayExpressionFields(const State &S, const SourceManager &SM,
 }
 
 bool valarrayExpressionTemplateSelection(const State &S, const SourceManager &SM,
-    const FunctionDecl *Function, QualType Array, unsigned ArrayArguments, const ASTContext &Context) {
+    const FunctionDecl *Function, ArrayRef<QualType> Operands, const ASTContext &Context) {
+  const auto ArrayArguments = static_cast<unsigned>(Operands.size());
   const auto *Primary = Function->getPrimaryTemplate();
   const auto *Parameters = Primary ? Primary->getTemplateParameters() : nullptr;
   const auto *Arguments = Function->getTemplateSpecializationArgs();
@@ -54304,7 +54305,7 @@ bool valarrayExpressionTemplateSelection(const State &S, const SourceManager &SM
   for (unsigned I = 0; I != ArrayArguments; ++I) {
     const auto &Argument = Arguments->get(I);
     if (Argument.getKind() != TemplateArgument::Type ||
-        !Context.hasSameType(Argument.getAsType(), Array))
+        !Context.hasSameType(Argument.getAsType(), Operands[I]))
       return false;
   }
   return true;
@@ -54319,11 +54320,13 @@ bool valarrayBorrowedOperand(const Expr *Input, const ASTContext &Context) {
 struct ValarrayBinaryOperand {
   const CXXOperatorCallExpr *Call;
   const ClassTemplateSpecializationDecl *Proxy;
+  std::vector<const CXXOperatorCallExpr *> NestedOperands;
 };
 
 std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const CXXRecordDecl *Owner,
-    const ASTContext &Context) {
+    const ASTContext &Context, unsigned Depth = 0) {
+  if (Depth == 64) return std::nullopt;
   const auto *Operator = Input ? dyn_cast<CXXOperatorCallExpr>(Input->IgnoreParenImpCasts()) : nullptr;
   if (!Operator || Operator->getNumArgs() != 2 || !Operator->isPRValue() ||
       !S.owns(SM, Operator->getExprLoc()))
@@ -54358,21 +54361,38 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       Context.hasSameType(Function->getParamDecl(1)->getType(), ScalarReference)};
   if (Scalar[0] && Scalar[1]) return std::nullopt;
 
-  const unsigned ArrayArguments = (Scalar[0] || Scalar[1]) ? 1 : 2;
-  if (!valarrayExpressionTemplateSelection(S, SM, Function, Array, ArrayArguments, Context))
-    return std::nullopt;
+  llvm::SmallVector<QualType, 2> Operands;
+  QualType OperandTypes[2], FieldTypes[2];
+  std::vector<const CXXOperatorCallExpr *> Nested;
   for (unsigned I = 0; I != 2; ++I) {
     const auto *Value = Operator->getArg(I);
     if (Scalar[I]) {
       if (!Value->isGLValue() || Value->getType().isVolatileQualified() ||
           !Context.hasSameUnqualifiedType(Value->getType(), Context.IntTy))
         return std::nullopt;
-    } else if (!Context.hasSameType(Function->getParamDecl(I)->getType(), Reference) ||
-               !valarrayBorrowedOperand(Value, Context) ||
-               !Context.hasSameType(Value->getType(), Array.withConst())) {
-      return std::nullopt;
+      continue;
     }
+    if (Context.hasSameType(Value->getType(), Array.withConst())) {
+      if (!valarrayBorrowedOperand(Value, Context)) return std::nullopt;
+      OperandTypes[I] = Array;
+      FieldTypes[I] = Reference;
+    } else {
+      const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Value->IgnoreParens());
+      if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
+      const auto Child = valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Owner, Context, Depth + 1);
+      if (!Child || !Child->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
+      OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Child->Proxy);
+      Nested.push_back(Child->Call);
+      Nested.insert(Nested.end(), Child->NestedOperands.begin(), Child->NestedOperands.end());
+    }
+    if (!Context.hasSameType(Value->getType(), OperandTypes[I].withConst()) ||
+        !Context.hasSameType(Function->getParamDecl(I)->getType(),
+                             Context.getLValueReferenceType(OperandTypes[I].withConst())))
+      return std::nullopt;
+    Operands.push_back(OperandTypes[I]);
   }
+  if (!valarrayExpressionTemplateSelection(S, SM, Function, Operands, Context))
+    return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1);
   if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor())
@@ -54395,13 +54415,13 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   // The selected partial specializations borrow each array. A scalar slot
   // owns a trivial wrapper whose reference still borrows the original int.
   const StringRef Fields[] = {"__op_", "__a0_", "__a1_"};
-  QualType Expected[] = {Action.getAsType(), Reference, Reference};
+  QualType Expected[] = {Action.getAsType(), FieldTypes[0], FieldTypes[1]};
   for (unsigned I = 0; I != 2; ++I) {
     const auto &Argument = Node->getTemplateArgs().get(I + 1);
     if (Argument.getKind() != TemplateArgument::Type) return std::nullopt;
     const auto Type = Argument.getAsType();
     if (!Scalar[I]) {
-      if (!Context.hasSameType(Type, Array)) return std::nullopt;
+      if (!Context.hasSameType(Type, OperandTypes[I])) return std::nullopt;
       continue;
     }
     const auto *Wrapper = valarrayExpressionRecord(S, SM, Type, "__scalar_expr", "valarray", 1);
@@ -54418,7 +54438,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   if (!valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Expected, Context) ||
       !valarraySourceGraph(S, SM, Function, Context))
     return std::nullopt;
-  return ValarrayBinaryOperand{Operator, Proxy};
+  return ValarrayBinaryOperand{Operator, Proxy, std::move(Nested)};
 }
 
 std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
@@ -54433,7 +54453,8 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
       !valarraySourceGraph(S, SM, Conversion, Context))
     return std::nullopt;
   return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryMaterialization,
-                            Binary->Call->getArg(0), nullptr, 0, Binary->Call->getDirectCallee(), Binary->Call};
+                            Binary->Call->getArg(0), nullptr, 0, Binary->Call->getDirectCallee(),
+                            Binary->Call, nullptr, Binary->NestedOperands};
 }
 
 const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager &SM,
@@ -54480,7 +54501,7 @@ struct ValarrayAbsOperand {
   const Expr *Input;
   const ClassTemplateSpecializationDecl *Proxy;
   const FunctionDecl *Scalar;
-  const CXXOperatorCallExpr *Binary;
+  std::optional<ValarrayBinaryOperand> Binary;
 };
 
 std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
@@ -54500,7 +54521,7 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
 
   const auto *Input = Application->getArg(0);
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
-  const auto Binary = fullExpressionTemporary(Temporary, Context)
+  auto Binary = fullExpressionTemporary(Temporary, Context)
       ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Owner, Context) : std::nullopt;
   if (Binary && !Binary->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
   const auto Operand = Context.getRecordType(Binary ? Binary->Proxy : Owner);
@@ -54508,7 +54529,7 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
   if ((!Binary && !valarrayBorrowedOperand(Input, Context)) ||
       !Context.hasSameType(Input->getType(), Operand.withConst()) ||
       !Context.hasSameType(Function->getParamDecl(0)->getType(), Reference) ||
-      !valarrayExpressionTemplateSelection(S, SM, Function, Operand, 1, Context))
+      !valarrayExpressionTemplateSelection(S, SM, Function, {Operand}, Context))
     return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Application->getType(), "__val_expr", "valarray", 1);
@@ -54536,7 +54557,7 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
   const auto *Scalar = valarrayIntegerAbsTarget(S, SM, Operation->getDefinition(), Context);
   if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar))
     return std::nullopt;
-  return ValarrayAbsOperand{Function, Input, Proxy, Scalar, Binary ? Binary->Call : nullptr};
+  return ValarrayAbsOperand{Function, Input, Proxy, Scalar, std::move(Binary)};
 }
 
 std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
@@ -54552,7 +54573,8 @@ std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
     return std::nullopt;
   if (Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryMaterialization,
-                              Abs->Binary->getArg(0), nullptr, 0, Abs->Binary->getDirectCallee(), Abs->Binary};
+                              Abs->Binary->Call->getArg(0), nullptr, 0, Abs->Binary->Call->getDirectCallee(),
+                              Abs->Binary->Call, nullptr, Abs->Binary->NestedOperands};
   return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsMaterialization, Abs->Input,
                             nullptr, 0, Abs->Function};
 }
@@ -54805,7 +54827,8 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     return std::nullopt;
   if (Abs && Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryAssignment, Receiver,
-                              Method, Offset, Abs->Binary->getDirectCallee(), Abs->Binary};
+                              Method, Offset, Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call,
+                              nullptr, Abs->Binary->NestedOperands};
   if (Abs)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsAssignment, Receiver, Method, Offset,
                               Abs->Function, Abs->Input};
@@ -54814,10 +54837,19 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
                               Unary->Method, Offset, nullptr, Unary->Input};
   if (Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryAssignment, Receiver,
-                              Method, Offset, Binary->Call->getDirectCallee(), Binary->Call};
+                              Method, Offset, Binary->Call->getDirectCallee(), Binary->Call,
+                              nullptr, Binary->NestedOperands};
   return UtilityValarrayCall{UtilityValarrayScalarOperation::ConstSliceAssignment, Receiver,
                             Method, Offset, nullptr, Slice->Source, Slice->Slice};
 }
+}
+
+const CXXOperatorCallExpr *UtilityValarrayCall::nestedOperand(const Expr *Input) const {
+  if (NestedOperands.empty()) return nullptr;
+  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
+  if (!Temporary) return nullptr;
+  const auto *Child = dyn_cast<CXXOperatorCallExpr>(Temporary->getSubExpr()->IgnoreParenImpCasts());
+  return llvm::is_contained(NestedOperands, Child) ? Child : nullptr;
 }
 
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(

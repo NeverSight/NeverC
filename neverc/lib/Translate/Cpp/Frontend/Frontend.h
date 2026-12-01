@@ -28,6 +28,7 @@ class ArrayInitLoopExpr;
 class ArrayInitIndexExpr;
 class CastExpr;
 class CXXConstructExpr;
+class CXXOperatorCallExpr;
 class CXXStaticCastExpr;
 class StaticAssertDecl;
 class CXXInheritedCtorInitExpr;
@@ -4172,6 +4173,9 @@ struct UtilityValarrayCall {
   const clang::FunctionDecl *Function = nullptr;
   const clang::Expr *ExpressionInput = nullptr;
   const clang::CXXConstructExpr *Slice = nullptr;
+  std::vector<const clang::CXXOperatorCallExpr *> NestedOperands{};
+
+  const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
 };
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;

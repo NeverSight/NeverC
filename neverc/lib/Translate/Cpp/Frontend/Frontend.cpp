@@ -28742,10 +28742,17 @@ public:
         Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment) {
-      const auto *Binary = cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
-      for (const auto *Operand : Binary->arguments())
-        if (!TraverseStmt(const_cast<Expr *>(Operand))) return false;
-      return true;
+      auto TraverseOperands = [&](auto &&Self, const CXXOperatorCallExpr *Binary) -> bool {
+        for (const auto *Operand : Binary->arguments()) {
+          if (const auto *Child = Proof.nestedOperand(Operand)) {
+            if (!Self(Self, Child)) return false;
+          } else if (!TraverseStmt(const_cast<Expr *>(Operand))) {
+            return false;
+          }
+        }
+        return true;
+      };
+      return TraverseOperands(TraverseOperands, cast<CXXOperatorCallExpr>(Proof.ExpressionInput));
     }
     if (!TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput))) return false;
     if (Proof.Slice)
