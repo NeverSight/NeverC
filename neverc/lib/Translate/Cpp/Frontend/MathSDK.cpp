@@ -54262,6 +54262,118 @@ std::optional<UtilityValarrayCall> valarrayUnaryMaterialization(
   return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryMaterialization, Unary->Input, Unary->Method};
 }
 
+std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
+  if (!Conversion) return std::nullopt;
+  const auto *Input = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Input->IgnoreParenImpCasts());
+  if (!Operator || Operator->getNumArgs() != 2 || !Operator->isPRValue() ||
+      !S.owns(SM, Operator->getExprLoc()))
+    return std::nullopt;
+  const auto *Function = Operator->getDirectCallee();
+  if (!Function || isa<CXXMethodDecl>(Function) || !valarrayStandardNamespace(Function->getDeclContext()) ||
+      Function->getNumParams() != 2 ||
+      Function->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+      !Context.hasSameType(Function->getReturnType(), Operator->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Function))
+    return std::nullopt;
+
+  StringRef Functor, Header = "__functional/operations.h";
+  switch (Operator->getOperator()) {
+  case OO_Plus: Functor = "plus"; break;
+  case OO_Minus: Functor = "minus"; break;
+  case OO_Star: Functor = "multiplies"; break;
+  case OO_Slash: Functor = "divides"; break;
+  case OO_Percent: Functor = "modulus"; break;
+  case OO_Amp: Functor = "bit_and"; break;
+  case OO_Pipe: Functor = "bit_or"; break;
+  case OO_Caret: Functor = "bit_xor"; break;
+  case OO_LessLess: Functor = "__bit_shift_left"; Header = "valarray"; break;
+  case OO_GreaterGreater: Functor = "__bit_shift_right"; Header = "valarray"; break;
+  default: return std::nullopt;
+  }
+  const auto Result = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Result) return std::nullopt;
+  const auto Array = Context.getRecordType(Result->Record);
+  const auto Reference = Context.getLValueReferenceType(Array.withConst());
+  const unsigned ArrayArguments = 2;
+  const auto *Primary = Function->getPrimaryTemplate();
+  const auto *Parameters = Primary ? Primary->getTemplateParameters() : nullptr;
+  const auto *Arguments = Function->getTemplateSpecializationArgs();
+  if (!Parameters || Parameters->size() != ArrayArguments + 1 ||
+      !Arguments || Arguments->size() != Parameters->size())
+    return std::nullopt;
+  const auto *Gate = dyn_cast<NonTypeTemplateParmDecl>(Parameters->getParam(ArrayArguments));
+  if (!Gate || Gate->isParameterPack() || !Gate->hasDefaultArgument() ||
+      !Gate->getType()->isDependentType() || !valarrayPinned(S, SM, Gate))
+    return std::nullopt;
+  // The selected overload retains the defaulted int argument of __enable_if_t.
+  const auto &Default = Gate->getDefaultArgument().getArgument();
+  const auto *Zero = Default.getKind() == TemplateArgument::Expression
+      ? dyn_cast<IntegerLiteral>(Default.getAsExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto Origin = Zero ? S.sdkFile(SM, Zero->getLocation()) : std::nullopt;
+  const auto &Enabled = Arguments->get(ArrayArguments);
+  if (!Zero || !Origin || Origin->Root != "libcxx" || Origin->Path != "valarray" ||
+      Zero->getLocation().isMacroID() || !Zero->getValue().isZero() ||
+      !Context.hasSameType(Zero->getType(), Context.IntTy) ||
+      Enabled.getKind() != TemplateArgument::Integral ||
+      !Context.hasSameType(Enabled.getIntegralType(), Context.IntTy) ||
+      !Enabled.getAsIntegral().isZero())
+    return std::nullopt;
+  for (unsigned I = 0; I != ArrayArguments; ++I) {
+    const auto &Argument = Arguments->get(I);
+    if (Argument.getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Argument.getAsType(), Array) ||
+        !Context.hasSameType(Function->getParamDecl(I)->getType(), Reference) ||
+        !Operator->getArg(I)->isLValue() ||
+        !Context.hasSameType(Operator->getArg(I)->getType(), Array.withConst()))
+      return std::nullopt;
+  }
+
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1);
+  if (!Proxy || Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+      !Proxy->getDefinition()->hasTrivialDestructor())
+    return std::nullopt;
+  const auto &Term = Proxy->getTemplateArgs().get(0);
+  const auto *Node = Term.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Term.getAsType(), "_BinaryOp", "valarray", 3) : nullptr;
+  if (!Node || !Node->getDefinition()->hasTrivialDestructor())
+    return std::nullopt;
+  const auto &Action = Node->getTemplateArgs().get(0);
+  const auto *Operation = Action.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Action.getAsType(), Functor, Header, 1) : nullptr;
+  if (!Operation || !Operation->getDefinition()->isEmpty() ||
+      !Operation->getDefinition()->isTriviallyCopyable())
+    return std::nullopt;
+  const auto &Element = Operation->getTemplateArgs().get(0);
+  if (Element.getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Element.getAsType(), Context.IntTy))
+    return std::nullopt;
+  for (unsigned I = 1; I != 3; ++I) {
+    const auto &Argument = Node->getTemplateArgs().get(I);
+    if (Argument.getKind() != TemplateArgument::Type || !Context.hasSameType(Argument.getAsType(), Array))
+      return std::nullopt;
+  }
+
+  // The selected partial specialization stores the array references.
+  // The primary template's value members would require separate lifetimes.
+  static constexpr llvm::StringLiteral Fields[] = {"__op_", "__a0_", "__a1_"};
+  const QualType Expected[] = {Action.getAsType(), Reference, Reference};
+  unsigned Index = 0;
+  for (const auto *Field : Node->getDefinition()->fields()) {
+    if (Index == 3 || Field->getName() != Fields[Index] || Field->isBitField() ||
+        !Context.hasSameType(Field->getType(), Expected[Index]) || !valarrayPinned(S, SM, Field))
+      return std::nullopt;
+    ++Index;
+  }
+  if (Index != 3 || !valarraySourceGraph(S, SM, Function, Context) ||
+      !valarraySourceGraph(S, SM, Conversion, Context))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryMaterialization,
+                            Operator->getArg(0), nullptr, 0, Function, Operator->getArg(1)};
+}
+
 const CXXConstructExpr *valarraySliceConstruction(
     const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context) {
   const auto *Construction = dyn_cast<CXXConstructExpr>(Input->IgnoreParenImpCasts());
@@ -54521,6 +54633,8 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
   if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
   if (const auto Materialized = valarrayUnaryMaterialization(S, SM, Call, Context))
     return Materialized;
+  if (const auto Binary = valarrayBinaryMaterialization(S, SM, Call, Context))
+    return Binary;
   if (const auto Slice = valarraySliceMaterialization(S, SM, Call, Context))
     return Slice;
   if (const auto Fill = valarraySliceAssignment(S, SM, Call, Context))

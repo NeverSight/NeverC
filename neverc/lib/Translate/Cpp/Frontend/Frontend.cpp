@@ -28756,6 +28756,10 @@ public:
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       }
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization)
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
+               TraverseStmt(const_cast<Expr *>(Proof->ExpressionInput));
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
           return false;
