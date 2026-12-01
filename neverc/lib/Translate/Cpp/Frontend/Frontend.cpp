@@ -18715,6 +18715,16 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
       GeneratedMethods.push_back(cast<CXXMethodDecl>(Definition));
     }
   }
+  // The selected expression can live inside the SDK body and is not
+  // reached by walking the original call's arguments.
+  void queueLinkedListRecordOperations(const CXXConstructExpr *Construction,
+                                       const CXXMethodDecl *Assignment, SourceLocation L) {
+    const auto *Constructor = Construction ? Construction->getConstructor() : nullptr;
+    if (defaultedCopyOrMoveConstructor(Constructor))
+      queueGenerated(Constructor, L);
+    if (defaultedAssignment(Assignment))
+      queueGenerated(Assignment, L);
+  }
   bool checkSelectedTemplateCall(const Expr *Expression, const FunctionDecl *Function,
                                   SourceLocation L) {
     if (!(isa<CXXNewExpr>(Expression) ? concreteFunctionTemplate(Function)
@@ -18799,6 +18809,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
         return;
       }
     const CXXConstructorDecl *ArrayElementConstructor = nullptr;
+    const CXXConstructExpr *LinkedListElementConstruction = nullptr;
     std::vector<const CXXConstructExpr *> PairSelectedCopies;
     std::vector<const CXXConstructExpr *> TupleSelectedCopies;
     if (A.S.coreV2() &&
@@ -18819,7 +18830,8 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
          associativeNodeConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityBitsetConstruction(A.S, A.Sources, C, A.Context) ||
-         approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context) ||
+         approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context,
+                                                &LinkedListElementConstruction) ||
          approvedEmptyHashSetConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityUnorderedSetRangeConstruction(A.S, A.Sources, C, A.Context) ||
@@ -18831,7 +18843,8 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
          approvedOrderedSetListConstruction(A.S, A.Sources, C, A.Context) ||
          approvedOrderedSetRangeConstruction(A.S, A.Sources, C, A.Context) ||
          approvedOrderedContainerEmptyConstruction(A.S, A.Sources, C, A.Context) ||
-         approvedUtilityListConstruction(A.S, A.Sources, C, A.Context) ||
+         approvedUtilityListConstruction(A.S, A.Sources, C, A.Context,
+                                                &LinkedListElementConstruction) ||
          (approvedUtilityPriorityQueueConstruction(A.S, A.Sources, C, A.Context) || approvedUtilityDequeConstruction(A.S, A.Sources, C, A.Context)) ||
          approvedUtilityValarrayConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityVectorConstruction(A.S, A.Sources, C, A.Context) ||
@@ -18872,6 +18885,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
       if (ArrayElementConstructor &&
           defaultedCopyOrMoveConstructor(ArrayElementConstructor))
         queueGenerated(ArrayElementConstructor, L);
+      queueLinkedListRecordOperations(LinkedListElementConstruction, nullptr, L);
       for (const auto *Copy : PairSelectedCopies)
         if (!checkUtilitySelectedConstruction(Copy, L))
           return;
@@ -31315,6 +31329,14 @@ public:
               AlgorithmPredicateMethods.emplace(
                   Source->Method->getCanonicalDecl(), L);
           switch (*Operation) {
+          case UtilityOperation::ForwardList:
+            if (const auto List = approvedUtilityForwardListCall(A.S, A.Sources, C, A.Context))
+              queueLinkedListRecordOperations(List->EmplacedRecordConstruction, List->SelectedRecordAssignment, L);
+            break;
+          case UtilityOperation::List:
+            if (const auto List = approvedUtilityListCall(A.S, A.Sources, C, A.Context))
+              queueLinkedListRecordOperations(List->EmplacedRecordConstruction, List->SelectedRecordAssignment, L);
+            break;
           case UtilityOperation::MemoryMakeUnique: {
             const auto Info =
                 approvedUtilityMakeUniqueCall(A.S, A.Sources, C, A.Context);
