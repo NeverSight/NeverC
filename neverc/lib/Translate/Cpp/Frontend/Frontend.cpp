@@ -1134,13 +1134,13 @@ const CallExpr *userConversionCall(const CastExpr *Cast, ASTContext &Context) {
   return Call;
 }
 
-static bool temporaryShape(const MaterializeTemporaryExpr *M, ASTContext &Context) {
+static bool temporaryShape(const MaterializeTemporaryExpr *M, const ASTContext &Context) {
   return M && (!M->getType()->isArrayType() ||
                Context.getAsConstantArrayType(M->getType())) &&
          M->getSubExpr() && M->getSubExpr()->isPRValue() &&
          Context.hasSameUnqualifiedType(M->getType(), M->getSubExpr()->getType());
 }
-bool fullExpressionTemporary(const MaterializeTemporaryExpr *M, ASTContext &Context) {
+bool fullExpressionTemporary(const MaterializeTemporaryExpr *M, const ASTContext &Context) {
   return temporaryShape(M, Context) && M->getStorageDuration() == SD_FullExpression &&
          !M->getExtendingDecl();
 }
@@ -28771,7 +28771,8 @@ public:
         (isa<CXXConversionDecl>(Method) ||
          Method->getOverloadedOperator() == OO_Equal)) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization) {
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization)) {
         // The SDK proxy is consumed by the checked conversion. Its original
         // receiver is still evaluated and checked as an ordinary source expression.
         return WalkUpFromCXXMemberCallExpr(Call) &&
@@ -28787,6 +28788,7 @@ public:
         return true;
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
@@ -28802,6 +28804,7 @@ public:
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))

@@ -4161,7 +4161,7 @@ std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment
 };
 
 struct UtilityValarrayCall {
@@ -4905,7 +4905,7 @@ std::optional<GeneratedArrayAssignment> generatedArrayAssignment(
     clang::ASTContext &Context);
 bool callableMethod(const clang::CXXMethodDecl *Method);
 bool fullExpressionTemporary(const clang::MaterializeTemporaryExpr *Temporary,
-                             clang::ASTContext &Context);
+                             const clang::ASTContext &Context);
 const clang::VarDecl *automaticTemporaryOwner(
     const clang::MaterializeTemporaryExpr *Temporary, clang::ASTContext &Context);
 const clang::Expr *referenceListInitializer(const clang::InitListExpr *List,
