@@ -1394,3 +1394,7 @@ The cumulative and original regressions passed 11,904 and 750 source
 requests across six 64-bit targets. Linux x86-64 passed 2,088 formal
 tests with 1,479 generated C23 programs matching their native C++
 references at each of O0 and O2.
+
+## R19 Integer valarray binary operations
+
+The cumulative and original regressions passed 12,012 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,106 tests with 1,491 generated C23 programs matching their native C++ references at each of O0 and O2.

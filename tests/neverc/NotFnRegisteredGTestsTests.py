@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_binary_and_scalar_registered = cls.registered
+        cls.valarray_binary_and_scalar_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_binary_and_scalar_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_binary_and_scalar_suffix)
+        cls.valarray_binary_and_scalar_predecessor = cls.adapter.restore_valarray_binary_and_scalar_history(
+            cls.registered, cls.valarray_binary_and_scalar_suffix)
+        cls.registered = cls.valarray_binary_and_scalar_predecessor
         cls.list_and_valarray_repaired_registered = cls.registered
         cls.list_and_valarray_repaired_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.list_and_valarray_repaired_maintained = cls.adapter.restore_original_gtests(
@@ -5510,6 +5517,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.list_and_valarray_repaired_maintained, selected)
         self.assertEqual(report['selected_count'], 126)
         self.assertEqual(report['original_test_names'], 9876)
+
+
+    def test_valarray_binary_and_scalar_preserves_previous_source(self):
+        self.assertEqual(self.valarray_binary_and_scalar_maintained + self.valarray_binary_and_scalar_suffix,
+                         self.valarray_binary_and_scalar_registered)
+        self.assertEqual(self.adapter.restore_valarray_binary_and_scalar_history(
+            self.valarray_binary_and_scalar_registered, self.valarray_binary_and_scalar_suffix),
+            self.valarray_binary_and_scalar_predecessor)
+
+    def test_valarray_binary_and_scalar_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBinaryMaterializesIntegerArithmeticRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryMaterializesBitwiseValuesAndSequencesShiftsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryLoadsLiveStorageAfterAllocatingResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryMaterializesEmptyResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarBinaryMaterializesBothOperandOrdersRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarBinarySequencesShiftOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarBinaryLoadsReferentAfterAllocatingResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayScalarBinaryEmptyStillBindsOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryAssignmentKeepsSameSizeAliasesLiveRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryAssignmentResizesAndClearsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryAssignmentSequencesAndSizesAtCaptureRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryAssignmentReadsLiveScalarAndStorageAfterResizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryRejectsSavedExpressionRejected', 'TranslateTest.CoreV2ValarrayBinaryRejectsSourceSpelledOperandStorageRejected', 'TranslateTest.CoreV2ValarrayScalarBinaryRejectsSavedExpressionRejected', 'TranslateTest.CoreV2ValarrayScalarBinaryRejectsSourceSpelledScalarBackingRejected', 'TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsSavedExpressionRejected', 'TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsTemporaryArrayOperandRejected']
+        extractor = module('extract_valarray_binary_and_scalar_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_binary_and_scalar_maintained, selected)
+        self.assertEqual(report['selected_count'], 18)
+        self.assertEqual(report['original_test_names'], 9894)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

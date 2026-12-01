@@ -18929,3 +18929,7 @@ The checked emplacement path can build an immovable element directly in its node
 ## Valarray pointer iterators, extrema, and shifts
 
 Integer valarrays expose mutable and const element pointers through std::begin and std::end. The selected operations cover min, max, scalar shifts in place, and both shifts into independent storage. The checked apply overloads visit each source element in order through a value or const-reference callback. The selected integer compound assignments also accept a second valarray. Immediate unary expressions can initialize an owning integer valarray or assign into an existing one. Checked list operations preserve selected out-of-line defaulted copy and move constructors and element assignments for records without default constructors. Both const and mutable slices can supply values to an owning array. Mutable slices accept scalar and owning-array assignment and all ten checked compound operators on integer arrays.
+
+## Integer valarray binary operations
+
+Immediate arithmetic, bitwise and shift expressions with two integer valarrays or a valarray and integer scalar can initialize or assign an owning valarray. The checked expressions preserve source aliases, reference lifetimes and operand sequencing.
