@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_chained_expressions_registered = cls.registered
+        cls.valarray_chained_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_chained_expressions_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_chained_expressions_suffix)
+        cls.valarray_chained_expressions_predecessor = cls.adapter.restore_valarray_chained_expressions_history(
+            cls.registered, cls.valarray_chained_expressions_suffix)
+        cls.registered = cls.valarray_chained_expressions_predecessor
         cls.valarray_magnitudes_and_temporaries_registered = cls.registered
         cls.valarray_magnitudes_and_temporaries_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_magnitudes_and_temporaries_maintained = cls.adapter.restore_original_gtests(
@@ -5552,6 +5559,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_magnitudes_and_temporaries_maintained, selected)
         self.assertEqual(report['selected_count'], 19)
         self.assertEqual(report['original_test_names'], 9912)
+
+
+    def test_valarray_chained_expressions_preserves_previous_source(self):
+        self.assertEqual(self.valarray_chained_expressions_maintained + self.valarray_chained_expressions_suffix,
+                         self.valarray_chained_expressions_registered)
+        self.assertEqual(self.adapter.restore_valarray_chained_expressions_history(
+            self.valarray_chained_expressions_registered, self.valarray_chained_expressions_suffix),
+            self.valarray_chained_expressions_predecessor)
+
+    def test_valarray_chained_expressions_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayAbsMaterializesABinaryArrayExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsMaterializesMixedBinaryOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsAssignsBinaryExpressionIntoAliasedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsBinaryUsesOneAllocationAndReadsLiveOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaterializesTwoImmediateBinaryOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAssignsAChainWithLiveAliasedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChainedScalarLeftKeepsItsOriginalExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsChainMaterializesOnceAndReadsLiveScalarsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsRejectsASavedBinaryExpressionRejected', 'TranslateTest.CoreV2ValarrayAbsBinaryRejectsSourceSpelledExpressionFieldsRejected', 'TranslateTest.CoreV2ValarrayChainRejectsASavedLeftExpressionRejected', 'TranslateTest.CoreV2ValarrayChainRejectsSourceSpelledRightFieldRejected']
+        extractor = module('extract_valarray_chained_expressions_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_chained_expressions_maintained, selected)
+        self.assertEqual(report['selected_count'], 12)
+        self.assertEqual(report['original_test_names'], 9924)
 
 
 if __name__ == '__main__':

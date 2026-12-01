@@ -429358,6 +429358,292 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayAbsMaterializesABinaryArrayExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-materializes-a-binary-array-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 6, -3}, b{5, 6, -8};
+  std::valarray<int> result = std::abs(a - b);
+  return result.size() != 3 || result[0] != 3 || result[1] != 0 || result[2] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-materializes-a-binary-array-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-materializes-a-binary-array-expression" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsMaterializesMixedBinaryOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-materializes-mixed-binary-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{-3, 0, 8};
+  std::valarray<int> left = std::abs(-5 - input);
+  std::valarray<int> right = std::abs(input * -2);
+  return left.size() != 3 || left[0] != 2 || left[1] != 5 || left[2] != 13 ||
+         right.size() != 3 || right[0] != 6 || right[1] != 0 || right[2] != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-materializes-mixed-binary-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-materializes-mixed-binary-operands" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsAssignsBinaryExpressionIntoAliasedOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-assigns-binary-expression-into-aliased-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> a{-2, 8, 2};
+  const std::valarray<int> b{2, 1, 5};
+  int* first = &a[0];
+  std::valarray<int>& stored = (a = std::abs(a - b));
+  return &stored != &a || &a[0] != first || a.size() != 3 || a[0] != 4 || a[1] != 7 || a[2] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-assigns-binary-expression-into-aliased-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-assigns-binary-expression-into-aliased-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsBinaryUsesOneAllocationAndReadsLiveOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-binary-uses-one-allocation-and-reads-live-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations;
+int* element;
+void* operator new(std::size_t bytes) {
+  if (active) {
+    ++allocations;
+    *element = -31;
+  }
+  return std::malloc(bytes);
+}
+void operator delete(void* storage) noexcept { std::free(storage); }
+void operator delete(void* storage, std::size_t) noexcept { std::free(storage); }
+int main() {
+  std::valarray<int> a{-3, 8};
+  const std::valarray<int> b{2, 3};
+  element = &a[0];
+  active = true;
+  std::valarray<int> result = std::abs(a - b);
+  active = false;
+  return allocations != 1 || result.size() != 2 || result[0] != 33 || result[1] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-binary-uses-one-allocation-and-reads-live-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-binary-uses-one-allocation-and-reads-live-operands" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsRejectsASavedBinaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-abs-rejects-a-saved-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 6}, b{5, 6};
+  const auto binary = a - b;
+  std::valarray<int> result = std::abs(binary);
+  return result[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsBinaryRejectsSourceSpelledExpressionFieldsRejected) {
+  const auto Source = tmpFile("valarray-abs-binary-rejects-source-spelled-expression-fields.cpp");
+  writeFile(Source, R"r19containers(#define __a0_ __a0_
+#include <valarray>
+#undef __a0_
+int main() {
+  const std::valarray<int> a{2, 6}, b{5, 6};
+  std::valarray<int> result = std::abs(a - b);
+  return result[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaterializesTwoImmediateBinaryOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-materializes-two-immediate-binary-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 6, 8}, b{5, 6, 4}, c{1, -4, 3};
+  std::valarray<int> value = (a - b) * (a + c);
+  return value.size() != 3 || value[0] != -9 || value[1] != 0 || value[2] != 44;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-materializes-two-immediate-binary-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-materializes-two-immediate-binary-operands" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAssignsAChainWithLiveAliasedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-assigns-a-chain-with-live-aliased-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> value{-1, 2, 7};
+  int* storage = &value[0];
+  std::valarray<int>& result = (value = (value + 2) * (5 - value));
+  return &result != &value || &value[0] != storage ||
+         value[0] != 6 || value[1] != 12 || value[2] != -18;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-assigns-a-chain-with-live-aliased-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-assigns-a-chain-with-live-aliased-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChainedScalarLeftKeepsItsOriginalExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-chained-scalar-left-keeps-its-original-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+std::valarray<int>& receiver(std::valarray<int>& source, std::valarray<int>& target) {
+  source.resize(4, 4);
+  return target;
+}
+int main() {
+  std::valarray<int> source{2, 5}, target;
+  receiver(source, target) = 12 - (source + 1);
+  return source.size() != 4 || target.size() != 2 || target[0] != 7 || target[1] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-chained-scalar-left-keeps-its-original-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-chained-scalar-left-keeps-its-original-extent" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsChainMaterializesOnceAndReadsLiveScalarsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-chain-materializes-once-and-reads-live-scalars.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations;
+int input = 2;
+void* operator new(std::size_t bytes) {
+  if (active) {
+    ++allocations;
+    input = 9;
+  }
+  return std::malloc(bytes);
+}
+void operator delete(void* storage) noexcept { std::free(storage); }
+void operator delete(void* storage, std::size_t) noexcept { std::free(storage); }
+int main() {
+  const std::valarray<int> a{-3, 8}, b{2, 5};
+  active = true;
+  std::valarray<int> result = std::abs((a - input) * (b + 2));
+  active = false;
+  return allocations != 1 || result.size() != 2 || result[0] != 48 || result[1] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-chain-materializes-once-and-reads-live-scalars.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-chain-materializes-once-and-reads-live-scalars" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChainRejectsASavedLeftExpressionRejected) {
+  const auto Source = tmpFile("valarray-chain-rejects-a-saved-left-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 6}, b{5, 6};
+  const auto saved = a + b;
+  std::valarray<int> value = saved - b;
+  return value[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChainRejectsSourceSpelledRightFieldRejected) {
+  const auto Source = tmpFile("valarray-chain-rejects-source-spelled-right-field.cpp");
+  writeFile(Source, R"r19containers(#define __a1_ __a1_
+#include <valarray>
+#undef __a1_
+int main() {
+  const std::valarray<int> a{2, 6}, b{5, 6};
+  std::valarray<int> value = a - (a + b);
+  return value[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
