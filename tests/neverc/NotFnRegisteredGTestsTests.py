@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_magnitudes_and_temporaries_registered = cls.registered
+        cls.valarray_magnitudes_and_temporaries_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_magnitudes_and_temporaries_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_magnitudes_and_temporaries_suffix)
+        cls.valarray_magnitudes_and_temporaries_predecessor = cls.adapter.restore_valarray_magnitudes_and_temporaries_history(
+            cls.registered, cls.valarray_magnitudes_and_temporaries_suffix)
+        cls.registered = cls.valarray_magnitudes_and_temporaries_predecessor
         cls.valarray_binary_and_scalar_registered = cls.registered
         cls.valarray_binary_and_scalar_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_binary_and_scalar_maintained = cls.adapter.restore_original_gtests(
@@ -5532,6 +5539,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_binary_and_scalar_maintained, selected)
         self.assertEqual(report['selected_count'], 18)
         self.assertEqual(report['original_test_names'], 9894)
+
+
+    def test_valarray_magnitudes_and_temporaries_preserves_previous_source(self):
+        self.assertEqual(self.valarray_magnitudes_and_temporaries_maintained + self.valarray_magnitudes_and_temporaries_suffix,
+                         self.valarray_magnitudes_and_temporaries_registered)
+        self.assertEqual(self.adapter.restore_valarray_magnitudes_and_temporaries_history(
+            self.valarray_magnitudes_and_temporaries_registered, self.valarray_magnitudes_and_temporaries_suffix),
+            self.valarray_magnitudes_and_temporaries_predecessor)
+
+    def test_valarray_magnitudes_and_temporaries_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayAbsMaterializesSignedIntegerMagnitudesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsBindsEmptySourceOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsCopiesLiveElementsAfterAllocationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsKeepsSourceReferenceAndResultIndependentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsAssignsIntoItsOwnStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsAssignmentReadsLiveElementsAfterResizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsAssignmentEvaluatesSourceBeforeReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsMemberAssignmentEvaluatesReceiverBeforeSourceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsAssignmentWithTemporaryOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryMaterializesTwoTemporaryOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMixedAssignmentResizesFromATemporaryOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsMaterializesATemporaryOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsAssignmentDestroysItsTemporaryAtFullExpressionEndRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsRejectsSavedExpressionRejected', 'TranslateTest.CoreV2ValarrayAbsRejectsSourceSpelledBorrowedOwnerFieldRejected', 'TranslateTest.CoreV2ValarrayAbsAssignmentRejectsSavedExpressionRejected', 'TranslateTest.CoreV2ValarrayBinaryRejectsStoringATemporaryBackedExpressionRejected', 'TranslateTest.CoreV2ValarrayAbsRejectsStoringATemporaryBackedExpressionRejected', 'TranslateTest.CoreV2ValarrayBinaryAssignmentWithTemporaryOperandRunAtBothOptimizations']
+        extractor = module('extract_valarray_magnitudes_and_temporaries_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_magnitudes_and_temporaries_maintained, selected)
+        self.assertEqual(report['selected_count'], 19)
+        self.assertEqual(report['original_test_names'], 9912)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

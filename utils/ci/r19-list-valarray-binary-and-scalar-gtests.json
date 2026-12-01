@@ -95,6 +95,15 @@
       "source_sha256": "6f7cf0e2f282cba23af494f2c567c9805243405a13d7863b532c7149c6c5702f",
       "original_case_source_sha256": "6f7cf0e2f282cba23af494f2c567c9805243405a13d7863b532c7149c6c5702f",
       "gtest_body_sha256": "91ed3f1f6a18402019c8ce6da67a5de4a8f70d3eac1ddc8c02f4c9e927ec4a0d"
+    },
+    {
+      "name": "valarray-binary-assignment-rejects-temporary-array-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryAssignmentWithTemporaryOperandRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2f8ebd8e5530704d79773797ce71af4ca080214fdeb322d9893bcc219816122c",
+      "original_case_source_sha256": "2f8ebd8e5530704d79773797ce71af4ca080214fdeb322d9893bcc219816122c",
+      "gtest_body_sha256": "b957756b63e8ee2bca06b8a9f2bc22ccef3fab23051e387f3881b98e79862a6f",
+      "expected_exit_code": 252
     }
   ],
   "negative_cases": [
@@ -137,14 +146,6 @@
       "source_sha256": "a9d23900eaf43e4ee863f030fadd60f7ef1d6686563571ab8fce236e7925d51b",
       "original_case_source_sha256": "a9d23900eaf43e4ee863f030fadd60f7ef1d6686563571ab8fce236e7925d51b",
       "gtest_body_sha256": "2ef6216116b8f800da2ae150d63f3c7f39e50388c64e16fe34d52d1a3fe41577"
-    },
-    {
-      "name": "valarray-binary-assignment-rejects-temporary-array-operand",
-      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsTemporaryArrayOperandRejected",
-      "expected": "reject",
-      "source_sha256": "2f8ebd8e5530704d79773797ce71af4ca080214fdeb322d9893bcc219816122c",
-      "original_case_source_sha256": "2f8ebd8e5530704d79773797ce71af4ca080214fdeb322d9893bcc219816122c",
-      "gtest_body_sha256": "1d9ab338321309ed18c4583a6f0ad1e0a583c366c8696c03f05b14bfd158fac1"
     }
   ],
   "source_cases": [
@@ -287,10 +288,10 @@
     {
       "name": "valarray-binary-assignment-rejects-temporary-array-operand",
       "section": "valarray",
-      "expected": "reject",
+      "expected": "accept",
       "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 2};\n  std::valarray<int> result;\n  result = a - std::valarray<int>{5, 7};\n  return result[0];\n}\n",
       "source_sha256": "2f8ebd8e5530704d79773797ce71af4ca080214fdeb322d9893bcc219816122c",
-      "kind": "cpp17-negative"
+      "kind": "cpp17-operation"
     }
   ],
   "new_gtest_names": [
@@ -306,12 +307,12 @@
     "TranslateTest.CoreV2ValarrayBinaryAssignmentResizesAndClearsRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayBinaryAssignmentSequencesAndSizesAtCaptureRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayBinaryAssignmentReadsLiveScalarAndStorageAfterResizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryAssignmentWithTemporaryOperandRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayBinaryRejectsSavedExpressionRejected",
     "TranslateTest.CoreV2ValarrayBinaryRejectsSourceSpelledOperandStorageRejected",
     "TranslateTest.CoreV2ValarrayScalarBinaryRejectsSavedExpressionRejected",
     "TranslateTest.CoreV2ValarrayScalarBinaryRejectsSourceSpelledScalarBackingRejected",
-    "TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsSavedExpressionRejected",
-    "TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsTemporaryArrayOperandRejected"
+    "TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsSavedExpressionRejected"
   ],
   "source_proof_gate_pending": false,
   "current_registry_count": 9894,
@@ -321,10 +322,11 @@
   "previous_registered_source_sha256": "f4bc29c3987b229a70039a852a605a2278f4429cf86c17435abae2f6ada422f7",
   "restorer_sha256": "2b2bf8199322ac7dc5293e465bb23bacfc9928f452cab2be3b31f466feed38ac",
   "extractor_sha256": "2195bcc6314c0daf0e7d5146126e6b23fd2bba46392221d71296176485b06c45",
-  "source_proof_sha256": "2c21cfca06cb1461e65c17bec88a92b9adb9ee163b8cde122fdbd0df564e5d3d",
-  "original750_proof_sha256": "042042c5489d1a83adee4bbe459ef266287f902b5dd827898e3e117156c782ac",
+  "source_proof_sha256": "8e1cf943cf8f8a0470d930b6f1506357dbf77d4584dc8edd3b688fd78306db98",
+  "original750_proof_sha256": "af15ad64573720a1a375ac2b254017f5bcd8795012f54b1779e87e2c29dbb622",
   "native_reference_proofs": {
-    "valarray-binary-and-scalar": "5a91849f8dad98f985b53a35d8d0953d39800cd0191750a3e9494acf728b2cfa"
+    "valarray-binary-and-scalar": "5a91849f8dad98f985b53a35d8d0953d39800cd0191750a3e9494acf728b2cfa",
+    "valarray-promoted-temporary-operands": "7fb6dc47f6cc12419d2c09bc84485af55b6fb004bafdfd6fdabf618e314e534c"
   },
   "native_reference_sources": {
     "valarray-binary-materializes-integer-arithmetic": "11929dc85c75521d978117af5905bc46d4c11fdf06c318415fd3ed17ad316ac2",
@@ -338,7 +340,8 @@
     "valarray-binary-assignment-keeps-same-size-aliases-live": "d216948dcfba4aaccdb03d9aafc7450a81c3d3f0a7903c6843d31e28690921b8",
     "valarray-binary-assignment-resizes-and-clears": "16f74c72328fe3b39b8831d748f8f17a40f81cd156aa527ab9c9787a02e2a308",
     "valarray-binary-assignment-sequences-and-sizes-at-capture": "1f4d00a146c4bffe774d7e41208c71bbf1c4fb6d6976c7f5e73430ed5d7a2371",
-    "valarray-binary-assignment-reads-live-scalar-and-storage-after-resize": "6f7cf0e2f282cba23af494f2c567c9805243405a13d7863b532c7149c6c5702f"
+    "valarray-binary-assignment-reads-live-scalar-and-storage-after-resize": "6f7cf0e2f282cba23af494f2c567c9805243405a13d7863b532c7149c6c5702f",
+    "valarray-binary-assignment-rejects-temporary-array-operand": "2f8ebd8e5530704d79773797ce71af4ca080214fdeb322d9893bcc219816122c"
   },
-  "native_reference_authentication_sha256": "4b1970a0c1187fd551feeeb9554022a2574cc8beb6c6a7c741442e8d5576bea3"
+  "native_reference_authentication_sha256": "bbb6ff7f2541ae27e0c0f0017143bdea664237d22af55953001fbba84a7f6401"
 }

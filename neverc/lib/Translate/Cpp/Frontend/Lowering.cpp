@@ -32065,6 +32065,18 @@ class FunctionLowering {
     return snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
   }
 
+  Expression valarrayAbsoluteElement(Expression Input, SourceLocation L) {
+    auto Value = snapshot(dereference(Input, L), L);
+    const auto Negative = labelName(), Ready = labelName();
+    const auto Zero = quantity(0, "int", L);
+    branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
+    label(Negative, L);
+    assign(Value, binary("-", Zero, Value, "int", L), L);
+    jump(Ready, L);
+    label(Ready, L);
+    return Value;
+  }
+
   Expression utilityValarrayExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Capture = [&](const Expr *Object) {
@@ -32074,7 +32086,9 @@ class FunctionLowering {
     const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
     Expression Input, Target, Start, Count, Stride, SourcePointer;
     auto CaptureInput = [&] {
-      Input = Capture(Proof.ExpressionInput);
+      Input = Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment
+          ? argument(Proof.ExpressionInput, Proof.Function->getParamDecl(0)->getType())
+          : Capture(Proof.ExpressionInput);
       if (Proof.Slice) {
         std::tie(Start, Count, Stride) = captureValarraySlice(Proof.Slice, L);
         if (MutableSlice) SourcePointer = snapshotValarrayReadPointer(dereference(Input, L), L);
@@ -32100,6 +32114,8 @@ class FunctionLowering {
       copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
     } else {
       transformValarrayElements(Source, Count, Output, [&](Expression Current) {
+        if (Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment)
+          return valarrayAbsoluteElement(Current, L);
         return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
       }, L);
     }
@@ -32222,10 +32238,8 @@ class FunctionLowering {
 
     Expression Target;
     if (Assignment && !OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
-    auto Left = ScalarFirst ? argument(LeftInput, Proof.Function->getParamDecl(0)->getType())
-                            : CaptureRecord(LeftInput);
-    auto Right = ScalarSecond ? argument(RightInput, Proof.Function->getParamDecl(1)->getType())
-                              : CaptureRecord(RightInput);
+    auto Left = argument(LeftInput, Proof.Function->getParamDecl(0)->getType());
+    auto Right = argument(RightInput, Proof.Function->getParamDecl(1)->getType());
     auto Source = dereference(ScalarFirst ? Right : Left, L);
 
     // The scalar-left wrapper retains the array size when the binary
@@ -32276,16 +32290,18 @@ class FunctionLowering {
                                       std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto *Object = Proof.Receiver;
-    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
-        : address(lvalue(Object), Object->getType(), L), L);
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
+    const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::AbsMaterialization;
+    auto Receiver = Absolute ? argument(Object, Proof.Function->getParamDecl(0)->getType())
+        : snapshot(Object->getType()->isPointerType() ? expression(Object)
+            : address(lvalue(Object), Object->getType(), L), L);
     QualType OperandType;
     Expression Operand;
     const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
     Expression Start, Size, Stride;
     if (Slice) {
       std::tie(Start, Size, Stride) = captureValarraySlice(Proof.Slice, L);
-    } else if (!Unary) {
+    } else if (!Unary && !Absolute) {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
     }
@@ -32307,9 +32323,10 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     }
-    if (Unary || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
+    if (Unary || Absolute || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
       auto Element = [&](Expression Input) -> Expression {
         if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
+        if (Absolute) return valarrayAbsoluteElement(Input, L);
         const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
         const auto Parameter = Prototype->getParamType(0);
         // The reference overload binds directly to the current source element.
@@ -32370,6 +32387,7 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment)
       return utilityValarrayExpressionAssignment(Call, *Proof);
@@ -32380,6 +32398,7 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
         Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization)
       return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||

@@ -18933,3 +18933,7 @@ Integer valarrays expose mutable and const element pointers through std::begin a
 ## Integer valarray binary operations
 
 Immediate arithmetic, bitwise and shift expressions with two integer valarrays or a valarray and integer scalar can initialize or assign an owning valarray. The checked expressions preserve source aliases, reference lifetimes and operand sequencing.
+
+## Integer valarray magnitudes and temporary operands
+
+Immediate `std::abs` expressions can initialize or assign an owning integer valarray. Checked temporary array operands are kept alive through the enclosing full expression, including immediate binary materialization and assignment.
