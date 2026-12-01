@@ -7,8 +7,9 @@
 #include "neverc/Analyze/SemaInternal.h"
 #include "neverc/Foundation/Attr/AttributeCommonInfo.h"
 #include "neverc/Foundation/Builtin/BuiltinString.h"
-#include "neverc/Foundation/Diagnostic/DiagnosticSema.h"
+#include "neverc/Foundation/Builtin/TargetBuiltins.h"
 #include "neverc/Foundation/Core/SourceManager.h"
+#include "neverc/Foundation/Diagnostic/DiagnosticSema.h"
 #include "neverc/Foundation/Target/TargetInfo.h"
 #include "neverc/Scan/IncludeResolver.h"
 #include "neverc/Scan/PrepEngine.h"
@@ -420,6 +421,13 @@ Decl *Sema::OnFinishFunctionBody(Decl *dcl, Stmt *Body) {
           }
           if (RegisterVariables)
             continue;
+          // This x64 builtin takes only verified immediates. Its machine
+          // instruction has no operands to set up and no return path.
+          if (Context.getTargetInfo().getTriple().getArch() ==
+              llvm::Triple::x86_64)
+            if (const auto *Call = dyn_cast<CallExpr>(S))
+              if (Call->getBuiltinCallee() == X86::BI__builtin_ia32_ud0)
+                continue;
           if (!isa<AsmStmt>(S) && !isa<NullStmt>(S)) {
             Diag(S->getBeginLoc(), diag::err_non_asm_stmt_in_naked_function);
             Diag(FD->getAttr<NakedAttr>()->getLocation(), diag::note_attribute);

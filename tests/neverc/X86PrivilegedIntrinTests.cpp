@@ -14,7 +14,7 @@ TEST_F(X86PrivilegedIntrinTest, Ud0PreservesAddressBytesInTheNativeIntrinsic) {
     #if !__has_builtin(__builtin_ia32_ud0)
     #error Missing x64 UD0
     #endif
-    void fault(void) {
+    __attribute__((naked)) void fault(void) {
       __builtin_ia32_ud0(10, 0x02012584ff0f4867ULL, 0xff80);
     }
   )");
@@ -53,6 +53,13 @@ TEST_F(X86PrivilegedIntrinTest, Ud0PreservesAddressBytesInTheNativeIntrinsic) {
   EXPECT_NE(Bad.err.find("invalid x64 UD0 instruction encoding"),
             std::string::npos)
       << Bad.err;
+  writeFile(Source,
+            "__attribute__((naked)) void invalid(void) { __builtin_trap(); }");
+  const auto Other = ncc(
+      {"--target=x86_64-unknown-linux-gnu", "-fsyntax-only", Source.string()});
+  EXPECT_NE(Other.exitCode, 0);
+  EXPECT_NE(Other.err.find("non-ASM statement in naked function"),
+            std::string::npos);
 }
 
 TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {

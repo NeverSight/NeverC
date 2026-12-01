@@ -140,7 +140,8 @@ does not qualify faults, asynchronous events or other CPU models. The contract f
 in instruction order, with the first byte in the low eight bits of `low`.
 Unused bits are zero. The compiler accepts the opcode and the available part
 of its ModR/M, SIB and displacement, including an image that ends during
-instruction fetch. For example, `__builtin_ia32_ud0(3, 0xc0ff0f, 0)` emits
+instruction fetch. An x64 naked function can execute the checked builtin directly
+when its entry must coincide with the first fault byte. For example, `__builtin_ia32_ud0(3, 0xc0ff0f, 0)` emits
 `0f ff c0`. The executing CPU determines the fetch-fault priority.
 
 ## Native frame and SMM transfers
