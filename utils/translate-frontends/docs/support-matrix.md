@@ -1402,3 +1402,7 @@ The cumulative and original regressions passed 12,012 and 750 source requests ac
 ## R19 Integer valarray magnitudes and temporary operands
 
 The cumulative and retained regressions passed 12,120 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,124 tests with 1,505 generated C23 programs matching native C++ at each of O0 and O2. The retained original bodies for temporary binary and absolute-value assignment returned 252 and 3.
+
+## R19 Chained integer valarray expressions
+
+The cumulative and retained regressions passed 12,192 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,136 tests with 1,513 generated C23 programs matching native C++ at each of O0 and O2.

@@ -18937,3 +18937,7 @@ Immediate arithmetic, bitwise and shift expressions with two integer valarrays o
 ## Integer valarray magnitudes and temporary operands
 
 Immediate `std::abs` expressions can initialize or assign an owning integer valarray. Checked temporary array operands are kept alive through the enclosing full expression, including immediate binary materialization and assignment.
+
+## Chained integer valarray expressions
+
+Immediate chains of checked arithmetic, bitwise and shift expressions can initialize or assign an owning integer valarray. Absolute value can consume the checked binary expression directly. The selected operands remain live through the full expression and materialization allocates storage only for the owning result.
