@@ -9,6 +9,7 @@
 #endif
 
 // Native packed far-pointer loads; selector validation stays instruction-owned.
+BUILTIN(__builtin_ia32_ud0, "vIUiIULLiIULLi", "nr")
 BUILTIN(__builtin_ia32_lss64, "ULLivC*", "n")
 BUILTIN(__builtin_ia32_lfs64, "ULLivC*", "n")
 BUILTIN(__builtin_ia32_lgs64, "ULLivC*", "n")

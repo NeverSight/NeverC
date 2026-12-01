@@ -6,6 +6,55 @@
 
 class X86PrivilegedIntrinTest : public X86NativeBuiltinTest {};
 
+TEST_F(X86PrivilegedIntrinTest, Ud0PreservesAddressBytesInTheNativeIntrinsic) {
+  const auto Source = tmpFile("ud0_encoding.c");
+  const auto IR = tmpFile("ud0_encoding.ll");
+  const auto Object = tmpFile("ud0_encoding.o");
+  writeFile(Source, R"(
+    #if !__has_builtin(__builtin_ia32_ud0)
+    #error Missing x64 UD0
+    #endif
+    void fault(void) {
+      __builtin_ia32_ud0(10, 0x02012584ff0f4867ULL, 0xff80);
+    }
+  )");
+  for (const char *Target : {"x86_64-unknown-linux-gnu",
+                             "x86_64-pc-windows-msvc", "x86_64-apple-darwin"}) {
+    for (const char *Opt : {"-O0", "-O2"}) {
+      SCOPED_TRACE(Target);
+      SCOPED_TRACE(Opt);
+      std::vector<std::string> Args{
+          std::string("--target=") + Target, Opt,        "-ffreestanding",
+          "-fno-builtin-mimalloc",           "-fno-lto", Source.string()};
+      auto EmitIR = Args;
+      EmitIR.insert(EmitIR.end(), {"-S", "-emit-llvm", "-o", IR.string()});
+      auto Result = ncc(EmitIR);
+      ASSERT_EQ(Result.exitCode, 0) << Result.err;
+      const auto Text = readFile(IR);
+      EXPECT_NE(Text.find("call void @llvm.x86.ud0(i32 10, i64 "
+                          "144437916197668967, i64 65408)"),
+                std::string::npos)
+          << Text;
+      EXPECT_EQ(Text.find(" asm "), std::string::npos);
+      Args.insert(Args.end(), {"-mllvm", "-verify-machineinstrs", "-c", "-o",
+                               Object.string()});
+      Result = ncc(Args);
+      ASSERT_EQ(Result.exitCode, 0) << Result.err;
+      EXPECT_NE(readFile(Object).find(std::string(
+                    "\x67\x48\x0f\xff\x84\x25\x01\x02\x80\xff", 10)),
+                std::string::npos);
+    }
+  }
+  writeFile(Source,
+            "void invalid(void) { __builtin_ia32_ud0(4, 0x90c0ff0f, 0); }");
+  const auto Bad = ncc(
+      {"--target=x86_64-unknown-linux-gnu", "-fsyntax-only", Source.string()});
+  EXPECT_NE(Bad.exitCode, 0);
+  EXPECT_NE(Bad.err.find("invalid x64 UD0 instruction encoding"),
+            std::string::npos)
+      << Bad.err;
+}
+
 TEST_F(X86PrivilegedIntrinTest, ShadowStackTransfersProduceAndConsumeCarry) {
   constexpr const char *Source = R"(
     #if __NEVERSIGHT_X86_CET_TOKEN_FLAGS__ != 1

@@ -21,6 +21,7 @@ SPEC.loader.exec_module(SORTER)
 ENUMS = ROOT / "llvm/include/llvm/IR/IntrinsicEnums.inc"
 # Result followed by parameters, in LLVM's fixed IIT scalar/pointer vocabulary.
 DECLARATIONS = {
+    "ud0": ("Done", "I32", "I64", "I64"),
     "vmrun_context": ("Done", "PTR", "I32"),
     "hyperv_call": ("Done", "PTR", "PTR", "PTR", "I32"),
     "vmgexit_sev": ("Done", "I64"),
@@ -380,6 +381,7 @@ def synchronize(write):
     immediate_pair, updated_impl = immediate_arguments_attribute(impl, (0, 1))
     transfer_attribute, updated_impl = nonreturning_transfer_attribute(updated_impl)
     immediate_transfer, updated_impl = nonreturning_transfer_attribute(updated_impl, (1,))
+    ud0_attribute, updated_impl = nonreturning_transfer_attribute(updated_impl, (0, 1, 2))
     vmrun_attribute, updated_impl = nonreturning_transfer_attribute(updated_impl, (1,), returning=True)
     hyperv_attribute, updated_impl = nonreturning_transfer_attribute(updated_impl, (3,), returning=True)
     snp_attribute, updated_impl = nonreturning_transfer_attribute(updated_impl, (2,), returning=True)
@@ -417,6 +419,8 @@ def synchronize(write):
             attribute = hyperv_attribute
         if suffix in SNP_CONTEXTS:
             attribute = snp_attribute
+        if suffix == "ud0":
+            attribute = ud0_attribute
         if suffix == "hle_context":
             attribute = hle_attribute
         if suffix == "rtm_abort_pair":

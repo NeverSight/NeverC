@@ -18614,7 +18614,8 @@ namespace X86 {
     WRFLAGS16	= 18599,
     NATIVE_FAR_JUMP64	= 18600,
     TLBSYNC_CONTROL64	= 18601,
-    INSTRUCTION_LIST_END = 18602
+    UD0_ENCODING	= 18602,
+    INSTRUCTION_LIST_END = 18603
   };
 
 } // end namespace X86
@@ -21005,7 +21006,7 @@ namespace Sched {
 namespace llvm {
 
 struct X86InstrTable {
-  MCInstrDesc Insts[18602];
+  MCInstrDesc Insts[18603];
   static_assert(alignof(MCInstrDesc) >= alignof(MCOperandInfo), "Unwanted padding between Insts and OperandInfo");
   MCOperandInfo OperandInfo[5529];
   static_assert(alignof(MCOperandInfo) >= alignof(MCPhysReg), "Unwanted padding between OperandInfo and ImplicitOps");
@@ -21024,6 +21025,7 @@ static constexpr unsigned X86ImpOpBase = sizeof X86InstrTable::OperandInfo / (si
 
 extern const X86InstrTable X86Descs = {
   {
+    { 18602,	3,	0,	0,	8,	0,	0,	X86ImpOpBase + 0,	15,	0|(1ULL<<MCID::Pseudo)|(1ULL<<MCID::Trap)|(1ULL<<MCID::Terminator)|(1ULL<<MCID::Barrier)|(1ULL<<MCID::UnmodeledSideEffects), 0x0ULL },  // Inst #18602 = UD0_ENCODING
     { 18601,	0,	0,	0,	8,	1,	0,	X86ImpOpBase + 3,	1,	0|(1ULL<<MCID::Pseudo)|(1ULL<<MCID::UnmodeledSideEffects)|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore), 0x0ULL },  // Inst #18601 = TLBSYNC_CONTROL64
     { 18600,	3,	0,	0,	8,	0,	15,	X86ImpOpBase + 901,	5526,	0|(1ULL<<MCID::UnmodeledSideEffects)|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore)|(1ULL<<MCID::Terminator)|(1ULL<<MCID::Barrier)|(1ULL<<MCID::Pseudo), 0x0ULL },  // Inst #18600 = NATIVE_FAR_JUMP64
     { 18599,	1,	0,	0,	10,	1,	3,	X86ImpOpBase + 1044,	140,	0|(1ULL<<MCID::Pseudo)|(1ULL<<MCID::MayLoad)|(1ULL<<MCID::MayStore)|(1ULL<<MCID::UnmodeledSideEffects), 0x0ULL },  // Inst #18599 = WRFLAGS16
@@ -58648,6 +58650,7 @@ extern const char X86InstrNameData[] = {
   /* 260581 */ "WRFLAGS16\0"
   /* 260591 */ "NATIVE_FAR_JUMP64\0"
   /* 260609 */ "TLBSYNC_CONTROL64\0"
+  /* 260627 */ "UD0_ENCODING\0"
 };
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
@@ -61114,10 +61117,11 @@ extern const unsigned X86InstrNameIndices[] = {
     260581U,
     260591U,
     260609U,
+    260627U,
 };
 
 static inline void InitX86MCInstrInfo(MCInstrInfo *II) {
-  II->InitMCInstrInfo(X86Descs.Insts, X86InstrNameIndices, X86InstrNameData, nullptr, nullptr, 18602);
+  II->InitMCInstrInfo(X86Descs.Insts, X86InstrNameIndices, X86InstrNameData, nullptr, nullptr, 18603);
 }
 
 } // end namespace llvm
@@ -61177,7 +61181,7 @@ extern const unsigned X86InstrNameIndices[];
 extern const char X86InstrNameData[];
 X86GenInstrInfo::X86GenInstrInfo(unsigned CFSetupOpcode, unsigned CFDestroyOpcode, unsigned CatchRetOpcode, unsigned ReturnOpcode)
   : TargetInstrInfo(CFSetupOpcode, CFDestroyOpcode, CatchRetOpcode, ReturnOpcode) {
-  InitMCInstrInfo(X86Descs.Insts, X86InstrNameIndices, X86InstrNameData, nullptr, nullptr, 18602);
+  InitMCInstrInfo(X86Descs.Insts, X86InstrNameIndices, X86InstrNameData, nullptr, nullptr, 18603);
 }
 } // end namespace llvm
 #endif // GET_INSTRINFO_CTOR_DTOR
@@ -98607,6 +98611,8 @@ static int getOperandType(uint16_t Opcode, uint16_t OpIdx) {
     64520,
     /* TLBSYNC_CONTROL64 */
     8202,
+    /* UD0_ENCODING */
+    25,
   };
 
   using namespace OpTypes;
@@ -154078,9 +154084,10 @@ inline FeatureBitset computeRequiredFeatures(unsigned Opcode) {
     CEFBS_In64BitMode, // WRFLAGS16 = 18599
     CEFBS_In64BitMode, // NATIVE_FAR_JUMP64 = 18600
     CEFBS_In64BitMode, // TLBSYNC_CONTROL64 = 18601
+    CEFBS_In64BitMode, // UD0_ENCODING = 18602
   };
 
-  assert(Opcode < 18602);
+  assert(Opcode < 18603);
   return FeatureBitsets[RequiredFeaturesRefs[Opcode]];
 }
 

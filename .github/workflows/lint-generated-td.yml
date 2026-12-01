@@ -112,6 +112,7 @@ jobs:
       - name: Verify system instruction pseudos
         run: |
           python3 utils/lint/sync-x86-system-pseudos.py
+          python3 utils/lint/sync-x86-ud0.py
           python3 utils/lint/test_sync_x86_system_pseudos.py
           python3 utils/lint/sync-x86-segment-moves.py
           python3 utils/lint/test_sync_x86_segment_moves.py

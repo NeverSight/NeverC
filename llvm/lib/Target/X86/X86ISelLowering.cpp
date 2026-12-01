@@ -26899,6 +26899,19 @@ static SDValue lowerBoundedSystemState(SDValue Op,
     return SDValue(DAG.getMachineNode(X86::CLAC, DL, MVT::Other, Chain), 0);
   case Intrinsic::x86_stac:
     return SDValue(DAG.getMachineNode(X86::STAC, DL, MVT::Other, Chain), 0);
+  case Intrinsic::x86_ud0: {
+    if (!Subtarget.is64Bit()) {
+      DAG.getContext()->emitError("llvm.x86.ud0 requires 64-bit x86");
+      return Chain;
+    }
+    SDValue Args[] = {
+        DAG.getTargetConstant(Op.getConstantOperandVal(2), DL, MVT::i32),
+        DAG.getTargetConstant(Op.getConstantOperandVal(3), DL, MVT::i64),
+        DAG.getTargetConstant(Op.getConstantOperandVal(4), DL, MVT::i64),
+        Chain};
+    return SDValue(DAG.getMachineNode(X86::UD0_ENCODING, DL, MVT::Other, Args),
+                   0);
+  }
   case Intrinsic::x86_hlt:
     return SDValue(DAG.getMachineNode(X86::HLT, DL, MVT::Other, Chain), 0);
   case Intrinsic::x86_sysenter:
@@ -28368,6 +28381,7 @@ static SDValue LowerINTRINSIC_W_CHAIN(SDValue Op, const X86Subtarget &Subtarget,
     case Intrinsic::x86_swapgs:
     case Intrinsic::x86_clac:
     case Intrinsic::x86_stac:
+    case Intrinsic::x86_ud0:
     case Intrinsic::x86_hlt:
     case Intrinsic::x86_sysenter:
     case Intrinsic::x86_rsm:

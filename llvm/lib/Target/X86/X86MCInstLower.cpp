@@ -51,6 +51,7 @@
 #include "llvm/MC/MCSymbol.h"
 #include "llvm/MC/MCSymbolELF.h"
 #include "llvm/MC/TargetRegistry.h"
+#include "llvm/Support/X86UD0Encoding.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
 #include "llvm/Target/TargetMachine.h"
 #include <string>
@@ -2519,6 +2520,19 @@ void X86AsmPrinter::emitInstruction(const MachineInstr *MI) {
         break;
       }
     }
+    return;
+  }
+  case X86::UD0_ENCODING: {
+    const auto Size = MI->getOperand(0).getImm();
+    std::array<uint8_t, 16> Bytes;
+    if (!Subtarget->is64Bit() ||
+        !X86::unpackUD0Encoding(Size, MI->getOperand(1).getImm(),
+                                MI->getOperand(2).getImm(), Bytes)) {
+      OutContext.reportError(SMLoc(), "invalid x86-64 UD0 encoding");
+      return;
+    }
+    OutStreamer->emitBytes(
+        StringRef(reinterpret_cast<const char *>(Bytes.data()), Size));
     return;
   }
   case X86::UBSAN_UD1:

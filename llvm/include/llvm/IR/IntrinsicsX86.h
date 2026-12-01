@@ -1630,6 +1630,7 @@ enum X86Intrinsics : unsigned {
     x86_tlbsync_control64,                           // llvm.x86.tlbsync.control64
     x86_tmmultf32ps,                                 // llvm.x86.tmmultf32ps
     x86_tpause,                                      // llvm.x86.tpause
+    x86_ud0,                                         // llvm.x86.ud0
     x86_udivrem16,                                   // llvm.x86.udivrem16
     x86_udivrem32,                                   // llvm.x86.udivrem32
     x86_udivrem64,                                   // llvm.x86.udivrem64

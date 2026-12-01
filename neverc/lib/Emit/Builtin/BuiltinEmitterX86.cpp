@@ -3626,6 +3626,12 @@ Value *FunctionEmitter::genX86BuiltinExpr(unsigned BuiltinID,
     return Builder.CreateIntrinsic(VoidTy, llvm::Intrinsic::x86_clac, {});
   case X86::BI__builtin_ia32_stac:
     return Builder.CreateIntrinsic(VoidTy, llvm::Intrinsic::x86_stac, {});
+  case X86::BI__builtin_ia32_ud0: {
+    auto *Call = Builder.CreateCall(ME.getIntrinsic(Intrinsic::x86_ud0), Ops);
+    Builder.CreateUnreachable();
+    genBlock(createBasicBlock("ud0.cont"));
+    return Call;
+  }
   case X86::BI__halt:
   case X86::BI__builtin_ia32_hlt:
     return Builder.CreateIntrinsic(VoidTy, llvm::Intrinsic::x86_hlt, {});

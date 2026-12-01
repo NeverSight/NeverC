@@ -133,6 +133,16 @@ required; unavailable hardware is not a pass. This fixture disables CET and
 does not qualify faults, asynchronous events or other CPU models. The contract follows [Intel SDM SYSRET/SYSEXIT and section
 3.4.1.1](https://cdrdv2-public.intel.com/835781/325462-sdm-vol-1-2abcd-3abcd-4.pdf).
 
+## Encoded x64 UD0
+
+`__builtin_ia32_ud0(size, low, high)` emits the nonreturning
+`llvm.x86.ud0` intrinsic. Its three constant arguments describe 2–15 bytes
+in instruction order, with the first byte in the low eight bits of `low`.
+Unused bits are zero. The compiler accepts the opcode and the available part
+of its ModR/M, SIB and displacement, including an image that ends during
+instruction fetch. For example, `__builtin_ia32_ud0(3, 0xc0ff0f, 0)` emits
+`0f ff c0`. The executing CPU determines the fetch-fault priority.
+
 ## Native frame and SMM transfers
 
 The C23 builtins `__builtin_ia32_iret16/32/64`, `retf16/32/64`, `erets`,

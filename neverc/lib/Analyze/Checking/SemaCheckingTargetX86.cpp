@@ -26,6 +26,7 @@
 #include "llvm/IR/X86SgxIntrinsics.h"
 #include "llvm/IR/X86SmxIntrinsics.h"
 #include "llvm/IR/X86SnpState.h"
+#include "llvm/Support/X86UD0Encoding.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
 #include <bitset>
@@ -545,6 +546,24 @@ bool Sema::CheckX86BuiltinTileArguments(unsigned BuiltinID, CallExpr *TheCall) {
 }
 bool Sema::CheckX86BuiltinFunctionCall(const TargetInfo &TI, unsigned BuiltinID,
                                        CallExpr *TheCall) {
+  if (BuiltinID == X86::BI__builtin_ia32_ud0) {
+    uint64_t Words[3];
+    for (unsigned I = 0; I != 3; ++I) {
+      auto *Arg = TheCall->getArg(I);
+      if (Arg->isTypeDependent() || Arg->isValueDependent())
+        return false;
+      llvm::APSInt Value;
+      if (SemaBuiltinConstantArg(TheCall, I, Value))
+        return true;
+      Words[I] = Value.getZExtValue();
+    }
+    std::array<uint8_t, 16> Bytes;
+    if (llvm::X86::unpackUD0Encoding(Words[0], Words[1], Words[2], Bytes))
+      return false;
+    const unsigned ID = Diags.getCustomDiagID(
+        DiagnosticsEngine::Error, "invalid x64 UD0 instruction encoding");
+    return bool(Diag(TheCall->getBeginLoc(), ID) << TheCall->getSourceRange());
+  }
   if (BuiltinID == X86::BI__builtin_ia32_rtm_abort_pair)
     return SemaBuiltinConstantArgRange(TheCall, 0, 0, 255);
   if (BuiltinID == X86::BI__builtin_ia32_hle_context) {
