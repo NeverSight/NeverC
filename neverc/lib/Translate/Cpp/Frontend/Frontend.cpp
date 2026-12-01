@@ -28753,11 +28753,20 @@ public:
   }
   bool traverseValarrayExpressionInput(const UtilityValarrayCall &Proof) {
     if (Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
-        Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment) {
-      const auto *Binary = cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
-      for (const auto *Operand : Binary->arguments())
-        if (!TraverseStmt(const_cast<Expr *>(Operand))) return false;
-      return true;
+        Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
+        Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+        Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment) {
+      auto TraverseOperands = [&](auto &&Self, const CXXOperatorCallExpr *Binary) -> bool {
+        for (const auto *Operand : Binary->arguments()) {
+          if (const auto *Child = Proof.nestedOperand(Operand)) {
+            if (!Self(Self, Child)) return false;
+          } else if (!TraverseStmt(const_cast<Expr *>(Operand))) {
+            return false;
+          }
+        }
+        return true;
+      };
+      return TraverseOperands(TraverseOperands, cast<CXXOperatorCallExpr>(Proof.ExpressionInput));
     }
     if (!TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput))) return false;
     if (Proof.Slice)
@@ -28778,7 +28787,8 @@ public:
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       }
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization)
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
@@ -28790,6 +28800,7 @@ public:
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) &&
@@ -28806,6 +28817,7 @@ public:
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) &&
