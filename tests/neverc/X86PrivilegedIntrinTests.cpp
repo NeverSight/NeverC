@@ -11,7 +11,7 @@ TEST_F(X86PrivilegedIntrinTest, Ud0PreservesAddressBytesInTheNativeIntrinsic) {
   const auto IR = tmpFile("ud0_encoding.ll");
   const auto Object = tmpFile("ud0_encoding.o");
   writeFile(Source, R"(
-    #if !__has_builtin(__builtin_ia32_ud0)
+    #if !defined(__X86_NAKED_UD0__) || !__has_builtin(__builtin_ia32_ud0)
     #error Missing x64 UD0
     #endif
     __attribute__((naked)) void fault(void) {

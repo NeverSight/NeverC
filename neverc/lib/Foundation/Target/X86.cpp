@@ -540,6 +540,7 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
   Builder.defineMacro("__amd64");
   Builder.defineMacro("__x86_64");
   Builder.defineMacro("__x86_64__");
+  Builder.defineMacro("__X86_NAKED_UD0__");
 
   Builder.defineMacro("__SEG_GS");
   Builder.defineMacro("__SEG_FS");
