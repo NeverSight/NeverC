@@ -54480,6 +54480,7 @@ struct ValarrayAbsOperand {
   const Expr *Input;
   const ClassTemplateSpecializationDecl *Proxy;
   const FunctionDecl *Scalar;
+  const CXXOperatorCallExpr *Binary;
 };
 
 std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
@@ -54497,12 +54498,17 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
       !valarrayFunctionDeclarations(S, SM, Function))
     return std::nullopt;
 
-  const auto Array = Context.getRecordType(Owner);
-  const auto Reference = Context.getLValueReferenceType(Array.withConst());
   const auto *Input = Application->getArg(0);
-  if (!valarrayBorrowedOperand(Input, Context) || !Context.hasSameType(Input->getType(), Array.withConst()) ||
+  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
+  const auto Binary = fullExpressionTemporary(Temporary, Context)
+      ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Owner, Context) : std::nullopt;
+  if (Binary && !Binary->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
+  const auto Operand = Context.getRecordType(Binary ? Binary->Proxy : Owner);
+  const auto Reference = Context.getLValueReferenceType(Operand.withConst());
+  if ((!Binary && !valarrayBorrowedOperand(Input, Context)) ||
+      !Context.hasSameType(Input->getType(), Operand.withConst()) ||
       !Context.hasSameType(Function->getParamDecl(0)->getType(), Reference) ||
-      !valarrayExpressionTemplateSelection(S, SM, Function, Array, 1, Context))
+      !valarrayExpressionTemplateSelection(S, SM, Function, Operand, 1, Context))
     return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Application->getType(), "__val_expr", "valarray", 1);
@@ -54517,18 +54523,20 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
   const auto *Operation = Action.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Action.getAsType(), "__abs_expr", "valarray", 1) : nullptr;
   if (!Operation || !Operation->getDefinition()->isEmpty() || !Operation->getDefinition()->isTriviallyCopyable() ||
-      Source.getKind() != TemplateArgument::Type || !Context.hasSameType(Source.getAsType(), Array))
+      Source.getKind() != TemplateArgument::Type || !Context.hasSameType(Source.getAsType(), Operand))
     return std::nullopt;
   const auto &Element = Operation->getTemplateArgs().get(0);
   const StringRef Fields[] = {"__op_", "__a0_"};
-  const QualType Types[] = {Action.getAsType(), Reference};
+  // The primary unary node copies an expression wrapper. The valarray
+  // specialization borrows the owning array directly.
+  const QualType Types[] = {Action.getAsType(), Binary ? Operand : Reference};
   if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), Context.IntTy) ||
       !valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Types, Context))
     return std::nullopt;
   const auto *Scalar = valarrayIntegerAbsTarget(S, SM, Operation->getDefinition(), Context);
   if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar))
     return std::nullopt;
-  return ValarrayAbsOperand{Function, Input, Proxy, Scalar};
+  return ValarrayAbsOperand{Function, Input, Proxy, Scalar, Binary ? Binary->Call : nullptr};
 }
 
 std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
@@ -54542,6 +54550,9 @@ std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
   if (!Abs || Abs->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Conversion, Context, false, nullptr, Abs->Scalar))
     return std::nullopt;
+  if (Abs->Binary)
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryMaterialization,
+                              Abs->Binary->getArg(0), nullptr, 0, Abs->Binary->getDirectCallee(), Abs->Binary};
   return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsMaterialization, Abs->Input,
                             nullptr, 0, Abs->Function};
 }
@@ -54792,6 +54803,9 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
       !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr))
     return std::nullopt;
+  if (Abs && Abs->Binary)
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryAssignment, Receiver,
+                              Method, Offset, Abs->Binary->getDirectCallee(), Abs->Binary};
   if (Abs)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsAssignment, Receiver, Method, Offset,
                               Abs->Function, Abs->Input};

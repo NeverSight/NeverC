@@ -32066,7 +32066,7 @@ class FunctionLowering {
   }
 
   Expression valarrayAbsoluteElement(Expression Input, SourceLocation L) {
-    auto Value = snapshot(dereference(Input, L), L);
+    auto Value = snapshot(std::move(Input), L);
     const auto Negative = labelName(), Ready = labelName();
     const auto Zero = quantity(0, "int", L);
     branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
@@ -32115,7 +32115,7 @@ class FunctionLowering {
     } else {
       transformValarrayElements(Source, Count, Output, [&](Expression Current) {
         if (Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment)
-          return valarrayAbsoluteElement(Current, L);
+          return valarrayAbsoluteElement(dereference(Current, L), L);
         return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
       }, L);
     }
@@ -32229,7 +32229,10 @@ class FunctionLowering {
     const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
     const bool ScalarFirst = LeftInput->getType()->isIntegerType();
     const bool ScalarSecond = RightInput->getType()->isIntegerType();
-    const bool Assignment = Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment;
+    const bool Assignment = Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+                            Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment;
+    const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
+                          Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment;
     const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
     auto CaptureRecord = [&](const Expr *E) {
       return snapshot(E->getType()->isPointerType() ? expression(E)
@@ -32261,8 +32264,10 @@ class FunctionLowering {
         if (!Scalar)
           assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
         if (ScalarFirst) std::swap(First, Second);
-        if (Operation == OO_LessLess) return valarrayLeftShift(First, Second, L);
-        return binary(clang::getOperatorSpelling(Operation), First, Second, "int", L);
+        auto Element = Operation == OO_LessLess ? valarrayLeftShift(First, Second, L)
+            : binary(clang::getOperatorSpelling(Operation), First, Second, "int", L);
+        if (Absolute) return valarrayAbsoluteElement(std::move(Element), L);
+        return Element;
       }, L);
     };
 
@@ -32326,7 +32331,7 @@ class FunctionLowering {
     if (Unary || Absolute || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
       auto Element = [&](Expression Input) -> Expression {
         if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
-        if (Absolute) return valarrayAbsoluteElement(Input, L);
+        if (Absolute) return valarrayAbsoluteElement(dereference(Input, L), L);
         const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
         const auto Parameter = Prototype->getParamType(0);
         // The reference overload binds directly to the current source element.
@@ -32392,7 +32397,9 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment)
       return utilityValarrayExpressionAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
-        Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment)
+        Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment)
       return utilityValarrayBinary(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
