@@ -313,12 +313,32 @@
     "TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsSavedExpressionRejected",
     "TranslateTest.CoreV2ValarrayBinaryAssignmentRejectsTemporaryArrayOperandRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9894,
   "current_python_registry_tests": 448,
   "registered_source_sha256": "40916b24c3b2817e9cdfc9614ca79f6e9d8cc4fa08f1f6ba32880f64fd3234c8",
   "maintained_original_sha256": "473b5d98d57f5e86e1ded1262c79fb1e352a7593ccabddb5e7615746cd9e1b71",
   "previous_registered_source_sha256": "f4bc29c3987b229a70039a852a605a2278f4429cf86c17435abae2f6ada422f7",
   "restorer_sha256": "2b2bf8199322ac7dc5293e465bb23bacfc9928f452cab2be3b31f466feed38ac",
-  "extractor_sha256": "2195bcc6314c0daf0e7d5146126e6b23fd2bba46392221d71296176485b06c45"
+  "extractor_sha256": "2195bcc6314c0daf0e7d5146126e6b23fd2bba46392221d71296176485b06c45",
+  "source_proof_sha256": "2c21cfca06cb1461e65c17bec88a92b9adb9ee163b8cde122fdbd0df564e5d3d",
+  "original750_proof_sha256": "042042c5489d1a83adee4bbe459ef266287f902b5dd827898e3e117156c782ac",
+  "native_reference_proofs": {
+    "valarray-binary-and-scalar": "5a91849f8dad98f985b53a35d8d0953d39800cd0191750a3e9494acf728b2cfa"
+  },
+  "native_reference_sources": {
+    "valarray-binary-materializes-integer-arithmetic": "11929dc85c75521d978117af5905bc46d4c11fdf06c318415fd3ed17ad316ac2",
+    "valarray-binary-materializes-bitwise-values-and-sequences-shifts": "3429726a098d5e8dc2f5ecde256c6b6b5a6077d90dfe3efd0d30ae50a1de63ed",
+    "valarray-binary-loads-live-storage-after-allocating-result": "ae7c36e12cc225805000e8fe19b31d77bfbc641fc977294f0c215714140206bb",
+    "valarray-binary-materializes-empty-result": "89cc450196c707e48888c64f7c5f14a9b0cc1b1f8b85b73c968cac33818a0fa1",
+    "valarray-scalar-binary-materializes-both-operand-orders": "014fc661403db14ec9b23b47dcc663ec472e3dcd8ac3808bf65e9e4d3dd872b3",
+    "valarray-scalar-binary-sequences-shift-operands": "abf9f446263eb62715c4c03383bf7d3d701ea3f6552f6d6a73417cfc3f9d12ef",
+    "valarray-scalar-binary-loads-referent-after-allocating-result": "3362cbd01cef4a07ff2933c042f588cd364c9128acf988dc666df463d7bcf702",
+    "valarray-scalar-binary-empty-still-binds-operands": "4f6e361da2241aec3a491251c457faa2ca647cb68a9f54bc0f047488623b5026",
+    "valarray-binary-assignment-keeps-same-size-aliases-live": "d216948dcfba4aaccdb03d9aafc7450a81c3d3f0a7903c6843d31e28690921b8",
+    "valarray-binary-assignment-resizes-and-clears": "16f74c72328fe3b39b8831d748f8f17a40f81cd156aa527ab9c9787a02e2a308",
+    "valarray-binary-assignment-sequences-and-sizes-at-capture": "1f4d00a146c4bffe774d7e41208c71bbf1c4fb6d6976c7f5e73430ed5d7a2371",
+    "valarray-binary-assignment-reads-live-scalar-and-storage-after-resize": "6f7cf0e2f282cba23af494f2c567c9805243405a13d7863b532c7149c6c5702f"
+  },
+  "native_reference_authentication_sha256": "4b1970a0c1187fd551feeeb9554022a2574cc8beb6c6a7c741442e8d5576bea3"
 }
