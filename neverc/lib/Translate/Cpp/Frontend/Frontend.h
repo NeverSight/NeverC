@@ -4905,7 +4905,7 @@ std::optional<GeneratedArrayAssignment> generatedArrayAssignment(
     clang::ASTContext &Context);
 bool callableMethod(const clang::CXXMethodDecl *Method);
 bool fullExpressionTemporary(const clang::MaterializeTemporaryExpr *Temporary,
-                             clang::ASTContext &Context);
+                             const clang::ASTContext &Context);
 const clang::VarDecl *automaticTemporaryOwner(
     const clang::MaterializeTemporaryExpr *Temporary, clang::ASTContext &Context);
 const clang::Expr *referenceListInitializer(const clang::InitListExpr *List,

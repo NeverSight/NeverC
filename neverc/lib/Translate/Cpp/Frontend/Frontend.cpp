@@ -1134,13 +1134,13 @@ const CallExpr *userConversionCall(const CastExpr *Cast, ASTContext &Context) {
   return Call;
 }
 
-static bool temporaryShape(const MaterializeTemporaryExpr *M, ASTContext &Context) {
+static bool temporaryShape(const MaterializeTemporaryExpr *M, const ASTContext &Context) {
   return M && (!M->getType()->isArrayType() ||
                Context.getAsConstantArrayType(M->getType())) &&
          M->getSubExpr() && M->getSubExpr()->isPRValue() &&
          Context.hasSameUnqualifiedType(M->getType(), M->getSubExpr()->getType());
 }
-bool fullExpressionTemporary(const MaterializeTemporaryExpr *M, ASTContext &Context) {
+bool fullExpressionTemporary(const MaterializeTemporaryExpr *M, const ASTContext &Context) {
   return temporaryShape(M, Context) && M->getStorageDuration() == SD_FullExpression &&
          !M->getExtendingDecl();
 }

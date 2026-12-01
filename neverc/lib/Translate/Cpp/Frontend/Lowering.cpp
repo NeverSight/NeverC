@@ -32086,7 +32086,9 @@ class FunctionLowering {
     const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
     Expression Input, Target, Start, Count, Stride, SourcePointer;
     auto CaptureInput = [&] {
-      Input = Capture(Proof.ExpressionInput);
+      Input = Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment
+          ? argument(Proof.ExpressionInput, Proof.Function->getParamDecl(0)->getType())
+          : Capture(Proof.ExpressionInput);
       if (Proof.Slice) {
         std::tie(Start, Count, Stride) = captureValarraySlice(Proof.Slice, L);
         if (MutableSlice) SourcePointer = snapshotValarrayReadPointer(dereference(Input, L), L);
@@ -32236,10 +32238,8 @@ class FunctionLowering {
 
     Expression Target;
     if (Assignment && !OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
-    auto Left = ScalarFirst ? argument(LeftInput, Proof.Function->getParamDecl(0)->getType())
-                            : CaptureRecord(LeftInput);
-    auto Right = ScalarSecond ? argument(RightInput, Proof.Function->getParamDecl(1)->getType())
-                              : CaptureRecord(RightInput);
+    auto Left = argument(LeftInput, Proof.Function->getParamDecl(0)->getType());
+    auto Right = argument(RightInput, Proof.Function->getParamDecl(1)->getType());
     auto Source = dereference(ScalarFirst ? Right : Left, L);
 
     // The scalar-left wrapper retains the array size when the binary
@@ -32290,10 +32290,11 @@ class FunctionLowering {
                                       std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto *Object = Proof.Receiver;
-    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
-        : address(lvalue(Object), Object->getType(), L), L);
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
     const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::AbsMaterialization;
+    auto Receiver = Absolute ? argument(Object, Proof.Function->getParamDecl(0)->getType())
+        : snapshot(Object->getType()->isPointerType() ? expression(Object)
+            : address(lvalue(Object), Object->getType(), L), L);
     QualType OperandType;
     Expression Operand;
     const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;

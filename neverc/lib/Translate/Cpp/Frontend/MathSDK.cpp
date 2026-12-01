@@ -54307,8 +54307,13 @@ bool valarrayExpressionTemplateSelection(const State &S, const SourceManager &SM
         !Context.hasSameType(Argument.getAsType(), Array))
       return false;
   }
-  // A temporary bound to const& can carry the lvalue category.
   return true;
+}
+
+bool valarrayBorrowedOperand(const Expr *Input, const ASTContext &Context) {
+  if (Input->IgnoreParenImpCasts()->isLValue()) return true;
+  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
+  return fullExpressionTemporary(Temporary, Context);
 }
 
 struct ValarrayBinaryOperand {
@@ -54363,7 +54368,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
           !Context.hasSameUnqualifiedType(Value->getType(), Context.IntTy))
         return std::nullopt;
     } else if (!Context.hasSameType(Function->getParamDecl(I)->getType(), Reference) ||
-               !Value->IgnoreParenImpCasts()->isLValue() ||
+               !valarrayBorrowedOperand(Value, Context) ||
                !Context.hasSameType(Value->getType(), Array.withConst())) {
       return std::nullopt;
     }
@@ -54495,7 +54500,7 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
   const auto Array = Context.getRecordType(Owner);
   const auto Reference = Context.getLValueReferenceType(Array.withConst());
   const auto *Input = Application->getArg(0);
-  if (!Input->IgnoreParenImpCasts()->isLValue() || !Context.hasSameType(Input->getType(), Array.withConst()) ||
+  if (!valarrayBorrowedOperand(Input, Context) || !Context.hasSameType(Input->getType(), Array.withConst()) ||
       !Context.hasSameType(Function->getParamDecl(0)->getType(), Reference) ||
       !valarrayExpressionTemplateSelection(S, SM, Function, Array, 1, Context))
     return std::nullopt;
@@ -54789,7 +54794,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     return std::nullopt;
   if (Abs)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsAssignment, Receiver, Method, Offset,
-                              nullptr, Abs->Input};
+                              Abs->Function, Abs->Input};
   if (Unary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryAssignment, Receiver,
                               Unary->Method, Offset, nullptr, Unary->Input};
