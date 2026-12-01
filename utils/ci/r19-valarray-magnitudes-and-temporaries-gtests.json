@@ -314,12 +314,33 @@
     "TranslateTest.CoreV2ValarrayBinaryRejectsStoringATemporaryBackedExpressionRejected",
     "TranslateTest.CoreV2ValarrayAbsRejectsStoringATemporaryBackedExpressionRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9912,
   "current_python_registry_tests": 450,
   "registered_source_sha256": "3fbd859ffa55a134f469295d67dd0977df97ab1354bcea44cefacb724541297e",
   "maintained_original_sha256": "5de9be26af544227f255b349f0b70d787145819fc9d610c2b1d7a9417793a978",
   "previous_registered_source_sha256": "40916b24c3b2817e9cdfc9614ca79f6e9d8cc4fa08f1f6ba32880f64fd3234c8",
   "restorer_sha256": "4bcbbba21373f1a0cd329f1011bcac7fca2e9b5379ab48acadcc43899f6e432c",
-  "extractor_sha256": "ddc8a3bb2ca1e30904a489a4ed6147c5e9b734ba5bb7822703be6640cb7b01d0"
+  "extractor_sha256": "ddc8a3bb2ca1e30904a489a4ed6147c5e9b734ba5bb7822703be6640cb7b01d0",
+  "source_proof_sha256": "8e1cf943cf8f8a0470d930b6f1506357dbf77d4584dc8edd3b688fd78306db98",
+  "original750_proof_sha256": "af15ad64573720a1a375ac2b254017f5bcd8795012f54b1779e87e2c29dbb622",
+  "native_reference_proofs": {
+    "valarray-magnitudes-and-temporaries": "6d85f8207c3d4e42f5efcedba92589e05464b1432c477c0e90514d4c5a6303fc"
+  },
+  "native_reference_sources": {
+    "valarray-abs-materializes-signed-integer-magnitudes": "07a35ae9958350ce17302863282d297c96abb3738173d44e2237ccc4f9061220",
+    "valarray-abs-binds-empty-source-once": "1181669c8c3e6e8a22130f3f2d3996c9409c7ef3e3f0d7b383804e690144d30e",
+    "valarray-abs-copies-live-elements-after-allocation": "c48111b5479e7bf56b122f98d86013be3449c86c006561d93c2e1c2577357e87",
+    "valarray-abs-keeps-source-reference-and-result-independent": "67d805251a3045355700ed997fdf16882e567cd8bd03265718a70e6871ee3d72",
+    "valarray-abs-assigns-into-its-own-storage": "3782535eb76688ada17b2a2ebf089ea97fa2f2cb30511c24230534e0ae897eda",
+    "valarray-abs-assignment-reads-live-elements-after-resize": "872f717156c9ae373bd263c9d446e8fea1aff2ca8f0c296cdc9768ad85e93e50",
+    "valarray-abs-assignment-evaluates-source-before-receiver": "6ad8281174083601d35beb370288e4c2d56b7735909e20a7f8a462ffe65da88e",
+    "valarray-abs-member-assignment-evaluates-receiver-before-source": "368d3a3f2059b3bcbe3b99f317a03fb7c02be157feee6b4009400720aa11b167",
+    "valarray-abs-assignment-rejects-temporary-array": "205bac9b951d261302341aec066726cf05217c6bbcbc2f742d39d057f86a785d",
+    "valarray-binary-materializes-two-temporary-operands": "f67a26c3327eb9414aaaaa61a1a783f7457485b3f056c73c0c341959c741ea04",
+    "valarray-mixed-assignment-resizes-from-a-temporary-operand": "00eb0368460a5541675a41dadeca5ad6be5ee7ff46714aa2db9585709ced1f17",
+    "valarray-abs-materializes-a-temporary-operand": "9ee1225438570e727e6200bdc53dfacf5cad5185df7b424242dcb30bfa1875ef",
+    "valarray-abs-assignment-destroys-its-temporary-at-full-expression-end": "90b535c4547ef2b35ead7e664b72b7c795ca0221bbeb5ad19243f0d6595b20e5"
+  },
+  "native_reference_authentication_sha256": "1c722466767ca74aa8ddd041ab7a356adf09eeca85bd7745cf303ddfac04143d"
 }
