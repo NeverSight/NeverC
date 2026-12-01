@@ -211,12 +211,28 @@
     "TranslateTest.CoreV2ValarrayChainRejectsASavedLeftExpressionRejected",
     "TranslateTest.CoreV2ValarrayChainRejectsSourceSpelledRightFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9924,
   "current_python_registry_tests": 452,
   "registered_source_sha256": "1e5a1e1439e54c592cb33333a9eb084cc0cbc337593b7d49d0459a65dc6bf2a2",
   "maintained_original_sha256": "929ee63fb9cba978b632e497d5fd409c7ee9ffa0d6224ff03b0cbaf765962676",
   "previous_registered_source_sha256": "3fbd859ffa55a134f469295d67dd0977df97ab1354bcea44cefacb724541297e",
   "restorer_sha256": "0982e5d94f471a3afd17faf7f158426e1367975557fff2a82a27e7e399421bce",
-  "extractor_sha256": "c017072d9a9d5805e56e2d67a0401fe180f50a76aa94b60b8eb6d39e1a4577c2"
+  "extractor_sha256": "c017072d9a9d5805e56e2d67a0401fe180f50a76aa94b60b8eb6d39e1a4577c2",
+  "source_proof_sha256": "23915e8b2778d915fb83e5d3e1e5ef6c8ab2ff147b24bf90ea459bc918268b5a",
+  "original750_proof_sha256": "a936d9d82f41b1270a0eb85922c8157c4fd32cd6c495ca260144038bcb5f3cec",
+  "native_reference_proofs": {
+    "valarray-chained-expressions": "0a2201591f87afd04be470212d814ca0f8e580dd7fa1833c4af9902fe9e0c0db"
+  },
+  "native_reference_sources": {
+    "valarray-abs-materializes-a-binary-array-expression": "004de8bc53d2b969d9cb4b9d2175afb36d3e4b1463322b8a4ef53fda9b7ce0bd",
+    "valarray-abs-materializes-mixed-binary-operands": "42e253a331637c3021cc8d7d918fe3ff9422a32f50255ab7d1e927a96305ea33",
+    "valarray-abs-assigns-binary-expression-into-aliased-owner": "8b1b58b6c8ee0a5a9990536865a9ee5f1112feeb2ca0049bd6d93c93e1ac4877",
+    "valarray-abs-binary-uses-one-allocation-and-reads-live-operands": "bb93332f18f7b6b310cc0ba9d7125ba3616e973e5044c7e0762cac045b269fd2",
+    "valarray-materializes-two-immediate-binary-operands": "63f160623c5a3febc17ee993e4a01cf2c5e62c72cef96ecffabe52b29506d590",
+    "valarray-assigns-a-chain-with-live-aliased-elements": "b0ddd8dab469c369be5b6edfd30df5b247e691ce127da39e350c629776e27a34",
+    "valarray-chained-scalar-left-keeps-its-original-extent": "0b049007a3ca6b5e55b3f05ec0773245fe923e5407035ac9b65381bd184b7e4d",
+    "valarray-abs-chain-materializes-once-and-reads-live-scalars": "1182ed589dc0f0fc3646e2770f3ee441b28a2169ee39f24d1b5af5d9c090e0e1"
+  },
+  "native_reference_authentication_sha256": "a3af98dee8d844f3b76e032f9f9003ed5080a1ef04db757803b7e15788bdecad"
 }
