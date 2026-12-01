@@ -54470,13 +54470,16 @@ const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager
   return Target->getCanonicalDecl();
 }
 
-std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
-    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
-  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
-  if (!Conversion) return std::nullopt;
-  const auto Result = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
-  if (!Result) return std::nullopt;
-  const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+struct ValarrayAbsOperand {
+  const FunctionDecl *Function;
+  const Expr *Input;
+  const ClassTemplateSpecializationDecl *Proxy;
+  const FunctionDecl *Scalar;
+};
+
+std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
+    const State &S, const SourceManager &SM, const Expr *Object, const CXXRecordDecl *Owner,
+    const ASTContext &Context) {
   const auto *Application = dyn_cast<CallExpr>(Object->IgnoreParenImpCasts());
   const auto *Function = Application && !isa<CXXOperatorCallExpr>(Application) &&
       Application->getNumArgs() == 1 && Application->isPRValue() && S.owns(SM, Application->getExprLoc())
@@ -54489,7 +54492,7 @@ std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
       !valarrayFunctionDeclarations(S, SM, Function))
     return std::nullopt;
 
-  const auto Array = Context.getRecordType(Result->Record);
+  const auto Array = Context.getRecordType(Owner);
   const auto Reference = Context.getLValueReferenceType(Array.withConst());
   const auto *Input = Application->getArg(0);
   if (!Input->IgnoreParenImpCasts()->isLValue() || !Context.hasSameType(Input->getType(), Array.withConst()) ||
@@ -54498,8 +54501,7 @@ std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
     return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Application->getType(), "__val_expr", "valarray", 1);
-  if (!Proxy || Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
-      !Proxy->getDefinition()->hasTrivialDestructor())
+  if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor())
     return std::nullopt;
   const auto &Term = Proxy->getTemplateArgs().get(0);
   const auto *Node = Term.getKind() == TemplateArgument::Type
@@ -54519,10 +54521,24 @@ std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
       !valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Types, Context))
     return std::nullopt;
   const auto *Scalar = valarrayIntegerAbsTarget(S, SM, Operation->getDefinition(), Context);
-  if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar) ||
-      !valarraySourceGraph(S, SM, Conversion, Context, false, nullptr, Scalar))
+  if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar))
     return std::nullopt;
-  return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsMaterialization, Input, nullptr, 0, Function};
+  return ValarrayAbsOperand{Function, Input, Proxy, Scalar};
+}
+
+std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
+  if (!Conversion) return std::nullopt;
+  const auto Owner = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Owner) return std::nullopt;
+  const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+  const auto Abs = valarrayIntegerAbsOperand(S, SM, Object, Owner->Record, Context);
+  if (!Abs || Abs->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+      !valarraySourceGraph(S, SM, Conversion, Context, false, nullptr, Abs->Scalar))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsMaterialization, Abs->Input,
+                            nullptr, 0, Abs->Function};
 }
 
 const CXXConstructExpr *valarraySliceConstruction(
@@ -54753,9 +54769,11 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     return std::nullopt;
   const auto Unary = valarrayUnaryOperand(S, SM, Input, Info->Record, Context);
   const auto Binary = valarrayBinaryOperand(S, SM, Input, Info->Record, Context);
+  const auto Abs = valarrayIntegerAbsOperand(S, SM, Input, Info->Record, Context);
   const auto Slice = valarraySliceOperand(S, SM, Input, true, Context);
   const auto *Proxy = Unary ? Unary->Proxy : nullptr;
   if (Binary) Proxy = Binary->Proxy;
+  if (Abs) Proxy = Abs->Proxy;
   if (Slice) Proxy = valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context);
   if (!Proxy) return std::nullopt;
   const auto ProxyType = Context.getRecordType(Proxy);
@@ -54767,8 +54785,11 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       !Context.hasSameType(Arguments->get(0).getAsType(), Proxy->getTemplateArgs().get(0).getAsType()) ||
       !Context.hasSameType(Method->getParamDecl(0)->getType(),
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
-      !valarraySourceGraph(S, SM, Method, Context))
+      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr))
     return std::nullopt;
+  if (Abs)
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsAssignment, Receiver, Method, Offset,
+                              nullptr, Abs->Input};
   if (Unary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryAssignment, Receiver,
                               Unary->Method, Offset, nullptr, Unary->Input};

@@ -32065,6 +32065,18 @@ class FunctionLowering {
     return snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
   }
 
+  Expression valarrayAbsoluteElement(Expression Input, SourceLocation L) {
+    auto Value = snapshot(dereference(Input, L), L);
+    const auto Negative = labelName(), Ready = labelName();
+    const auto Zero = quantity(0, "int", L);
+    branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
+    label(Negative, L);
+    assign(Value, binary("-", Zero, Value, "int", L), L);
+    jump(Ready, L);
+    label(Ready, L);
+    return Value;
+  }
+
   Expression utilityValarrayExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Capture = [&](const Expr *Object) {
@@ -32100,6 +32112,8 @@ class FunctionLowering {
       copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
     } else {
       transformValarrayElements(Source, Count, Output, [&](Expression Current) {
+        if (Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment)
+          return valarrayAbsoluteElement(Current, L);
         return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
       }, L);
     }
@@ -32311,17 +32325,7 @@ class FunctionLowering {
     if (Unary || Absolute || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
       auto Element = [&](Expression Input) -> Expression {
         if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
-        if (Absolute) {
-          auto Value = snapshot(dereference(Input, L), L);
-          const auto Negative = labelName(), Ready = labelName();
-          const auto Zero = quantity(0, "int", L);
-          branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
-          label(Negative, L);
-          assign(Value, binary("-", Zero, Value, "int", L), L);
-          jump(Ready, L);
-          label(Ready, L);
-          return Value;
-        }
+        if (Absolute) return valarrayAbsoluteElement(Input, L);
         const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
         const auto Parameter = Prototype->getParamType(0);
         // The reference overload binds directly to the current source element.
@@ -32382,6 +32386,7 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment)
       return utilityValarrayExpressionAssignment(Call, *Proof);
