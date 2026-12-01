@@ -28752,6 +28752,13 @@ public:
     });
   }
   bool traverseValarrayExpressionInput(const UtilityValarrayCall &Proof) {
+    if (Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
+        Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment) {
+      const auto *Binary = cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+      for (const auto *Operand : Binary->arguments())
+        if (!TraverseStmt(const_cast<Expr *>(Operand))) return false;
+      return true;
+    }
     if (!TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput))) return false;
     if (Proof.Slice)
       for (const auto *Argument : Proof.Slice->arguments())
@@ -28770,6 +28777,8 @@ public:
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       }
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization)
+        return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
           return false;
@@ -28778,6 +28787,7 @@ public:
         return true;
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) &&
@@ -28792,6 +28802,7 @@ public:
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) &&
