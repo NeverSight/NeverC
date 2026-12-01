@@ -32053,6 +32053,18 @@ class FunctionLowering {
                       {"args", json::Array{std::move(Value)}}, {"loc", A.loc(L)}};
   }
 
+  Expression prepareValarrayAssignmentOutput(Expression Place, Expression Count,
+                                             SourceLocation L) {
+    auto Existing = snapshot(valarraySize(Place, L), L);
+    const auto Resize = labelName(), Store = labelName();
+    branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
+    label(Resize, L);
+    resizeValarrayStorage(Place, Count, quantity(0, "int", L), L);
+    jump(Store, L);
+    label(Store, L);
+    return snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
+  }
+
   Expression utilityValarrayExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Capture = [&](const Expr *Object) {
@@ -32083,14 +32095,7 @@ class FunctionLowering {
       return Place;
     }
     if (!Proof.Slice) Count = snapshot(valarraySize(Source, L), L);
-    auto Existing = snapshot(valarraySize(Place, L), L);
-    const auto Resize = labelName(), Store = labelName();
-    branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
-    label(Resize, L);
-    resizeValarrayStorage(Place, Count, quantity(0, "int", L), L);
-    jump(Store, L);
-    label(Store, L);
-    auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
+    auto Output = prepareValarrayAssignmentOutput(Place, Count, L);
     if (Proof.Slice) {
       copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
     } else {
@@ -32187,72 +32192,117 @@ class FunctionLowering {
     return quantity(0, "int", L);
   }
 
+  void initializeValarrayTransformResult(Expression Result, SourceLocation L) {
+    const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
+    initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
+    initializeZero(valarrayMember(Result, "nct_valarray_end", L), IntegerPointer, L);
+  }
+
+  Expression allocateValarrayTransformStorage(Expression Result, Expression Count, SourceLocation L) {
+    auto Output = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
+        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
+    assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
+    assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+    return Output;
+  }
+
+  Expression utilityValarrayBinary(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                  std::optional<Expression> Destination) {
+    const auto L = Call->getExprLoc();
+    const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
+    const bool ScalarFirst = LeftInput->getType()->isIntegerType();
+    const bool ScalarSecond = RightInput->getType()->isIntegerType();
+    const bool Assignment = Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment;
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    auto CaptureRecord = [&](const Expr *E) {
+      return snapshot(E->getType()->isPointerType() ? expression(E)
+          : address(lvalue(E), E->getType(), L), L);
+    };
+
+    Expression Target;
+    if (Assignment && !OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
+    auto Left = ScalarFirst ? argument(LeftInput, Proof.Function->getParamDecl(0)->getType())
+                            : CaptureRecord(LeftInput);
+    auto Right = ScalarSecond ? argument(RightInput, Proof.Function->getParamDecl(1)->getType())
+                              : CaptureRecord(RightInput);
+    auto Source = dereference(ScalarFirst ? Right : Left, L);
+
+    // The scalar-left wrapper retains the array size when the binary
+    // operator runs. The other specializations read the live left size.
+    Expression Count;
+    if (ScalarFirst) Count = snapshot(valarraySize(Source, L), L);
+    if (Assignment && OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
+    if (!ScalarFirst) Count = snapshot(valarraySize(Source, L), L);
+
+    auto Fill = [&](Expression Output) {
+      const bool Scalar = ScalarFirst || ScalarSecond;
+      auto Other = Scalar ? (ScalarFirst ? Left : Right)
+          : snapshotValarrayReadPointer(dereference(Right, L), L);
+      const auto Difference = type(A.Context.getPointerDiffType(), L);
+      const auto Operation = Operator->getOperator();
+      transformValarrayElements(Source, Count, Output, [&](Expression Input) {
+        auto First = dereference(Input, L);
+        auto Second = snapshot(dereference(Other, L), L);
+        if (!Scalar)
+          assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
+        if (ScalarFirst) std::swap(First, Second);
+        if (Operation == OO_LessLess) return valarrayLeftShift(First, Second, L);
+        return binary(clang::getOperatorSpelling(Operation), First, Second, "int", L);
+      }, L);
+    };
+
+    if (Assignment) {
+      auto Place = dereference(Target, L);
+      Fill(prepareValarrayAssignmentOutput(Place, Count, L));
+      return Place;
+    }
+    const auto ResultType = type(Call->getType(), L);
+    if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
+      reject(L, "valarray result", "The checked integer record destination is required.");
+    auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
+    initializeValarrayTransformResult(Result, L);
+    const auto Allocate = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    allocateValarrayTransformStorage(Result, Count, L);
+    Fill(valarrayMember(Result, "nct_valarray_end", L));
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
   Expression utilityValarrayTransform(const CallExpr *Call, const UtilityValarrayCall &Proof,
                                       std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto *Object = Proof.Receiver;
+    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
+        : address(lvalue(Object), Object->getType(), L), L);
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
-    const bool Binary = Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization;
-    const bool ScalarFirst = Binary && Object->getType()->isIntegerType();
-    const bool ScalarSecond = Binary && Proof.ExpressionInput->getType()->isIntegerType();
-    auto Receiver = ScalarFirst ? argument(Object, Proof.Function->getParamDecl(0)->getType())
-        : snapshot(Object->getType()->isPointerType() ? expression(Object)
-            : address(lvalue(Object), Object->getType(), L), L);
-    Expression OtherReceiver;
-    if (Binary) {
-      const auto *Other = Proof.ExpressionInput;
-      OtherReceiver = ScalarSecond ? argument(Other, Proof.Function->getParamDecl(1)->getType())
-          : snapshot(address(lvalue(Other), Other->getType(), L), L);
-    }
     QualType OperandType;
     Expression Operand;
     const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
     Expression Start, Size, Stride;
     if (Slice) {
       std::tie(Start, Size, Stride) = captureValarraySlice(Proof.Slice, L);
-    } else if (!Unary && !Binary) {
+    } else if (!Unary) {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
     }
-    auto Source = dereference(ScalarFirst ? OtherReceiver : Receiver, L);
+    auto Source = dereference(Receiver, L);
     const auto ResultType = type(Call->getType(), L);
     if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
       reject(L, "valarray result", "The checked integer record destination is required.");
     auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
-    const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
-    initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
-    initializeZero(valarrayMember(Result, "nct_valarray_end", L), IntegerPointer, L);
+    initializeValarrayTransformResult(Result, L);
     auto Count = Slice ? Size : snapshot(valarraySize(Source, L), L);
     const auto Allocate = labelName(), Rotate = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
     label(Allocate, L);
-    auto Output = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
-        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
-    assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
-    assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+    auto Output = allocateValarrayTransformStorage(Result, Count, L);
     if (Slice) {
       copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L),
                        snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
-      jump(Done, L);
-      label(Done, L);
-      return Result;
-    }
-    if (Binary) {
-      const bool Scalar = ScalarFirst || ScalarSecond;
-      auto Other = Scalar ? (ScalarFirst ? Receiver : OtherReceiver)
-          : snapshotValarrayReadPointer(dereference(OtherReceiver, L), L);
-      const auto Difference = type(A.Context.getPointerDiffType(), L);
-      const auto Operation = Proof.Function->getOverloadedOperator();
-      transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L),
-          [&](Expression Input) {
-            auto Left = dereference(Input, L);
-            auto Right = snapshot(dereference(Other, L), L);
-            if (!Scalar)
-              assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
-            if (ScalarFirst) std::swap(Left, Right);
-            if (Operation == OO_LessLess) return valarrayLeftShift(Left, Right, L);
-            return binary(clang::getOperatorSpelling(Operation), Left, Right, "int", L);
-          }, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -32323,11 +32373,13 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment)
       return utilityValarrayExpressionAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment)
+      return utilityValarrayBinary(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
         Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
-        Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization)
       return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||
