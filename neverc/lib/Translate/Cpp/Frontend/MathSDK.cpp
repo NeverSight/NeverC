@@ -54262,6 +54262,19 @@ std::optional<UtilityValarrayCall> valarrayUnaryMaterialization(
   return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryMaterialization, Unary->Input, Unary->Method};
 }
 
+bool valarrayBinaryExpressionFields(const State &S, const SourceManager &SM,
+    const CXXRecordDecl *Definition, ArrayRef<llvm::StringRef> Names, ArrayRef<QualType> Types,
+    const ASTContext &Context) {
+  unsigned Index = 0;
+  for (const auto *Field : Definition->fields()) {
+    if (Index == Names.size() || Field->getName() != Names[Index] || Field->isBitField() ||
+        !Context.hasSameType(Field->getType(), Types[Index]) || !valarrayPinned(S, SM, Field))
+      return false;
+    ++Index;
+  }
+  return Index == Names.size();
+}
+
 std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
@@ -54297,7 +54310,13 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
   if (!Result) return std::nullopt;
   const auto Array = Context.getRecordType(Result->Record);
   const auto Reference = Context.getLValueReferenceType(Array.withConst());
-  const unsigned ArrayArguments = 2;
+  const auto ScalarReference = Context.getLValueReferenceType(Context.IntTy.withConst());
+  const bool Scalar[] = {
+      Context.hasSameType(Function->getParamDecl(0)->getType(), ScalarReference),
+      Context.hasSameType(Function->getParamDecl(1)->getType(), ScalarReference)};
+  if (Scalar[0] && Scalar[1]) return std::nullopt;
+
+  const unsigned ArrayArguments = (Scalar[0] || Scalar[1]) ? 1 : 2;
   const auto *Primary = Function->getPrimaryTemplate();
   const auto *Parameters = Primary ? Primary->getTemplateParameters() : nullptr;
   const auto *Arguments = Function->getTemplateSpecializationArgs();
@@ -54324,11 +54343,19 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
   for (unsigned I = 0; I != ArrayArguments; ++I) {
     const auto &Argument = Arguments->get(I);
     if (Argument.getKind() != TemplateArgument::Type ||
-        !Context.hasSameType(Argument.getAsType(), Array) ||
-        !Context.hasSameType(Function->getParamDecl(I)->getType(), Reference) ||
-        !Operator->getArg(I)->isLValue() ||
-        !Context.hasSameType(Operator->getArg(I)->getType(), Array.withConst()))
+        !Context.hasSameType(Argument.getAsType(), Array))
       return std::nullopt;
+  }
+  for (unsigned I = 0; I != 2; ++I) {
+    const auto *Value = Operator->getArg(I);
+    if (Scalar[I]) {
+      if (!Value->isGLValue() || Value->getType().isVolatileQualified() ||
+          !Context.hasSameUnqualifiedType(Value->getType(), Context.IntTy))
+        return std::nullopt;
+    } else if (!Context.hasSameType(Function->getParamDecl(I)->getType(), Reference) ||
+               !Value->isLValue() || !Context.hasSameType(Value->getType(), Array.withConst())) {
+      return std::nullopt;
+    }
   }
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1);
@@ -54350,24 +54377,31 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
   if (Element.getKind() != TemplateArgument::Type ||
       !Context.hasSameType(Element.getAsType(), Context.IntTy))
     return std::nullopt;
-  for (unsigned I = 1; I != 3; ++I) {
-    const auto &Argument = Node->getTemplateArgs().get(I);
-    if (Argument.getKind() != TemplateArgument::Type || !Context.hasSameType(Argument.getAsType(), Array))
+  // The selected partial specializations borrow each array. A scalar slot
+  // owns a trivial wrapper whose reference still borrows the original int.
+  const StringRef Fields[] = {"__op_", "__a0_", "__a1_"};
+  QualType Expected[] = {Action.getAsType(), Reference, Reference};
+  for (unsigned I = 0; I != 2; ++I) {
+    const auto &Argument = Node->getTemplateArgs().get(I + 1);
+    if (Argument.getKind() != TemplateArgument::Type) return std::nullopt;
+    const auto Type = Argument.getAsType();
+    if (!Scalar[I]) {
+      if (!Context.hasSameType(Type, Array)) return std::nullopt;
+      continue;
+    }
+    const auto *Wrapper = valarrayExpressionRecord(S, SM, Type, "__scalar_expr", "valarray", 1);
+    if (!Wrapper || !Wrapper->getDefinition()->isTriviallyCopyable()) return std::nullopt;
+    const auto &Wrapped = Wrapper->getTemplateArgs().get(0);
+    const StringRef ScalarFields[] = {"__t_", "__s_"};
+    const QualType ScalarTypes[] = {ScalarReference, Context.getSizeType()};
+    if (Wrapped.getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Wrapped.getAsType(), Context.IntTy) ||
+        !valarrayBinaryExpressionFields(S, SM, Wrapper->getDefinition(), ScalarFields, ScalarTypes, Context))
       return std::nullopt;
+    Expected[I + 1] = Context.getRecordType(Wrapper);
   }
-
-  // The selected partial specialization stores the array references.
-  // The primary template's value members would require separate lifetimes.
-  static constexpr llvm::StringLiteral Fields[] = {"__op_", "__a0_", "__a1_"};
-  const QualType Expected[] = {Action.getAsType(), Reference, Reference};
-  unsigned Index = 0;
-  for (const auto *Field : Node->getDefinition()->fields()) {
-    if (Index == 3 || Field->getName() != Fields[Index] || Field->isBitField() ||
-        !Context.hasSameType(Field->getType(), Expected[Index]) || !valarrayPinned(S, SM, Field))
-      return std::nullopt;
-    ++Index;
-  }
-  if (Index != 3 || !valarraySourceGraph(S, SM, Function, Context) ||
+  if (!valarrayBinaryExpressionFields(S, SM, Node->getDefinition(), Fields, Expected, Context) ||
+      !valarraySourceGraph(S, SM, Function, Context) ||
       !valarraySourceGraph(S, SM, Conversion, Context))
     return std::nullopt;
   return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryMaterialization,

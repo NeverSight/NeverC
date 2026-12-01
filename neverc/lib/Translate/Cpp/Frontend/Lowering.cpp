@@ -32191,14 +32191,18 @@ class FunctionLowering {
                                       std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
     const auto *Object = Proof.Receiver;
-    auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
-        : address(lvalue(Object), Object->getType(), L), L);
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
     const bool Binary = Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization;
+    const bool ScalarFirst = Binary && Object->getType()->isIntegerType();
+    const bool ScalarSecond = Binary && Proof.ExpressionInput->getType()->isIntegerType();
+    auto Receiver = ScalarFirst ? argument(Object, Proof.Function->getParamDecl(0)->getType())
+        : snapshot(Object->getType()->isPointerType() ? expression(Object)
+            : address(lvalue(Object), Object->getType(), L), L);
     Expression OtherReceiver;
     if (Binary) {
       const auto *Other = Proof.ExpressionInput;
-      OtherReceiver = snapshot(address(lvalue(Other), Other->getType(), L), L);
+      OtherReceiver = ScalarSecond ? argument(Other, Proof.Function->getParamDecl(1)->getType())
+          : snapshot(address(lvalue(Other), Other->getType(), L), L);
     }
     QualType OperandType;
     Expression Operand;
@@ -32210,7 +32214,7 @@ class FunctionLowering {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
     }
-    auto Source = dereference(Receiver, L);
+    auto Source = dereference(ScalarFirst ? OtherReceiver : Receiver, L);
     const auto ResultType = type(Call->getType(), L);
     if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
       reject(L, "valarray result", "The checked integer record destination is required.");
@@ -32234,14 +32238,18 @@ class FunctionLowering {
       return Result;
     }
     if (Binary) {
-      auto Other = snapshotValarrayReadPointer(dereference(OtherReceiver, L), L);
+      const bool Scalar = ScalarFirst || ScalarSecond;
+      auto Other = Scalar ? (ScalarFirst ? Receiver : OtherReceiver)
+          : snapshotValarrayReadPointer(dereference(OtherReceiver, L), L);
       const auto Difference = type(A.Context.getPointerDiffType(), L);
       const auto Operation = Proof.Function->getOverloadedOperator();
       transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L),
           [&](Expression Input) {
             auto Left = dereference(Input, L);
             auto Right = snapshot(dereference(Other, L), L);
-            assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
+            if (!Scalar)
+              assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
+            if (ScalarFirst) std::swap(Left, Right);
             if (Operation == OO_LessLess) return valarrayLeftShift(Left, Right, L);
             return binary(clang::getOperatorSpelling(Operation), Left, Right, "int", L);
           }, L);
