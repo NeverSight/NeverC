@@ -32279,13 +32279,14 @@ class FunctionLowering {
     auto Receiver = snapshot(Object->getType()->isPointerType() ? expression(Object)
         : address(lvalue(Object), Object->getType(), L), L);
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryMaterialization;
+    const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::AbsMaterialization;
     QualType OperandType;
     Expression Operand;
     const bool Slice = Proof.Operation == UtilityValarrayScalarOperation::SliceMaterialization;
     Expression Start, Size, Stride;
     if (Slice) {
       std::tie(Start, Size, Stride) = captureValarraySlice(Proof.Slice, L);
-    } else if (!Unary) {
+    } else if (!Unary && !Absolute) {
       OperandType = Proof.Method->getParamDecl(0)->getType();
       Operand = snapshot(argument(Call->getArg(Proof.ArgumentOffset), OperandType), L);
     }
@@ -32307,9 +32308,20 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     }
-    if (Unary || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
+    if (Unary || Absolute || Proof.Operation == UtilityValarrayScalarOperation::Apply) {
       auto Element = [&](Expression Input) -> Expression {
         if (Unary) return valarrayUnaryElement(Input, Proof.Method->getOverloadedOperator(), L);
+        if (Absolute) {
+          auto Value = snapshot(dereference(Input, L), L);
+          const auto Negative = labelName(), Ready = labelName();
+          const auto Zero = quantity(0, "int", L);
+          branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
+          label(Negative, L);
+          assign(Value, binary("-", Zero, Value, "int", L), L);
+          jump(Ready, L);
+          label(Ready, L);
+          return Value;
+        }
         const auto *Prototype = OperandType->getPointeeType()->getAs<FunctionProtoType>();
         const auto Parameter = Prototype->getParamType(0);
         // The reference overload binds directly to the current source element.
@@ -32380,6 +32392,7 @@ class FunctionLowering {
         Proof->Operation == UtilityValarrayScalarOperation::CircularShift ||
         Proof->Operation == UtilityValarrayScalarOperation::Apply ||
         Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+        Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization)
       return utilityValarrayTransform(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::CopyAssign ||

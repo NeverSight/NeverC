@@ -53893,7 +53893,7 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
 
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
     const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false,
-    const ParmVarDecl *Callback = nullptr) {
+    const ParmVarDecl *Callback = nullptr, const FunctionDecl *Absolute = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0, CallbackCalls = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -53924,6 +53924,7 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (valarrayHeapBoundary(F, Context)) return true;
+    if (Absolute && F->getCanonicalDecl() == Absolute) return true;
     if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum)) return true;
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
@@ -54262,7 +54263,7 @@ std::optional<UtilityValarrayCall> valarrayUnaryMaterialization(
   return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryMaterialization, Unary->Input, Unary->Method};
 }
 
-bool valarrayBinaryExpressionFields(const State &S, const SourceManager &SM,
+bool valarrayExpressionFields(const State &S, const SourceManager &SM,
     const CXXRecordDecl *Definition, ArrayRef<llvm::StringRef> Names, ArrayRef<QualType> Types,
     const ASTContext &Context) {
   unsigned Index = 0;
@@ -54273,6 +54274,41 @@ bool valarrayBinaryExpressionFields(const State &S, const SourceManager &SM,
     ++Index;
   }
   return Index == Names.size();
+}
+
+bool valarrayExpressionTemplateSelection(const State &S, const SourceManager &SM,
+    const FunctionDecl *Function, QualType Array, unsigned ArrayArguments, const ASTContext &Context) {
+  const auto *Primary = Function->getPrimaryTemplate();
+  const auto *Parameters = Primary ? Primary->getTemplateParameters() : nullptr;
+  const auto *Arguments = Function->getTemplateSpecializationArgs();
+  if (!Parameters || Parameters->size() != ArrayArguments + 1 ||
+      !Arguments || Arguments->size() != Parameters->size())
+    return false;
+  const auto *Gate = dyn_cast<NonTypeTemplateParmDecl>(Parameters->getParam(ArrayArguments));
+  if (!Gate || Gate->isParameterPack() || !Gate->hasDefaultArgument() ||
+      !Gate->getType()->isDependentType() || !valarrayPinned(S, SM, Gate))
+    return false;
+  // The selected overload retains the defaulted int argument of __enable_if_t.
+  const auto &Default = Gate->getDefaultArgument().getArgument();
+  const auto *Zero = Default.getKind() == TemplateArgument::Expression
+      ? dyn_cast<IntegerLiteral>(Default.getAsExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto Origin = Zero ? S.sdkFile(SM, Zero->getLocation()) : std::nullopt;
+  const auto &Enabled = Arguments->get(ArrayArguments);
+  if (!Zero || !Origin || Origin->Root != "libcxx" || Origin->Path != "valarray" ||
+      Zero->getLocation().isMacroID() || !Zero->getValue().isZero() ||
+      !Context.hasSameType(Zero->getType(), Context.IntTy) ||
+      Enabled.getKind() != TemplateArgument::Integral ||
+      !Context.hasSameType(Enabled.getIntegralType(), Context.IntTy) ||
+      !Enabled.getAsIntegral().isZero())
+    return false;
+  for (unsigned I = 0; I != ArrayArguments; ++I) {
+    const auto &Argument = Arguments->get(I);
+    if (Argument.getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Argument.getAsType(), Array))
+      return false;
+  }
+  // A temporary bound to const& can carry the lvalue category.
+  return true;
 }
 
 struct ValarrayBinaryOperand {
@@ -54318,36 +54354,8 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   if (Scalar[0] && Scalar[1]) return std::nullopt;
 
   const unsigned ArrayArguments = (Scalar[0] || Scalar[1]) ? 1 : 2;
-  const auto *Primary = Function->getPrimaryTemplate();
-  const auto *Parameters = Primary ? Primary->getTemplateParameters() : nullptr;
-  const auto *Arguments = Function->getTemplateSpecializationArgs();
-  if (!Parameters || Parameters->size() != ArrayArguments + 1 ||
-      !Arguments || Arguments->size() != Parameters->size())
+  if (!valarrayExpressionTemplateSelection(S, SM, Function, Array, ArrayArguments, Context))
     return std::nullopt;
-  const auto *Gate = dyn_cast<NonTypeTemplateParmDecl>(Parameters->getParam(ArrayArguments));
-  if (!Gate || Gate->isParameterPack() || !Gate->hasDefaultArgument() ||
-      !Gate->getType()->isDependentType() || !valarrayPinned(S, SM, Gate))
-    return std::nullopt;
-  // The selected overload retains the defaulted int argument of __enable_if_t.
-  const auto &Default = Gate->getDefaultArgument().getArgument();
-  const auto *Zero = Default.getKind() == TemplateArgument::Expression
-      ? dyn_cast<IntegerLiteral>(Default.getAsExpr()->IgnoreParenImpCasts()) : nullptr;
-  const auto Origin = Zero ? S.sdkFile(SM, Zero->getLocation()) : std::nullopt;
-  const auto &Enabled = Arguments->get(ArrayArguments);
-  if (!Zero || !Origin || Origin->Root != "libcxx" || Origin->Path != "valarray" ||
-      Zero->getLocation().isMacroID() || !Zero->getValue().isZero() ||
-      !Context.hasSameType(Zero->getType(), Context.IntTy) ||
-      Enabled.getKind() != TemplateArgument::Integral ||
-      !Context.hasSameType(Enabled.getIntegralType(), Context.IntTy) ||
-      !Enabled.getAsIntegral().isZero())
-    return std::nullopt;
-  for (unsigned I = 0; I != ArrayArguments; ++I) {
-    const auto &Argument = Arguments->get(I);
-    if (Argument.getKind() != TemplateArgument::Type ||
-        !Context.hasSameType(Argument.getAsType(), Array))
-      return std::nullopt;
-  }
-  // A temporary bound to const& can carry the lvalue category.
   for (unsigned I = 0; I != 2; ++I) {
     const auto *Value = Operator->getArg(I);
     if (Scalar[I]) {
@@ -54398,11 +54406,11 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     const QualType ScalarTypes[] = {ScalarReference, Context.getSizeType()};
     if (Wrapped.getKind() != TemplateArgument::Type ||
         !Context.hasSameType(Wrapped.getAsType(), Context.IntTy) ||
-        !valarrayBinaryExpressionFields(S, SM, Wrapper->getDefinition(), ScalarFields, ScalarTypes, Context))
+        !valarrayExpressionFields(S, SM, Wrapper->getDefinition(), ScalarFields, ScalarTypes, Context))
       return std::nullopt;
     Expected[I + 1] = Context.getRecordType(Wrapper);
   }
-  if (!valarrayBinaryExpressionFields(S, SM, Node->getDefinition(), Fields, Expected, Context) ||
+  if (!valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Expected, Context) ||
       !valarraySourceGraph(S, SM, Function, Context))
     return std::nullopt;
   return ValarrayBinaryOperand{Operator, Proxy};
@@ -54421,6 +54429,100 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
     return std::nullopt;
   return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryMaterialization,
                             Binary->Call->getArg(0), nullptr, 0, Binary->Call->getDirectCallee(), Binary->Call};
+}
+
+const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager &SM,
+                                                const CXXRecordDecl *Functor,
+                                                const ASTContext &Context) {
+  const auto Reference = Context.getLValueReferenceType(Context.IntTy.withConst());
+  const CXXMethodDecl *Invoke = nullptr;
+  for (const auto *Method : Functor->methods()) {
+    if (Method->getOverloadedOperator() != OO_Call) continue;
+    if (Invoke || !Method->isConst() || Method->isVolatile() || Method->isStatic() ||
+        Method->getNumParams() != 1 ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(), Reference) ||
+        !Context.hasSameType(Method->getReturnType(), Context.IntTy) ||
+        !valarrayFunctionDeclarations(S, SM, Method))
+      return nullptr;
+    Invoke = Method;
+  }
+  const auto *Body = Invoke ? dyn_cast_or_null<CompoundStmt>(Invoke->getBody()) : nullptr;
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Call = Return && Return->getRetValue()
+      ? dyn_cast<CallExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Target = Call && Call->getNumArgs() == 1 ? Call->getDirectCallee() : nullptr;
+  if (!Target || !Target->getIdentifier() || Target->getName() != "abs" ||
+      !Target->isExternC() || Target->hasBody() || Target->isVariadic() ||
+      !Target->getDeclContext()->getRedeclContext()->isTranslationUnit() ||
+      Target->getNumParams() != 1 || !Context.hasSameType(Target->getReturnType(), Context.IntTy) ||
+      !Context.hasSameType(Target->getParamDecl(0)->getType(), Context.IntTy))
+    return nullptr;
+  const auto *Input = dyn_cast<DeclRefExpr>(Call->getArg(0)->IgnoreParenImpCasts());
+  if (!Input || Input->getDecl() != Invoke->getParamDecl(0)) return nullptr;
+  for (const auto *D : Target->redecls()) {
+    const auto Location = D->getLocation();
+    const auto File = S.sdkFile(SM, Location);
+    if (!File || Location.isMacroID() ||
+        !((File->Root == "resource" && File->Path == "include/stdlib.h") ||
+          (File->Root == "platform" && File->Path == "usr/include/_stdlib.h")))
+      return nullptr;
+  }
+  return Target->getCanonicalDecl();
+}
+
+std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
+  if (!Conversion) return std::nullopt;
+  const auto Result = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Result) return std::nullopt;
+  const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+  const auto *Application = dyn_cast<CallExpr>(Object->IgnoreParenImpCasts());
+  const auto *Function = Application && !isa<CXXOperatorCallExpr>(Application) &&
+      Application->getNumArgs() == 1 && Application->isPRValue() && S.owns(SM, Application->getExprLoc())
+      ? Application->getDirectCallee() : nullptr;
+  if (!Function || isa<CXXMethodDecl>(Function) || !Function->getIdentifier() ||
+      Function->getName() != "abs" || !valarrayStandardNamespace(Function->getDeclContext()) ||
+      Function->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+      Function->getNumParams() != 1 ||
+      !Context.hasSameType(Function->getReturnType(), Application->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Function))
+    return std::nullopt;
+
+  const auto Array = Context.getRecordType(Result->Record);
+  const auto Reference = Context.getLValueReferenceType(Array.withConst());
+  const auto *Input = Application->getArg(0);
+  if (!Input->IgnoreParenImpCasts()->isLValue() || !Context.hasSameType(Input->getType(), Array.withConst()) ||
+      !Context.hasSameType(Function->getParamDecl(0)->getType(), Reference) ||
+      !valarrayExpressionTemplateSelection(S, SM, Function, Array, 1, Context))
+    return std::nullopt;
+
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Application->getType(), "__val_expr", "valarray", 1);
+  if (!Proxy || Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+      !Proxy->getDefinition()->hasTrivialDestructor())
+    return std::nullopt;
+  const auto &Term = Proxy->getTemplateArgs().get(0);
+  const auto *Node = Term.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Term.getAsType(), "_UnaryOp", "valarray", 2) : nullptr;
+  if (!Node || !Node->getDefinition()->hasTrivialDestructor()) return std::nullopt;
+  const auto &Action = Node->getTemplateArgs().get(0);
+  const auto &Source = Node->getTemplateArgs().get(1);
+  const auto *Operation = Action.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Action.getAsType(), "__abs_expr", "valarray", 1) : nullptr;
+  if (!Operation || !Operation->getDefinition()->isEmpty() || !Operation->getDefinition()->isTriviallyCopyable() ||
+      Source.getKind() != TemplateArgument::Type || !Context.hasSameType(Source.getAsType(), Array))
+    return std::nullopt;
+  const auto &Element = Operation->getTemplateArgs().get(0);
+  const StringRef Fields[] = {"__op_", "__a0_"};
+  const QualType Types[] = {Action.getAsType(), Reference};
+  if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), Context.IntTy) ||
+      !valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Types, Context))
+    return std::nullopt;
+  const auto *Scalar = valarrayIntegerAbsTarget(S, SM, Operation->getDefinition(), Context);
+  if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar) ||
+      !valarraySourceGraph(S, SM, Conversion, Context, false, nullptr, Scalar))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsMaterialization, Input, nullptr, 0, Function};
 }
 
 const CXXConstructExpr *valarraySliceConstruction(
@@ -54689,6 +54791,8 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     return Materialized;
   if (const auto Binary = valarrayBinaryMaterialization(S, SM, Call, Context))
     return Binary;
+  if (const auto Magnitude = valarrayIntegerAbsMaterialization(S, SM, Call, Context))
+    return Magnitude;
   if (const auto Slice = valarraySliceMaterialization(S, SM, Call, Context))
     return Slice;
   if (const auto Fill = valarraySliceAssignment(S, SM, Call, Context))

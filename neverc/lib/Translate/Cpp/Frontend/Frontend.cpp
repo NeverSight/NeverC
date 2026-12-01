@@ -28757,7 +28757,8 @@ public:
         (isa<CXXConversionDecl>(Method) ||
          Method->getOverloadedOperator() == OO_Equal)) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization) {
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization)) {
         // The SDK proxy is consumed by the checked conversion. Its original
         // receiver is still evaluated and checked as an ordinary source expression.
         return WalkUpFromCXXMemberCallExpr(Call) &&
