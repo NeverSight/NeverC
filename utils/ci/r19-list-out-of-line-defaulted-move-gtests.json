@@ -1,0 +1,132 @@
+{
+  "positive_cases": [
+    {
+      "name": "list-out-of-line-defaulted-move-rvalue-push",
+      "formal_test_name": "TranslateTest.CoreV2ListOutOfLineDefaultedMoveRvaluePushRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "986c46ca628b24e973e811788101f973240954fadc348156f5338e63d84b2145",
+      "original_case_source_sha256": "986c46ca628b24e973e811788101f973240954fadc348156f5338e63d84b2145",
+      "gtest_body_sha256": "4b4c9832f617628aa14cdf13468cb73590be7c53b653da6ae677e28be47bf1d5"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-without-default-construction",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveWithoutDefaultConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0bc127310b84cc5dc0a670522541b8f665b303fe86125576a9dcd2b547624653",
+      "original_case_source_sha256": "0bc127310b84cc5dc0a670522541b8f665b303fe86125576a9dcd2b547624653",
+      "gtest_body_sha256": "936192f8657a4697399a2a8db715f9ff4748063a78578154b8c7979dd76bdfcf"
+    },
+    {
+      "name": "list-out-of-line-defaulted-move-preserves-array-and-pointer",
+      "formal_test_name": "TranslateTest.CoreV2ListOutOfLineDefaultedMovePreservesArrayAndPointerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f9f6e98738ede7d6e3a2028a488e680764213d5357be17d365764798a4ff29c2",
+      "original_case_source_sha256": "f9f6e98738ede7d6e3a2028a488e680764213d5357be17d365764798a4ff29c2",
+      "gtest_body_sha256": "2ddbbde8dc809f3b97026bd3bd95a80b51cc5f9bb2be90ec06564f69e06571d2"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-owner-transfers-node",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveOwnerTransfersNodeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d4c2871970f9a2375d4c3faa8d937621f3795c40d12cecefa6b93e094c437dfb",
+      "original_case_source_sha256": "d4c2871970f9a2375d4c3faa8d937621f3795c40d12cecefa6b93e094c437dfb",
+      "gtest_body_sha256": "ea1632e16a7261a94e59c64cdd9d389e8ca724b7ddebd0c12c5b5eb09e921cf9"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "list-out-of-line-move-guard-potentially-throwing-move",
+      "formal_test_name": "TranslateTest.CoreV2ListOutOfLineMoveGuardPotentiallyThrowingMoveRejected",
+      "expected": "reject",
+      "source_sha256": "5e0c3cfebd24e4b41d82449a5bdfa34a645f02169e54608deb56be07a837e7e9",
+      "original_case_source_sha256": "5e0c3cfebd24e4b41d82449a5bdfa34a645f02169e54608deb56be07a837e7e9",
+      "gtest_body_sha256": "4ea0e9d8833fbb94e13be485605c9c9696e12fd42b02211fa76bde5e435ccc0b"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-guard-potentially-throwing-destructor",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveGuardPotentiallyThrowingDestructorRejected",
+      "expected": "reject",
+      "source_sha256": "bfad1ec60a492d38c012085a495a3f5caa7531b31797410b7d383886b34bb7cb",
+      "original_case_source_sha256": "bfad1ec60a492d38c012085a495a3f5caa7531b31797410b7d383886b34bb7cb",
+      "gtest_body_sha256": "78a617c3acdc4208d3716e7a54f720c67a1aa36144da90b535c1163ec97c1881"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "list-out-of-line-defaulted-move-rvalue-push",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry::Entry(Entry&& other) noexcept = default;\nint main() {\n  Entry source;\n  source.key = 42;\n  source.link = &source.key;\n  std::list<Entry> rows;\n  rows.push_back(std::move(source));\n  source.key = 7;\n  if (rows.size() != 1 || rows.back().key != 42 ||\n      rows.back().link != &source.key || *rows.back().link != 7 || destroyed)\n    return 1;\n  rows.pop_back();\n  return destroyed != 1;\n}\n",
+      "source_sha256": "986c46ca628b24e973e811788101f973240954fadc348156f5338e63d84b2145",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-without-default-construction",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  explicit Entry(int value) noexcept : key(value), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry::Entry(Entry&& other) noexcept = default;\nint main() {\n  Entry source(9);\n  std::forward_list<Entry> rows;\n  auto inserted = rows.emplace_after(rows.before_begin(), std::move(source));\n  if (inserted == rows.end() || &*inserted != &rows.front() ||\n      inserted->key != 9 || source.key != 9 || destroyed)\n    return 1;\n  rows.clear();\n  return !rows.empty() || destroyed != 1;\n}\n",
+      "source_sha256": "0bc127310b84cc5dc0a670522541b8f665b303fe86125576a9dcd2b547624653",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-out-of-line-defaulted-move-preserves-array-and-pointer",
+      "section": "list",
+      "expected": "accept",
+      "source": "#include <list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int payload[2];\n  int* link;\n  Entry() noexcept : key(0), payload{3, 4}, link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry::Entry(Entry&& other) noexcept = default;\nint main() {\n  Entry source;\n  source.payload[1] = 5;\n  source.link = &source.payload[1];\n  std::list<Entry> rows;\n  auto& inserted = rows.emplace_front(std::move(source));\n  inserted.payload[1] = 8;\n  return &inserted != &rows.front() || inserted.payload[0] != 3 ||\n         inserted.payload[1] != 8 || source.payload[1] != 5 ||\n         inserted.link != &source.payload[1] || *inserted.link != 5 || destroyed;\n}\n",
+      "source_sha256": "f9f6e98738ede7d6e3a2028a488e680764213d5357be17d365764798a4ff29c2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-owner-transfers-node",
+      "section": "forward_list",
+      "expected": "accept",
+      "source": "#include <forward_list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&&) noexcept;\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry::Entry(Entry&& other) noexcept = default;\nint main() {\n  Entry source;\n  source.key = 6;\n  source.link = &source.key;\n  std::forward_list<Entry> rows;\n  rows.push_front(std::move(source));\n  Entry* address = &rows.front();\n  {\n    std::forward_list<Entry> destination(std::move(rows));\n    if (!rows.empty() || destination.empty() || &destination.front() != address ||\n        destination.front().link != &source.key || *destination.front().link != 6 || destroyed)\n      return 1;\n  }\n  return destroyed != 1;\n}\n",
+      "source_sha256": "d4c2871970f9a2375d4c3faa8d937621f3795c40d12cecefa6b93e094c437dfb",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "list-out-of-line-move-guard-potentially-throwing-move",
+      "section": "list",
+      "expected": "reject",
+      "source": "#include <list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&&) noexcept(false);\n  ~Entry() noexcept { ++destroyed; }\n};\nEntry::Entry(Entry&& other) noexcept(false) : key(other.key), link(other.link) {}\nint main() {\n  Entry source;\n  std::list<Entry> rows;\n  rows.push_back(std::move(source));\n  return rows.back().key;\n}\n",
+      "source_sha256": "5e0c3cfebd24e4b41d82449a5bdfa34a645f02169e54608deb56be07a837e7e9",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "forward-list-out-of-line-defaulted-move-guard-potentially-throwing-destructor",
+      "section": "forward_list",
+      "expected": "reject",
+      "source": "#include <forward_list>\n#include <utility>\nint destroyed;\nstruct Entry {\n  int key;\n  int* link;\n  Entry() noexcept : key(0), link(nullptr) {}\n  Entry(const Entry&) = delete;\n  Entry& operator=(const Entry&) = delete;\n  Entry(Entry&&) noexcept;\n  ~Entry() noexcept(false) { ++destroyed; }\n};\nEntry::Entry(Entry&& other) noexcept = default;\nint main() {\n  Entry source;\n  std::forward_list<Entry> rows;\n  rows.push_front(std::move(source));\n  return rows.front().key;\n}\n",
+      "source_sha256": "bfad1ec60a492d38c012085a495a3f5caa7531b31797410b7d383886b34bb7cb",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ListOutOfLineDefaultedMoveRvaluePushRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveWithoutDefaultConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListOutOfLineDefaultedMovePreservesArrayAndPointerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveOwnerTransfersNodeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListOutOfLineMoveGuardPotentiallyThrowingMoveRejected",
+    "TranslateTest.CoreV2ForwardListOutOfLineDefaultedMoveGuardPotentiallyThrowingDestructorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9732,
+  "current_python_registry_tests": 438,
+  "registered_source_sha256": "8829a4b82855c30b50ee8b3755e11c8a448dac95004db7fb03b100fbdd71d6ed",
+  "maintained_original_sha256": "8ec626bcb3aa1a8559d6963c51f403a06d68afc589dc1309324ca0dabea78990",
+  "previous_registered_source_sha256": "b79e22dcdeef3c5f661aa4cc9c51da12105b352e8a2a32365eb17bc2bd863343",
+  "restorer_sha256": "b1942008d3e14fefd2d97357d95ebf1bee772e33e30c280275590f476ab9ca04",
+  "extractor_sha256": "3a302c9745b118aacd768de78b25d370e33b64d37fe8082db27c10bd318a000b",
+  "source_proof_sha256": "806b46d5fb4b97e3f8e54cc1908f2b4cb4d8d7775abb9d6d4d19c24807617ef2",
+  "original750_proof_sha256": "19a73564dd21a8e664ea2eb328afca68c71a1e5a783a88f6ce03d1c9775ce2c5",
+  "native_reference_proofs": {
+    "linked-list-out-of-line-defaulted-move": "aefa5995d62bf73868b77a2f84aa65f3beea7bb5943baf778e53456c75e0700b"
+  },
+  "native_reference_sources": {
+    "list-out-of-line-defaulted-move-rvalue-push": "986c46ca628b24e973e811788101f973240954fadc348156f5338e63d84b2145",
+    "forward-list-out-of-line-defaulted-move-without-default-construction": "0bc127310b84cc5dc0a670522541b8f665b303fe86125576a9dcd2b547624653",
+    "list-out-of-line-defaulted-move-preserves-array-and-pointer": "f9f6e98738ede7d6e3a2028a488e680764213d5357be17d365764798a4ff29c2",
+    "forward-list-out-of-line-defaulted-move-owner-transfers-node": "d4c2871970f9a2375d4c3faa8d937621f3795c40d12cecefa6b93e094c437dfb"
+  },
+  "native_reference_authentication_sha256": "aaf624f9aef80246f9f2a392e6f02b28bb94865bd418e687f1ab1b80f8037d7c"
+}

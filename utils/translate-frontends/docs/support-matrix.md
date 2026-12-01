@@ -1387,3 +1387,10 @@ original regression. Linux x86-64 passed 1,926 formal tests, with
 ## R19 Linked-list record construction
 
 The two cumulative source checks covered 10,968 and 11,004 requests across six 64-bit targets. Each also passed the 750-request original regression. Linux x86-64 passed 1,938 tests, with 1,379 comparisons between generated C23 and native C++ at each of O0 and O2.
+
+## R19 Valarray pointer iterators, extrema, and shifts
+
+The cumulative and original regressions passed 11,904 and 750 source
+requests across six 64-bit targets. Linux x86-64 passed 2,088 formal
+tests with 1,479 generated C23 programs matching their native C++
+references at each of O0 and O2.
