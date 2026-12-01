@@ -4928,6 +4928,26 @@ def restore_valarray_binary_and_scalar_history(source, additions):
     return restored
 
 
+R19_VALARRAY_MAGNITUDES_AND_TEMPORARIES_REGISTERED_SHA256 = '3fbd859ffa55a134f469295d67dd0977df97ab1354bcea44cefacb724541297e'
+R19_VALARRAY_MAGNITUDES_AND_TEMPORARIES_MAINTAINED_SHA256 = '5de9be26af544227f255b349f0b70d787145819fc9d610c2b1d7a9417793a978'
+
+
+def restore_valarray_magnitudes_and_temporaries_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_MAGNITUDES_AND_TEMPORARIES_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 20447
+    assert sha(source[start:stop]) == '0fa05af86b404f500d0fc31a19e116137e363079a8289ed769f3d1304b402fca'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ValarrayBinaryAssignmentWithTemporaryOperandRunAtBothOptimizations) {\n  const auto Source = tmpFile("valarray-binary-assignment-rejects-temporary-array-operand.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 2};\n  std::valarray<int> result;\n  result = a - std::valarray<int>{5, 7};\n  return result[0];\n}\n)r19containers");\n  const auto Output = tmpFile("valarray-binary-assignment-rejects-temporary-array-operand.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("valarray-binary-assignment-rejects-temporary-array-operand" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 252) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ValarrayBinaryAssignmentRejectsTemporaryArrayOperandRejected) {\n  const auto Source = tmpFile("valarray-binary-assignment-rejects-temporary-array-operand.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 2};\n  std::valarray<int> result;\n  result = a - std::valarray<int>{5, 7};\n  return result[0];\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '40916b24c3b2817e9cdfc9614ca79f6e9d8cc4fa08f1f6ba32880f64fd3234c8'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -4970,6 +4990,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_MAGNITUDES_AND_TEMPORARIES_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_MAGNITUDES_AND_TEMPORARIES_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_MAGNITUDES_AND_TEMPORARIES_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_BINARY_AND_SCALAR_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_BINARY_AND_SCALAR_REGISTERED_SHA256:
