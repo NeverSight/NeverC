@@ -32054,10 +32054,11 @@ class FunctionLowering {
 
   template <typename Transform>
   void transformValarrayElements(Expression Source, Expression Count, Expression Output,
-                                 Transform Element, SourceLocation L) {
+                                 QualType InputType, Transform Element, SourceLocation L) {
     const auto OutputPointer = Output.getString("type")->str();
     // Read the first input after any allocation hook.
-    auto Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    auto Input = snapshotValarrayReadPointer(Source, InputType, L);
+    const auto InputPointer = type(A.Context.getPointerType(InputType.withConst()), L);
     auto Remaining = temporary("u64", L);
     assign(Remaining, Count, L);
     const auto Check = labelName(), Apply = labelName(), Done = labelName();
@@ -32068,7 +32069,7 @@ class FunctionLowering {
     assign(dereference(Output, L), Element(Input), L);
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     assign(Output, binary("+", Output, Step, OutputPointer, L), L);
-    assign(Input, binary("+", Input, Step, "cptr:int", L), L);
+    assign(Input, binary("+", Input, Step, InputPointer, L), L);
     assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
     jump(Check, L);
     label(Done, L);
@@ -32151,7 +32152,7 @@ class FunctionLowering {
       auto Read = snapshotValarrayReadPointer(Source, Element, L);
       copyValarraySlice(Output, std::move(Read), Count, Start, Stride, Element, L);
     } else {
-      transformValarrayElements(Source, Count, Output, [&](Expression Current) {
+      transformValarrayElements(Source, Count, Output, A.Context.IntTy, [&](Expression Current) {
         if (Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment)
           return valarrayAbsoluteElement(dereference(Current, L), L);
         return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
@@ -32703,7 +32704,7 @@ class FunctionLowering {
           : snapshotValarrayReadPointer(dereference(Right, L), L);
       const auto Difference = type(A.Context.getPointerDiffType(), L);
       const auto Operation = Operator->getOperator();
-      transformValarrayElements(Source, Count, Output, [&](Expression Input) {
+      transformValarrayElements(Source, Count, Output, A.Context.IntTy, [&](Expression Input) {
         auto First = dereference(Input, L);
         auto Second = snapshot(dereference(Other, L), L);
         if (!Scalar)
@@ -32768,9 +32769,10 @@ class FunctionLowering {
         // The reference overload binds directly to the current source element.
         auto Argument = Parameter->isReferenceType() ? cast(Input, type(Parameter, L), L)
                                                     : dereference(Input, L);
-        return emitIndirectCall(Operand, json::Array{std::move(Argument)}, A.Context.IntTy, L);
+        return emitIndirectCall(Operand, json::Array{std::move(Argument)}, ElementType, L);
       };
-      transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L), Element, L);
+      transformValarrayElements(Source, Count, valarrayMember(Result, "nct_valarray_end", L, Pointer),
+                               ElementType, Element, L);
       jump(Done, L);
       label(Done, L);
       return Result;

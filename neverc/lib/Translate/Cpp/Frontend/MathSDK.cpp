@@ -53625,7 +53625,6 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     return std::nullopt;
   const auto Owner = Context.getRecordType(Info->Record);
   const auto Element = Info->ElementType;
-  const bool IntElement = Context.hasSameType(Element, Context.IntTy);
   if (M->getPrimaryTemplate()) {
     if (M->isConst() || M->getNumParams() != 1 || !valarrayCompoundKind(M->getOverloadedOperator()) ||
         !Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)) ||
@@ -53641,7 +53640,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (M->getName() == "shift") return UtilityValarrayScalarOperation::Shift;
     if (M->getName() == "cshift") return UtilityValarrayScalarOperation::CircularShift;
   }
-  if (IntElement && M->isConst() && M->getIdentifier() && M->getName() == "apply" &&
+  if (M->isConst() && M->getIdentifier() && M->getName() == "apply" &&
       M->getNumParams() == 1 && Context.hasSameType(M->getReturnType(), Owner)) {
     const auto Type = M->getParamDecl(0)->getType();
     const auto *Function = Type->isFunctionPointerType()
@@ -53964,18 +53963,22 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
     return File && (File->Root == "libcxx" || File->Root == "resource");
   };
   auto PinnedCallbackCall = [&](const CallExpr *Call) {
-    if (!Callback || Call->getDirectCallee() || Call->getNumArgs() != 1 ||
-        !Context.hasSameType(Call->getType(), Context.IntTy))
+    const auto *Prototype = Callback && Callback->getType()->isFunctionPointerType()
+        ? Callback->getType()->getPointeeType()->getAs<FunctionProtoType>() : nullptr;
+    if (!Prototype || Call->getDirectCallee() || Call->getNumArgs() != 1)
+      return false;
+    const auto Scalar = Prototype->getReturnType();
+    if (!valarrayStorageElement(Scalar, Context) || !Context.hasSameType(Call->getType(), Scalar))
       return false;
     const auto *Target = dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreParenImpCasts());
     const auto *Element = dyn_cast<UnaryOperator>(Call->getArg(0)->IgnoreParenImpCasts());
     if (!Target || Target->getDecl() != Callback || !Element || Element->getOpcode() != UO_Deref ||
-        !Context.hasSameType(Element->getType(), Context.IntTy.withConst()))
+        !Context.hasSameType(Element->getType(), Scalar.withConst()))
       return false;
     const auto *Pointer = dyn_cast<DeclRefExpr>(Element->getSubExpr()->IgnoreParenImpCasts());
     const auto *Variable = Pointer ? dyn_cast<VarDecl>(Pointer->getDecl()) : nullptr;
     return Variable && Variable->getDeclContext() == Callback->getDeclContext() &&
-        Context.hasSameType(Variable->getType(), Context.getPointerType(Context.IntTy.withConst())) &&
+        Context.hasSameType(Variable->getType(), Context.getPointerType(Scalar.withConst())) &&
         valarrayPinned(S, SM, Variable);
   };
   Function = [&](const FunctionDecl *F, unsigned Depth) {
