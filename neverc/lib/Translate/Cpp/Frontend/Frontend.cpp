@@ -28815,6 +28815,7 @@ public:
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
@@ -28843,6 +28844,7 @@ public:
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
         return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
     }
