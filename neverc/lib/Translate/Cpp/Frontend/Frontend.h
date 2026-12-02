@@ -4155,7 +4155,11 @@ struct UtilityValarrayRecord {
   const clang::CXXRecordDecl *Record = nullptr;
   const clang::FieldDecl *Begin = nullptr;
   const clang::FieldDecl *End = nullptr;
+  clang::QualType ElementType;
 };
+std::optional<UtilityValarrayRecord> approvedUtilityValarrayStorage(
+    const State &S, const clang::SourceManager &SM,
+    const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
