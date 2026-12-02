@@ -55230,8 +55230,10 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const auto *Primary = Method ? Method->getPrimaryTemplate() : nullptr;
+  const auto Kind = Method ? Method->getOverloadedOperator() : OO_None;
+  const bool Compound = valarrayCompoundKind(Kind);
   if (!Method || Method->isStatic() || Method->isConst() || Method->isVolatile() ||
-      Method->getOverloadedOperator() != OO_Equal || Method->getNumParams() != 1 || !Call->isLValue() ||
+      (Kind != OO_Equal && !Compound) || Method->getNumParams() != 1 || !Call->isLValue() ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
   const auto Info = approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context);
@@ -55247,7 +55249,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const auto *Ref = directMethodReference(Call);
     if (Ref && S.owns(SM, Ref->getExprLoc())) Receiver = Member->getImplicitObjectArgument();
   } else if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
-             Operator && Operator->getOperator() == OO_Equal && Operator->getNumArgs() == 2) {
+             Operator && Operator->getOperator() == Kind && Operator->getNumArgs() == 2) {
     Receiver = Operator->getArg(0);
     Offset = 1;
   }
@@ -55257,6 +55259,21 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (!Context.hasSameType(Object, Owner)) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
+  if (Compound) {
+    const auto *Expression = valarrayObserverTemporary(Input, Context);
+    const auto Binary = valarrayBinaryResultOperand(S, SM, Expression, *Info, Context);
+    if (!Binary) return std::nullopt;
+    const auto Proxy = Context.getRecordType(Binary->Proxy);
+    if (!Context.hasSameType(Input->getType(), Proxy.withConst()) ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(),
+                             Context.getLValueReferenceType(Proxy.withConst())) ||
+        !valarrayCompoundSpecialization(S, SM, Method, Proxy, Context) ||
+        !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryCompoundAssignment,
+                              Receiver, Method, Offset, Binary->Call->getDirectCallee(),
+                              Binary->Call, nullptr, Binary->NestedOperands};
+  }
   const auto Indexed = valarrayIndexedOperand(S, SM, Input, Primary != nullptr, Context);
   if (Indexed && Indexed->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
     return std::nullopt;

@@ -32685,7 +32685,8 @@ class FunctionLowering {
     const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
     const bool ScalarFirst = LeftInput->getType()->isArithmeticType();
     const bool ScalarSecond = RightInput->getType()->isArithmeticType();
-    const bool Assignment = Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+    const bool Compound = Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment;
+    const bool Assignment = Compound || Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                             Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment;
     const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
                           Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment;
@@ -32701,7 +32702,10 @@ class FunctionLowering {
     auto Complete = [&](Expression Count, auto Fill) -> Expression {
       if (Assignment) {
         auto Place = dereference(Target, L);
-        Fill(prepareValarrayAssignmentOutput(Place, Count, Element, L));
+        auto Output = Compound
+            ? snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L)
+            : prepareValarrayAssignmentOutput(Place, Count, Element, L);
+        Fill(std::move(Output));
         return Place;
       }
       const auto ResultType = type(Call->getType(), L);
@@ -32718,18 +32722,23 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     };
-    if (!Proof.NestedOperands.empty()) {
+    if (Compound || !Proof.NestedOperands.empty()) {
       std::vector<CapturedValarrayOperand> Operands;
       const auto Root = captureValarrayOperands(Proof, Operator, Operands, L);
       if (Assignment && OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
-      auto Count = snapshot(valarrayOperandSize(Operands, Root, L), L);
+      auto Count = snapshot(Compound ? valarraySize(dereference(Target, L), L, Pointer)
+                                     : valarrayOperandSize(Operands, Root, L), L);
       auto Fill = [&](Expression Output) {
         prepareValarrayOperandReads(Operands, L);
         const auto Difference = type(A.Context.getPointerDiffType(), L);
         visitValarraySlice(Count, quantity(0, "u64", L), quantity(1, "u64", L), [&](Expression Index) {
           auto Value = lowerValarrayOperand(Operands, Root, cast(Index, Difference, L), L);
           if (Absolute) Value = valarrayAbsoluteElement(std::move(Value), L);
-          assign(dereference(Output, L), Value, L);
+          auto Place = dereference(Output, L);
+          if (Compound)
+            assignValarrayCompound(Place, Value, Proof.Method->getOverloadedOperator(), Element, L);
+          else
+            assign(Place, Value, L);
           assign(Output, binary("+", Output, quantity(1, Difference, L), Pointer, L), L);
         }, L);
       };
@@ -32899,6 +32908,7 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment)
       return utilityValarrayBinary(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
