@@ -55151,8 +55151,23 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (!Context.hasSameType(Object, Owner)) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
+  const auto Indexed = valarrayIndexedOperand(S, SM, Input, Primary != nullptr, Context);
+  if (Indexed && Indexed->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
+    return std::nullopt;
+  auto IndexedAssignment = [&] {
+    UtilityValarrayCall Proof{UtilityValarrayScalarOperation::IndexedOwnerAssignment, Receiver, Method, Offset};
+    Proof.IndexedOperand = Indexed->Inputs;
+    return Proof;
+  };
   const bool Integer = Context.hasSameType(Info->ElementType, Context.IntTy);
   if (!Primary) {
+    if (Indexed) {
+      const auto Proxy = Context.getRecordType(Indexed->Proxy);
+      if (!Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Proxy.withConst())) ||
+          !valarraySourceGraph(S, SM, Method, Context))
+        return std::nullopt;
+      return IndexedAssignment();
+    }
     if (!Integer) return std::nullopt;
     const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
     if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
@@ -55175,6 +55190,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   if (Binary) Proxy = Binary->Proxy;
   if (Abs) Proxy = Abs->Proxy;
   if (Slice) Proxy = valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context);
+  if (Indexed) Proxy = dyn_cast<ClassTemplateSpecializationDecl>(Indexed->Proxy);
   if (!Proxy) return std::nullopt;
   const auto ProxyType = Context.getRecordType(Proxy);
   const auto *Parameters = Primary->getTemplateParameters();
@@ -55187,6 +55203,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
       !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr))
     return std::nullopt;
+  if (Indexed) return IndexedAssignment();
   if (Abs && Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryAssignment, Receiver,
                               Method, Offset, Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call,
