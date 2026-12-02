@@ -28780,8 +28780,15 @@ public:
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
          CXXOperatorCallExpr::isAssignmentOp(Method->getOverloadedOperator()) ||
-         (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
+         (Method->getParent()->getIdentifier() &&
+          (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
+        if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
+        for (const auto *Argument : Proof->Slice->arguments())
+          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        return true;
+      }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization ||
                     Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)) {
         return WalkUpFromCXXMemberCallExpr(Call) &&

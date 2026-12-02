@@ -54832,16 +54832,18 @@ std::optional<UtilityValarrayCall> valarrayAbsMaterialization(
 }
 
 const CXXConstructExpr *valarraySliceConstruction(
-    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context) {
-  const auto *Construction = dyn_cast<CXXConstructExpr>(Input->IgnoreParenImpCasts());
+    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context, bool AdmitDefault = false) {
+  const auto *Construction = Input ? dyn_cast<CXXConstructExpr>(Input->IgnoreParenImpCasts()) : nullptr;
   const auto *Constructor = Construction ? Construction->getConstructor() : nullptr;
   const auto *Record = Constructor ? Constructor->getParent()->getDefinition() : nullptr;
+  const bool Default = AdmitDefault && Constructor && Constructor->isDefaultConstructor() &&
+                       !Constructor->getNumParams() && !Construction->getNumArgs();
   if (!Record || !Record->getIdentifier() || Record->getName() != "slice" ||
       !valarrayStandardNamespace(Record->getDeclContext()) || Record->isDependentContext() ||
       Record->getNumBases() || !Record->isStandardLayout() || !Record->hasTrivialDestructor() ||
       !Context.hasSameType(Construction->getType(), Context.getRecordType(Record)) ||
       Construction->getConstructionKind() != CXXConstructionKind::Complete ||
-      Construction->getNumArgs() != 3 || Constructor->getNumParams() != 3 ||
+      (!Default && (Construction->getNumArgs() != 3 || Constructor->getNumParams() != 3)) ||
       !S.owns(SM, Construction->getExprLoc()) || !valarrayFunctionDeclarations(S, SM, Constructor))
     return nullptr;
   for (const auto *Declaration : Record->redecls())
@@ -54855,11 +54857,42 @@ const CXXConstructExpr *valarraySliceConstruction(
       return nullptr;
   }
   if (Index != 3) return nullptr;
-  for (unsigned I = 0; I != 3; ++I)
+  for (unsigned I = 0; I != Construction->getNumArgs(); ++I)
     if (!Context.hasSameType(Constructor->getParamDecl(I)->getType(), Context.getSizeType()) ||
         !Context.hasSameType(Construction->getArg(I)->getType(), Context.getSizeType()))
       return nullptr;
   return valarraySourceGraph(S, SM, Constructor, Context) ? Construction : nullptr;
+}
+
+std::optional<UtilityValarrayCall> valarraySliceDescriptorObserver(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
+      Method->getNumParams() || Call->getNumArgs() || !Call->isPRValue() ||
+      !Method->getIdentifier() || !Context.hasSameType(Method->getReturnType(), Context.getSizeType()) ||
+      !Context.hasSameType(Call->getType(), Context.getSizeType()) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto FieldName = llvm::StringSwitch<llvm::StringRef>(Method->getName())
+      .Case("start", "__start_").Case("size", "__size_").Case("stride", "__stride_").Default({});
+  if (FieldName.empty()) return std::nullopt;
+  const auto *Object = Member->getImplicitObjectArgument();
+  const auto *Construction = valarraySliceConstruction(S, SM, valarrayObserverTemporary(Object, Context),
+                                                      Context, /*AdmitDefault=*/true);
+  if (!Construction || Construction->getConstructor()->getParent()->getCanonicalDecl() !=
+          Method->getParent()->getCanonicalDecl())
+    return std::nullopt;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Method->getBody());
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Field = Return && Return->getRetValue()
+      ? dyn_cast<MemberExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  if (!Field || !Field->getMemberDecl()->getIdentifier() || Field->getMemberDecl()->getName() != FieldName ||
+      !isa<CXXThisExpr>(Field->getBase()->IgnoreParenImpCasts()) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::SliceDescriptorObserver,
+                            Object, Method, 0, nullptr, nullptr, Construction};
 }
 
 struct ValarraySliceOperand {
@@ -55380,6 +55413,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
       Call->isInstantiationDependent() || !S.owns(SM, Call->getExprLoc())) return std::nullopt;
   const auto *F = Call->getDirectCallee();
   if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
+  if (const auto Descriptor = valarraySliceDescriptorObserver(S, SM, Call, Context)) return Descriptor;
   if (const auto Observer = valarrayExpressionObserver(S, SM, Call, Context)) return Observer;
   if (const auto Materialized = valarrayUnaryMaterialization(S, SM, Call, Context))
     return Materialized;

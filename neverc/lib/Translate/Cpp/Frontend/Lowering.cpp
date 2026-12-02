@@ -32897,6 +32897,13 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
+      if (!Proof->Slice->getNumArgs()) return quantity(0, type(Call->getType(), L), L);
+      auto [Start, Size, Stride] = captureValarraySlice(Proof->Slice, L);
+      if (Proof->Method->getName() == "start") return Start;
+      if (Proof->Method->getName() == "size") return Size;
+      return Stride;
+    }
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
