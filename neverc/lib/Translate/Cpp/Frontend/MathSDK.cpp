@@ -20,6 +20,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
 #include <deque>
 #include <functional>
 #include <set>
@@ -54974,51 +54975,57 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
 
 std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
     const State &S, const SourceManager &SM, const Expr *Object, bool Const, const ASTContext &Context) {
+  auto DiagnosticOnly = [&](unsigned Check) -> std::nullopt_t {
+    const auto L = Object->getExprLoc();
+    if (L.isValid() && S.owns(SM, L) && SM.getSpellingLineNumber(L) == 7)
+      llvm::errs() << "R19 indexed assignment Object proof guard " << Check << "\n";
+    return std::nullopt;
+  };
   const auto *Bound = Object ? dyn_cast_or_null<CXXBindTemporaryExpr>(valarrayObserverTemporary(Object, Context))
                              : nullptr;
   const auto *Call = Bound ? dyn_cast<CXXOperatorCallExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
   if (!Call || Call->getOperator() != OO_Subscript || Call->getNumArgs() != 2 ||
       !Call->isPRValue() || !S.owns(SM, Call->getExprLoc()))
-    return std::nullopt;
+    return DiagnosticOnly(1);
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const auto Owner = Method ? approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context) : std::nullopt;
   if (!Owner || Method->isStatic() || Method->isConst() != Const || Method->isVolatile() || Method->getNumParams() != 1 ||
       !Context.hasSameType(Method->getReturnType(), Call->getType()) || !valarrayFunctionDeclarations(S, SM, Method))
-    return std::nullopt;
+    return DiagnosticOnly(2);
   const auto *Array = Call->getArg(0), *Index = Call->getArg(1);
   const auto Indices = approvedUtilityValarrayStorage(S, SM, Index->getType()->getAsCXXRecordDecl(), Context);
   auto OwnerType = Context.getRecordType(Owner->Record);
   if (Const) OwnerType = OwnerType.withConst();
   if (!Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) || !Indices)
-    return std::nullopt;
+    return DiagnosticOnly(3);
   const auto Parameter = Method->getParamDecl(0)->getType();
   const bool RvalueIndices = Parameter->isRValueReferenceType();
   const bool Mask = Context.hasSameType(Indices->ElementType, Context.BoolTy);
   if (Mask ? !valarrayMaskTableBound(S, SM, Index, RvalueIndices, Context)
            : !Context.hasSameType(Indices->ElementType, Context.getSizeType()))
-    return std::nullopt;
+    return DiagnosticOnly(4);
   const auto IndexType = Context.getRecordType(Indices->Record);
   const auto Referent = RvalueIndices ? IndexType : IndexType.withConst();
   const auto Reference = RvalueIndices ? Context.getRValueReferenceType(Referent)
                                          : Context.getLValueReferenceType(Referent);
   if (!Context.hasSameType(Index->getType(), Referent) || !Context.hasSameType(Parameter, Reference) ||
       (RvalueIndices ? !Index->isXValue() : !Index->IgnoreParenImpCasts()->isLValue()))
-    return std::nullopt;
+    return DiagnosticOnly(5);
   const ClassTemplateSpecializationDecl *Wrapper = nullptr;
   QualType Term = Call->getType();
   if (Const) {
     Wrapper = valarrayExpressionRecord(S, SM, Term, "__val_expr", "valarray", 1);
     if (!Wrapper || Wrapper->getTemplateArgs().get(0).getKind() != TemplateArgument::Type)
-      return std::nullopt;
+      return DiagnosticOnly(6);
     Term = Wrapper->getTemplateArgs().get(0).getAsType();
     const StringRef WrapperFields[] = {"__expr_"};
     if (!valarrayExpressionFields(S, SM, Wrapper->getDefinition(), WrapperFields, {Term}, Context))
-      return std::nullopt;
+      return DiagnosticOnly(7);
   }
   const StringRef ProxyName = Const ? (Mask ? "__mask_expr" : "__indirect_expr")
                                    : (Mask ? "mask_array" : "indirect_array");
   const auto *Proxy = valarrayExpressionRecord(S, SM, Term, ProxyName, "valarray", 1);
-  if (!Proxy) return std::nullopt;
+  if (!Proxy) return DiagnosticOnly(8);
   const FieldDecl *TableField = nullptr;
   for (const auto *Field : Proxy->getDefinition()->fields()) {
     if (Field->getIdentifier() && Field->getName() == "__1d_") {
@@ -55028,7 +55035,7 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
   }
   const auto Table = TableField ? approvedUtilityValarrayStorage(S, SM,
       TableField->getType()->getAsCXXRecordDecl(), Context) : std::nullopt;
-  if (!Table || !Context.hasSameType(Table->ElementType, Context.getSizeType())) return std::nullopt;
+  if (!Table || !Context.hasSameType(Table->ElementType, Context.getSizeType())) return DiagnosticOnly(9);
   const auto ElementType = Owner->ElementType;
   const auto &Element = Proxy->getTemplateArgs().get(0);
   const auto Borrowed = Context.getLValueReferenceType(OwnerType);
@@ -55045,7 +55052,7 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
       !approvedUtilityValarrayDestructor(S, SM, Table->Record->getDestructor(), Context) ||
       !valarraySourceGraph(S, SM, Method, Context, Mask, nullptr, nullptr,
                            RvalueIndices ? Indices->Record : nullptr))
-    return std::nullopt;
+    return DiagnosticOnly(10);
   return ValarrayIndexedSelection{{Array, Index, Table->Record, ElementType, Mask, RvalueIndices}, Method, Result};
 }
 
@@ -55122,18 +55129,24 @@ std::optional<UtilityValarrayCall> valarrayConstIndexedMaterialization(
 
 std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  auto DiagnosticOnly = [&](unsigned Check) -> std::nullopt_t {
+    const auto L = Call->getExprLoc();
+    if (L.isValid() && S.owns(SM, L) && SM.getSpellingLineNumber(L) == 7)
+      llvm::errs() << "R19 indexed assignment Call proof guard " << Check << "\n";
+    return std::nullopt;
+  };
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const auto *Primary = Method ? Method->getPrimaryTemplate() : nullptr;
   if (!Method || Method->isStatic() || Method->isConst() || Method->isVolatile() ||
       Method->getOverloadedOperator() != OO_Equal || Method->getNumParams() != 1 || !Call->isLValue() ||
       !valarrayFunctionDeclarations(S, SM, Method))
-    return std::nullopt;
+    return DiagnosticOnly(1);
   const auto Info = approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context);
-  if (!Info) return std::nullopt;
+  if (!Info) return DiagnosticOnly(2);
   const auto Owner = Context.getRecordType(Info->Record);
   if (!Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(Owner)) ||
       !Context.hasSameType(Call->getType(), Owner))
-    return std::nullopt;
+    return DiagnosticOnly(3);
 
   const Expr *Receiver = nullptr;
   unsigned Offset = 0;
@@ -55146,27 +55159,42 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     Offset = 1;
   }
   if (!Receiver || Call->getNumArgs() != Offset + 1)
-    return std::nullopt;
+    return DiagnosticOnly(4);
   const auto Object = Receiver->getType()->isPointerType()
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
-  if (!Context.hasSameType(Object, Owner)) return std::nullopt;
+  if (!Context.hasSameType(Object, Owner)) return DiagnosticOnly(5);
   const auto *Input = Call->getArg(Offset);
+  const auto Indexed = valarrayIndexedOperand(S, SM, Input, Primary != nullptr, Context);
+  if (Indexed && Indexed->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
+    return DiagnosticOnly(6);
+  auto IndexedAssignment = [&] {
+    UtilityValarrayCall Proof{UtilityValarrayScalarOperation::IndexedOwnerAssignment, Receiver, Method, Offset};
+    Proof.IndexedOperand = Indexed->Inputs;
+    return Proof;
+  };
   const bool Integer = Context.hasSameType(Info->ElementType, Context.IntTy);
   if (!Primary) {
-    if (!Integer) return std::nullopt;
+    if (Indexed) {
+      const auto Proxy = Context.getRecordType(Indexed->Proxy);
+      if (!Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Proxy.withConst())) ||
+          !valarraySourceGraph(S, SM, Method, Context))
+        return DiagnosticOnly(7);
+      return IndexedAssignment();
+    }
+    if (!Integer) return DiagnosticOnly(8);
     const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
     if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
-      return std::nullopt;
+      return DiagnosticOnly(9);
     const auto *Proxy = valarrayMutableSliceProxy(S, SM, Slice->Subscript->getType(), Context);
     if (!Proxy || !Context.hasSameType(Method->getParamDecl(0)->getType(),
                                      Context.getLValueReferenceType(Context.getRecordType(Proxy).withConst())) ||
         !valarraySourceGraph(S, SM, Method, Context))
-      return std::nullopt;
+      return DiagnosticOnly(10);
     return UtilityValarrayCall{UtilityValarrayScalarOperation::MutableSliceOwnerAssignment, Receiver,
                               Method, Offset, nullptr, Slice->Source, Slice->Slice};
   }
   if (Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
-    return std::nullopt;
+    return DiagnosticOnly(11);
   const auto Unary = Integer ? valarrayUnaryOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
   const auto Binary = valarrayBinaryResultOperand(S, SM, Input, *Info, Context);
   const auto Abs = Integer ? valarrayIntegerAbsOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
@@ -55175,7 +55203,8 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   if (Binary) Proxy = Binary->Proxy;
   if (Abs) Proxy = Abs->Proxy;
   if (Slice) Proxy = valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context);
-  if (!Proxy) return std::nullopt;
+  if (Indexed) Proxy = dyn_cast<ClassTemplateSpecializationDecl>(Indexed->Proxy);
+  if (!Proxy) return DiagnosticOnly(12);
   const auto ProxyType = Context.getRecordType(Proxy);
   const auto *Parameters = Primary->getTemplateParameters();
   const auto *Arguments = Method->getTemplateSpecializationArgs();
@@ -55186,7 +55215,8 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       !Context.hasSameType(Method->getParamDecl(0)->getType(),
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
       !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr))
-    return std::nullopt;
+    return DiagnosticOnly(13);
+  if (Indexed) return IndexedAssignment();
   if (Abs && Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryAssignment, Receiver,
                               Method, Offset, Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call,
