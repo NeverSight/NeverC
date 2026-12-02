@@ -53796,7 +53796,8 @@ bool valarrayScalarParameterDestruction(const State &S, const SourceManager &SM,
 }
 
 bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
-    const FunctionDecl *F, const ASTContext &Context, bool ScalarExtremum) {
+    const FunctionDecl *F, const ASTContext &Context, bool ScalarExtremum,
+    const CXXRecordDecl *IndexMoveOwner) {
   if (!F || !F->getBuiltinID() || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
       isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getNumParams() != 1 ||
       F->getParamDecl(0)->hasDefaultArg() || !valarrayStandardNamespace(F->getDeclContext()) ||
@@ -53828,7 +53829,9 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
     const auto Scalar = Pointee.isNull() ? QualType() : Pointee.getUnqualifiedType();
     const bool StoragePointer = Element->isPointerType() && valarrayStorageElement(Scalar, Context) &&
         Context.hasSameType(Pointee, Pointee.isConstQualified() ? Scalar.withConst() : Scalar);
-    if (!StoragePointer && !ForwardedElement) return false;
+    const bool IndexOwner = Move && IndexMoveOwner &&
+        Context.hasSameType(Element, Context.getRecordType(IndexMoveOwner));
+    if (!StoragePointer && !ForwardedElement && !IndexOwner) return false;
     const auto Expected = Forward ? Context.getLValueReferenceType(Element) :
         Deduced->isReferenceType() ? Deduced : Context.getRValueReferenceType(Deduced);
     const auto Result = Forward && Deduced->isLValueReferenceType() ? Context.getLValueReferenceType(Element) :
@@ -53913,7 +53916,8 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
 
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
     const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false,
-    const ParmVarDecl *Callback = nullptr, const FunctionDecl *Absolute = nullptr) {
+    const ParmVarDecl *Callback = nullptr, const FunctionDecl *Absolute = nullptr,
+    const CXXRecordDecl *IndexMoveOwner = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0, CallbackCalls = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -53945,7 +53949,7 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
     // Its exact overload and source-definition checks remain mandatory.
     if (valarrayHeapBoundary(F, Context)) return true;
     if (Absolute && F->getCanonicalDecl() == Absolute) return true;
-    if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum)) return true;
+    if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum, IndexMoveOwner)) return true;
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();
@@ -54964,16 +54968,20 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
   const auto Indices = approvedUtilityValarrayStorage(S, SM, Index->getType()->getAsCXXRecordDecl(), Context);
   auto OwnerType = Context.getRecordType(Owner->Record);
   if (Const) OwnerType = OwnerType.withConst();
-  if (!Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) ||
-      !Indices || !Index->IgnoreParenImpCasts()->isLValue())
+  if (!Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) || !Indices)
     return std::nullopt;
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  const bool TransferIndices = Parameter->isRValueReferenceType();
   const bool Mask = Context.hasSameType(Indices->ElementType, Context.BoolTy);
-  if (Mask ? !valarrayMaskTableBound(S, SM, Index, Context) :
-             !Context.hasSameType(Indices->ElementType, Context.getSizeType()))
+  if (Mask ? (TransferIndices || !valarrayMaskTableBound(S, SM, Index, Context))
+           : !Context.hasSameType(Indices->ElementType, Context.getSizeType()))
     return std::nullopt;
   const auto IndexType = Context.getRecordType(Indices->Record);
-  if (!Context.hasSameType(Index->getType(), IndexType.withConst()) ||
-      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(IndexType.withConst())))
+  const auto Referent = TransferIndices ? IndexType : IndexType.withConst();
+  const auto Reference = TransferIndices ? Context.getRValueReferenceType(Referent)
+                                         : Context.getLValueReferenceType(Referent);
+  if (!Context.hasSameType(Index->getType(), Referent) || !Context.hasSameType(Parameter, Reference) ||
+      (TransferIndices ? !Index->isXValue() : !Index->IgnoreParenImpCasts()->isLValue()))
     return std::nullopt;
   const ClassTemplateSpecializationDecl *Wrapper = nullptr;
   QualType Term = Call->getType();
@@ -55013,9 +55021,10 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
       !Destructor || !Destructor->isImplicit() || Destructor->isDeleted() || Destructor->isTrivial() ||
       !Cleanup || Cleanup->getCanonicalDecl() != Destructor->getCanonicalDecl() ||
       !approvedUtilityValarrayDestructor(S, SM, Table->Record->getDestructor(), Context) ||
-      !valarraySourceGraph(S, SM, Method, Context, Mask))
+      !valarraySourceGraph(S, SM, Method, Context, Mask, nullptr, nullptr,
+                           TransferIndices ? Indices->Record : nullptr))
     return std::nullopt;
-  return ValarrayIndexedSelection{{Array, Index, Table->Record, Mask}, Method, Result};
+  return ValarrayIndexedSelection{{Array, Index, Table->Record, Mask, TransferIndices}, Method, Result};
 }
 
 std::optional<UtilityValarrayConstructionProof> valarrayMutableIndexedConstruction(
