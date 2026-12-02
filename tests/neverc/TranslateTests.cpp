@@ -432007,6 +432007,266 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayWideMutableSliceBuildsIndependentStridedOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-mutable-slice-builds-independent-strided-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  constexpr std::size_t wide = 0x100000009ULL;
+  std::valarray<std::size_t> source{0, wide, 2, wide + 3, 4};
+  std::valarray<std::size_t> result(source[std::slice(1, 2, 2)]);
+  source[3] = 0;
+  return result.size() != 2 || result[0] != wide || result[1] != wide + 3 || source[3] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-mutable-slice-builds-independent-strided-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-mutable-slice-builds-independent-strided-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolConstSliceMaterializesStridedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-const-slice-materializes-strided-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> source{true, true, false, false, true};
+  std::valarray<bool> result = source[std::slice(0, 3, 2)];
+  return result.size() != 3 || !result[0] || result[1] || !result[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-const-slice-materializes-strided-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-const-slice-materializes-strided-values" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideConstSliceRepeatsZeroStrideValueRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-const-slice-repeats-zero-stride-value.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  constexpr std::size_t wide = 0x100000009ULL;
+  const std::valarray<std::size_t> source{0, wide, wide + 1};
+  std::valarray<std::size_t> result = source[std::slice(1, 3, 0)];
+  return result.size() != 3 || result[0] != wide || result[1] != wide || result[2] != wide;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-const-slice-repeats-zero-stride-value.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-const-slice-repeats-zero-stride-value" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolMutableEmptySliceBuildsEmptyOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-mutable-empty-slice-builds-empty-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> source{true};
+  std::valarray<bool> result(source[std::slice(0, 0, 1)]);
+  return result.size() != 0 || !source[0];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-mutable-empty-slice-builds-empty-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-mutable-empty-slice-builds-empty-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolSliceMaterializationRejectsStoredSelectorRejected) {
+  const auto Source = tmpFile("valarray-bool-slice-materialization-rejects-stored-selector.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> source{true, false};
+  const std::slice selection(0, 1, 1);
+  std::valarray<bool> result(source[selection]);
+  return !result[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideSliceMaterializationRejectsSourceSpelledLayoutRejected) {
+  const auto Source = tmpFile("valarray-wide-slice-materialization-rejects-source-spelled-layout.cpp");
+  writeFile(Source, R"r19containers(#define __stride_ __stride_
+#include <valarray>
+#undef __stride_
+int main() {
+  const std::valarray<std::size_t> source{0, 0x100000009ULL};
+  std::valarray<std::size_t> result = source[std::slice(1, 1, 1)];
+  return result[0] != 0x100000009ULL;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolSliceFillUpdatesOnlySelectedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-slice-fill-updates-only-selected-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> values{false, false, false, true, false};
+  values[std::slice(0, 3, 2)] = true;
+  return !values[0] || values[1] || !values[2] || !values[3] || !values[4];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-slice-fill-updates-only-selected-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-slice-fill-updates-only-selected-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideSliceFillEvaluatesTheValueBeforeTheReceiverRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-slice-fill-evaluates-the-value-before-the-receiver.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+const std::size_t& value(const std::size_t& wide, int& order) {
+  order = 10 * order + 1;
+  return wide;
+}
+std::valarray<std::size_t>& receiver(std::valarray<std::size_t>& target, int& order) {
+  order = 10 * order + 2;
+  return target;
+}
+int main() {
+  constexpr std::size_t wide = 0x100000009ULL;
+  std::valarray<std::size_t> target{0, 1, 2, 3};
+  int order = 0;
+  receiver(target, order)[std::slice(1, 2, 2)] = value(wide, order);
+  return order != 12 || target[0] != 0 || target[1] != wide ||
+         target[2] != 2 || target[3] != wide;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-slice-fill-evaluates-the-value-before-the-receiver.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-slice-fill-evaluates-the-value-before-the-receiver" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolSliceArrayAssignmentPreservesTheUnselectedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-slice-array-assignment-preserves-the-unselected-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> target{true, true, true, true, true};
+  const std::valarray<bool> source{false, true, false};
+  target[std::slice(0, 3, 2)] = source;
+  return target[0] || !target[1] || !target[2] || !target[3] || target[4];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-slice-array-assignment-preserves-the-unselected-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-slice-array-assignment-preserves-the-unselected-values" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideSliceArrayAssignmentKeepsFullWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-slice-array-assignment-keeps-full-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  constexpr std::size_t wide = 0x100000009ULL;
+  std::valarray<std::size_t> target{1, 2, 3, 4};
+  const std::valarray<std::size_t> source{wide, wide + 3};
+  target[std::slice(0, 2, 2)] = source;
+  return target[0] != wide || target[1] != 2 || target[2] != wide + 3 || target[3] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-slice-array-assignment-keeps-full-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-slice-array-assignment-keeps-full-width" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolSliceWriteRejectsASavedProxyRejected) {
+  const auto Source = tmpFile("valarray-bool-slice-write-rejects-a-saved-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> target{false, true};
+  auto saved = target[std::slice(0, 1, 1)];
+  saved = true;
+  return !target[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideSliceWriteRejectsSourceSpelledProxyStorageRejected) {
+  const auto Source = tmpFile("valarray-wide-slice-write-rejects-source-spelled-proxy-storage.cpp");
+  writeFile(Source, R"r19containers(#define __vp_ __vp_
+#include <valarray>
+#undef __vp_
+int main() {
+  std::valarray<std::size_t> target{1, 2};
+  const std::valarray<std::size_t> source{0x100000009ULL};
+  target[std::slice(0, 1, 1)] = source;
+  return target[0] != 0x100000009ULL;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

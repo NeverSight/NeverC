@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_typed_slices_registered = cls.registered
+        cls.valarray_typed_slices_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_typed_slices_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_typed_slices_suffix)
+        cls.valarray_typed_slices_predecessor = cls.adapter.restore_valarray_typed_slices_history(
+            cls.registered, cls.valarray_typed_slices_suffix)
+        cls.registered = cls.valarray_typed_slices_predecessor
         cls.valarray_indexed_owner_assignment_registered = cls.registered
         cls.valarray_indexed_owner_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_indexed_owner_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -5706,6 +5713,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_indexed_owner_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 10014)
+
+
+    def test_valarray_typed_slices_preserves_previous_source(self):
+        self.assertEqual(self.valarray_typed_slices_maintained + self.valarray_typed_slices_suffix,
+                         self.valarray_typed_slices_registered)
+        self.assertEqual(self.adapter.restore_valarray_typed_slices_history(
+            self.valarray_typed_slices_registered, self.valarray_typed_slices_suffix),
+            self.valarray_typed_slices_predecessor)
+
+    def test_valarray_typed_slices_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayWideMutableSliceBuildsIndependentStridedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolConstSliceMaterializesStridedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideConstSliceRepeatsZeroStrideValueRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolMutableEmptySliceBuildsEmptyOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolSliceFillUpdatesOnlySelectedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideSliceFillEvaluatesTheValueBeforeTheReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolSliceArrayAssignmentPreservesTheUnselectedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideSliceArrayAssignmentKeepsFullWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolSliceMaterializationRejectsStoredSelectorRejected', 'TranslateTest.CoreV2ValarrayWideSliceMaterializationRejectsSourceSpelledLayoutRejected', 'TranslateTest.CoreV2ValarrayBoolSliceWriteRejectsASavedProxyRejected', 'TranslateTest.CoreV2ValarrayWideSliceWriteRejectsSourceSpelledProxyStorageRejected']
+        extractor = module('extract_valarray_typed_slices_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_typed_slices_maintained, selected)
+        self.assertEqual(report['selected_count'], 12)
+        self.assertEqual(report['original_test_names'], 10026)
 
 
 if __name__ == '__main__':
