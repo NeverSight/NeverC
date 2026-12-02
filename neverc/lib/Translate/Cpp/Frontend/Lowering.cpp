@@ -32892,8 +32892,7 @@ class FunctionLowering {
     auto End = snapshot(valarrayMember(Place, "nct_valarray_end", L, WritePointer), L);
     std::optional<Expression> Input;
     if (ArrayCompound)
-      Input = snapshot(cast(valarrayMember(dereference(*Operand, L), "nct_valarray_begin", L, WritePointer),
-                            "cptr:int", L), L);
+      Input = snapshotValarrayReadPointer(dereference(*Operand, L), ElementType, L);
     const bool WritesElements = Compound || Fill;
     const bool Minimum = Operation == UtilityValarrayScalarOperation::Minimum;
     const bool Extremum = Minimum || Operation == UtilityValarrayScalarOperation::Maximum;
@@ -32938,7 +32937,7 @@ class FunctionLowering {
     }
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     assign(Current, binary("+", Current, Step, Pointer, L), L);
-    if (Input) assign(*Input, binary("+", *Input, Step, "cptr:int", L), L);
+    if (Input) assign(*Input, binary("+", *Input, Step, ReadPointer, L), L);
     jump(Check, L); label(Done, L);
     return WritesElements ? Place : Result;
   }

@@ -53623,7 +53623,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
   const auto Element = Info->ElementType;
   const bool IntElement = Context.hasSameType(Element, Context.IntTy);
   if (M->getPrimaryTemplate()) {
-    if (!IntElement || M->isConst() || M->getNumParams() != 1 || !valarrayCompoundKind(M->getOverloadedOperator()) ||
+    if (M->isConst() || M->getNumParams() != 1 || !valarrayCompoundKind(M->getOverloadedOperator()) ||
         !Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)) ||
         !Context.hasSameType(M->getParamDecl(0)->getType(),
                             Context.getLValueReferenceType(Owner.withConst())) ||
@@ -53688,7 +53688,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Referenced)))
       return UtilityValarrayScalarOperation::Subscript;
   }
-  if (IntElement && !M->isConst() && valarrayCompoundKind(M->getOverloadedOperator()) &&
+  if (!M->isConst() && valarrayCompoundKind(M->getOverloadedOperator()) &&
       Context.hasSameType(M->getParamDecl(0)->getType(),
           Context.getLValueReferenceType(Element.withConst())) &&
       Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)))
@@ -53915,9 +53915,9 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
 }
 
 bool valarrayExternSizeResize(const State &S, const SourceManager &SM,
-    const FunctionDecl *F, const ASTContext &Context, const CXXRecordDecl *IndexOwner) {
+    const FunctionDecl *F, const ASTContext &Context, const CXXRecordDecl *Owner) {
   const auto *Method = dyn_cast<CXXMethodDecl>(F);
-  if (!IndexOwner || !Method || Method->getParent()->getCanonicalDecl() != IndexOwner->getCanonicalDecl() ||
+  if (!Owner || !Method || Method->getParent()->getCanonicalDecl() != Owner->getCanonicalDecl() ||
       Method->getTemplateSpecializationKind() != TSK_ExplicitInstantiationDeclaration)
     return false;
   const auto Operation = valarrayMethodSignature(S, SM, Method, Context);
@@ -53926,8 +53926,7 @@ bool valarrayExternSizeResize(const State &S, const SourceManager &SM,
     return false;
 
   // The SDK declares an extern instantiation for size_t. Its immutable
-  // template body uses the same allocation and destruction already checked
-  // for this selection's size_t index table.
+  // template body uses the checked valarray allocation and destruction.
   const auto *Pattern = Method->getInstantiatedFromMemberFunction();
   const auto *Definition = Pattern ? Pattern->getDefinition() : nullptr;
   const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
@@ -55155,8 +55154,7 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
   if (!Selected || Selected->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
     return std::nullopt;
   const bool Scalar = Context.hasSameType(Value, Selected->Inputs.ElementType.withConst());
-  if (Compound && (Scalar || !Context.hasSameType(Selected->Inputs.ElementType, Context.IntTy)))
-    return std::nullopt;
+  if (Compound && Scalar) return std::nullopt;
   const auto Owner = Context.getRecordType(Selected->Method->getParent()).withConst();
   if (Scalar ? Method->getPrimaryTemplate() != nullptr :
       (!Context.hasSameType(Value, Owner) ||
@@ -55386,10 +55384,12 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     Callback = Definition ? Definition->getParamDecl(0) : nullptr;
     if (!Callback || !valarrayPinned(S, SM, Callback)) return std::nullopt;
   }
+  const bool Resize = *Operation == UtilityValarrayScalarOperation::Resize;
+  const auto *ResizeOwner = Resize ? M->getParent() : nullptr;
   if ((Extremum && !valarrayExtremumSource(S, SM, M, Context, Minimum)) ||
-      !valarraySourceGraph(S, SM, M, Context, Extremum, Callback)) return std::nullopt;
-  if (*Operation == UtilityValarrayScalarOperation::Resize &&
-      !utilityAllocatorSafeCount(Call->getArg(Offset), M->getParamDecl(1)->getType(), Context))
+      !valarraySourceGraph(S, SM, M, Context, Extremum, Callback, nullptr, nullptr, ResizeOwner))
+    return std::nullopt;
+  if (Resize && !utilityAllocatorSafeCount(Call->getArg(Offset), M->getParamDecl(1)->getType(), Context))
     return std::nullopt;
   const auto ObjectType = Receiver->getType()->isPointerType()
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
@@ -64429,7 +64429,8 @@ bool valarrayResizeDefaultArgument(const State &S, const SourceManager &SM,
   const auto Operation = valarrayMethodSignature(S, SM, Method, Context);
   if (!Operation || *Operation != UtilityValarrayScalarOperation::Resize ||
       !valarrayDependencyDeclaration(S, SM, Parameter) ||
-      !valarraySourceGraph(S, SM, Method, Context)) return false;
+      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, nullptr,
+                          nullptr, Method->getParent())) return false;
   const auto *Init = selectedDefaultArgument(Default, Context);
   if (!Init || Init->isTypeDependent() || Init->isValueDependent() ||
       Init->isInstantiationDependent() ||
