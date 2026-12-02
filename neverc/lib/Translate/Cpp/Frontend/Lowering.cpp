@@ -32171,8 +32171,14 @@ class FunctionLowering {
     return {Start, Count, Stride};
   }
 
+  Expression snapshotValarrayReadPointer(Expression Source, QualType Element, SourceLocation L) {
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
+    return snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L, Pointer), ReadPointer, L), L);
+  }
+
   Expression snapshotValarrayReadPointer(Expression Source, SourceLocation L) {
-    return snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+    return snapshotValarrayReadPointer(std::move(Source), A.Context.IntTy, L);
   }
 
   void copyValarraySlice(Expression Output, Expression Begin, Expression Count,
@@ -32253,7 +32259,10 @@ class FunctionLowering {
     Expression Data;
     // A mutable proxy stores the data pointer. A const expression stores an
     // owner reference and reads the current data after result allocation.
-    if (!Const) Data = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
+    if (!Const) {
+      const auto Pointer = type(A.Context.getPointerType(Proof.ElementType), L);
+      Data = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
+    }
     auto Table = objectTemporary(IndexType, L);
     initializeValarrayStorage(Table, Element, L);
     auto Input = dereference(IndexSource, L);
@@ -32295,18 +32304,20 @@ class FunctionLowering {
 
   void constructValarrayIndexed(Expression Place, const UtilityValarrayIndexedOperand &Proof, SourceLocation L) {
     auto Selection = captureValarrayIndexed(Proof, L);
-    initializeValarrayStorage(Place, A.Context.IntTy, L);
+    const auto Element = Proof.ElementType;
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    initializeValarrayStorage(Place, Element, L);
     const auto Allocate = labelName(), Done = labelName();
     branch(binary("!=", Selection.Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
     label(Allocate, L);
-    allocateValarrayTransformStorage(Place, Selection.Count, A.Context.IntTy, L);
+    allocateValarrayTransformStorage(Place, Selection.Count, Element, L);
     if (Selection.Source.empty())
-      Selection.Source = snapshotValarrayReadPointer(dereference(Selection.Receiver, L), L);
-    auto Output = valarrayMember(Place, "nct_valarray_end", L);
+      Selection.Source = snapshotValarrayReadPointer(dereference(Selection.Receiver, L), Element, L);
+    auto Output = valarrayMember(Place, "nct_valarray_end", L, Pointer);
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     visitValarrayIndexed(Selection, [&](Expression Value, Expression) {
       assign(dereference(Output, L), Value, L);
-      assign(Output, binary("+", Output, Step, "ptr:int", L), L);
+      assign(Output, binary("+", Output, Step, Pointer, L), L);
     }, L);
     jump(Done, L); label(Done, L);
   }
@@ -32328,9 +32339,11 @@ class FunctionLowering {
     const auto Selection = captureValarrayIndexed(*Proof.IndexedOperand, L);
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::IndexedArrayAssignment;
     const auto Difference = type(A.Context.getPointerDiffType(), L);
-    const auto Input = Array ? snapshotValarrayReadPointer(dereference(Value, L), L) : std::move(Value);
+    const auto Element = Proof.IndexedOperand->ElementType;
+    const auto Input = Array ? snapshotValarrayReadPointer(dereference(Value, L), Element, L) : std::move(Value);
+    const auto Pointer = type(A.Context.getPointerType(Element.withConst()), L);
     visitValarrayIndexed(Selection, [&](Expression Place, Expression Offset) {
-      auto Read = Array ? binary("+", Input, cast(Offset, Difference, L), "cptr:int", L) : Input;
+      auto Read = Array ? binary("+", Input, cast(Offset, Difference, L), Pointer, L) : Input;
       assign(Place, dereference(std::move(Read), L), L);
     }, L);
     return Expression{};
@@ -32460,7 +32473,8 @@ class FunctionLowering {
     }
     auto PrepareReads = [&] {
       if (Indexed)
-        Indexed->Source = snapshotValarrayReadPointer(dereference(Indexed->Receiver, L), L);
+        Indexed->Source = snapshotValarrayReadPointer(dereference(Indexed->Receiver, L),
+                                                    Proof.IndexedOperand->ElementType, L);
       else
         prepareValarrayOperandReads(Operands, L);
     };
@@ -32483,7 +32497,7 @@ class FunctionLowering {
     if (Name == "size") return Count;
 
     const bool Predicate = Call->getType()->isBooleanType();
-    const char *Type = Predicate ? "bool" : "int";
+    const auto Type = type(Call->getType(), L);
     auto Result = temporary(Type, L);
     assign(Result, quantity(0, Type, L), L);
     const auto First = labelName(), Done = labelName();
