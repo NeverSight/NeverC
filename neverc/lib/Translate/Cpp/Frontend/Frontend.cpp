@@ -28767,7 +28767,10 @@ public:
     return true;
   }
   bool traverseValarrayObserver(CallExpr *Call, const UtilityValarrayCall &Proof) {
-    if (!traverseValarrayExpressionInput(Proof)) return false;
+    if (const auto &Selected = Proof.IndexedOperand) {
+      if (!TraverseStmt(const_cast<Expr *>(Selected->Source)) ||
+          !TraverseStmt(const_cast<Expr *>(Selected->Indices))) return false;
+    } else if (!traverseValarrayExpressionInput(Proof)) return false;
     return Proof.Method->getOverloadedOperator() != OO_Subscript ||
            TraverseStmt(Call->getArg(Proof.ArgumentOffset));
   }
@@ -28794,7 +28797,8 @@ public:
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver))
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
@@ -28821,7 +28825,8 @@ public:
     if (A.S.coreV2() && Call->getOperator() == OO_Subscript) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver))
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
         return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
     }
     if (A.S.coreV2() && Call->isAssignmentOp()) {

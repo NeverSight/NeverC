@@ -54650,6 +54650,15 @@ const Expr *valarrayObserverTemporary(const Expr *Input, const ASTContext &Conte
   return fullExpressionTemporary(Temporary, Context) ? Temporary->getSubExpr()->IgnoreParenImpCasts() : nullptr;
 }
 
+struct ValarrayIndexedSelection {
+  UtilityValarrayIndexedOperand Inputs;
+  const CXXMethodDecl *Method;
+  const CXXRecordDecl *Proxy;
+};
+
+std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
+    const State &S, const SourceManager &SM, const Expr *Object, bool Const, const ASTContext &Context);
+
 std::optional<UtilityValarrayCall> valarrayBinaryObserver(const State &S, const SourceManager &SM,
     const CallExpr *Call, const ASTContext &Context) {
   const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
@@ -54676,6 +54685,16 @@ std::optional<UtilityValarrayCall> valarrayBinaryObserver(const State &S, const 
   const auto *Input = Member ? Member->getImplicitObjectArgument() : Call->getArg(0);
   const auto *Temporary = valarrayObserverTemporary(Input, Context);
   if (!Temporary) return std::nullopt;
+  if (const auto Selected = valarrayIndexedOperand(S, SM, Input, true, Context)) {
+    if (Selected->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+        (Name != "size" && !Context.hasSameType(Result, Context.IntTy)) ||
+        !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    UtilityValarrayCall Proof{UtilityValarrayScalarOperation::IndexedObserver,
+                             Selected->Inputs.Source, Method, Offset};
+    Proof.IndexedOperand = Selected->Inputs;
+    return Proof;
+  }
   const auto *BinaryCall = dyn_cast<CXXOperatorCallExpr>(Temporary);
   if (BinaryCall) {
     const auto *Owner = valarrayBinaryOwner(S, SM, BinaryCall, Context);
@@ -54913,12 +54932,6 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
                                 : UtilityValarrayScalarOperation::SliceArrayAssignment;
   return UtilityValarrayCall{Operation, Operand->Source, Method, 1, nullptr, nullptr, Operand->Slice};
 }
-
-struct ValarrayIndexedSelection {
-  UtilityValarrayIndexedOperand Inputs;
-  const CXXMethodDecl *Method;
-  const CXXRecordDecl *Proxy;
-};
 
 bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
     const Expr *Input, const ASTContext &Context) {

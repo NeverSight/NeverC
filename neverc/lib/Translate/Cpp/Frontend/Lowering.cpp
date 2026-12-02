@@ -32277,15 +32277,19 @@ class FunctionLowering {
     return {Data, Indices, snapshot(valarraySize(Table, L, Pointer), L), Receiver};
   }
 
-  template <typename Access>
-  void visitValarrayIndexed(const CapturedValarrayIndexed &Selection, Access Element, SourceLocation L) {
+  Expression valarrayIndexedElement(const CapturedValarrayIndexed &Selection,
+                                    Expression Offset, SourceLocation L) {
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
+    auto Index = dereference(binary("+", Selection.Indices, cast(Offset, Difference, L), Pointer, L), L);
+    const auto DataPointer = *Selection.Source.getString("type");
+    return dereference(binary("+", Selection.Source, cast(Index, Difference, L), DataPointer, L), L);
+  }
+
+  template <typename Access>
+  void visitValarrayIndexed(const CapturedValarrayIndexed &Selection, Access Element, SourceLocation L) {
     visitValarraySlice(Selection.Count, quantity(0, "u64", L), quantity(1, "u64", L), [&](Expression Offset) {
-      auto Index = dereference(binary("+", Selection.Indices, cast(Offset, Difference, L), Pointer, L), L);
-      const auto DataPointer = *Selection.Source.getString("type");
-      auto Place = dereference(binary("+", Selection.Source, cast(Index, Difference, L), DataPointer, L), L);
-      Element(Place, Offset);
+      Element(valarrayIndexedElement(Selection, Offset, L), Offset);
     }, L);
   }
 
@@ -32438,12 +32442,15 @@ class FunctionLowering {
     return valarrayBinaryValue(Part.Call->getOperator(), std::move(First), std::move(Second), L);
   }
 
-  Expression utilityValarrayBinaryObserver(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+  Expression utilityValarrayExpressionObserver(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     std::vector<CapturedValarrayOperand> Operands;
     size_t Root = 0;
+    std::optional<CapturedValarrayIndexed> Indexed;
     const bool OwnerMagnitude = Proof.Operation == UtilityValarrayScalarOperation::AbsObserver;
-    if (OwnerMagnitude) {
+    if (Proof.IndexedOperand) {
+      Indexed = captureValarrayIndexed(*Proof.IndexedOperand, L);
+    } else if (OwnerMagnitude) {
       CapturedValarrayOperand Owner;
       Owner.Address = argument(Proof.ExpressionInput, Proof.Function->getParamDecl(0)->getType());
       Operands.push_back(std::move(Owner));
@@ -32451,7 +32458,14 @@ class FunctionLowering {
       const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
       Root = captureValarrayOperands(Proof, Operator, Operands, L);
     }
+    auto PrepareReads = [&] {
+      if (Indexed)
+        Indexed->Source = snapshotValarrayReadPointer(dereference(Indexed->Receiver, L), L);
+      else
+        prepareValarrayOperandReads(Operands, L);
+    };
     auto Element = [&](Expression Index) {
+      if (Indexed) return valarrayIndexedElement(*Indexed, std::move(Index), L);
       auto Value = lowerValarrayOperand(Operands, Root, Index, L);
       if (OwnerMagnitude || Proof.ObserveMagnitude)
         return valarrayAbsoluteElement(std::move(Value), L);
@@ -32461,10 +32475,10 @@ class FunctionLowering {
     if (Proof.Method->getOverloadedOperator() == OO_Subscript) {
       const auto Parameter = Proof.Method->getParamDecl(0)->getType();
       auto Index = snapshot(argument(Call->getArg(Proof.ArgumentOffset), Parameter), L);
-      prepareValarrayOperandReads(Operands, L);
+      PrepareReads();
       return snapshot(Element(cast(Index, Difference, L)), L);
     }
-    auto Count = snapshot(valarrayOperandSize(Operands, Root, L), L);
+    auto Count = Indexed ? Indexed->Count : snapshot(valarrayOperandSize(Operands, Root, L), L);
     const auto Name = Proof.Method->getName();
     if (Name == "size") return Count;
 
@@ -32475,7 +32489,7 @@ class FunctionLowering {
     const auto First = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), First, Done, L);
     label(First, L);
-    prepareValarrayOperandReads(Operands, L);
+    PrepareReads();
     assign(Result, Element(quantity(0, Difference, L)), L);
     const auto One = quantity(1, "u64", L);
     visitValarraySlice(binary("-", Count, One, "u64", L), One, One, [&](Expression Index) {
@@ -32693,8 +32707,9 @@ class FunctionLowering {
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
     if (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-        Proof->Operation == UtilityValarrayScalarOperation::AbsObserver)
-      return utilityValarrayBinaryObserver(Call, *Proof);
+        Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+        Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver)
+      return utilityValarrayExpressionObserver(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization)
       return utilityValarrayConstIndexedMaterialization(Call, *Proof, std::move(Destination));
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
