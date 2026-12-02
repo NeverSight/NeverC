@@ -44,6 +44,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_boolean_owners_registered = cls.registered
+        cls.valarray_boolean_owners_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_boolean_owners_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_boolean_owners_suffix)
+        cls.valarray_boolean_owners_predecessor = cls.adapter.restore_valarray_boolean_owners_history(
+            cls.registered, cls.valarray_boolean_owners_suffix)
+        cls.registered = cls.valarray_boolean_owners_predecessor
+        cls.valarray_index_and_predicate_observers_registered = cls.registered
+        cls.valarray_index_and_predicate_observers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_index_and_predicate_observers_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_index_and_predicate_observers_suffix)
+        cls.valarray_index_and_predicate_observers_predecessor = cls.adapter.restore_valarray_index_and_predicate_observers_history(
+            cls.registered, cls.valarray_index_and_predicate_observers_suffix)
+        cls.registered = cls.valarray_index_and_predicate_observers_predecessor
         cls.valarray_expression_observers_registered = cls.registered
         cls.valarray_expression_observers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_expression_observers_maintained = cls.adapter.restore_original_gtests(
@@ -5598,6 +5612,36 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_expression_observers_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 9930)
+
+
+    def test_valarray_index_and_predicate_observers_preserves_previous_source(self):
+        self.assertEqual(self.valarray_index_and_predicate_observers_maintained + self.valarray_index_and_predicate_observers_suffix,
+                         self.valarray_index_and_predicate_observers_registered)
+        self.assertEqual(self.adapter.restore_valarray_index_and_predicate_observers_history(
+            self.valarray_index_and_predicate_observers_registered, self.valarray_index_and_predicate_observers_suffix),
+            self.valarray_index_and_predicate_observers_predecessor)
+
+    def test_valarray_index_and_predicate_observers_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayExpressionIndexReadsLiveOperandsAfterTheIndexRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMagnitudeObserversComposeWithBinaryChainsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMagnitudeOwnerObserversCoverEmptyAndLiveStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMagnitudeObserverAllocatesOnlyItsTemporaryOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateIndexChecksAllSixRelationalOperatorsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateReductionsCoverScalarAndEmptyInputsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateChainsPreserveBothBooleanOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateIndexReadsLiveReferencesWithoutAllocatingRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexRejectsAStoredExpressionRejected', 'TranslateTest.CoreV2ValarrayMagnitudeObserverRejectsASourceSpelledProxyMemberRejected', 'TranslateTest.CoreV2ValarrayPredicateRejectsASavedBooleanProxyRejected', 'TranslateTest.CoreV2ValarrayPredicateRejectsASourceSpelledBinaryOperandRejected']
+        extractor = module('extract_valarray_index_and_predicate_observers_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_index_and_predicate_observers_maintained, selected)
+        self.assertEqual(report['selected_count'], 12)
+        self.assertEqual(report['original_test_names'], 9942)
+
+
+    def test_valarray_boolean_owners_preserves_previous_source(self):
+        self.assertEqual(self.valarray_boolean_owners_maintained + self.valarray_boolean_owners_suffix,
+                         self.valarray_boolean_owners_registered)
+        self.assertEqual(self.adapter.restore_valarray_boolean_owners_history(
+            self.valarray_boolean_owners_registered, self.valarray_boolean_owners_suffix),
+            self.valarray_boolean_owners_predecessor)
+
+    def test_valarray_boolean_owners_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBoolListPointerAndReferenceObserversRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolCopyMoveSwapAndListAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolResizeFillAndReductionsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolByteAllocationAndLiveCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateOwnerRetainsTheMaterializedComparisonRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateOwnerAssignmentRetainsEqualCapacityStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateOwnerAssignmentReadsALiveScalarReferenceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateOwnerAllocationPrecedesReadingTheBorrowedOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolRejectsSourceSpelledOwnerMemberRejected', 'TranslateTest.CoreV2ValarrayBoolRejectsASavedSliceProxyRejected', 'TranslateTest.CoreV2ValarrayPredicateOwnerRejectsASavedPredicateRejected', 'TranslateTest.CoreV2ValarrayPredicateOwnerRejectsASourceSpelledExpressionFieldRejected']
+        extractor = module('extract_valarray_boolean_owners_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_boolean_owners_maintained, selected)
+        self.assertEqual(report['selected_count'], 12)
+        self.assertEqual(report['original_test_names'], 9954)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

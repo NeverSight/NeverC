@@ -4155,14 +4155,18 @@ struct UtilityValarrayRecord {
   const clang::CXXRecordDecl *Record = nullptr;
   const clang::FieldDecl *Begin = nullptr;
   const clang::FieldDecl *End = nullptr;
+  clang::QualType ElementType;
 };
+std::optional<UtilityValarrayRecord> approvedUtilityValarrayStorage(
+    const State &S, const clang::SourceManager &SM,
+    const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver
 };
 
 struct UtilityValarrayCall {
@@ -4175,8 +4179,12 @@ struct UtilityValarrayCall {
   const clang::CXXConstructExpr *Slice = nullptr;
   std::vector<const clang::CXXOperatorCallExpr *> NestedOperands{};
 
+  bool ObserveMagnitude = false;
+
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
 };
+llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
+
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
   const clang::Expr *SliceInput = nullptr;

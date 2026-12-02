@@ -1,0 +1,238 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-expression-index-reads-live-operands-after-the-index",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayExpressionIndexReadsLiveOperandsAfterTheIndexRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "678df4837d1296f6286d86990ee5204975e2b5149ce7004883c91b54fc375b01",
+      "original_case_source_sha256": "678df4837d1296f6286d86990ee5204975e2b5149ce7004883c91b54fc375b01",
+      "gtest_body_sha256": "ea024431b310bc13f60617b93237c34266e0a7015635fae069cf6c7d91fc1079"
+    },
+    {
+      "name": "valarray-magnitude-observers-compose-with-binary-chains",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMagnitudeObserversComposeWithBinaryChainsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8584ac098973ab0a274ec4cd2a21208c80bec90797dca0d911339877a05f4b9e",
+      "original_case_source_sha256": "8584ac098973ab0a274ec4cd2a21208c80bec90797dca0d911339877a05f4b9e",
+      "gtest_body_sha256": "d1d689110856127267fa65c507b5142ad5067bea66b6a1187d2120c0ff3e92d6"
+    },
+    {
+      "name": "valarray-magnitude-owner-observers-cover-empty-and-live-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMagnitudeOwnerObserversCoverEmptyAndLiveStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "17098d281147089d0a7b06148da43de2d1a45d1a6d62d2c3fdfc429607e664fa",
+      "original_case_source_sha256": "17098d281147089d0a7b06148da43de2d1a45d1a6d62d2c3fdfc429607e664fa",
+      "gtest_body_sha256": "7b3feed5a6c2542d93214f7746fa7fbb8eec45c842d959f849569d6cd222fc8b"
+    },
+    {
+      "name": "valarray-magnitude-observer-allocates-only-its-temporary-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMagnitudeObserverAllocatesOnlyItsTemporaryOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a0f76c9380640122e43b8eddc8a308a255889ad3e547a7c2335fe567ca632480",
+      "original_case_source_sha256": "a0f76c9380640122e43b8eddc8a308a255889ad3e547a7c2335fe567ca632480",
+      "gtest_body_sha256": "20000553d171f1d8b303cb08671689f8765de050b7aaf15f7dba9b1fd7ba0ddc"
+    },
+    {
+      "name": "valarray-predicate-index-checks-all-six-relational-operators",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateIndexChecksAllSixRelationalOperatorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1729bcf487344676c480736547bb1610c761ee9bb42032b85d40d45021e05f85",
+      "original_case_source_sha256": "1729bcf487344676c480736547bb1610c761ee9bb42032b85d40d45021e05f85",
+      "gtest_body_sha256": "35a941e17e5dffbad5df9c0a06c8cc94ff15951bf79aac94b12d28100bbca3e3"
+    },
+    {
+      "name": "valarray-predicate-reductions-cover-scalar-and-empty-inputs",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateReductionsCoverScalarAndEmptyInputsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3eb8186b6d88787df395e95b362216958c748a0c977359b1c08c37dc078ffa02",
+      "original_case_source_sha256": "3eb8186b6d88787df395e95b362216958c748a0c977359b1c08c37dc078ffa02",
+      "gtest_body_sha256": "fcc9692ad8068b7770fc118bb13edca9707c9e800a9c9a54495675460c52a215"
+    },
+    {
+      "name": "valarray-predicate-chains-preserve-both-boolean-operands",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateChainsPreserveBothBooleanOperandsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6296e0384ad391ff677610d5167c67af14b3c5d3dbaf3e9d23c503c6d5c8e984",
+      "original_case_source_sha256": "6296e0384ad391ff677610d5167c67af14b3c5d3dbaf3e9d23c503c6d5c8e984",
+      "gtest_body_sha256": "31d16fa89e0de50498b23968e03a6aa55b841fce0d0e5983b07477240e2f8e72"
+    },
+    {
+      "name": "valarray-predicate-index-reads-live-references-without-allocating",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateIndexReadsLiveReferencesWithoutAllocatingRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "833effccf4fa9ac8f8fa2a8f6c3c4e01885923c33bb0bc05a7465d49275c340e",
+      "original_case_source_sha256": "833effccf4fa9ac8f8fa2a8f6c3c4e01885923c33bb0bc05a7465d49275c340e",
+      "gtest_body_sha256": "c4c6acf33fed40df18cce898e6daf91cb2a789282d670bf4688785da30513c29"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-expression-index-rejects-a-stored-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayExpressionIndexRejectsAStoredExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "97ebe58b742c05083df43a230aaf5d390a8385519e895991485f4b291bda6ba8",
+      "original_case_source_sha256": "97ebe58b742c05083df43a230aaf5d390a8385519e895991485f4b291bda6ba8",
+      "gtest_body_sha256": "2d4123a45c29d95ee0ffc2655579d215c8546cb634c8f952995f924ac69de8eb"
+    },
+    {
+      "name": "valarray-magnitude-observer-rejects-a-source-spelled-proxy-member",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMagnitudeObserverRejectsASourceSpelledProxyMemberRejected",
+      "expected": "reject",
+      "source_sha256": "f6bcc53a9adba761add15195fa208880d4d65b4e5e2e8cda8ce080fa1f2ff122",
+      "original_case_source_sha256": "f6bcc53a9adba761add15195fa208880d4d65b4e5e2e8cda8ce080fa1f2ff122",
+      "gtest_body_sha256": "ecca02bd17dd8ae9e166f587dcc15f5ee13ec71a39b48183d1943afc0e18d389"
+    },
+    {
+      "name": "valarray-predicate-rejects-a-saved-boolean-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateRejectsASavedBooleanProxyRejected",
+      "expected": "reject",
+      "source_sha256": "5265684f327156803f76b43a7ac57753a258fa9654fb882c9caa26230654d2c4",
+      "original_case_source_sha256": "5265684f327156803f76b43a7ac57753a258fa9654fb882c9caa26230654d2c4",
+      "gtest_body_sha256": "4fdda176b2dfc16b27f211a607aa43c2d8801e801468709b80bf6b57e7e75ab6"
+    },
+    {
+      "name": "valarray-predicate-rejects-a-source-spelled-binary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateRejectsASourceSpelledBinaryOperandRejected",
+      "expected": "reject",
+      "source_sha256": "1b1e9a72db6742fd143d2d3df66760506990557661b28ff20eab02597e14024f",
+      "original_case_source_sha256": "1b1e9a72db6742fd143d2d3df66760506990557661b28ff20eab02597e14024f",
+      "gtest_body_sha256": "7652189193818bdd96ffb0e15d769a7cdf21992a40b187a00466bd865363390c"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-expression-index-reads-live-operands-after-the-index",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint calls;\nstd::size_t update(std::valarray<int>& a) {\n  ++calls;\n  a[1] = 19;\n  return 1;\n}\nint main() {\n  std::valarray<int> a{2, 4, 1};\n  const std::valarray<int> b{1, 3, 6};\n  const int x = ((a - b) * 2)[update(a)];\n  return x != 32 || calls != 1 || (b + 2).operator[](2) != 8;\n}\n",
+      "source_sha256": "678df4837d1296f6286d86990ee5204975e2b5149ce7004883c91b54fc375b01",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-magnitude-observers-compose-with-binary-chains",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{2, 9, 4}, b{6, 5, 4};\n  return std::abs((a - b) * 3).min() != 0 ||\n         std::abs((a - b) * 3).max() != 12 ||\n         std::abs((a - b) * 3).sum() != 24 ||\n         std::abs((a - b) * 3).size() != 3 ||\n         std::abs((a - b) * 3)[0] != 12;\n}\n",
+      "source_sha256": "8584ac098973ab0a274ec4cd2a21208c80bec90797dca0d911339877a05f4b9e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-magnitude-owner-observers-cover-empty-and-live-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::size_t update(std::valarray<int>& a) {\n  a[1] = -29;\n  return 1;\n}\nint main() {\n  const std::valarray<int> empty;\n  std::valarray<int> a{-8, 4};\n  const int live = std::abs(a)[update(a)];\n  return std::abs(empty).size() != 0 || std::abs(empty).sum() != 0 ||\n         std::abs(a).min() != 8 || std::abs(a).max() != 29 || live != 29;\n}\n",
+      "source_sha256": "17098d281147089d0a7b06148da43de2d1a45d1a6d62d2c3fdfc429607e664fa",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-magnitude-observer-allocates-only-its-temporary-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nbool active;\nint allocations, releases;\nvoid* operator new(std::size_t bytes) {\n  if (active) ++allocations;\n  return std::malloc(bytes);\n}\nvoid operator delete(void* storage) noexcept {\n  if (active) ++releases;\n  std::free(storage);\n}\nvoid operator delete(void* storage, std::size_t) noexcept {\n  if (active) ++releases;\n  std::free(storage);\n}\nint main() {\n  const std::valarray<int> a{1, -2};\n  active = true;\n  const int value = std::abs(std::valarray<int>{-4, 3} - a)[1];\n  active = false;\n  return value != 5 || allocations != 1 || releases != 1;\n}\n",
+      "source_sha256": "a0f76c9380640122e43b8eddc8a308a255889ad3e547a7c2335fe567ca632480",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-expression-index-rejects-a-stored-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 2};\n  const auto saved = a + 3;\n  return saved[1];\n}\n",
+      "source_sha256": "97ebe58b742c05083df43a230aaf5d390a8385519e895991485f4b291bda6ba8",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-magnitude-observer-rejects-a-source-spelled-proxy-member",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __expr_ __expr_\n#include <valarray>\n#undef __expr_\nint main() {\n  const std::valarray<int> a{1, 2};\n  return std::abs(a - 3).sum();\n}\n",
+      "source_sha256": "f6bcc53a9adba761add15195fa208880d4d65b4e5e2e8cda8ce080fa1f2ff122",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-predicate-index-checks-all-six-relational-operators",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 4, 7}, b{3, 4, 2};\n  return !(a < b)[0] || (a < b)[2] || !(a > b)[2] || !(a <= b)[1] ||\n         (a >= b)[0] || !(a == b)[1] || (a != b)[1] || !(a != b)[2];\n}\n",
+      "source_sha256": "1729bcf487344676c480736547bb1610c761ee9bb42032b85d40d45021e05f85",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-predicate-reductions-cover-scalar-and-empty-inputs",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 4, 7}, empty;\n  return !(0 < a).min() || (4 == a).min() || !(a == 4).max() ||\n         !(a > 1).sum() || (a < 0).sum() || (empty < 0).size() != 0 ||\n         (empty > 0).min() || (empty >= 0).max() || (empty <= 0).sum();\n}\n",
+      "source_sha256": "3eb8186b6d88787df395e95b362216958c748a0c977359b1c08c37dc078ffa02",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-predicate-chains-preserve-both-boolean-operands",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 4, 7}, b{1, 2, 3};\n  return ((a - b) > 1)[0] || !((a - b) >= 2)[2] ||\n         ((a > 2) && (a < 6))[0] || !((a > 2) && (a < 6))[1] ||\n         !((a < 3) || (a > 5))[2] || ((a < 3) || (a > 5))[1] ||\n         !(true && (a >= 4))[1] || (a && 0).sum() || !(a || 0).min();\n}\n",
+      "source_sha256": "6296e0384ad391ff677610d5167c67af14b3c5d3dbaf3e9d23c503c6d5c8e984",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-predicate-index-reads-live-references-without-allocating",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nbool active;\nint allocations;\nvoid* operator new(std::size_t bytes) {\n  if (active) ++allocations;\n  return std::malloc(bytes);\n}\nvoid operator delete(void* storage) noexcept { std::free(storage); }\nvoid operator delete(void* storage, std::size_t) noexcept { std::free(storage); }\nstd::size_t update(int& threshold) {\n  threshold = 10;\n  return 0;\n}\nint main() {\n  const std::valarray<int> a{7, 2};\n  int threshold = 1;\n  active = true;\n  bool value = ((a > threshold) && (a < 9))[update(threshold)];\n  active = false;\n  return value || allocations != 0 || threshold != 10;\n}\n",
+      "source_sha256": "833effccf4fa9ac8f8fa2a8f6c3c4e01885923c33bb0bc05a7465d49275c340e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-predicate-rejects-a-saved-boolean-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{1, 2};\n  const auto saved = a > 1;\n  return saved[1];\n}\n",
+      "source_sha256": "5265684f327156803f76b43a7ac57753a258fa9654fb882c9caa26230654d2c4",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-predicate-rejects-a-source-spelled-binary-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __a1_ __a1_\n#include <valarray>\n#undef __a1_\nint main() {\n  const std::valarray<int> a{1, 2};\n  return (a > 1).sum();\n}\n",
+      "source_sha256": "1b1e9a72db6742fd143d2d3df66760506990557661b28ff20eab02597e14024f",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayExpressionIndexReadsLiveOperandsAfterTheIndexRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMagnitudeObserversComposeWithBinaryChainsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMagnitudeOwnerObserversCoverEmptyAndLiveStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMagnitudeObserverAllocatesOnlyItsTemporaryOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPredicateIndexChecksAllSixRelationalOperatorsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPredicateReductionsCoverScalarAndEmptyInputsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPredicateChainsPreserveBothBooleanOperandsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPredicateIndexReadsLiveReferencesWithoutAllocatingRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayExpressionIndexRejectsAStoredExpressionRejected",
+    "TranslateTest.CoreV2ValarrayMagnitudeObserverRejectsASourceSpelledProxyMemberRejected",
+    "TranslateTest.CoreV2ValarrayPredicateRejectsASavedBooleanProxyRejected",
+    "TranslateTest.CoreV2ValarrayPredicateRejectsASourceSpelledBinaryOperandRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 9942,
+  "current_python_registry_tests": 456,
+  "registered_source_sha256": "bf72275cb67d0f056d08ff2f6a60324caca2468653b9882071f08b44173696fc",
+  "maintained_original_sha256": "e8f996836fe1933b88ede67eb7e02b3b289de04e1d75c0d86c0e71b1b7e7f8ab",
+  "previous_registered_source_sha256": "c42a2274c5fd8ccae02030180e16db6d35788abde5c3a6ba625bdb40335d2704",
+  "restorer_sha256": "f29b6a99dd547151dca37cbfcb682f477daeffdecac0d30ba6fcfd023a574a79",
+  "extractor_sha256": "393d9cb9f56d1109a60f88290e6081a2c0d066264c191da1153082c4ab654d11",
+  "source_proof_sha256": "cb832df74d0718d106d418e6386c39dc3b9ee80f63abff24123f25a4b72eacfd",
+  "original750_proof_sha256": "f4211117048baeaf65cb446d4a1b4420db7a6aa3ef65282f18bff93d29deb665",
+  "native_reference_proofs": {
+    "valarray-index-and-predicate-observers": "9275e1582c76834dc91f1ebb87185e2951bce2962263458751d4b6f9dc92a8e6"
+  },
+  "native_reference_sources": {
+    "valarray-expression-index-reads-live-operands-after-the-index": "678df4837d1296f6286d86990ee5204975e2b5149ce7004883c91b54fc375b01",
+    "valarray-magnitude-observers-compose-with-binary-chains": "8584ac098973ab0a274ec4cd2a21208c80bec90797dca0d911339877a05f4b9e",
+    "valarray-magnitude-owner-observers-cover-empty-and-live-storage": "17098d281147089d0a7b06148da43de2d1a45d1a6d62d2c3fdfc429607e664fa",
+    "valarray-magnitude-observer-allocates-only-its-temporary-owner": "a0f76c9380640122e43b8eddc8a308a255889ad3e547a7c2335fe567ca632480",
+    "valarray-predicate-index-checks-all-six-relational-operators": "1729bcf487344676c480736547bb1610c761ee9bb42032b85d40d45021e05f85",
+    "valarray-predicate-reductions-cover-scalar-and-empty-inputs": "3eb8186b6d88787df395e95b362216958c748a0c977359b1c08c37dc078ffa02",
+    "valarray-predicate-chains-preserve-both-boolean-operands": "6296e0384ad391ff677610d5167c67af14b3c5d3dbaf3e9d23c503c6d5c8e984",
+    "valarray-predicate-index-reads-live-references-without-allocating": "833effccf4fa9ac8f8fa2a8f6c3c4e01885923c33bb0bc05a7465d49275c340e"
+  },
+  "native_reference_authentication_sha256": "e14a31f86766d559f19b0e6e020fc650fef8b20588ce7b7c2f571a4c7be197ee"
+}
