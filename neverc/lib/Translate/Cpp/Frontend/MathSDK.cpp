@@ -53635,7 +53635,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
       return std::nullopt;
     return UtilityValarrayScalarOperation::ArrayCompoundAssign;
   }
-  if (IntElement && M->isConst() && M->getIdentifier() && M->getNumParams() == 1 &&
+  if (M->isConst() && M->getIdentifier() && M->getNumParams() == 1 &&
       Context.hasSameType(M->getReturnType(), Owner) &&
       Context.hasSameType(M->getParamDecl(0)->getType(), Context.IntTy)) {
     if (M->getName() == "shift") return UtilityValarrayScalarOperation::Shift;

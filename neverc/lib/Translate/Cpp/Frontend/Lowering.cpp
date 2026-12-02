@@ -32003,7 +32003,9 @@ class FunctionLowering {
   }
 
   void copyValarrayShifted(Expression Output, Expression Begin, Expression Count,
-                           Expression Offset, SourceLocation L) {
+                           Expression Offset, QualType Element, SourceLocation L) {
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     // The pinned body narrows the size before clamping the offset. Widen
     // the operands before negation so the C23 loop has a signed index.
@@ -32024,9 +32026,9 @@ class FunctionLowering {
     jump(Initialize, L);
 
     label(Initialize, L);
-    auto Current = temporary("ptr:int", L);
+    auto Current = temporary(Pointer, L);
     assign(Current, Output, L);
-    auto End = snapshot(binary("+", Output, cast(Count, Difference, L), "ptr:int", L), L);
+    auto End = snapshot(binary("+", Output, cast(Count, Difference, L), Pointer, L), L);
     const auto Check = labelName(), CheckSource = labelName();
     const auto Copy = labelName(), Pad = labelName(), Advance = labelName(), Done = labelName();
     jump(Check, L);
@@ -32037,14 +32039,14 @@ class FunctionLowering {
     branch(binary("<", cast(SourceIndex, "u64", L), Count, "bool", L), Copy, Pad, L);
     label(Copy, L);
     assign(dereference(Current, L),
-        dereference(binary("+", Begin, SourceIndex, "cptr:int", L), L), L);
+        dereference(binary("+", Begin, SourceIndex, ReadPointer, L), L), L);
     jump(Advance, L);
     label(Pad, L);
-    assign(dereference(Current, L), quantity(0, "int", L), L);
+    assign(dereference(Current, L), valarrayZero(Element, L), L);
     jump(Advance, L);
     label(Advance, L);
     auto One = quantity(1, Difference, L);
-    assign(Current, binary("+", Current, One, "ptr:int", L), L);
+    assign(Current, binary("+", Current, One, Pointer, L), L);
     assign(SourceIndex, binary("+", SourceIndex, One, Difference, L), L);
     jump(Check, L);
     label(Done, L);
@@ -32774,39 +32776,40 @@ class FunctionLowering {
       return Result;
     }
     if (Proof.Operation == UtilityValarrayScalarOperation::Shift) {
-      auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
-      copyValarrayShifted(Output, Begin, Count, Operand, L);
-      assign(valarrayMember(Result, "nct_valarray_end", L),
-          binary("+", Output, cast(Count, type(A.Context.getPointerDiffType(), L), L), "ptr:int", L), L);
+      auto Begin = snapshotValarrayReadPointer(Source, ElementType, L);
+      copyValarrayShifted(Output, std::move(Begin), Count, Operand, ElementType, L);
+      assign(valarrayMember(Result, "nct_valarray_end", L, Pointer),
+          binary("+", Output, cast(Count, type(A.Context.getPointerDiffType(), L), L), Pointer, L), L);
       jump(Done, L);
       label(Done, L);
       return Result;
     }
     auto Remainder = snapshot(binary("%", Operand, cast(Count, "int", L), "int", L), L);
     // The pinned method reads the source pointers after the allocation call.
-    auto Begin = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
-    auto End = snapshot(cast(valarrayMember(Source, "nct_valarray_end", L), "cptr:int", L), L);
+    const auto ReadPointer = type(A.Context.getPointerType(ElementType.withConst()), L);
+    auto Begin = snapshotValarrayReadPointer(Source, ElementType, L);
+    auto End = snapshot(cast(valarrayMember(Source, "nct_valarray_end", L, Pointer), ReadPointer, L), L);
     branch(cast(Begin, "bool", L), Rotate, Done, L);
     label(Rotate, L);
-    auto Pivot = temporary("cptr:int", L);
+    auto Pivot = temporary(ReadPointer, L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     auto Step = cast(Remainder, Difference, L);
     const auto BeforeEnd = labelName(), AfterBegin = labelName(), Copy = labelName();
     branch(binary("<", Remainder, quantity(0, "int", L), "bool", L), BeforeEnd, AfterBegin, L);
     label(BeforeEnd, L);
-    assign(Pivot, binary("+", End, Step, "cptr:int", L), L);
+    assign(Pivot, binary("+", End, Step, ReadPointer, L), L);
     jump(Copy, L);
     label(AfterBegin, L);
-    assign(Pivot, binary("+", Begin, Step, "cptr:int", L), L);
+    assign(Pivot, binary("+", Begin, Step, ReadPointer, L), L);
     jump(Copy, L);
     label(Copy, L);
     auto Tail = snapshot(binary("-", End, Pivot, Difference, L), L);
     auto Head = snapshot(binary("-", Pivot, Begin, Difference, L), L);
-    copyValarrayElements(Output, Pivot, cast(Tail, "u64", L), A.Context.IntTy, L);
-    copyValarrayElements(binary("+", Output, Tail, "ptr:int", L), Begin,
-                        cast(Head, "u64", L), A.Context.IntTy, L);
-    assign(valarrayMember(Result, "nct_valarray_end", L),
-        binary("+", Output, binary("-", End, Begin, Difference, L), "ptr:int", L), L);
+    copyValarrayElements(Output, Pivot, cast(Tail, "u64", L), ElementType, L);
+    copyValarrayElements(binary("+", Output, Tail, Pointer, L), Begin,
+                        cast(Head, "u64", L), ElementType, L);
+    assign(valarrayMember(Result, "nct_valarray_end", L, Pointer),
+        binary("+", Output, binary("-", End, Begin, Difference, L), Pointer, L), L);
     jump(Done, L);
     label(Done, L);
     return Result;
