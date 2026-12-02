@@ -32075,8 +32075,7 @@ class FunctionLowering {
     label(Done, L);
   }
 
-  Expression valarrayUnaryElement(Expression Input, OverloadedOperatorKind Kind, SourceLocation L) {
-    auto Value = dereference(Input, L);
+  Expression valarrayUnaryValue(Expression Value, OverloadedOperatorKind Kind, SourceLocation L) {
     if (Kind == OO_Plus) return Value;
     const auto InputType = Value.getString("type")->str();
     const auto ResultType = Kind == OO_Exclaim ? "bool" : InputType;
@@ -32084,6 +32083,10 @@ class FunctionLowering {
     Expression Result{{"kind", "unary"}, {"type", EvaluationType}, {"operator", clang::getOperatorSpelling(Kind)},
                       {"args", json::Array{cast(std::move(Value), EvaluationType, L)}}, {"loc", A.loc(L)}};
     return cast(std::move(Result), ResultType, L);
+  }
+
+  Expression valarrayUnaryElement(Expression Input, OverloadedOperatorKind Kind, SourceLocation L) {
+    return valarrayUnaryValue(dereference(std::move(Input), L), Kind, L);
   }
 
   Expression prepareValarrayAssignmentOutput(Expression Place, Expression Count,
@@ -32559,6 +32562,7 @@ class FunctionLowering {
     Expression SliceOwner, SliceStart, SliceCount, SliceStride, SliceValues;
     QualType SliceElement;
     const bool OwnerMagnitude = Proof.Operation == UtilityValarrayScalarOperation::AbsObserver;
+    const bool OwnerUnary = Proof.Operation == UtilityValarrayScalarOperation::UnaryObserver;
     if (Proof.IndexedOperand) {
       Indexed = captureValarrayIndexed(*Proof.IndexedOperand, L);
     } else if (Proof.Slice) {
@@ -32568,10 +32572,13 @@ class FunctionLowering {
       SliceElement = Storage->ElementType;
       SliceOwner = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
       std::tie(SliceStart, SliceCount, SliceStride) = captureValarraySlice(Proof.Slice, L);
-    } else if (OwnerMagnitude) {
+    } else if (OwnerMagnitude || OwnerUnary) {
       CapturedValarrayOperand Owner;
-      Owner.OwnerElement = A.Context.IntTy;
-      Owner.Address = argument(Proof.ExpressionInput, Proof.Function->getParamDecl(0)->getType());
+      const auto *Input = Proof.ExpressionInput;
+      Owner.OwnerElement = valarrayExpressionElement(Input, L);
+      Owner.Address = OwnerUnary
+          ? snapshot(address(lvalue(Input), Input->getType(), L), L)
+          : argument(Input, Proof.Function->getParamDecl(0)->getType());
       Operands.push_back(std::move(Owner));
     } else {
       const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
@@ -32596,6 +32603,8 @@ class FunctionLowering {
       Index = cast(std::move(Index), Difference, L);
       if (Indexed) return valarrayIndexedElement(*Indexed, std::move(Index), L);
       auto Value = lowerValarrayOperand(Operands, Root, Index, L);
+      if (OwnerUnary)
+        return valarrayUnaryValue(std::move(Value), Proof.Function->getOverloadedOperator(), L);
       if (OwnerMagnitude || Proof.ObserveMagnitude)
         return valarrayAbsoluteElement(std::move(Value), L);
       return Value;
@@ -32853,6 +32862,7 @@ class FunctionLowering {
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
     if (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
         Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+        Proof->Operation == UtilityValarrayScalarOperation::UnaryObserver ||
         Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceObserver)
       return utilityValarrayExpressionObserver(Call, *Proof);
