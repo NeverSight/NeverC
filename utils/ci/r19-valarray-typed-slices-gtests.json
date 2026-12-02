@@ -211,12 +211,28 @@
     "TranslateTest.CoreV2ValarrayBoolSliceWriteRejectsASavedProxyRejected",
     "TranslateTest.CoreV2ValarrayWideSliceWriteRejectsSourceSpelledProxyStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10026,
   "current_python_registry_tests": 466,
   "registered_source_sha256": "04c0b8efdf7969ee0c9be8629c4da849ce7ec353e51c0db0242a0e11f5a679ba",
   "maintained_original_sha256": "51687c07d0c649e5a661138726a688bc91141ff4bbafc293f0ab2f4a96a57cee",
   "previous_registered_source_sha256": "2707df7a31757f94fa69c849e8c2acb96c2d45af6da12336ae0adcb6fa4aed22",
   "restorer_sha256": "297f5a6c75a1f229f429d289e7198b25a32b664b907f9eef3b72d01818424a1d",
-  "extractor_sha256": "d8622dcac04ba7107fb936a409de493b8688ed896abe44314496b7861508cecd"
+  "extractor_sha256": "d8622dcac04ba7107fb936a409de493b8688ed896abe44314496b7861508cecd",
+  "source_proof_sha256": "8d9736101dcd7372b53adb2453bed8db40f2b2e98de1d333c4b4f62ba6a6cb7e",
+  "original750_proof_sha256": "060b440c698ffed9d3497ce9f44810d4436339b393d2b0299ef05574d5c65151",
+  "native_reference_proofs": {
+    "valarray-typed-slices": "0e8b31d8f6b624a6e5e57a73995912c53f213ff50efe111b136a28286c087666"
+  },
+  "native_reference_sources": {
+    "valarray-wide-mutable-slice-builds-independent-strided-owner": "a97c3b793438c7c6065429abd4e000f5f19e900af0ac68922f4db8a34a545121",
+    "valarray-bool-const-slice-materializes-strided-values": "3876c0a46d46b94330f7e87bc5fb0683a73f813d8cad06d1e1bdb54956dcfd5f",
+    "valarray-wide-const-slice-repeats-zero-stride-value": "d13f300f7f4d3340ec9e76692502b7fda73a0f154c0d1353592ca6ca7d05fd35",
+    "valarray-bool-mutable-empty-slice-builds-empty-owner": "20a2c7218f07df7d6570764220337a8b842f76fde8067c64af01d3a34466522d",
+    "valarray-bool-slice-fill-updates-only-selected-elements": "35be177bd2ed36df03c7fae0277b29a76066a4435f062eb7ea0a478e9e297d6a",
+    "valarray-wide-slice-fill-evaluates-the-value-before-the-receiver": "fecfcca56b1784df827e6b780650e01acb5f46d3de107195c34a4fc995bc51d9",
+    "valarray-bool-slice-array-assignment-preserves-the-unselected-values": "f3a0eaf526760849566ec335a9412d82b9d9f69d4d2db1735f12ed92c655fad8",
+    "valarray-wide-slice-array-assignment-keeps-full-width": "1060ef06fda0cd6b3ed06903e2840983af136d71d3bfdf19d7fa79a6094b05ba"
+  },
+  "native_reference_authentication_sha256": "bfc4df58b2434c3f83bd6b658927d87edabfd8aaea3cbf27fb1fa1bc62aa198a"
 }
