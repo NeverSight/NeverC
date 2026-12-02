@@ -32342,9 +32342,12 @@ class FunctionLowering {
     const auto Element = Proof.IndexedOperand->ElementType;
     const auto Input = Array ? snapshotValarrayReadPointer(dereference(Value, L), Element, L) : std::move(Value);
     const auto Pointer = type(A.Context.getPointerType(Element.withConst()), L);
+    const auto Kind = Proof.Method->getOverloadedOperator();
     visitValarrayIndexed(Selection, [&](Expression Place, Expression Offset) {
       auto Read = Array ? binary("+", Input, cast(Offset, Difference, L), Pointer, L) : Input;
-      assign(Place, dereference(std::move(Read), L), L);
+      auto Value = dereference(std::move(Read), L);
+      if (Kind == OO_Equal) assign(Place, Value, L);
+      else assignValarrayCompound(Place, Value, Kind, L);
     }, L);
     return Expression{};
   }

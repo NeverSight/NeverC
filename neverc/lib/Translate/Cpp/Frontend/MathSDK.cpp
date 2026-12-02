@@ -55062,7 +55062,10 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
-  if (!Operator || !Method || Operator->getOperator() != OO_Equal || Operator->getNumArgs() != 2 ||
+  if (!Operator || !Method) return std::nullopt;
+  const auto Kind = Operator->getOperator();
+  const bool Compound = valarrayCompoundKind(Kind);
+  if ((Kind != OO_Equal && !Compound) || Operator->getNumArgs() != 2 ||
       !Call->getType()->isVoidType() || !S.owns(SM, Operator->getExprLoc()) ||
       Method->isStatic() || !Method->isConst() || Method->isVolatile() || Method->getNumParams() != 1 ||
       !valarrayFunctionDeclarations(S, SM, Method))
@@ -55077,6 +55080,8 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
   if (!Selected || Selected->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
     return std::nullopt;
   const bool Scalar = Context.hasSameType(Value, Selected->Inputs.ElementType.withConst());
+  if (Compound && (Scalar || !Context.hasSameType(Selected->Inputs.ElementType, Context.IntTy)))
+    return std::nullopt;
   const auto Owner = Context.getRecordType(Selected->Method->getParent()).withConst();
   if (Scalar ? Method->getPrimaryTemplate() != nullptr :
       (!Context.hasSameType(Value, Owner) ||
