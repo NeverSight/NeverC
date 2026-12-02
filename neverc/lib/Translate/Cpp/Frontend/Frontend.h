@@ -4162,7 +4162,7 @@ std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver
 };
 
 struct UtilityValarrayCall {
@@ -4175,8 +4175,12 @@ struct UtilityValarrayCall {
   const clang::CXXConstructExpr *Slice = nullptr;
   std::vector<const clang::CXXOperatorCallExpr *> NestedOperands{};
 
+  bool ObserveMagnitude = false;
+
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
 };
+llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
+
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
   const clang::Expr *SliceInput = nullptr;
