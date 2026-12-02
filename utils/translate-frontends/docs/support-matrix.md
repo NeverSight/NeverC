@@ -1406,3 +1406,7 @@ The cumulative and retained regressions passed 12,120 and 750 source requests ac
 ## R19 Chained integer valarray expressions
 
 The cumulative and retained regressions passed 12,192 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,136 tests with 1,513 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Integer valarray expression observers
+
+The cumulative and retained regressions passed 12,228 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,142 tests with 1,517 generated C23 programs matching native C++ at each of O0 and O2.

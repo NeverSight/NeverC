@@ -18941,3 +18941,7 @@ Immediate `std::abs` expressions can initialize or assign an owning integer vala
 ## Chained integer valarray expressions
 
 Immediate chains of checked arithmetic, bitwise and shift expressions can initialize or assign an owning integer valarray. Absolute value can consume the checked binary expression directly. The selected operands remain live through the full expression and materialization allocates storage only for the owning result.
+
+## Integer valarray expression observers
+
+Immediate integer arithmetic, bitwise and shift expressions expose size, sum, minimum and maximum through the checked libc++ observer declarations. The lowering evaluates their operands and reduces the elements without allocating an intermediate valarray. Size evaluates only the operand expressions and the selected size computation.
