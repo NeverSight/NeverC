@@ -54046,6 +54046,8 @@ namespace {
 std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction(
     const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
     const ASTContext &Context);
+std::optional<UtilityValarrayConstructionProof> valarrayMutableIndirectConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructExpr *Construction, const ASTContext &Context);
 }
 
 std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruction(
@@ -54060,7 +54062,10 @@ std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruct
   const auto Storage = approvedUtilityValarrayStorage(S, SM, C->getParent(), Context);
   if (!Storage) return std::nullopt;
   const auto Kind = valarrayConstructorSignature(S, SM, C, Storage->ElementType, Context);
-  if (!Kind) return valarrayMutableSliceConstruction(S, SM, Construction, Context);
+  if (!Kind) {
+    if (const auto Slice = valarrayMutableSliceConstruction(S, SM, Construction, Context)) return Slice;
+    return valarrayMutableIndirectConstruction(S, SM, Construction, Context);
+  }
   if (Construction->getNumArgs() != C->getNumParams() ||
       !Context.hasSameUnqualifiedType(Construction->getType(),
           Context.getRecordType(C->getParent())) ||
@@ -54905,6 +54910,99 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   return UtilityValarrayCall{Operation, Operand->Source, Method, 1, nullptr, nullptr, Operand->Slice};
 }
 
+struct ValarrayIndirectOperand {
+  UtilityValarrayIndexedOperand Inputs;
+  const CXXMethodDecl *Method;
+  const CXXRecordDecl *Proxy;
+};
+
+std::optional<ValarrayIndirectOperand> valarrayMutableIndirectOperand(
+    const State &S, const SourceManager &SM, const Expr *Object, const ASTContext &Context) {
+  const auto *Bound = Object ? dyn_cast_or_null<CXXBindTemporaryExpr>(valarrayObserverTemporary(Object, Context))
+                             : nullptr;
+  const auto *Call = Bound ? dyn_cast<CXXOperatorCallExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  if (!Call || Call->getOperator() != OO_Subscript || Call->getNumArgs() != 2 ||
+      !Call->isPRValue() || !S.owns(SM, Call->getExprLoc()))
+    return std::nullopt;
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const auto Owner = Method ? approvedUtilityValarrayRecord(S, SM, Method->getParent(), Context) : std::nullopt;
+  if (!Owner || Method->isStatic() || Method->isConst() || Method->isVolatile() || Method->getNumParams() != 1 ||
+      !Context.hasSameType(Method->getReturnType(), Call->getType()) || !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto *Array = Call->getArg(0), *Index = Call->getArg(1);
+  const auto Indices = approvedUtilityValarrayStorage(S, SM, Index->getType()->getAsCXXRecordDecl(), Context);
+  if (!Array->isLValue() || !Context.hasSameType(Array->getType(), Context.getRecordType(Owner->Record)) ||
+      !Indices || !Context.hasSameType(Indices->ElementType, Context.getSizeType()) ||
+      !Index->IgnoreParenImpCasts()->isLValue())
+    return std::nullopt;
+  const auto IndexType = Context.getRecordType(Indices->Record);
+  if (!Context.hasSameType(Index->getType(), IndexType.withConst()) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(IndexType.withConst())))
+    return std::nullopt;
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Call->getType(), "indirect_array", "valarray", 1);
+  if (!Proxy) return std::nullopt;
+  const auto &Element = Proxy->getTemplateArgs().get(0);
+  const StringRef Fields[] = {"__vp_", "__1d_"};
+  const QualType Types[] = {Context.getPointerType(Context.IntTy), IndexType};
+  const auto *Destructor = Proxy->getDefinition()->getDestructor();
+  const auto *Cleanup = Bound->getTemporary() ? Bound->getTemporary()->getDestructor() : nullptr;
+  if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), Context.IntTy) ||
+      !valarrayExpressionFields(S, SM, Proxy->getDefinition(), Fields, Types, Context) ||
+      !Destructor || !Destructor->isImplicit() || Destructor->isDeleted() || Destructor->isTrivial() ||
+      !Cleanup || Cleanup->getCanonicalDecl() != Destructor->getCanonicalDecl() ||
+      !approvedUtilityValarrayDestructor(S, SM, Indices->Record->getDestructor(), Context) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  return ValarrayIndirectOperand{{Array, Index}, Method, Proxy};
+}
+
+std::optional<UtilityValarrayConstructionProof> valarrayMutableIndirectConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
+    const ASTContext &Context) {
+  const auto *C = Construction->getConstructor();
+  if (C->getNumParams() != 1 || Construction->getNumArgs() != 1 ||
+      !valarrayFunctionDeclarations(S, SM, C))
+    return std::nullopt;
+  const auto Selected = valarrayMutableIndirectOperand(S, SM, Construction->getArg(0), Context);
+  if (!Selected || !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())) ||
+      Selected->Method->getParent()->getCanonicalDecl() != C->getParent()->getCanonicalDecl() ||
+      !Context.hasSameType(C->getParamDecl(0)->getType(),
+          Context.getLValueReferenceType(Context.getRecordType(Selected->Proxy).withConst())) ||
+      !valarraySourceGraph(S, SM, C, Context))
+    return std::nullopt;
+  return UtilityValarrayConstructionProof{UtilityValarrayConstruction::MutableIndirect, nullptr, nullptr, Selected->Inputs};
+}
+
+std::optional<UtilityValarrayCall> valarrayIndirectAssignment(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  if (!Operator || !Method || Operator->getOperator() != OO_Equal || Operator->getNumArgs() != 2 ||
+      !Call->getType()->isVoidType() || !S.owns(SM, Operator->getExprLoc()) ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() || Method->getNumParams() != 1 ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  if (!Parameter->isLValueReferenceType()) return std::nullopt;
+  const auto Value = Parameter->getPointeeType();
+  if (!Value.isConstQualified() || Value.isVolatileQualified() ||
+      !Context.hasSameUnqualifiedType(Value, Operator->getArg(1)->getType()))
+    return std::nullopt;
+  const bool Scalar = Context.hasSameType(Value, Context.IntTy.withConst());
+  if (Scalar ? Method->getPrimaryTemplate() != nullptr :
+      (!approvedUtilityValarrayRecord(S, SM, Value->getAsCXXRecordDecl(), Context) ||
+       !valarrayCompoundSpecialization(S, SM, Method, Value.getUnqualifiedType(), Context)))
+    return std::nullopt;
+  const auto Selected = valarrayMutableIndirectOperand(S, SM, Operator->getArg(0), Context);
+  if (!Selected || Selected->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{Scalar ? UtilityValarrayScalarOperation::IndirectFill :
+                           UtilityValarrayScalarOperation::IndirectArrayAssignment, Selected->Inputs.Source, Method, 1};
+  Proof.IndexedOperand = Selected->Inputs;
+  return Proof;
+}
+
 std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
@@ -55031,6 +55129,8 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     return Slice;
   if (const auto Fill = valarraySliceAssignment(S, SM, Call, Context))
     return Fill;
+  if (const auto Assignment = valarrayIndirectAssignment(S, SM, Call, Context))
+    return Assignment;
   if (const auto Assignment = valarrayExpressionAssignment(S, SM, Call, Context))
     return Assignment;
   if (F && !isa<CXXMethodDecl>(F) && F->getIdentifier() && F->getName() == "swap" &&

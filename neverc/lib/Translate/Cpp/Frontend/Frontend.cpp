@@ -28688,10 +28688,15 @@ public:
     return true;
   }
   template <typename Visit>
-  std::optional<bool> traverseValarraySliceConstruction(const CXXConstructExpr *Construction, Visit Walk) {
+  std::optional<bool> traverseValarraySelectionConstruction(const CXXConstructExpr *Construction, Visit Walk) {
     if (Construction->getNumArgs() != 1) return std::nullopt;
     const auto Proof = approvedUtilityValarrayConstruction(A.S, A.Sources, Construction, A.Context);
-    if (!Proof || !Proof->Slice) return std::nullopt;
+    if (!Proof) return std::nullopt;
+    if (Proof->IndexedOperand) {
+      return Walk() && TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Source)) &&
+             TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Indices));
+    }
+    if (!Proof->Slice) return std::nullopt;
     if (!Walk() || !TraverseStmt(const_cast<Expr *>(Proof->SliceInput))) return false;
     for (const auto *Argument : Proof->Slice->arguments())
       if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
@@ -28699,7 +28704,7 @@ public:
   }
   bool TraverseCXXConstructExpr(CXXConstructExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
-    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+    if (auto Slice = traverseValarraySelectionConstruction(Construction, [&] {
           return WalkUpFromCXXConstructExpr(Construction);
         }))
       return *Slice;
@@ -28707,7 +28712,7 @@ public:
   }
   bool TraverseCXXTemporaryObjectExpr(CXXTemporaryObjectExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
-    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+    if (auto Slice = traverseValarraySelectionConstruction(Construction, [&] {
           return WalkUpFromCXXTemporaryObjectExpr(Construction);
         }))
       return *Slice;
@@ -28825,6 +28830,12 @@ public:
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                traverseValarrayExpressionInput(*Proof) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
+      if (Proof && Proof->IndexedOperand) {
+        return WalkUpFromCXXOperatorCallExpr(Call) &&
+               TraverseStmt(Call->getArg(Proof->ArgumentOffset)) &&
+               TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Source)) &&
+               TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Indices));
+      }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
                     Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)) {
         if (!WalkUpFromCXXOperatorCallExpr(Call) ||
