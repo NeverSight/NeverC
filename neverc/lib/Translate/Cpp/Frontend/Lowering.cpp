@@ -32105,10 +32105,23 @@ class FunctionLowering {
   Expression valarrayAbsoluteElement(Expression Input, SourceLocation L) {
     auto Value = snapshot(std::move(Input), L);
     const auto Negative = labelName(), Ready = labelName();
-    const auto Zero = quantity(0, "int", L);
-    branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
+    const auto Scalar = Value.getString("type")->str();
+    Expression Sign;
+    if (Scalar == "int") {
+      Sign = binary("<", Value, quantity(0, Scalar, L), "bool", L);
+    } else {
+      // IEEE absolute value clears the sign of zero and NaNs as well.
+      const bool Single = Scalar == "float";
+      const auto Bits = Single ? "uint" : "u64";
+      const auto Mask = quantity(uint64_t(1) << (Single ? 31 : 63), Bits, L);
+      Sign = binary("!=", binary("&", bitCast(Value, Bits, L), Mask, Bits, L),
+                    quantity(0, Bits, L), "bool", L);
+    }
+    branch(Sign, Negative, Ready, L);
     label(Negative, L);
-    assign(Value, binary("-", Zero, Value, "int", L), L);
+    assign(Value, Scalar == "int"
+        ? binary("-", quantity(0, Scalar, L), Value, Scalar, L)
+        : valarrayUnaryValue(Value, OO_Minus, L), L);
     jump(Ready, L);
     label(Ready, L);
     return Value;
@@ -32122,7 +32135,7 @@ class FunctionLowering {
     };
     const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryAssignment;
-    QualType Element = Unary ? valarrayExpressionElement(Call, L) : A.Context.IntTy;
+    QualType Element = valarrayExpressionElement(Call, L);
     if (Proof.Slice) {
       const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
           Proof.ExpressionInput->getType()->getAsCXXRecordDecl(), A.Context);
@@ -32498,8 +32511,12 @@ class FunctionLowering {
     if (Operation == OO_AmpAmp || Operation == OO_PipePipe)
       return valarrayBooleanCombination(std::move(First), std::move(Second), Operation == OO_AmpAmp, L);
     const auto Spelling = clang::getOperatorSpelling(Operation);
-    const auto Result = valarrayPredicateFunctor(Operation).empty() ? llvm::StringRef(Scalar) : "bool";
-    return binary(Spelling, std::move(First), std::move(Second), Result, L);
+    if (!valarrayPredicateFunctor(Operation).empty())
+      return binary(Spelling, std::move(First), std::move(Second), "bool", L);
+    if (Scalar == "bool")
+      return cast(binary(Spelling, cast(std::move(First), "int", L),
+                         cast(std::move(Second), "int", L), "int", L), "bool", L);
+    return binary(Spelling, std::move(First), std::move(Second), Scalar, L);
   }
 
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
@@ -32668,7 +32685,8 @@ class FunctionLowering {
     const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
     const bool ScalarFirst = LeftInput->getType()->isArithmeticType();
     const bool ScalarSecond = RightInput->getType()->isArithmeticType();
-    const bool Assignment = Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+    const bool Compound = Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment;
+    const bool Assignment = Compound || Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                             Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment;
     const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
                           Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment;
@@ -32684,7 +32702,10 @@ class FunctionLowering {
     auto Complete = [&](Expression Count, auto Fill) -> Expression {
       if (Assignment) {
         auto Place = dereference(Target, L);
-        Fill(prepareValarrayAssignmentOutput(Place, Count, Element, L));
+        auto Output = Compound
+            ? snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L)
+            : prepareValarrayAssignmentOutput(Place, Count, Element, L);
+        Fill(std::move(Output));
         return Place;
       }
       const auto ResultType = type(Call->getType(), L);
@@ -32701,18 +32722,23 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     };
-    if (!Proof.NestedOperands.empty()) {
+    if (Compound || !Proof.NestedOperands.empty()) {
       std::vector<CapturedValarrayOperand> Operands;
       const auto Root = captureValarrayOperands(Proof, Operator, Operands, L);
       if (Assignment && OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
-      auto Count = snapshot(valarrayOperandSize(Operands, Root, L), L);
+      auto Count = snapshot(Compound ? valarraySize(dereference(Target, L), L, Pointer)
+                                     : valarrayOperandSize(Operands, Root, L), L);
       auto Fill = [&](Expression Output) {
         prepareValarrayOperandReads(Operands, L);
         const auto Difference = type(A.Context.getPointerDiffType(), L);
         visitValarraySlice(Count, quantity(0, "u64", L), quantity(1, "u64", L), [&](Expression Index) {
           auto Value = lowerValarrayOperand(Operands, Root, cast(Index, Difference, L), L);
           if (Absolute) Value = valarrayAbsoluteElement(std::move(Value), L);
-          assign(dereference(Output, L), Value, L);
+          auto Place = dereference(Output, L);
+          if (Compound)
+            assignValarrayCompound(Place, Value, Proof.Method->getOverloadedOperator(), Element, L);
+          else
+            assign(Place, Value, L);
           assign(Output, binary("+", Output, quantity(1, Difference, L), Pointer, L), L);
         }, L);
       };
@@ -32882,6 +32908,7 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
         Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
         Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment)
       return utilityValarrayBinary(Call, *Proof, std::move(Destination));
     if (Proof->Operation == UtilityValarrayScalarOperation::Shift ||
