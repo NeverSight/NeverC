@@ -32126,13 +32126,13 @@ class FunctionLowering {
     auto Place = dereference(Target, L);
     if (MutableSlice) {
       auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
-      copyValarraySlice(Output, SourcePointer, Count, Start, Stride, L);
+      copyValarraySlice(Output, SourcePointer, Count, Start, Stride, A.Context.IntTy, L);
       return Place;
     }
     if (!Proof.Slice) Count = snapshot(valarraySize(Source, L), L);
     auto Output = prepareValarrayAssignmentOutput(Place, Count, A.Context.IntTy, L);
     if (Proof.Slice) {
-      copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
+      copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, A.Context.IntTy, L);
     } else {
       transformValarrayElements(Source, Count, Output, [&](Expression Current) {
         if (Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment)
@@ -32182,12 +32182,15 @@ class FunctionLowering {
   }
 
   void copyValarraySlice(Expression Output, Expression Begin, Expression Count,
-                         Expression Start, Expression Stride, SourceLocation L) {
+                         Expression Start, Expression Stride, QualType Element, SourceLocation L) {
     const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
+    const auto Step = quantity(1, Difference, L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
-      auto Input = binary("+", Begin, cast(Index, Difference, L), "cptr:int", L);
+      auto Input = binary("+", Begin, cast(Index, Difference, L), ReadPointer, L);
       assign(dereference(Output, L), dereference(Input, L), L);
-      assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
+      assign(Output, binary("+", Output, Step, Pointer, L), L);
     }, L);
   }
 
@@ -32391,21 +32394,27 @@ class FunctionLowering {
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::SliceArrayAssignment;
     const auto Kind = Proof.Method->getOverloadedOperator();
     const bool Compound = Kind != OO_Equal;
+    const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
+        Proof.Receiver->getType()->getAsCXXRecordDecl(), A.Context);
+    if (!Storage) reject(L, "valarray slice assignment", "The authenticated owner layout is required.");
+    const auto Element = Storage->ElementType;
+    const auto Pointer = type(Storage->Begin->getType(), L);
+    const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
     auto Input = Value;
     if (Array) {
       auto Source = dereference(Value, L);
-      if (!Compound) Count = snapshot(valarraySize(Source, L), L);
-      Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+      if (!Compound) Count = snapshot(valarraySize(Source, L, Pointer), L);
+      Input = snapshotValarrayReadPointer(Source, Element, L);
     }
-    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
+    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
-      auto Output = binary("+", Begin, cast(Index, Difference, L), "ptr:int", L);
+      auto Output = binary("+", Begin, cast(Index, Difference, L), Pointer, L);
       if (Compound)
         assignValarrayCompound(dereference(Output, L), dereference(Input, L), Kind, L);
       else
         assign(dereference(Output, L), dereference(Input, L), L);
-      if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), "cptr:int", L), L);
+      if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), ReadPointer, L), L);
     }, L);
     return quantity(0, "int", L);
   }
@@ -32689,18 +32698,22 @@ class FunctionLowering {
     }
     auto Source = dereference(Receiver, L);
     const auto ResultType = type(Call->getType(), L);
-    if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
-      reject(L, "valarray result", "The checked integer record destination is required.");
+    const auto Info = approvedUtilityValarrayStorage(A.S, A.Sources,
+        Call->getType()->getAsCXXRecordDecl(), A.Context);
+    if (!Call->isPRValue() || !Info || (Destination && Destination->getString("type").value_or("") != ResultType))
+      reject(L, "valarray result", "The authenticated valarray owner destination is required.");
+    const auto ElementType = Info->ElementType;
+    const auto Pointer = type(Info->Begin->getType(), L);
     auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
-    initializeValarrayStorage(Result, A.Context.IntTy, L);
-    auto Count = Slice ? Size : snapshot(valarraySize(Source, L), L);
+    initializeValarrayStorage(Result, ElementType, L);
+    auto Count = Slice ? Size : snapshot(valarraySize(Source, L, Pointer), L);
     const auto Allocate = labelName(), Rotate = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
     label(Allocate, L);
-    auto Output = allocateValarrayTransformStorage(Result, Count, A.Context.IntTy, L);
+    auto Output = allocateValarrayTransformStorage(Result, Count, ElementType, L);
     if (Slice) {
-      copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L),
-                       snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
+      copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L, Pointer),
+                       snapshotValarrayReadPointer(Source, ElementType, L), Count, Start, Stride, ElementType, L);
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -43662,7 +43675,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         Start = std::move(First);
         Count = std::move(Size);
         Stride = std::move(Step);
-        Input = snapshotValarrayReadPointer(dereference(Receiver, L), L);
+        Input = snapshotValarrayReadPointer(dereference(Receiver, L), Element, L);
       } else if (Kind == UtilityValarrayConstruction::Fill || Kind == UtilityValarrayConstruction::PointerCount) {
         auto Value = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
         if (Kind == UtilityValarrayConstruction::Fill) FillReference = std::move(Value);
@@ -43694,7 +43707,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       assign(End, Storage, L);
       if (Input) {
         if (Kind == UtilityValarrayConstruction::MutableSlice) {
-          copyValarraySlice(End, *Input, *Count, Start, Stride, L);
+          copyValarraySlice(End, *Input, *Count, Start, Stride, Element, L);
         } else {
           copyValarrayElements(Storage, *Input, *Count, Element, L);
           assign(End, Limit, L);
