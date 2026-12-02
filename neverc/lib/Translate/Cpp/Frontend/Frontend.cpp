@@ -19374,7 +19374,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
           const bool Size = Alias->getDecl()->getName() == "size_t" && Origin &&
                             Origin->Root == "libcxx" &&
                             Origin->Path == "__cstddef/size_t.h" &&
-                            A.Context.hasSameType(T, A.Context.getSizeType());
+                            A.Context.hasSameUnqualifiedType(T, A.Context.getSizeType());
           const bool Difference =
               Alias->getDecl()->getName() == "ptrdiff_t" && Origin &&
               Origin->Root == "libcxx" &&
