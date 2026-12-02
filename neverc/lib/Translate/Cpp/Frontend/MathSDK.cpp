@@ -53914,10 +53914,42 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
   return PureSource(Body, 0);
 }
 
+bool valarrayExternSizeResize(const State &S, const SourceManager &SM,
+    const FunctionDecl *F, const ASTContext &Context, const CXXRecordDecl *IndexOwner) {
+  const auto *Method = dyn_cast<CXXMethodDecl>(F);
+  if (!IndexOwner || !Method || Method->getParent()->getCanonicalDecl() != IndexOwner->getCanonicalDecl() ||
+      Method->getTemplateSpecializationKind() != TSK_ExplicitInstantiationDeclaration)
+    return false;
+  const auto Operation = valarrayMethodSignature(S, SM, Method, Context);
+  if (!Operation || *Operation != UtilityValarrayScalarOperation::Resize ||
+      !Context.hasSameType(Method->getParamDecl(1)->getType(), Context.getSizeType()))
+    return false;
+
+  // The SDK declares an extern instantiation for size_t. Its immutable
+  // template body uses the same allocation and destruction already checked
+  // for this selection's size_t index table.
+  const auto *Pattern = Method->getInstantiatedFromMemberFunction();
+  const auto *Definition = Pattern ? Pattern->getDefinition() : nullptr;
+  const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  if (!Body || !valarrayFunctionDeclarations(S, SM, Definition)) return false;
+  const auto Begin = Definition->getBeginLoc(), End = Body->getEndLoc();
+  if (!Begin.isFileID() || !End.isFileID() || SM.getFileID(Begin) != SM.getFileID(End))
+    return false;
+  const auto Header = S.sdkFile(SM, Begin);
+  if (!Header || Header->Root != "libcxx" || Header->Path != "valarray" ||
+      Header->SHA256 != "1448149d186c366ec97a69f8b63b5d8d8b07f69fe678a6341ef7d391be19447e")
+    return false;
+  // The preprocessor callback records foreign expansions even when they
+  // produce no tokens and leave no source location in the parsed body.
+  const auto &Foreign = S.ValarrayForeignMacroLocations;
+  const auto First = Foreign.lower_bound(Begin.getRawEncoding());
+  return First == Foreign.end() || *First > End.getRawEncoding();
+}
+
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
     const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false,
     const ParmVarDecl *Callback = nullptr, const FunctionDecl *Absolute = nullptr,
-    const CXXRecordDecl *IndexMoveOwner = nullptr) {
+    const CXXRecordDecl *IndexMoveOwner = nullptr, const CXXRecordDecl *ExternResizeOwner = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0, CallbackCalls = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -53996,7 +54028,8 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
       for (const auto *Init : C->inits())
         if (!Statement(Init->getInit(), Depth + 1)) return false;
     const auto *Body = F->getBody();
-    return Body && Statement(Body, Depth + 1);
+    if (!Body) return valarrayExternSizeResize(S, SM, F, Context, ExternResizeOwner);
+    return Statement(Body, Depth + 1);
   };
   Statement = [&](const Stmt *Node, unsigned Depth) {
     if (!Node) return true;
@@ -55151,8 +55184,23 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (!Context.hasSameType(Object, Owner)) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
+  const auto Indexed = valarrayIndexedOperand(S, SM, Input, Primary != nullptr, Context);
+  if (Indexed && Indexed->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
+    return std::nullopt;
+  auto IndexedAssignment = [&] {
+    UtilityValarrayCall Proof{UtilityValarrayScalarOperation::IndexedOwnerAssignment, Receiver, Method, Offset};
+    Proof.IndexedOperand = Indexed->Inputs;
+    return Proof;
+  };
   const bool Integer = Context.hasSameType(Info->ElementType, Context.IntTy);
   if (!Primary) {
+    if (Indexed) {
+      const auto Proxy = Context.getRecordType(Indexed->Proxy);
+      if (!Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Proxy.withConst())) ||
+          !valarraySourceGraph(S, SM, Method, Context))
+        return std::nullopt;
+      return IndexedAssignment();
+    }
     if (!Integer) return std::nullopt;
     const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
     if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
@@ -55175,18 +55223,23 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   if (Binary) Proxy = Binary->Proxy;
   if (Abs) Proxy = Abs->Proxy;
   if (Slice) Proxy = valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context);
+  if (Indexed) Proxy = dyn_cast<ClassTemplateSpecializationDecl>(Indexed->Proxy);
   if (!Proxy) return std::nullopt;
   const auto ProxyType = Context.getRecordType(Proxy);
   const auto *Parameters = Primary->getTemplateParameters();
   const auto *Arguments = Method->getTemplateSpecializationArgs();
+  const auto *ResizeOwner = Indexed && Indexed->Inputs.IndexStorage->getCanonicalDecl() == Info->Record->getCanonicalDecl()
+      ? Info->Record : nullptr;
   if (Parameters->size() != 1 || !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
       !valarrayPinned(S, SM, Parameters->getParam(0)) || !Arguments || Arguments->size() != 1 ||
       Arguments->get(0).getKind() != TemplateArgument::Type ||
       !Context.hasSameType(Arguments->get(0).getAsType(), Proxy->getTemplateArgs().get(0).getAsType()) ||
       !Context.hasSameType(Method->getParamDecl(0)->getType(),
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
-      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr))
+      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr,
+                           nullptr, ResizeOwner))
     return std::nullopt;
+  if (Indexed) return IndexedAssignment();
   if (Abs && Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsBinaryAssignment, Receiver,
                               Method, Offset, Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call,

@@ -431857,6 +431857,156 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayMutableIndexedOwnerAssignmentKeepsUnselectedTailRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mutable-indexed-owner-assignment-keeps-unselected-tail.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> source{3, 5, 8, 13};
+  const std::valarray<std::size_t> indices{3, 0};
+  std::valarray<int> target{21, 34, 55, 89};
+  int* address = &target[0];
+  target = source[indices];
+  return target.size() != 4 || &target[0] != address || target[0] != 13 ||
+         target[1] != 3 || target[2] != 55 || target[3] != 89;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mutable-indexed-owner-assignment-keeps-unselected-tail.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mutable-indexed-owner-assignment-keeps-unselected-tail" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstIndexedOwnerAssignmentReadsLiveAliasedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-indexed-owner-assignment-reads-live-aliased-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> target{3, 5, 8, 13};
+  const std::valarray<int>& source = target;
+  const std::valarray<std::size_t> indices{1, 0, 3, 2};
+  int* address = &target[0];
+  target = source[indices];
+  return target.size() != 4 || &target[0] != address || target[0] != 5 ||
+         target[1] != 5 || target[2] != 13 || target[3] != 13;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-indexed-owner-assignment-reads-live-aliased-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-indexed-owner-assignment-reads-live-aliased-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedOwnerAssignmentResizesWideValuesAndReturnsOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indexed-owner-assignment-resizes-wide-values-and-returns-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  constexpr std::size_t width = 0x100000009ULL;
+  const std::valarray<std::size_t> source{width, width + 1, width + 3};
+  std::valarray<std::size_t> target{1};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<std::size_t>& assigned = target.operator=(source[mask]);
+  return &assigned != &target || target.size() != 2 || target[0] != width || target[1] != width + 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indexed-owner-assignment-resizes-wide-values-and-returns-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indexed-owner-assignment-resizes-wide-values-and-returns-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedOwnerAssignmentKeepsAssignmentExpressionOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indexed-owner-assignment-keeps-assignment-expression-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+const std::valarray<int>& right(const std::valarray<int>& value, int& order) {
+  order = 10 * order + 1;
+  return value;
+}
+std::valarray<int>& left(std::valarray<int>& value, int& order) {
+  order = 10 * order + 2;
+  return value;
+}
+int main() {
+  const std::valarray<int> source{3, 5, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  std::valarray<int> target{0, 0};
+  int order = 0;
+  left(target, order) = right(source, order)[indices];
+  if (order != 12 || target[0] != 8 || target[1] != 3) return 1;
+  order = 0;
+  left(target, order).operator=(right(source, order)[indices]);
+  return order != 21 || target[0] != 8 || target[1] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indexed-owner-assignment-keeps-assignment-expression-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indexed-owner-assignment-keeps-assignment-expression-order" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedOwnerAssignmentRejectsASavedViewRejected) {
+  const auto Source = tmpFile("valarray-indexed-owner-assignment-rejects-a-saved-view.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{3, 5};
+  const std::valarray<std::size_t> indices{1};
+  const auto saved = source[indices];
+  std::valarray<int> target(1);
+  target = saved;
+  return target[0] != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedOwnerAssignmentRejectsSourceSpelledProxyStorageRejected) {
+  const auto Source = tmpFile("valarray-indexed-owner-assignment-rejects-source-spelled-proxy-storage.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  std::valarray<int> source{3, 5};
+  const std::valarray<std::size_t> indices{1};
+  std::valarray<int> target(1);
+  target = source[indices];
+  return target[0] != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
