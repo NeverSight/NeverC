@@ -211,12 +211,28 @@
     "TranslateTest.CoreV2ValarrayPredicateRejectsASavedBooleanProxyRejected",
     "TranslateTest.CoreV2ValarrayPredicateRejectsASourceSpelledBinaryOperandRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9942,
   "current_python_registry_tests": 456,
   "registered_source_sha256": "bf72275cb67d0f056d08ff2f6a60324caca2468653b9882071f08b44173696fc",
   "maintained_original_sha256": "e8f996836fe1933b88ede67eb7e02b3b289de04e1d75c0d86c0e71b1b7e7f8ab",
   "previous_registered_source_sha256": "c42a2274c5fd8ccae02030180e16db6d35788abde5c3a6ba625bdb40335d2704",
   "restorer_sha256": "f29b6a99dd547151dca37cbfcb682f477daeffdecac0d30ba6fcfd023a574a79",
-  "extractor_sha256": "393d9cb9f56d1109a60f88290e6081a2c0d066264c191da1153082c4ab654d11"
+  "extractor_sha256": "393d9cb9f56d1109a60f88290e6081a2c0d066264c191da1153082c4ab654d11",
+  "source_proof_sha256": "cb832df74d0718d106d418e6386c39dc3b9ee80f63abff24123f25a4b72eacfd",
+  "original750_proof_sha256": "f4211117048baeaf65cb446d4a1b4420db7a6aa3ef65282f18bff93d29deb665",
+  "native_reference_proofs": {
+    "valarray-index-and-predicate-observers": "9275e1582c76834dc91f1ebb87185e2951bce2962263458751d4b6f9dc92a8e6"
+  },
+  "native_reference_sources": {
+    "valarray-expression-index-reads-live-operands-after-the-index": "678df4837d1296f6286d86990ee5204975e2b5149ce7004883c91b54fc375b01",
+    "valarray-magnitude-observers-compose-with-binary-chains": "8584ac098973ab0a274ec4cd2a21208c80bec90797dca0d911339877a05f4b9e",
+    "valarray-magnitude-owner-observers-cover-empty-and-live-storage": "17098d281147089d0a7b06148da43de2d1a45d1a6d62d2c3fdfc429607e664fa",
+    "valarray-magnitude-observer-allocates-only-its-temporary-owner": "a0f76c9380640122e43b8eddc8a308a255889ad3e547a7c2335fe567ca632480",
+    "valarray-predicate-index-checks-all-six-relational-operators": "1729bcf487344676c480736547bb1610c761ee9bb42032b85d40d45021e05f85",
+    "valarray-predicate-reductions-cover-scalar-and-empty-inputs": "3eb8186b6d88787df395e95b362216958c748a0c977359b1c08c37dc078ffa02",
+    "valarray-predicate-chains-preserve-both-boolean-operands": "6296e0384ad391ff677610d5167c67af14b3c5d3dbaf3e9d23c503c6d5c8e984",
+    "valarray-predicate-index-reads-live-references-without-allocating": "833effccf4fa9ac8f8fa2a8f6c3c4e01885923c33bb0bc05a7465d49275c340e"
+  },
+  "native_reference_authentication_sha256": "e14a31f86766d559f19b0e6e020fc650fef8b20588ce7b7c2f571a4c7be197ee"
 }
