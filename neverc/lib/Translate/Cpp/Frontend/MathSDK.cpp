@@ -54836,7 +54836,7 @@ std::optional<ValarraySliceOperand> valarraySliceOperand(
       !Context.hasSameType(Method->getReturnType(), Subscript->getType()) ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
-  const auto Info = approvedUtilityValarrayRecord(S, SM, Method->getParent(), Context);
+  const auto Info = approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context);
   if (!Info) return std::nullopt;
   auto Owner = Context.getRecordType(Info->Record);
   if (IsConst) Owner = Owner.withConst();
@@ -54851,12 +54851,17 @@ std::optional<ValarraySliceOperand> valarraySliceOperand(
 }
 
 const ClassTemplateSpecializationDecl *valarrayMutableSliceProxy(
-    const State &S, const SourceManager &SM, QualType Type, const ASTContext &Context) {
+    const State &S, const SourceManager &SM, QualType Type, QualType Element, const ASTContext &Context) {
   const auto *Proxy = valarrayExpressionRecord(S, SM, Type, "slice_array", "valarray", 1);
   if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor()) return nullptr;
   const auto &Argument = Proxy->getTemplateArgs().get(0);
   if (Argument.getKind() != TemplateArgument::Type ||
-      !Context.hasSameType(Argument.getAsType(), Context.IntTy))
+      !Context.hasSameType(Argument.getAsType(), Element))
+    return nullptr;
+  const auto Index = Context.getSizeType();
+  const StringRef Fields[] = {"__vp_", "__size_", "__stride_"};
+  if (!valarrayExpressionFields(S, SM, Proxy->getDefinition(), Fields,
+                                {Context.getPointerType(Element), Index, Index}, Context))
     return nullptr;
   return Proxy;
 }
@@ -54874,15 +54879,15 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
   if (!Type.isConstQualified() || Type.isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(Construction->getArg(0)->getType(), Type))
     return std::nullopt;
-  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Type, Context);
-  if (!Proxy) return std::nullopt;
-  const auto Owner = approvedUtilityValarrayRecord(S, SM, C->getParent(), Context);
+  const auto Owner = approvedUtilityValarrayStorage(S, SM, C->getParent(), Context);
   if (!Owner || !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(Owner->Record)))
     return std::nullopt;
+  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Type, Owner->ElementType, Context);
+  if (!Proxy) return std::nullopt;
   const auto Operand = valarraySliceOperand(S, SM, Construction->getArg(0), false, Context);
   if (!Operand || Operand->Method->getParent()->getCanonicalDecl() != Owner->Record->getCanonicalDecl() ||
       !Context.hasSameType(Operand->Subscript->getType(), Context.getRecordType(Proxy)) ||
-      !utilityAllocatorSafeCount(Operand->Slice->getArg(1), Context.IntTy, Context) ||
+      !utilityAllocatorSafeCount(Operand->Slice->getArg(1), Owner->ElementType, Context) ||
       !valarraySourceGraph(S, SM, C, Context))
     return std::nullopt;
   return UtilityValarrayConstructionProof{UtilityValarrayConstruction::MutableSlice,
@@ -54891,9 +54896,9 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
 
 const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
     const State &S, const SourceManager &SM, const ValarraySliceOperand &Operand,
-    const CXXRecordDecl *Record, const ASTContext &Context) {
+    const CXXRecordDecl *Record, QualType Element, const ASTContext &Context) {
   if (Operand.Method->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
-      !utilityAllocatorSafeCount(Operand.Slice->getArg(1), Context.IntTy, Context))
+      !utilityAllocatorSafeCount(Operand.Slice->getArg(1), Element, Context))
     return nullptr;
   const auto *Proxy = valarrayExpressionRecord(S, SM, Operand.Subscript->getType(), "__val_expr", "valarray", 1);
   if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor())
@@ -54903,9 +54908,13 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
       valarrayExpressionRecord(S, SM, Argument.getAsType(), "__slice_expr", "valarray", 1) : nullptr;
   if (!Selection) return nullptr;
   const auto &Array = Selection->getTemplateArgs().get(0);
-  const auto Owner = Context.getRecordType(Record).withConst();
-  if (Array.getKind() != TemplateArgument::Type ||
-      !Context.hasSameType(Array.getAsType(), Context.getLValueReferenceType(Owner)))
+  const auto Owner = Context.getLValueReferenceType(Context.getRecordType(Record).withConst());
+  const auto Index = Context.getSizeType();
+  const StringRef WrapperFields[] = {"__expr_"};
+  const StringRef SliceFields[] = {"__expr_", "__start_", "__size_", "__stride_"};
+  if (Array.getKind() != TemplateArgument::Type || !Context.hasSameType(Array.getAsType(), Owner) ||
+      !valarrayExpressionFields(S, SM, Proxy->getDefinition(), WrapperFields, {Argument.getAsType()}, Context) ||
+      !valarrayExpressionFields(S, SM, Selection->getDefinition(), SliceFields, {Owner, Index, Index, Index}, Context))
     return nullptr;
   return Proxy;
 }
@@ -54914,11 +54923,12 @@ std::optional<UtilityValarrayCall> valarraySliceMaterialization(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
   if (!Conversion) return std::nullopt;
-  const auto Result = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  const auto Result = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
   if (!Result) return std::nullopt;
   const auto Operand = valarraySliceOperand(
       S, SM, cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument(), true, Context);
-  const auto *Proxy = Operand ? valarrayConstSliceProxy(S, SM, *Operand, Result->Record, Context) : nullptr;
+  const auto *Proxy = Operand
+      ? valarrayConstSliceProxy(S, SM, *Operand, Result->Record, Result->ElementType, Context) : nullptr;
   if (!Proxy || Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Conversion, Context))
     return std::nullopt;
@@ -54957,7 +54967,7 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   const auto Operand = valarraySliceOperand(S, SM, Operator->getArg(0), false, Context);
   if (!Operand) return std::nullopt;
 
-  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Operand->Subscript->getType(), Context);
+  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Operand->Subscript->getType(), Context.IntTy, Context);
   if (!Proxy || Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Method, Context))
     return std::nullopt;
@@ -55205,7 +55215,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
     if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
       return std::nullopt;
-    const auto *Proxy = valarrayMutableSliceProxy(S, SM, Slice->Subscript->getType(), Context);
+    const auto *Proxy = valarrayMutableSliceProxy(S, SM, Slice->Subscript->getType(), Info->ElementType, Context);
     if (!Proxy || !Context.hasSameType(Method->getParamDecl(0)->getType(),
                                      Context.getLValueReferenceType(Context.getRecordType(Proxy).withConst())) ||
         !valarraySourceGraph(S, SM, Method, Context))
@@ -55222,7 +55232,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   const auto *Proxy = Unary ? Unary->Proxy : nullptr;
   if (Binary) Proxy = Binary->Proxy;
   if (Abs) Proxy = Abs->Proxy;
-  if (Slice) Proxy = valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context);
+  if (Slice) Proxy = valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Info->ElementType, Context);
   if (Indexed) Proxy = dyn_cast<ClassTemplateSpecializationDecl>(Indexed->Proxy);
   if (!Proxy) return std::nullopt;
   const auto ProxyType = Context.getRecordType(Proxy);
