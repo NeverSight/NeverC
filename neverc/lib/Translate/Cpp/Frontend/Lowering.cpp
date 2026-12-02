@@ -32105,10 +32105,23 @@ class FunctionLowering {
   Expression valarrayAbsoluteElement(Expression Input, SourceLocation L) {
     auto Value = snapshot(std::move(Input), L);
     const auto Negative = labelName(), Ready = labelName();
-    const auto Zero = quantity(0, "int", L);
-    branch(binary("<", Value, Zero, "bool", L), Negative, Ready, L);
+    const auto Scalar = Value.getString("type")->str();
+    Expression Sign;
+    if (Scalar == "int") {
+      Sign = binary("<", Value, quantity(0, Scalar, L), "bool", L);
+    } else {
+      // IEEE absolute value clears the sign of zero and NaNs as well.
+      const bool Single = Scalar == "float";
+      const auto Bits = Single ? "uint" : "u64";
+      const auto Mask = quantity(uint64_t(1) << (Single ? 31 : 63), Bits, L);
+      Sign = binary("!=", binary("&", bitCast(Value, Bits, L), Mask, Bits, L),
+                    quantity(0, Bits, L), "bool", L);
+    }
+    branch(Sign, Negative, Ready, L);
     label(Negative, L);
-    assign(Value, binary("-", Zero, Value, "int", L), L);
+    assign(Value, Scalar == "int"
+        ? binary("-", quantity(0, Scalar, L), Value, Scalar, L)
+        : valarrayUnaryValue(Value, OO_Minus, L), L);
     jump(Ready, L);
     label(Ready, L);
     return Value;
@@ -32122,7 +32135,7 @@ class FunctionLowering {
     };
     const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryAssignment;
-    QualType Element = Unary ? valarrayExpressionElement(Call, L) : A.Context.IntTy;
+    QualType Element = valarrayExpressionElement(Call, L);
     if (Proof.Slice) {
       const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
           Proof.ExpressionInput->getType()->getAsCXXRecordDecl(), A.Context);
