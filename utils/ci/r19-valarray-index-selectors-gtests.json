@@ -619,12 +619,44 @@
     "TranslateTest.CoreV2ValarrayIndexedObserverRejectsASavedViewRejected",
     "TranslateTest.CoreV2ValarrayIndexedObserverRejectsASourceSpelledTableFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9990,
   "current_python_registry_tests": 460,
   "registered_source_sha256": "419cc3610cf41e7c234f4647b71892874722ed014e982664e472d897370d9ce6",
   "maintained_original_sha256": "6d39dc1678323208b44f167e305339345eaf56f5ade181b320653fe0d06746cb",
   "previous_registered_source_sha256": "a268d36928d5371a8487b55112df6a92e4c49daace0c01e7f4392076feb7f9b1",
   "restorer_sha256": "02673c3aaadbbc5f272b4d5ed45d66650c16288f9834eceecc00c0ab826f4906",
-  "extractor_sha256": "b165fb794334f0ca904eafea26902ae953b1cb4083b1805e566d967456bd8ff4"
+  "extractor_sha256": "b165fb794334f0ca904eafea26902ae953b1cb4083b1805e566d967456bd8ff4",
+  "source_proof_sha256": "195060dee76a086f6422bc7d423568ec7960e2750b6255d15b5f7dc3f632fd8d",
+  "original750_proof_sha256": "1267aa014a063234e1f74e08fcdbbbf9cd957c3af9f4c397f3a654f489e3ab3e",
+  "native_reference_proofs": {
+    "valarray-index-selectors": "5a68af73f99b218646ea5f5315458d880de69024048bf3037fdb8314112329ad"
+  },
+  "native_reference_sources": {
+    "valarray-index-owner-preserves-pointer-elements-and-references": "350eaf08f4485508d7d4e46efcdbbe6c10d5db72c282252737eea4ba8a498616",
+    "valarray-index-owner-reductions-keep-64-bits": "70445dd7acf8b752777fc037af8c337fa7a16b70c132ed4026c1573d97f50b51",
+    "valarray-index-owner-copies-moves-and-assigns-exact-storage": "c6cdf46648165ef0d8a2ddcca809055f85239142c76c92b2dc69899e33673584",
+    "valarray-index-owner-allocation-keeps-live-source-and-byte-count": "97ab4544abf03bb29cf13f4b5cf73596100642564e3f6c3b58696bb6f86a2f83",
+    "valarray-indirect-construction-preserves-order-repeats-and-empty-selection": "44f3a8ada9f5d33175af381b0c66e8285a10759839d57f08afeaacf07604abcc",
+    "valarray-indirect-scalar-assignment-sequences-the-proxy-and-value": "6df5387fcf2661f1c84a426218c838b7c5e115cfb473ebc7c125e6ea84ef11b8",
+    "valarray-indirect-owner-assignment-reads-aliased-values-live": "0d7c532630aa45f9c2ee06e862e42462f72bd2ced424d9ab2b2b6a5d477e03c5",
+    "valarray-indirect-proxy-retains-index-ownership-through-the-full-expression": "7262818fb6e1191a9fdf3e8bf5a7f24d63e33663daa45187331f96b8b45a76a6",
+    "valarray-mask-gathers-a-checked-const-owner": "aaf5983af97ea1aaa816799a65ee4a06627d604cf8c4c7402e2ae5316acf146e",
+    "valarray-mask-scalar-assignment-uses-selected-elements": "30b545060ad54fc4d56f119149c3699f76ea90801605bac5853422b88d05d923",
+    "valarray-mask-array-assignment-preserves-selected-order": "732b96f7bc0f221530f7672846dbad9dd17682ee6a931cc5979b194439c7ab55",
+    "valarray-mask-index-allocation-precedes-the-second-mask-read": "7e9fcecd93b532554ec0236c5bc72ffbb676699d2a0b3beed7d9f1de8abdd6dc",
+    "valarray-const-indirect-materialization-retains-repeated-indices": "0aa82232b96d66db322dcc6a5bf0955c2093d6a78459e325d1be3ffb0a8fd196",
+    "valarray-const-mask-materialization-selects-in-source-order": "231dd078554093e8a176db152d70d2328ac6605c24c2c4d17cf88814649e48f5",
+    "valarray-const-selection-copies-live-indices-and-releases-the-first-table": "358fd4725411f35d4ecf57424c96a2f26f785916ac9371591f748ee6f8670e95",
+    "valarray-const-selection-reads-source-elements-after-result-allocation": "33446fcf3cff55f7dcaa84b84f31500f682203e1759068f1ccd0ffb50188bf03",
+    "valarray-rvalue-index-initializer-selects-repeated-elements": "3c911e26ef7ab3d87b74bdf3ad1fdf3f458f3756a78ef9ed57665bcab7566594",
+    "valarray-moved-index-scalar-assignment-transfers-without-copy": "5de932f007cf41c42cbbee8a602b12fd138873d6cbdbfeaa38865ab444a30d4e",
+    "valarray-rvalue-index-array-assignment-uses-the-temporary-owner": "daf5331e6e5ec426fdd05f703ecaba64f0ac2b0e7234518687b8e50413bc232c",
+    "valarray-const-moved-index-selection-copies-only-the-expression-wrapper": "fca369517f589e5078915682549dcff700a2f9b85efea29453d38f73d3f963b3",
+    "valarray-indexed-observer-reports-table-count-without-result-allocation": "06b53d23baafacebf567b02f9a887cb140ecd527ad26e65d6a70e93836da9638",
+    "valarray-indexed-observer-retains-copied-index-and-reads-live-source": "058037aacc51e1b8e453c379d82b8f757651301dbdf7281dc2c4f04f7bf9a0bf",
+    "valarray-indexed-observer-reduces-repeated-elements-and-empty-indices": "a293f6c9c7b9c5080012374a5c3c4f2d327cb6c16ebd51292d0f5d8c0aaf6915",
+    "valarray-mask-observer-uses-only-the-indexed-values": "0a62d14f08edda9aa150a59df6c798520d93f5632e4f5351740a3d2907080e55"
+  },
+  "native_reference_authentication_sha256": "f174d88e3fb16373c4a8dcafbb13cfe8a4cae1b5641259fb5ce1cda8cdc688a9"
 }
