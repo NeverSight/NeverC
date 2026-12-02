@@ -32498,8 +32498,12 @@ class FunctionLowering {
     if (Operation == OO_AmpAmp || Operation == OO_PipePipe)
       return valarrayBooleanCombination(std::move(First), std::move(Second), Operation == OO_AmpAmp, L);
     const auto Spelling = clang::getOperatorSpelling(Operation);
-    const auto Result = valarrayPredicateFunctor(Operation).empty() ? llvm::StringRef(Scalar) : "bool";
-    return binary(Spelling, std::move(First), std::move(Second), Result, L);
+    if (!valarrayPredicateFunctor(Operation).empty())
+      return binary(Spelling, std::move(First), std::move(Second), "bool", L);
+    if (Scalar == "bool")
+      return cast(binary(Spelling, cast(std::move(First), "int", L),
+                         cast(std::move(Second), "int", L), "int", L), "bool", L);
+    return binary(Spelling, std::move(First), std::move(Second), Scalar, L);
   }
 
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
