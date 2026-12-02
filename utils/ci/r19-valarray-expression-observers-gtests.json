@@ -109,12 +109,24 @@
     "TranslateTest.CoreV2ValarrayBinaryObserverRejectsAStoredExpressionRejected",
     "TranslateTest.CoreV2ValarrayBinaryObserverRejectsASourceSpelledMemberRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9930,
   "current_python_registry_tests": 454,
   "registered_source_sha256": "c42a2274c5fd8ccae02030180e16db6d35788abde5c3a6ba625bdb40335d2704",
   "maintained_original_sha256": "029b870ec2a045f03e54e22e2297c57711b132fff34c065db1518f599d4127c2",
   "previous_registered_source_sha256": "1e5a1e1439e54c592cb33333a9eb084cc0cbc337593b7d49d0459a65dc6bf2a2",
   "restorer_sha256": "474c6d56f5906dd5227315dbcc4ae08aa5de25487ad93634c549d6ca40ae9b59",
-  "extractor_sha256": "27bfe83d529e31109a523710ed6454ca7305d79d5fa4905a0e1794ccf99adf32"
+  "extractor_sha256": "27bfe83d529e31109a523710ed6454ca7305d79d5fa4905a0e1794ccf99adf32",
+  "source_proof_sha256": "5be4f7e7c627a1d8c0240967dad821cdc7af963f75200385383b0162f7eceb68",
+  "original750_proof_sha256": "9eb94818c4c181bd6981d893d552d908ddfd2128713424bf9dccf35230d7a0eb",
+  "native_reference_proofs": {
+    "valarray-expression-observers": "8fae74ef8517e3a8eaa925866e7858b9ce71957ff50bb3563af056b643fa9611"
+  },
+  "native_reference_sources": {
+    "valarray-binary-observers-traverse-the-complete-expression": "816692d3fe6360d186ca3915d01033424c680b65b7e7f91b8b964431e0d0f174",
+    "valarray-binary-observers-handle-empty-and-singleton-operands": "606e83e63ef55aef8555c36b3889bfe5c87a629c5eef18465373f6c82e03b000",
+    "valarray-binary-size-evaluates-operands-without-reading-elements": "bc979e9671e04eeaa3cd698efb170e2215fbb833b72c974a48e03a8f2ba2ca3f",
+    "valarray-binary-reduction-does-not-allocate": "1b49ba05c42349e65eb8dee91f6ce261c40efb12498be95da34684feaf21e161"
+  },
+  "native_reference_authentication_sha256": "d7431fa2bce3f73b2b6e180e01dbac46beb132941ad7168b56a4085c8c0d0eaf"
 }
