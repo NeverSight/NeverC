@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_selector_extensions_registered = cls.registered
+        cls.valarray_selector_extensions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_selector_extensions_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_selector_extensions_suffix)
+        cls.valarray_selector_extensions_predecessor = cls.adapter.restore_valarray_selector_extensions_history(
+            cls.registered, cls.valarray_selector_extensions_suffix)
+        cls.registered = cls.valarray_selector_extensions_predecessor
         cls.valarray_index_selectors_registered = cls.registered
         cls.valarray_index_selectors_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_index_selectors_maintained = cls.adapter.restore_original_gtests(
@@ -5662,6 +5669,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_index_selectors_maintained, selected)
         self.assertEqual(report['selected_count'], 36)
         self.assertEqual(report['original_test_names'], 9990)
+
+
+    def test_valarray_selector_extensions_preserves_previous_source(self):
+        self.assertEqual(self.valarray_selector_extensions_maintained + self.valarray_selector_extensions_suffix,
+                         self.valarray_selector_extensions_registered)
+        self.assertEqual(self.adapter.restore_valarray_selector_extensions_history(
+            self.valarray_selector_extensions_registered, self.valarray_selector_extensions_suffix),
+            self.valarray_selector_extensions_predecessor)
+
+    def test_valarray_selector_extensions_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBoolMaskWritesScalarAndArrayValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolConstSelectionPreservesTypeAndReductionsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeIndexedCopyAndReductionsPreserveBitsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeIndexedWritesPreserveAliasedScalarAndArrayValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndirectCompoundVisitsRepeatedIndicesInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndirectCompoundReadsTheLiveAliasedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskCompoundWritesOnlySelectedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexedCompoundEvaluatesRightBeforeLeftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRvalueMaskScalarAssignmentSelectsInSourceOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRvalueMaskConstCopiesAndObservesOnlySelectedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRvalueMaskFillConstructorEvaluatesTheScalarOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRvalueMaskAllocationPrecedesTheSecondLiveReadRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeSelectionRejectsASavedExpressionRejected', 'TranslateTest.CoreV2ValarrayBoolSelectionRejectsASourceSpelledOperandFieldRejected', 'TranslateTest.CoreV2ValarrayIndexedCompoundRejectsALazyRightOperandRejected', 'TranslateTest.CoreV2ValarrayIndexedCompoundRejectsASourceSpelledProxyFieldRejected', 'TranslateTest.CoreV2ValarrayRvalueMaskRejectsAnUnboundedMovedOwnerRejected', 'TranslateTest.CoreV2ValarrayRvalueMaskRejectsASourceSpelledTableFieldRejected']
+        extractor = module('extract_valarray_selector_extensions_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_selector_extensions_maintained, selected)
+        self.assertEqual(report['selected_count'], 18)
+        self.assertEqual(report['original_test_names'], 10008)
 
 
 if __name__ == '__main__':
