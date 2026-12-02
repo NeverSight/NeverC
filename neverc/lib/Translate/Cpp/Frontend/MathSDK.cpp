@@ -53446,8 +53446,10 @@ bool valarrayStandardNamespace(const DeclContext *Scope) {
   return false;
 }
 bool valarrayStorageElement(QualType Element, const ASTContext &Context) {
-  return !Element.isNull() && (Context.hasSameType(Element, Context.IntTy) ||
-         (Context.hasSameType(Element, Context.BoolTy) && Context.getTypeSize(Context.BoolTy) == 8));
+  if (Element.isNull()) return false;
+  return Context.hasSameType(Element, Context.IntTy) ||
+         (Context.hasSameType(Element, Context.BoolTy) && Context.getTypeSize(Context.BoolTy) == 8) ||
+         (Context.hasSameType(Element, Context.getSizeType()) && Context.getTypeSize(Context.getSizeType()) == 64);
 }
 
 bool valarrayPinned(const State &S, const SourceManager &SM, const Decl *D) {
@@ -54498,6 +54500,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryResultOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const UtilityValarrayRecord &Result,
     const ASTContext &Context) {
   const bool Predicate = Context.hasSameType(Result.ElementType, Context.BoolTy);
+  if (!Predicate && !Context.hasSameType(Result.ElementType, Context.IntTy)) return std::nullopt;
   const auto *Owner = Result.Record;
   if (Predicate) {
     const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Input->IgnoreParenImpCasts());

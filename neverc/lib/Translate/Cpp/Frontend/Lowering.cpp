@@ -32674,7 +32674,8 @@ class FunctionLowering {
       jump(Advance, L);
       label(Advance, L);
     } else {
-      const auto Promoted = binary("+", cast(Result, "int", L), cast(Value, "int", L), "int", L);
+      const auto Arithmetic = ElementType->isBooleanType() ? "int" : Scalar;
+      const auto Promoted = binary("+", cast(Result, Arithmetic, L), cast(Value, Arithmetic, L), Arithmetic, L);
       assign(Result, cast(Promoted, Scalar, L), L);
     }
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
