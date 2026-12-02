@@ -54476,22 +54476,6 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   return ValarrayBinaryOperand{Operator, Proxy, std::move(Nested), Predicate};
 }
 
-std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
-    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
-  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
-  if (!Conversion) return std::nullopt;
-  const auto Owner = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
-  if (!Owner) return std::nullopt;
-  const auto *Input = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
-  const auto Binary = valarrayBinaryOperand(S, SM, Input, Owner->Record, Context);
-  if (!Binary || Binary->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
-      !valarraySourceGraph(S, SM, Conversion, Context))
-    return std::nullopt;
-  return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryMaterialization,
-                            Binary->Call->getArg(0), nullptr, 0, Binary->Call->getDirectCallee(),
-                            Binary->Call, nullptr, Binary->NestedOperands};
-}
-
 const CXXRecordDecl *valarrayBinaryOwner(const State &S, const SourceManager &SM,
     const CXXOperatorCallExpr *Operator, const ASTContext &Context, unsigned Depth = 0) {
   if (Depth == 64 || Operator->getNumArgs() != 2 ||
@@ -54508,6 +54492,37 @@ const CXXRecordDecl *valarrayBinaryOwner(const State &S, const SourceManager &SM
         return Owner;
   }
   return nullptr;
+}
+
+std::optional<ValarrayBinaryOperand> valarrayBinaryResultOperand(
+    const State &S, const SourceManager &SM, const Expr *Input, const UtilityValarrayRecord &Result,
+    const ASTContext &Context) {
+  const bool Predicate = Context.hasSameType(Result.ElementType, Context.BoolTy);
+  const auto *Owner = Result.Record;
+  if (Predicate) {
+    const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Input->IgnoreParenImpCasts());
+    Owner = Operator ? valarrayBinaryOwner(S, SM, Operator, Context) : nullptr;
+  }
+  if (!Owner) return std::nullopt;
+  auto Binary = valarrayBinaryOperand(S, SM, Input, Owner, Context, 0, Predicate);
+  if (!Binary || Binary->Predicate != Predicate) return std::nullopt;
+  return Binary;
+}
+
+std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
+  if (!Conversion) return std::nullopt;
+  const auto Owner = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Owner) return std::nullopt;
+  const auto *Input = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+  const auto Binary = valarrayBinaryResultOperand(S, SM, Input, *Owner, Context);
+  if (!Binary || Binary->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+      !valarraySourceGraph(S, SM, Conversion, Context))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryMaterialization,
+                            Binary->Call->getArg(0), nullptr, 0, Binary->Call->getDirectCallee(),
+                            Binary->Call, nullptr, Binary->NestedOperands};
 }
 
 const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager &SM,
@@ -54895,7 +54910,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       Method->getOverloadedOperator() != OO_Equal || Method->getNumParams() != 1 || !Call->isLValue() ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
-  const auto Info = approvedUtilityValarrayRecord(S, SM, Method->getParent(), Context);
+  const auto Info = approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context);
   if (!Info) return std::nullopt;
   const auto Owner = Context.getRecordType(Info->Record);
   if (!Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(Owner)) ||
@@ -54918,7 +54933,9 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (!Context.hasSameType(Object, Owner)) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
+  const bool Integer = Context.hasSameType(Info->ElementType, Context.IntTy);
   if (!Primary) {
+    if (!Integer) return std::nullopt;
     const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
     if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
       return std::nullopt;
@@ -54932,10 +54949,10 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   }
   if (Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
     return std::nullopt;
-  const auto Unary = valarrayUnaryOperand(S, SM, Input, Info->Record, Context);
-  const auto Binary = valarrayBinaryOperand(S, SM, Input, Info->Record, Context);
-  const auto Abs = valarrayIntegerAbsOperand(S, SM, Input, Info->Record, Context);
-  const auto Slice = valarraySliceOperand(S, SM, Input, true, Context);
+  const auto Unary = Integer ? valarrayUnaryOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
+  const auto Binary = valarrayBinaryResultOperand(S, SM, Input, *Info, Context);
+  const auto Abs = Integer ? valarrayIntegerAbsOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
+  const auto Slice = Integer ? valarraySliceOperand(S, SM, Input, true, Context) : std::nullopt;
   const auto *Proxy = Unary ? Unary->Proxy : nullptr;
   if (Binary) Proxy = Binary->Proxy;
   if (Abs) Proxy = Abs->Proxy;

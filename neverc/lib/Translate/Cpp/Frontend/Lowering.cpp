@@ -32047,6 +32047,7 @@ class FunctionLowering {
   template <typename Transform>
   void transformValarrayElements(Expression Source, Expression Count, Expression Output,
                                  Transform Element, SourceLocation L) {
+    const auto OutputPointer = Output.getString("type")->str();
     // Read the first input after any allocation hook.
     auto Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
     auto Remaining = temporary("u64", L);
@@ -32058,7 +32059,7 @@ class FunctionLowering {
     label(Apply, L);
     assign(dereference(Output, L), Element(Input), L);
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
-    assign(Output, binary("+", Output, Step, "ptr:int", L), L);
+    assign(Output, binary("+", Output, Step, OutputPointer, L), L);
     assign(Input, binary("+", Input, Step, "cptr:int", L), L);
     assign(Remaining, binary("-", Remaining, quantity(1, "u64", L), "u64", L), L);
     jump(Check, L);
@@ -32073,15 +32074,16 @@ class FunctionLowering {
   }
 
   Expression prepareValarrayAssignmentOutput(Expression Place, Expression Count,
-                                             SourceLocation L) {
-    auto Existing = snapshot(valarraySize(Place, L), L);
+                                             QualType Element, SourceLocation L) {
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    auto Existing = snapshot(valarraySize(Place, L, Pointer), L);
     const auto Resize = labelName(), Store = labelName();
     branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
     label(Resize, L);
-    resizeValarrayStorage(Place, Count, quantity(0, "int", L), A.Context.IntTy, L);
+    resizeValarrayStorage(Place, Count, quantity(0, type(Element, L), L), Element, L);
     jump(Store, L);
     label(Store, L);
-    return snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
+    return snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
   }
 
   Expression valarrayAbsoluteElement(Expression Input, SourceLocation L) {
@@ -32128,7 +32130,7 @@ class FunctionLowering {
       return Place;
     }
     if (!Proof.Slice) Count = snapshot(valarraySize(Source, L), L);
-    auto Output = prepareValarrayAssignmentOutput(Place, Count, L);
+    auto Output = prepareValarrayAssignmentOutput(Place, Count, A.Context.IntTy, L);
     if (Proof.Slice) {
       copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
     } else {
@@ -32227,17 +32229,12 @@ class FunctionLowering {
     return quantity(0, "int", L);
   }
 
-  void initializeValarrayTransformResult(Expression Result, SourceLocation L) {
-    const auto IntegerPointer = A.Context.getPointerType(A.Context.IntTy);
-    initializeZero(valarrayMember(Result, "nct_valarray_begin", L), IntegerPointer, L);
-    initializeZero(valarrayMember(Result, "nct_valarray_end", L), IntegerPointer, L);
-  }
-
-  Expression allocateValarrayTransformStorage(Expression Result, Expression Count, SourceLocation L) {
-    auto Output = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy,
-        binary("*", Count, quantity(4, "u64", L), "u64", L), L), "ptr:int", L), L);
-    assign(valarrayMember(Result, "nct_valarray_begin", L), Output, L);
-    assign(valarrayMember(Result, "nct_valarray_end", L), Output, L);
+  Expression allocateValarrayTransformStorage(Expression Result, Expression Count,
+                                              QualType Element, SourceLocation L) {
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    auto Output = snapshot(allocateValarrayStorage(Element, std::move(Count), L), L);
+    assign(valarrayMember(Result, "nct_valarray_begin", L, Pointer), Output, L);
+    assign(valarrayMember(Result, "nct_valarray_end", L, Pointer), Output, L);
     return Output;
   }
 
@@ -32374,6 +32371,11 @@ class FunctionLowering {
   Expression utilityValarrayBinary(const CallExpr *Call, const UtilityValarrayCall &Proof,
                                   std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
+    const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
+        Call->getType()->getAsCXXRecordDecl(), A.Context);
+    if (!Storage) reject(L, "valarray result", "The checked scalar result is required.");
+    const auto Element = Storage->ElementType;
+    const auto Pointer = type(Storage->Begin->getType(), L);
     const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
     const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
     const bool ScalarFirst = LeftInput->getType()->isIntegerType();
@@ -32394,19 +32396,19 @@ class FunctionLowering {
     auto Complete = [&](Expression Count, auto Fill) -> Expression {
       if (Assignment) {
         auto Place = dereference(Target, L);
-        Fill(prepareValarrayAssignmentOutput(Place, Count, L));
+        Fill(prepareValarrayAssignmentOutput(Place, Count, Element, L));
         return Place;
       }
       const auto ResultType = type(Call->getType(), L);
       if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
-        reject(L, "valarray result", "The checked integer record destination is required.");
+        reject(L, "valarray result", "The checked scalar record destination is required.");
       auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
-      initializeValarrayTransformResult(Result, L);
+      initializeValarrayStorage(Result, Element, L);
       const auto Allocate = labelName(), Done = labelName();
       branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
       label(Allocate, L);
-      allocateValarrayTransformStorage(Result, Count, L);
-      Fill(valarrayMember(Result, "nct_valarray_end", L));
+      allocateValarrayTransformStorage(Result, Count, Element, L);
+      Fill(valarrayMember(Result, "nct_valarray_end", L, Pointer));
       jump(Done, L);
       label(Done, L);
       return Result;
@@ -32423,7 +32425,7 @@ class FunctionLowering {
           auto Value = lowerValarrayOperand(Operands, Root, cast(Index, Difference, L), L);
           if (Absolute) Value = valarrayAbsoluteElement(std::move(Value), L);
           assign(dereference(Output, L), Value, L);
-          assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
+          assign(Output, binary("+", Output, quantity(1, Difference, L), Pointer, L), L);
         }, L);
       };
       return Complete(Count, Fill);
@@ -32485,12 +32487,12 @@ class FunctionLowering {
     if (!Call->isPRValue() || (Destination && Destination->getString("type").value_or("") != ResultType))
       reject(L, "valarray result", "The checked integer record destination is required.");
     auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
-    initializeValarrayTransformResult(Result, L);
+    initializeValarrayStorage(Result, A.Context.IntTy, L);
     auto Count = Slice ? Size : snapshot(valarraySize(Source, L), L);
     const auto Allocate = labelName(), Rotate = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
     label(Allocate, L);
-    auto Output = allocateValarrayTransformStorage(Result, Count, L);
+    auto Output = allocateValarrayTransformStorage(Result, Count, A.Context.IntTy, L);
     if (Slice) {
       copyValarraySlice(valarrayMember(Result, "nct_valarray_end", L),
                        snapshotValarrayReadPointer(Source, L), Count, Start, Stride, L);
