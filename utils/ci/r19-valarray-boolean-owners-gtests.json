@@ -211,12 +211,28 @@
     "TranslateTest.CoreV2ValarrayPredicateOwnerRejectsASavedPredicateRejected",
     "TranslateTest.CoreV2ValarrayPredicateOwnerRejectsASourceSpelledExpressionFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 9954,
   "current_python_registry_tests": 458,
   "registered_source_sha256": "a268d36928d5371a8487b55112df6a92e4c49daace0c01e7f4392076feb7f9b1",
   "maintained_original_sha256": "3c94fb650565be2cfbf167eb1dd23360ae411159c9814f0c1759ed0b07300695",
   "previous_registered_source_sha256": "bf72275cb67d0f056d08ff2f6a60324caca2468653b9882071f08b44173696fc",
   "restorer_sha256": "366e0d6f8b7fb3b40a99377824de1cb432c43d477d9d697f11e49cef1673bed8",
-  "extractor_sha256": "a3166f0406bf8ac932d8f293335d0532586ab798f93a2e5823a698b7ae41f9f4"
+  "extractor_sha256": "a3166f0406bf8ac932d8f293335d0532586ab798f93a2e5823a698b7ae41f9f4",
+  "source_proof_sha256": "245ac21fa2be78020be0fdc2cfb50f667249e10ab9c09d06e938bccf5ec49922",
+  "original750_proof_sha256": "e5097b5a80dd780d75945f65d8be3a38fc67a55f572559e3638c4305a62e9b1c",
+  "native_reference_proofs": {
+    "valarray-boolean-owners": "16f1665e8a805876d910f2e698771e94a7e3438367a9bdfeaa563f10aabd61f0"
+  },
+  "native_reference_sources": {
+    "valarray-bool-list-pointer-and-reference-observers": "7572c7533e62dcc128b29bee46df639806924ba1ced1bffb82225998f838119c",
+    "valarray-bool-copy-move-swap-and-list-assignment": "b97ff864b2857cf11514397fdec3c6acc89a3c88f9b181b1b0bc998f5086feff",
+    "valarray-bool-resize-fill-and-reductions": "a967d998469f530218ecb6bb65679247e0ec821c8a97c32447ef8e84c07747f8",
+    "valarray-bool-byte-allocation-and-live-copy": "3369e1c3ea9a25f342f4c64b76d99fb7cab1e736b35ac00ffb841aecbe39d4f1",
+    "valarray-predicate-owner-retains-the-materialized-comparison": "41c7f6661f3620e42c72120d61eb3ac6b5db818fc16fd46ad669b18be997fde8",
+    "valarray-predicate-owner-assignment-retains-equal-capacity-storage": "fd0a7be638b4a4fc564d05b5a3373bf88f47cb4538d65873fc5941ead8491243",
+    "valarray-predicate-owner-assignment-reads-a-live-scalar-reference": "1399412cf9f726bcf1462cfd58834e0667f08b5fa5fcd5cd5cce1bd00d6b3b20",
+    "valarray-predicate-owner-allocation-precedes-reading-the-borrowed-operands": "15212d23301fd8a5c734f765cb3025daa60c42b9fe07b5e8d8a8f63baedc5575"
+  },
+  "native_reference_authentication_sha256": "46a5f342ed79ab2aebd9bc9a501ec0cfad615ba2b2708100c9fde75e11809f2b"
 }
