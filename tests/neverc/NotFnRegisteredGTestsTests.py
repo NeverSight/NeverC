@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_typed_owner_operations_registered = cls.registered
+        cls.valarray_typed_owner_operations_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_typed_owner_operations_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_typed_owner_operations_suffix)
+        cls.valarray_typed_owner_operations_predecessor = cls.adapter.restore_valarray_typed_owner_operations_history(
+            cls.registered, cls.valarray_typed_owner_operations_suffix)
+        cls.registered = cls.valarray_typed_owner_operations_predecessor
         cls.valarray_slice_operations_registered = cls.registered
         cls.valarray_slice_operations_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_slice_operations_maintained = cls.adapter.restore_original_gtests(
@@ -5750,6 +5757,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_slice_operations_maintained, selected)
         self.assertEqual(report['selected_count'], 18)
         self.assertEqual(report['original_test_names'], 10044)
+
+
+    def test_valarray_typed_owner_operations_preserves_previous_source(self):
+        self.assertEqual(self.valarray_typed_owner_operations_maintained + self.valarray_typed_owner_operations_suffix,
+                         self.valarray_typed_owner_operations_registered)
+        self.assertEqual(self.adapter.restore_valarray_typed_owner_operations_history(
+            self.valarray_typed_owner_operations_registered, self.valarray_typed_owner_operations_suffix),
+            self.valarray_typed_owner_operations_predecessor)
+
+    def test_valarray_typed_owner_operations_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayWideIndirectCompoundUsesTheOrderOfTheIndicesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideMaskCompoundKeepsHighBitsWithATemporaryMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolIndirectCompoundKeepsCppIntegerPromotionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideMaskCompoundSkipsAnEmptySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideOwnerScalarCompoundRereadsAnAliasedElementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideOwnerArrayCompoundReadsEachFullWidthOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolOwnerCompoundPromotesScalarAndArrayOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideOwnerCompoundRespectsOperatorAndMemberOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideResizeReplacesSameSizeElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideResizeClearsAndDefaultInitializesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideResizeEvaluatesABoundedCountAndFillOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideResizeThroughAPointerRetainsFullWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideIndirectCompoundRejectsASavedProxyRejected', 'TranslateTest.CoreV2ValarrayBoolIndirectCompoundRejectsSourceSpelledIndexStorageRejected', 'TranslateTest.CoreV2ValarrayBoolOwnerCompoundRejectsSourceSpelledStorageRejected', 'TranslateTest.CoreV2ValarrayWideOwnerCompoundRejectsIndirectMemberDispatchRejected', 'TranslateTest.CoreV2ValarrayWideResizeRejectsAnUnboundedSizeTParameterRejected', 'TranslateTest.CoreV2ValarrayWideResizeRejectsSourceSpelledBodyDependenciesRejected']
+        extractor = module('extract_valarray_typed_owner_operations_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_typed_owner_operations_maintained, selected)
+        self.assertEqual(report['selected_count'], 18)
+        self.assertEqual(report['original_test_names'], 10062)
 
 
 if __name__ == '__main__':
