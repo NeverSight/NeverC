@@ -429644,6 +429644,145 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayBinaryObserversTraverseTheCompleteExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-observers-traverse-the-complete-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 9, 4}, b{6, 5, 4};
+  return ((a - b) * (a + 1)).min() != -12 ||
+         ((a - b) * (a + 1)).max() != 40 ||
+         ((a - b) * (a + 1)).sum() != 28 ||
+         ((a - b) * (a + 1)).size() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-observers-traverse-the-complete-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-observers-traverse-the-complete-expression" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryObserversHandleEmptyAndSingletonOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-observers-handle-empty-and-singleton-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> empty, single{8};
+  return (empty + 1).size() != 0 || (empty + 1).sum() != 0 ||
+         (empty + 1).min() != 0 || (empty + 1).max() != 0 ||
+         (5 - single).min() != -3 || (5 - single).max() != -3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-observers-handle-empty-and-singleton-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-observers-handle-empty-and-singleton-operands" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinarySizeEvaluatesOperandsWithoutReadingElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-size-evaluates-operands-without-reading-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <climits>
+int calls;
+int addend() {
+  ++calls;
+  return 1;
+}
+int main() {
+  const std::valarray<int> a{INT_MAX};
+  return (a + addend()).size() != 1 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-size-evaluates-operands-without-reading-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-size-evaluates-operands-without-reading-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryReductionDoesNotAllocateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-reduction-does-not-allocate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* storage) noexcept { std::free(storage); }
+void operator delete(void* storage, std::size_t) noexcept { std::free(storage); }
+int main() {
+  const std::valarray<int> a{2, 7, 1}, b{8, 4, 0};
+  active = true;
+  const int result = ((a - b) * (b + 1)).sum();
+  active = false;
+  return allocations != 0 || result != -38;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-reduction-does-not-allocate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-reduction-does-not-allocate" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryObserverRejectsAStoredExpressionRejected) {
+  const auto Source = tmpFile("valarray-binary-observer-rejects-a-stored-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{1, 2};
+  const auto saved = a + 3;
+  return saved.sum();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryObserverRejectsASourceSpelledMemberRejected) {
+  const auto Source = tmpFile("valarray-binary-observer-rejects-a-source-spelled-member.cpp");
+  writeFile(Source, R"r19containers(#define sum sum
+#include <valarray>
+#undef sum
+int main() {
+  const std::valarray<int> a{1, 2};
+  return (a + 3).sum();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

@@ -54457,6 +54457,55 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
                             Binary->Call, nullptr, Binary->NestedOperands};
 }
 
+const CXXRecordDecl *valarrayBinaryOwner(const State &S, const SourceManager &SM,
+    const CXXOperatorCallExpr *Operator, const ASTContext &Context, unsigned Depth = 0) {
+  if (Depth == 64 || Operator->getNumArgs() != 2 ||
+      !valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1))
+    return nullptr;
+  for (const auto *Input : Operator->arguments()) {
+    if (const auto *Record = Input->getType()->getAsCXXRecordDecl())
+      if (const auto Owner = approvedUtilityValarrayRecord(S, SM, Record, Context))
+        return Owner->Record;
+    const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
+    if (!fullExpressionTemporary(Temporary, Context)) continue;
+    if (const auto *Child = dyn_cast<CXXOperatorCallExpr>(Temporary->getSubExpr()->IgnoreParenImpCasts()))
+      if (const auto *Owner = valarrayBinaryOwner(S, SM, Child, Context, Depth + 1))
+        return Owner;
+  }
+  return nullptr;
+}
+
+std::optional<UtilityValarrayCall> valarrayBinaryObserver(const State &S, const SourceManager &SM,
+    const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || !Method->isConst() || Method->isStatic() ||
+      Method->isVolatile() || Method->getNumParams() || Call->getNumArgs() || !Call->isPRValue())
+    return std::nullopt;
+  const auto Name = Method->getName();
+  if (Name != "size" && Name != "sum" && Name != "min" && Name != "max") return std::nullopt;
+  const auto Result = Name == "size" ? Context.getSizeType() : Context.IntTy;
+  if (!Context.hasSameType(Method->getReturnType(), Result) || !Context.hasSameType(Call->getType(), Result))
+    return std::nullopt;
+  const auto *Input = Member->getImplicitObjectArgument();
+  const auto *Object = Input->IgnoreParens();
+  if (const auto *Qualification = dyn_cast<ImplicitCastExpr>(Object);
+      Qualification && Qualification->getCastKind() == CK_NoOp &&
+      Context.hasSameUnqualifiedType(Object->getType(), Qualification->getSubExpr()->getType()))
+    Object = Qualification->getSubExpr()->IgnoreParens();
+  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Object);
+  if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Temporary->getSubExpr()->IgnoreParenImpCasts());
+  const auto *Owner = Operator ? valarrayBinaryOwner(S, SM, Operator, Context) : nullptr;
+  if (!Owner) return std::nullopt;
+  const auto Binary = valarrayBinaryOperand(S, SM, Operator, Owner, Context);
+  if (!Binary || Binary->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryObserver, Input, Method, 0,
+                            Operator->getDirectCallee(), Operator, nullptr, Binary->NestedOperands};
+}
+
 const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager &SM,
                                                 const CXXRecordDecl *Functor,
                                                 const ASTContext &Context) {
@@ -54859,6 +54908,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
       Call->isInstantiationDependent() || !S.owns(SM, Call->getExprLoc())) return std::nullopt;
   const auto *F = Call->getDirectCallee();
   if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
+  if (const auto Observer = valarrayBinaryObserver(S, SM, Call, Context)) return Observer;
   if (const auto Materialized = valarrayUnaryMaterialization(S, SM, Call, Context))
     return Materialized;
   if (const auto Binary = valarrayBinaryMaterialization(S, SM, Call, Context))
