@@ -32252,7 +32252,7 @@ class FunctionLowering {
     const auto IndexType = A.Context.getRecordType(Proof.IndexStorage);
     const auto Element = A.Context.getSizeType();
     auto Receiver = snapshot(address(lvalue(Proof.Source), Proof.Source->getType(), L), L);
-    const auto IndexReference = Proof.TransferIndices ? A.Context.getRValueReferenceType(InputType)
+    const auto IndexReference = Proof.RvalueIndices ? A.Context.getRValueReferenceType(InputType)
                                                     : A.Context.getLValueReferenceType(InputType.withConst());
     auto IndexSource = snapshot(argument(Proof.Indices, IndexReference), L);
     const bool Const = Proof.Source->getType().isConstQualified();
@@ -32267,7 +32267,7 @@ class FunctionLowering {
     initializeValarrayStorage(Table, Element, L);
     auto Input = dereference(IndexSource, L);
     if (Proof.Mask) buildValarrayMaskIndices(Table, Input, L);
-    else if (Proof.TransferIndices) transferValarrayStorage(Table, Input, Element, L);
+    else if (Proof.RvalueIndices) transferValarrayStorage(Table, Input, Element, L);
     else constructValarrayCopy(Table, Input, Element, L);
     if (Const) {
       // __val_expr takes its node by const reference and copies its table.

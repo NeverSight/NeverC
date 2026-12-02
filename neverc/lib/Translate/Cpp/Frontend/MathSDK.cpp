@@ -54934,12 +54934,20 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
 }
 
 bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
-    const Expr *Input, const ASTContext &Context) {
-  const auto *Reference = dyn_cast<DeclRefExpr>(Input->IgnoreParenImpCasts());
-  const auto *Variable = Reference ? dyn_cast<VarDecl>(Reference->getDecl()) : nullptr;
-  const auto *Init = Variable ? Variable->getInit() : nullptr;
-  if (!Init || !Variable->isLocalVarDecl() || !Variable->getType().isConstQualified() ||
-      !S.owns(SM, Variable->getLocation())) return false;
+    const Expr *Input, bool Rvalue, const ASTContext &Context) {
+  const Expr *Init = nullptr;
+  if (Rvalue) {
+    const auto *Temporary = valarrayObserverTemporary(Input, Context);
+    const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary);
+    Init = Bound ? Bound->getSubExpr() : Temporary;
+  } else {
+    const auto *Reference = dyn_cast<DeclRefExpr>(Input->IgnoreParenImpCasts());
+    const auto *Variable = Reference ? dyn_cast<VarDecl>(Reference->getDecl()) : nullptr;
+    if (!Variable || !Variable->isLocalVarDecl() || !Variable->getType().isConstQualified() ||
+        !S.owns(SM, Variable->getLocation())) return false;
+    Init = Variable->getInit();
+  }
+  if (!Init) return false;
   const auto *Constructor = dyn_cast<CXXConstructExpr>(Init->IgnoreParenImpCasts());
   const auto Proof = approvedUtilityValarrayConstruction(S, SM, Constructor, Context);
   if (!Proof) return false;
@@ -54984,17 +54992,17 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
   if (!Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) || !Indices)
     return std::nullopt;
   const auto Parameter = Method->getParamDecl(0)->getType();
-  const bool TransferIndices = Parameter->isRValueReferenceType();
+  const bool RvalueIndices = Parameter->isRValueReferenceType();
   const bool Mask = Context.hasSameType(Indices->ElementType, Context.BoolTy);
-  if (Mask ? (TransferIndices || !valarrayMaskTableBound(S, SM, Index, Context))
+  if (Mask ? !valarrayMaskTableBound(S, SM, Index, RvalueIndices, Context)
            : !Context.hasSameType(Indices->ElementType, Context.getSizeType()))
     return std::nullopt;
   const auto IndexType = Context.getRecordType(Indices->Record);
-  const auto Referent = TransferIndices ? IndexType : IndexType.withConst();
-  const auto Reference = TransferIndices ? Context.getRValueReferenceType(Referent)
+  const auto Referent = RvalueIndices ? IndexType : IndexType.withConst();
+  const auto Reference = RvalueIndices ? Context.getRValueReferenceType(Referent)
                                          : Context.getLValueReferenceType(Referent);
   if (!Context.hasSameType(Index->getType(), Referent) || !Context.hasSameType(Parameter, Reference) ||
-      (TransferIndices ? !Index->isXValue() : !Index->IgnoreParenImpCasts()->isLValue()))
+      (RvalueIndices ? !Index->isXValue() : !Index->IgnoreParenImpCasts()->isLValue()))
     return std::nullopt;
   const ClassTemplateSpecializationDecl *Wrapper = nullptr;
   QualType Term = Call->getType();
@@ -55036,9 +55044,9 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
       !Cleanup || Cleanup->getCanonicalDecl() != Destructor->getCanonicalDecl() ||
       !approvedUtilityValarrayDestructor(S, SM, Table->Record->getDestructor(), Context) ||
       !valarraySourceGraph(S, SM, Method, Context, Mask, nullptr, nullptr,
-                           TransferIndices ? Indices->Record : nullptr))
+                           RvalueIndices ? Indices->Record : nullptr))
     return std::nullopt;
-  return ValarrayIndexedSelection{{Array, Index, Table->Record, ElementType, Mask, TransferIndices}, Method, Result};
+  return ValarrayIndexedSelection{{Array, Index, Table->Record, ElementType, Mask, RvalueIndices}, Method, Result};
 }
 
 std::optional<UtilityValarrayConstructionProof> valarrayMutableIndexedConstruction(
