@@ -32235,7 +32235,13 @@ class FunctionLowering {
   Expression valarrayBinaryValue(OverloadedOperatorKind Operation, Expression First,
                                  Expression Second, SourceLocation L) {
     if (Operation == OO_LessLess) return valarrayLeftShift(First, Second, L);
-    return binary(clang::getOperatorSpelling(Operation), First, Second, "int", L);
+    if (Operation == OO_AmpAmp || Operation == OO_PipePipe) {
+      // The pinned wrapper computes both arguments before calling its functor.
+      First = snapshot(cast(First, "bool", L), L);
+      Second = snapshot(cast(Second, "bool", L), L);
+    }
+    const auto Type = valarrayPredicateFunctor(Operation).empty() ? "int" : "bool";
+    return binary(clang::getOperatorSpelling(Operation), First, Second, Type, L);
   }
 
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
@@ -32315,8 +32321,10 @@ class FunctionLowering {
     const auto Name = Proof.Method->getName();
     if (Name == "size") return Count;
 
-    auto Result = temporary("int", L);
-    assign(Result, quantity(0, "int", L), L);
+    const bool Predicate = Call->getType()->isBooleanType();
+    const char *Type = Predicate ? "bool" : "int";
+    auto Result = temporary(Type, L);
+    assign(Result, quantity(0, Type, L), L);
     const auto First = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), First, Done, L);
     label(First, L);
@@ -32326,7 +32334,8 @@ class FunctionLowering {
     visitValarraySlice(binary("-", Count, One, "u64", L), One, One, [&](Expression Index) {
       auto Value = Element(cast(Index, Difference, L));
       if (Name == "sum") {
-        assign(Result, binary("+", Result, Value, "int", L), L);
+        if (Predicate) Value = snapshot(std::move(Value), L);
+        assign(Result, binary(Predicate ? "||" : "+", Result, Value, Type, L), L);
         return;
       }
       Value = snapshot(std::move(Value), L);

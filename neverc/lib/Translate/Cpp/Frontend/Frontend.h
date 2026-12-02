@@ -4179,6 +4179,8 @@ struct UtilityValarrayCall {
 
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
 };
+llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
+
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
   const clang::Expr *SliceInput = nullptr;
