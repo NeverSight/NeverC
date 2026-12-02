@@ -313,12 +313,32 @@
     "TranslateTest.CoreV2ValarrayRvalueMaskRejectsAnUnboundedMovedOwnerRejected",
     "TranslateTest.CoreV2ValarrayRvalueMaskRejectsASourceSpelledTableFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10008,
   "current_python_registry_tests": 462,
   "registered_source_sha256": "fe8b9b5a8dfef36f68faa6d7bada9bc2ab68be08e22fc74a655f9f9df57ccabd",
   "maintained_original_sha256": "2ca45a6c8f50dda9b47e10b027a49a56db52716cbcbc3bc975376860356b5ac2",
   "previous_registered_source_sha256": "419cc3610cf41e7c234f4647b71892874722ed014e982664e472d897370d9ce6",
   "restorer_sha256": "aa809bbb3cba2dd83658da3f8a7f6fe76a62e1e0a779a3faf34806d2db39eb00",
-  "extractor_sha256": "22e5c72b16a60d9720f74581e2a613b8e718fa8714626e47d8f69aa5e51aadf0"
+  "extractor_sha256": "22e5c72b16a60d9720f74581e2a613b8e718fa8714626e47d8f69aa5e51aadf0",
+  "source_proof_sha256": "9fa41d13d3f0dc34f4fdaf45ff8f448cd4102e4e26b587b85f111b0df185063e",
+  "original750_proof_sha256": "b7f9e7cf05e0ec8bcf7e314e5cdbf57cd959489f02286d16ce214aa1d38bdf95",
+  "native_reference_proofs": {
+    "valarray-selector-extensions": "5c3bddc1d08f801da8662e66808e9aa5da5f945a73676f35d01c93c06317135c"
+  },
+  "native_reference_sources": {
+    "valarray-bool-mask-writes-scalar-and-array-values": "b6fa6398c4b7540338a404801fcd266168305f722ed7f0313ae9034374102bf7",
+    "valarray-bool-const-selection-preserves-type-and-reductions": "e38350c6232f98f4125308330940e105efcae80382ab8813696a83a85b6f0362",
+    "valarray-size-indexed-copy-and-reductions-preserve-bits": "ea289d11fdf5c726a814f63fb48622fe33257dd885a29450b53c95c885e3efa6",
+    "valarray-size-indexed-writes-preserve-aliased-scalar-and-array-values": "5632bc33331daaca9b79af578329fdb9805ae916aafecb50c847b9c27837a4df",
+    "valarray-indirect-compound-visits-repeated-indices-in-order": "db07d06284e1e59d9067d4e1b7d19c011982efd01ebf79923450d7f19ce65fb5",
+    "valarray-indirect-compound-reads-the-live-aliased-owner": "05d8542e3a435ca63f8641e83d00a7dc08dfc65477445cfa2ddc91fdd3d37cb7",
+    "valarray-mask-compound-writes-only-selected-elements": "3e6b69f4e468a6de936ac74b7bd906815f9c062ab33683a64a9d987b0b61605c",
+    "valarray-indexed-compound-evaluates-right-before-left": "8ca8a33faab6f5d48628f10c1690ea57b438b43ad89b23c88aa46ba5730ba63f",
+    "valarray-rvalue-mask-scalar-assignment-selects-in-source-order": "45ad0c5ae83e0f9fad3fef9656efa7c4ed54b084e242e645013b1c65fe3dc029",
+    "valarray-rvalue-mask-const-copies-and-observes-only-selected-values": "23ffa3e6b2777e69c2b0220372224f63c324975d2e63925e72439cb244566b88",
+    "valarray-rvalue-mask-fill-constructor-evaluates-the-scalar-once": "385b0bf0f4341c2a86d219c15e642d4963ff8bd1ae3d1b70d761663c6f98d1f5",
+    "valarray-rvalue-mask-allocation-precedes-the-second-live-read": "0ebefe40aff019bfa1f8a7553965e5fb0c6d54e57194083518b2e85f54809a2c"
+  },
+  "native_reference_authentication_sha256": "39d7aeaa8721f396db9fb737f533b4575b9dc61f5ac588ec87706bd11ec69ac5"
 }
