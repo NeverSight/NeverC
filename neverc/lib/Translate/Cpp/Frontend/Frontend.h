@@ -4168,8 +4168,9 @@ struct UtilityValarrayIndexedOperand {
   const clang::Expr *Source;
   const clang::Expr *Indices;
   const clang::CXXRecordDecl *IndexStorage;
+  clang::QualType ElementType;
   bool Mask;
-  bool TransferIndices;
+  bool RvalueIndices;
 };
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed };
