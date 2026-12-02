@@ -313,12 +313,32 @@
     "TranslateTest.CoreV2ValarrayWideResizeRejectsAnUnboundedSizeTParameterRejected",
     "TranslateTest.CoreV2ValarrayWideResizeRejectsSourceSpelledBodyDependenciesRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10062,
   "current_python_registry_tests": 470,
   "registered_source_sha256": "700f451232750ae8613fbd4638587decc044fdcc7c1dbf8371874744a52a19bc",
   "maintained_original_sha256": "8d3a5eee875f286eccf5f477acc1d29c0c7efd84a73d1ae5ba3b8269a045a360",
   "previous_registered_source_sha256": "410965f57a1ba91a7d03c7e686d3a8b4ef72ff75f7d83e9f0cb6edc0d8753b24",
   "restorer_sha256": "a2a2e5123beaaa7dd62a3fadf921e627e7a2a986e6c12f6e3f9f568020c3627f",
-  "extractor_sha256": "9b89780aa6ec37280f871b1bb5923539fcedfe59c25717c3273410106e45ee8d"
+  "extractor_sha256": "9b89780aa6ec37280f871b1bb5923539fcedfe59c25717c3273410106e45ee8d",
+  "source_proof_sha256": "b625a536baf79f98e63b751d3cf59585d67e5b62f77f3243fd6b0daf6eb2a549",
+  "original750_proof_sha256": "65e160f95145d6859e7887985a894fefc16d2fdc9c288bd82e3f0591c4637a27",
+  "native_reference_proofs": {
+    "valarray-typed-owner-operations": "c55019c3714b1a83449096d4ccab4f49a3a2b64670ead4bc7b44e34a3f95081e"
+  },
+  "native_reference_sources": {
+    "valarray-wide-indirect-compound-uses-the-order-of-the-indices": "f1c09418cdc024eaf7a7f04f2c69842ccbd7b7ad1b5692967e3fdfda3b84c0d4",
+    "valarray-wide-mask-compound-keeps-high-bits-with-a-temporary-mask": "cd9aac0ab7b6d86389975224e370b36736b32e4d09bcb4be93589b55f14c7707",
+    "valarray-bool-indirect-compound-keeps-cpp-integer-promotion": "e48ed7094f366aabfb113c76b45f1646e93057bce181f46d37e51e8933615b2b",
+    "valarray-wide-mask-compound-skips-an-empty-selection": "3e72ee9d00b089124e02fe31aa29bbb222d3c445a10656272dba8e711468e827",
+    "valarray-wide-owner-scalar-compound-rereads-an-aliased-element": "3e62e34c1285ced1d1f9c86ad3ea263389d7ff1ad60487422c20c4a3d297e4e4",
+    "valarray-wide-owner-array-compound-reads-each-full-width-operand": "937339ff59281ff1be8fa23345eb4367e5f403a1ae37642972de48640dd0e282",
+    "valarray-bool-owner-compound-promotes-scalar-and-array-operands": "b6a0dcf3ff39fba3a288bd66f1b17a3f57fed1a41b57d99eb8dd40d38b8c4299",
+    "valarray-wide-owner-compound-respects-operator-and-member-order": "58c2e1a9353ce02987c81e3459636868d450576bd34f7590a4bf3a3ff219b25a",
+    "valarray-wide-resize-replaces-same-size-elements": "1d1b729a409994db9dbfc838675f33510d496d75d4f7407fa1d84586302414f3",
+    "valarray-wide-resize-clears-and-default-initializes": "2c32eb0a29213d685f2d56e37e27d09272921c73a944178a5e231f67c7cdfd7e",
+    "valarray-wide-resize-evaluates-a-bounded-count-and-fill-once": "e1ee91d23fa46d6d05cece4a97b11a428c97b94fbd9582a8235ac9d3b45389e0",
+    "valarray-wide-resize-through-a-pointer-retains-full-width": "87e93729f6b27ea4de5d22d34091d0711db10e9ec496c764ae83d905bb048afc"
+  },
+  "native_reference_authentication_sha256": "e9d59fd061bc93129d818c9737cd1e1e74c6789230a9bd5cd9bfddf93086e09e"
 }
