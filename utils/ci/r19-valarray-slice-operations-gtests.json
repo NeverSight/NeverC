@@ -313,12 +313,32 @@
     "TranslateTest.CoreV2ValarrayWideSliceCompoundRejectsASavedSelectorRejected",
     "TranslateTest.CoreV2ValarrayBoolSliceCompoundRejectsSourceSpelledStridedStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10044,
   "current_python_registry_tests": 468,
   "registered_source_sha256": "410965f57a1ba91a7d03c7e686d3a8b4ef72ff75f7d83e9f0cb6edc0d8753b24",
   "maintained_original_sha256": "e461e6e39bf713a8e21ee7045f72e3295d316f463fe8c022c20de4323c08aa7b",
   "previous_registered_source_sha256": "04c0b8efdf7969ee0c9be8629c4da849ce7ec353e51c0db0242a0e11f5a679ba",
   "restorer_sha256": "c9bc1967e592b04c46145e979ad00598bd7cdab073d5a95d745c263ca95aa897",
-  "extractor_sha256": "190038b4a2f7133f2b8a30bece7b4c662d10eb7759b03ef69593c6dcb74e700b"
+  "extractor_sha256": "190038b4a2f7133f2b8a30bece7b4c662d10eb7759b03ef69593c6dcb74e700b",
+  "source_proof_sha256": "d337b9e1d3e5395fd75b4ba90a62524d76e455aaf0a650265263f9e8ede3246c",
+  "original750_proof_sha256": "48464c592750482e08642f365ba28e3aaa4811e4c1fd9998f816b4233c62fbe6",
+  "native_reference_proofs": {
+    "valarray-slice-operations": "605f7d1e1b24b77d5c7ebe949dc5f8709b2c623f89f5e4af2690ef7e324b5e53"
+  },
+  "native_reference_sources": {
+    "valarray-int-const-slice-observes-strided-elements": "8feeb0fcbafa45b1d3e9ba6db222e55ebbf5462a6769227a47248343631ef19b",
+    "valarray-wide-const-slice-observes-dynamic-count-and-zero-stride": "73be9d67c54e52c0000b1903788ddc80df9cc5bb39ed9f15e14c352f2140f3c8",
+    "valarray-bool-const-slice-observers-reduce-and-handle-empty-input": "13b29bb112fa12ab6a6c617d71089d18e3a8ced70757d20e2c599a1dcb56b13d",
+    "valarray-const-slice-index-reads-the-live-owner-after-index-evaluation": "6d48f35858e4a2b71f2f0227631b64aae9c432c78ded2ba73dc4ff0f1e382b33",
+    "valarray-bool-mutable-slice-owner-assignment-writes-the-existing-prefix": "295c42fb37e7c4cc923bb64f9d2c555c0068fc040cbe7dc1fcc00aefe6731b79",
+    "valarray-wide-const-slice-owner-assignment-resizes-without-truncation": "1eace0c1d5f7487838d6f16e19eafe75ee320303aa40b04288986d399b01c2db",
+    "valarray-bool-const-slice-owner-assignment-accepts-an-empty-selection": "c4137ec84b56ebf45d5f0d9e81612caaf6b7c6fda8942cc2a4715b5b4446faa6",
+    "valarray-wide-slice-owner-assignment-orders-the-source-and-target": "c3c7bdeaa9a3efe95385f3f5b6d5746372a5d45e537176bbfa3b3dad7fef91f2",
+    "valarray-wide-slice-compound-preserves-arithmetic-width-and-unselected-values": "8b733e09cb45646e285529305f1d09c0eb8cc680e49a478f6b1e86746781efd6",
+    "valarray-wide-slice-compound-shifts-retain-the-high-bits": "beb5fcd78c29005512104b0e68c6d5d8347f66a5314524aa018c7f7007d40a69",
+    "valarray-bool-slice-compound-promotes-and-converts-back-to-bool": "9fcb9b02f85daf2264dddb6fe12a14d6e1e582afbc4809b51f38cae2cc684451",
+    "valarray-slice-compound-evaluates-the-right-reference-before-the-receiver": "929d1a15838e90b018663021c922946668c384c5317c48acb30e04eaac2ee140"
+  },
+  "native_reference_authentication_sha256": "60a56a36295fddb5019d748a3dd536b7374ad260b5594fed905daf965b7ef90a"
 }
