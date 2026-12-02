@@ -55236,7 +55236,6 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
         return std::nullopt;
       return IndexedAssignment();
     }
-    if (!Integer) return std::nullopt;
     const auto Slice = valarraySliceOperand(S, SM, Input, false, Context);
     if (!Slice || Slice->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
       return std::nullopt;
@@ -55253,7 +55252,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   const auto Unary = Integer ? valarrayUnaryOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
   const auto Binary = valarrayBinaryResultOperand(S, SM, Input, *Info, Context);
   const auto Abs = Integer ? valarrayIntegerAbsOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
-  const auto Slice = Integer ? valarraySliceOperand(S, SM, Input, true, Context) : std::nullopt;
+  const auto Slice = valarraySliceOperand(S, SM, Input, true, Context);
   const auto *Proxy = Unary ? Unary->Proxy : nullptr;
   if (Binary) Proxy = Binary->Proxy;
   if (Abs) Proxy = Abs->Proxy;
@@ -55265,8 +55264,8 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   const auto ProxyType = Context.getRecordType(Proxy);
   const auto *Parameters = Primary->getTemplateParameters();
   const auto *Arguments = Method->getTemplateSpecializationArgs();
-  const auto *ResizeOwner = Indexed && Indexed->Inputs.IndexStorage->getCanonicalDecl() == Info->Record->getCanonicalDecl()
-      ? Info->Record : nullptr;
+  const bool UsesCheckedResize = Slice ||
+      (Indexed && Indexed->Inputs.IndexStorage->getCanonicalDecl() == Info->Record->getCanonicalDecl());
   if (Parameters->size() != 1 || !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
       !valarrayPinned(S, SM, Parameters->getParam(0)) || !Arguments || Arguments->size() != 1 ||
       Arguments->get(0).getKind() != TemplateArgument::Type ||
@@ -55274,7 +55273,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       !Context.hasSameType(Method->getParamDecl(0)->getType(),
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
       !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs ? Abs->Scalar : nullptr,
-                           nullptr, ResizeOwner))
+                           nullptr, UsesCheckedResize ? Info->Record : nullptr))
     return std::nullopt;
   if (Indexed) return IndexedAssignment();
   if (Abs && Abs->Binary)

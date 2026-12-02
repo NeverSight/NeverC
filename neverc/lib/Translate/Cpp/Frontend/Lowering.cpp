@@ -32105,6 +32105,13 @@ class FunctionLowering {
           : address(lvalue(Object), Object->getType(), L), L);
     };
     const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
+    QualType Element = A.Context.IntTy;
+    if (Proof.Slice) {
+      const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
+          Proof.ExpressionInput->getType()->getAsCXXRecordDecl(), A.Context);
+      if (!Storage) reject(L, "valarray slice", "The checked scalar storage is required.");
+      Element = Storage->ElementType;
+    }
     Expression Input, Target, Start, Count, Stride, SourcePointer;
     auto CaptureInput = [&] {
       Input = Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment
@@ -32112,7 +32119,7 @@ class FunctionLowering {
           : Capture(Proof.ExpressionInput);
       if (Proof.Slice) {
         std::tie(Start, Count, Stride) = captureValarraySlice(Proof.Slice, L);
-        if (MutableSlice) SourcePointer = snapshotValarrayReadPointer(dereference(Input, L), L);
+        if (MutableSlice) SourcePointer = snapshotValarrayReadPointer(dereference(Input, L), Element, L);
       }
     };
     if (isa<CXXOperatorCallExpr>(Call)) {
@@ -32125,14 +32132,16 @@ class FunctionLowering {
     auto Source = dereference(Input, L);
     auto Place = dereference(Target, L);
     if (MutableSlice) {
-      auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L), L);
-      copyValarraySlice(Output, SourcePointer, Count, Start, Stride, A.Context.IntTy, L);
+      const auto Pointer = type(A.Context.getPointerType(Element), L);
+      auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
+      copyValarraySlice(Output, SourcePointer, Count, Start, Stride, Element, L);
       return Place;
     }
     if (!Proof.Slice) Count = snapshot(valarraySize(Source, L), L);
-    auto Output = prepareValarrayAssignmentOutput(Place, Count, A.Context.IntTy, L);
+    auto Output = prepareValarrayAssignmentOutput(Place, Count, Element, L);
     if (Proof.Slice) {
-      copyValarraySlice(Output, snapshotValarrayReadPointer(Source, L), Count, Start, Stride, A.Context.IntTy, L);
+      auto Read = snapshotValarrayReadPointer(Source, Element, L);
+      copyValarraySlice(Output, std::move(Read), Count, Start, Stride, Element, L);
     } else {
       transformValarrayElements(Source, Count, Output, [&](Expression Current) {
         if (Proof.Operation == UtilityValarrayScalarOperation::AbsAssignment)
