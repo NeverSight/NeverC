@@ -55155,8 +55155,7 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
   if (!Selected || Selected->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
     return std::nullopt;
   const bool Scalar = Context.hasSameType(Value, Selected->Inputs.ElementType.withConst());
-  if (Compound && (Scalar || !Context.hasSameType(Selected->Inputs.ElementType, Context.IntTy)))
-    return std::nullopt;
+  if (Compound && Scalar) return std::nullopt;
   const auto Owner = Context.getRecordType(Selected->Method->getParent()).withConst();
   if (Scalar ? Method->getPrimaryTemplate() != nullptr :
       (!Context.hasSameType(Value, Owner) ||
