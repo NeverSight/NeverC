@@ -28781,8 +28781,14 @@ public:
         (isa<CXXConversionDecl>(Method) ||
          CXXOperatorCallExpr::isAssignmentOp(Method->getOverloadedOperator()) ||
          (Method->getParent()->getIdentifier() &&
-          (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice")))) {
+          (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice" ||
+           Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver) {
+        if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
+        if (!Call->getType()->isRecordType()) return true;
+        return A.requireUtilityValarray(Call->getType()->getAsCXXRecordDecl(), Call->getExprLoc(), 0);
+      }
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
         if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
         for (const auto *Argument : Proof->Slice->arguments())

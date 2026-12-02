@@ -54895,6 +54895,73 @@ std::optional<UtilityValarrayCall> valarraySliceDescriptorObserver(
                             Object, Method, 0, nullptr, nullptr, Construction};
 }
 
+std::optional<UtilityValarrayCall> valarrayDefaultGSliceObserver(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  const auto *Parent = Method ? Method->getParent()->getDefinition() : nullptr;
+  if (!Parent || !Parent->getIdentifier() || Parent->getName() != "gslice" ||
+      !valarrayStandardNamespace(Parent->getDeclContext()) || Parent->isDependentContext() ||
+      Parent->getNumBases() || !Parent->isStandardLayout() ||
+      !Method->getIdentifier() || Method->getNumParams() || Call->getNumArgs() ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() || !Call->isPRValue() ||
+      !Context.hasSameType(Method->getReturnType(), Call->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  for (const auto *D : Parent->redecls())
+    if (!valarrayPinned(S, SM, D)) return std::nullopt;
+  auto Name = Method->getName();
+  const bool Start = Name == "start";
+  if (!Start && Name != "size" && Name != "stride") return std::nullopt;
+  const auto *Object = Member->getImplicitObjectArgument();
+  const auto *Temporary = valarrayObserverTemporary(Object, Context);
+  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary);
+  const auto *Destructor = Bound ? Bound->getTemporary()->getDestructor() : nullptr;
+  const auto *Construction = Bound
+      ? dyn_cast<CXXConstructExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Ctor = Construction ? Construction->getConstructor() : nullptr;
+  const auto *Body = Ctor ? dyn_cast_or_null<CompoundStmt>(Ctor->getBody()) : nullptr;
+  if (!Destructor || !Destructor->isImplicit() || !Destructor->isDefaulted() ||
+      Destructor->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      !Ctor || !Ctor->isDefaultConstructor() || Ctor->getNumParams() || Construction->getNumArgs() ||
+      Construction->getConstructionKind() != CXXConstructionKind::Complete ||
+      Ctor->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      !S.owns(SM, Construction->getExprLoc()) || !Body || Body->size() ||
+      !valarrayFunctionDeclarations(S, SM, Ctor))
+    return std::nullopt;
+  static constexpr llvm::StringLiteral Names[] = {"__size_", "__stride_", "__1d_"};
+  llvm::SmallVector<const FieldDecl *, 3> Fields;
+  const auto Index = Context.getSizeType();
+  for (const auto *Field : Parent->fields()) {
+    if (Fields.size() == 3 || !Field->getIdentifier() || Field->getName() != Names[Fields.size()] ||
+        Field->isBitField() || !valarrayPinned(S, SM, Field))
+      return std::nullopt;
+    const auto Storage = approvedUtilityValarrayStorage(S, SM, Field->getType()->getAsCXXRecordDecl(), Context);
+    if (!Storage || !Context.hasSameType(Storage->ElementType, Index) ||
+        !Context.hasSameType(Field->getType(), Context.getRecordType(Storage->Record)))
+      return std::nullopt;
+    Fields.push_back(Field);
+  }
+  if (Fields.size() != 3) return std::nullopt;
+  for (const auto *Init : Ctor->inits()) {
+    const auto *Construct = dyn_cast<CXXConstructExpr>(Init->getInit()->IgnoreParenImpCasts());
+    if (!Init->isMemberInitializer() || !llvm::is_contained(Fields, Init->getMember()) || !Construct ||
+        Construct->getNumArgs() || !Construct->getConstructor()->isDefaultConstructor() ||
+        !Context.hasSameType(Construct->getType(), Init->getMember()->getType()))
+      return std::nullopt;
+  }
+  if (Ctor->getNumCtorInitializers() != 3 || !valarraySourceGraph(S, SM, Ctor, Context) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  if (Start) {
+    if (!Context.hasSameType(Call->getType(), Index)) return std::nullopt;
+  } else {
+    const auto *Result = Name == "stride" ? Fields[1] : Fields[0];
+    if (!Context.hasSameType(Call->getType(), Result->getType())) return std::nullopt;
+  }
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceObserver, Object, Method, 0};
+}
+
 struct ValarraySliceOperand {
   const CXXOperatorCallExpr *Subscript;
   const CXXMethodDecl *Method;
@@ -55414,6 +55481,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
   const auto *F = Call->getDirectCallee();
   if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
   if (const auto Descriptor = valarraySliceDescriptorObserver(S, SM, Call, Context)) return Descriptor;
+  if (const auto Descriptor = valarrayDefaultGSliceObserver(S, SM, Call, Context)) return Descriptor;
   if (const auto Observer = valarrayExpressionObserver(S, SM, Call, Context)) return Observer;
   if (const auto Materialized = valarrayUnaryMaterialization(S, SM, Call, Context))
     return Materialized;
