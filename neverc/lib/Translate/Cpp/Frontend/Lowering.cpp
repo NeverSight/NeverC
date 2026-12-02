@@ -32201,6 +32201,141 @@ class FunctionLowering {
     }
   }
 
+  struct CapturedValarrayIndexed {
+    Expression Source, Indices, Count, Receiver;
+  };
+
+  void buildValarrayMaskIndices(Expression Table, Expression Mask, SourceLocation L) {
+    const auto Element = A.Context.getSizeType();
+    const auto Index = type(Element, L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const auto BoolPointer = type(A.Context.getPointerType(A.Context.BoolTy), L);
+    const auto TablePointer = type(A.Context.getPointerType(Element), L);
+    const auto ReadPointer = type(A.Context.getPointerType(A.Context.BoolTy.withConst()), L);
+    const auto Zero = quantity(0, Index, L), One = quantity(1, Index, L);
+    auto VisitSelected = [&](auto RecordIndex) {
+      const auto Size = snapshot(valarraySize(Mask, L, BoolPointer), L);
+      const auto Begin = snapshot(cast(valarrayMember(Mask, "nct_valarray_begin", L, BoolPointer),
+                                       ReadPointer, L), L);
+      visitValarraySlice(Size, Zero, One, [&](Expression Offset) {
+        const auto Record = labelName(), Next = labelName();
+        branch(dereference(binary("+", Begin, cast(Offset, Difference, L), ReadPointer, L), L), Record, Next, L);
+        label(Record, L);
+        RecordIndex(Offset);
+        jump(Next, L);
+        label(Next, L);
+      }, L);
+    };
+    auto Selected = temporary(Index, L);
+    assign(Selected, Zero, L);
+    VisitSelected([&](Expression) { assign(Selected, binary("+", Selected, One, Index, L), L); });
+    // The count constructor value-initializes the index owner before the
+    // second pass rereads the mask after any user allocation callback.
+    resizeValarrayStorage(Table, Selected, Zero, Element, L);
+    auto Output = snapshot(valarrayMember(Table, "nct_valarray_begin", L, TablePointer), L);
+    const auto Step = quantity(1, Difference, L);
+    VisitSelected([&](Expression Offset) {
+      assign(dereference(Output, L), Offset, L);
+      assign(Output, binary("+", Output, Step, TablePointer, L), L);
+    });
+  }
+
+  CapturedValarrayIndexed captureValarrayIndexed(const UtilityValarrayIndexedOperand &Proof,
+                                                   SourceLocation L) {
+    const auto InputType = Proof.Indices->getType().getUnqualifiedType();
+    const auto IndexType = A.Context.getRecordType(Proof.IndexStorage);
+    const auto Element = A.Context.getSizeType();
+    auto Receiver = snapshot(address(lvalue(Proof.Source), Proof.Source->getType(), L), L);
+    const auto IndexReference = Proof.TransferIndices ? A.Context.getRValueReferenceType(InputType)
+                                                    : A.Context.getLValueReferenceType(InputType.withConst());
+    auto IndexSource = snapshot(argument(Proof.Indices, IndexReference), L);
+    const bool Const = Proof.Source->getType().isConstQualified();
+    Expression Data;
+    // A mutable proxy stores the data pointer. A const expression stores an
+    // owner reference and reads the current data after result allocation.
+    if (!Const) Data = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
+    auto Table = objectTemporary(IndexType, L);
+    initializeValarrayStorage(Table, Element, L);
+    auto Input = dereference(IndexSource, L);
+    if (Proof.Mask) buildValarrayMaskIndices(Table, Input, L);
+    else if (Proof.TransferIndices) transferValarrayStorage(Table, Input, Element, L);
+    else constructValarrayCopy(Table, Input, Element, L);
+    if (Const) {
+      // __val_expr takes its node by const reference and copies its table.
+      // The node argument dies inside the SDK subscript call.
+      auto Wrapped = objectTemporary(IndexType, L);
+      initializeValarrayStorage(Wrapped, Element, L);
+      constructValarrayCopy(Wrapped, Table, Element, L);
+      destroyValarrayStorage(Table, Element, L);
+      Table = std::move(Wrapped);
+    }
+    if (FullExpressions.empty())
+      reject(L, "valarray index lifetime", "The selected index copy needs an enclosing full-expression.");
+    own(Table, IndexType, L, FullExpressions.back());
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    auto Indices = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
+    return {Data, Indices, snapshot(valarraySize(Table, L, Pointer), L), Receiver};
+  }
+
+  Expression valarrayIndexedElement(const CapturedValarrayIndexed &Selection,
+                                    Expression Offset, SourceLocation L) {
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
+    auto Index = dereference(binary("+", Selection.Indices, cast(Offset, Difference, L), Pointer, L), L);
+    const auto DataPointer = *Selection.Source.getString("type");
+    return dereference(binary("+", Selection.Source, cast(Index, Difference, L), DataPointer, L), L);
+  }
+
+  template <typename Access>
+  void visitValarrayIndexed(const CapturedValarrayIndexed &Selection, Access Element, SourceLocation L) {
+    visitValarraySlice(Selection.Count, quantity(0, "u64", L), quantity(1, "u64", L), [&](Expression Offset) {
+      Element(valarrayIndexedElement(Selection, Offset, L), Offset);
+    }, L);
+  }
+
+  void constructValarrayIndexed(Expression Place, const UtilityValarrayIndexedOperand &Proof, SourceLocation L) {
+    auto Selection = captureValarrayIndexed(Proof, L);
+    initializeValarrayStorage(Place, A.Context.IntTy, L);
+    const auto Allocate = labelName(), Done = labelName();
+    branch(binary("!=", Selection.Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    allocateValarrayTransformStorage(Place, Selection.Count, A.Context.IntTy, L);
+    if (Selection.Source.empty())
+      Selection.Source = snapshotValarrayReadPointer(dereference(Selection.Receiver, L), L);
+    auto Output = valarrayMember(Place, "nct_valarray_end", L);
+    const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
+    visitValarrayIndexed(Selection, [&](Expression Value, Expression) {
+      assign(dereference(Output, L), Value, L);
+      assign(Output, binary("+", Output, Step, "ptr:int", L), L);
+    }, L);
+    jump(Done, L); label(Done, L);
+  }
+
+  Expression utilityValarrayConstIndexedMaterialization(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                                       std::optional<Expression> Destination) {
+    const auto L = Call->getExprLoc();
+    const auto ResultType = type(Call->getType(), L);
+    if (Destination && Destination->getString("type").value_or("") != ResultType)
+      reject(L, "valarray result", "The checked integer record destination is required.");
+    auto Place = Destination ? std::move(*Destination) : temporary(ResultType, L);
+    constructValarrayIndexed(Place, *Proof.IndexedOperand, L);
+    return Place;
+  }
+
+  Expression utilityValarrayIndexedAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset), Proof.Method->getParamDecl(0)->getType()), L);
+    const auto Selection = captureValarrayIndexed(*Proof.IndexedOperand, L);
+    const bool Array = Proof.Operation == UtilityValarrayScalarOperation::IndexedArrayAssignment;
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const auto Input = Array ? snapshotValarrayReadPointer(dereference(Value, L), L) : std::move(Value);
+    visitValarrayIndexed(Selection, [&](Expression Place, Expression Offset) {
+      auto Read = Array ? binary("+", Input, cast(Offset, Difference, L), "cptr:int", L) : Input;
+      assign(Place, dereference(std::move(Read), L), L);
+    }, L);
+    return Expression{};
+  }
+
   Expression utilityValarraySliceAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
@@ -32307,12 +32442,15 @@ class FunctionLowering {
     return valarrayBinaryValue(Part.Call->getOperator(), std::move(First), std::move(Second), L);
   }
 
-  Expression utilityValarrayBinaryObserver(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+  Expression utilityValarrayExpressionObserver(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     std::vector<CapturedValarrayOperand> Operands;
     size_t Root = 0;
+    std::optional<CapturedValarrayIndexed> Indexed;
     const bool OwnerMagnitude = Proof.Operation == UtilityValarrayScalarOperation::AbsObserver;
-    if (OwnerMagnitude) {
+    if (Proof.IndexedOperand) {
+      Indexed = captureValarrayIndexed(*Proof.IndexedOperand, L);
+    } else if (OwnerMagnitude) {
       CapturedValarrayOperand Owner;
       Owner.Address = argument(Proof.ExpressionInput, Proof.Function->getParamDecl(0)->getType());
       Operands.push_back(std::move(Owner));
@@ -32320,7 +32458,14 @@ class FunctionLowering {
       const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
       Root = captureValarrayOperands(Proof, Operator, Operands, L);
     }
+    auto PrepareReads = [&] {
+      if (Indexed)
+        Indexed->Source = snapshotValarrayReadPointer(dereference(Indexed->Receiver, L), L);
+      else
+        prepareValarrayOperandReads(Operands, L);
+    };
     auto Element = [&](Expression Index) {
+      if (Indexed) return valarrayIndexedElement(*Indexed, std::move(Index), L);
       auto Value = lowerValarrayOperand(Operands, Root, Index, L);
       if (OwnerMagnitude || Proof.ObserveMagnitude)
         return valarrayAbsoluteElement(std::move(Value), L);
@@ -32330,10 +32475,10 @@ class FunctionLowering {
     if (Proof.Method->getOverloadedOperator() == OO_Subscript) {
       const auto Parameter = Proof.Method->getParamDecl(0)->getType();
       auto Index = snapshot(argument(Call->getArg(Proof.ArgumentOffset), Parameter), L);
-      prepareValarrayOperandReads(Operands, L);
+      PrepareReads();
       return snapshot(Element(cast(Index, Difference, L)), L);
     }
-    auto Count = snapshot(valarrayOperandSize(Operands, Root, L), L);
+    auto Count = Indexed ? Indexed->Count : snapshot(valarrayOperandSize(Operands, Root, L), L);
     const auto Name = Proof.Method->getName();
     if (Name == "size") return Count;
 
@@ -32344,7 +32489,7 @@ class FunctionLowering {
     const auto First = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), First, Done, L);
     label(First, L);
-    prepareValarrayOperandReads(Operands, L);
+    PrepareReads();
     assign(Result, Element(quantity(0, Difference, L)), L);
     const auto One = quantity(1, "u64", L);
     visitValarraySlice(binary("-", Count, One, "u64", L), One, One, [&](Expression Index) {
@@ -32562,8 +32707,12 @@ class FunctionLowering {
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
     if (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-        Proof->Operation == UtilityValarrayScalarOperation::AbsObserver)
-      return utilityValarrayBinaryObserver(Call, *Proof);
+        Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+        Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver)
+      return utilityValarrayExpressionObserver(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization)
+      return utilityValarrayConstIndexedMaterialization(Call, *Proof, std::move(Destination));
+    if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
@@ -32674,7 +32823,8 @@ class FunctionLowering {
       jump(Advance, L);
       label(Advance, L);
     } else {
-      const auto Promoted = binary("+", cast(Result, "int", L), cast(Value, "int", L), "int", L);
+      const auto Arithmetic = ElementType->isBooleanType() ? "int" : Scalar;
+      const auto Promoted = binary("+", cast(Result, Arithmetic, L), cast(Value, Arithmetic, L), Arithmetic, L);
       assign(Result, cast(Promoted, Scalar, L), L);
     }
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
@@ -43424,6 +43574,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
     }
 
     if (auto Proof = approvedUtilityValarrayConstruction(A.S, A.Sources, C, A.Context)) {
+      if (Proof->IndexedOperand) {
+        constructValarrayIndexed(Place, *Proof->IndexedOperand, L);
+        return;
+      }
       const auto Kind = Proof->Kind;
       const auto Info = approvedUtilityValarrayStorage(A.S, A.Sources,
           T->getAsCXXRecordDecl(), A.Context);
