@@ -28778,6 +28778,11 @@ public:
          Method->getOverloadedOperator() == OO_Equal ||
          (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization) {
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Source)) &&
+               TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Indices));
+      }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization)) {
         // The SDK proxy is consumed by the checked conversion. Its original
