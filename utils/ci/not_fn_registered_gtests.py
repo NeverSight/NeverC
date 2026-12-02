@@ -5180,6 +5180,26 @@ def restore_valarray_chained_expressions_history(source, additions):
     return restored
 
 
+R19_VALARRAY_EXPRESSION_OBSERVERS_REGISTERED_SHA256 = 'c42a2274c5fd8ccae02030180e16db6d35788abde5c3a6ba625bdb40335d2704'
+R19_VALARRAY_EXPRESSION_OBSERVERS_MAINTAINED_SHA256 = '029b870ec2a045f03e54e22e2297c57711b132fff34c065db1518f599d4127c2'
+
+
+def restore_valarray_expression_observers_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_EXPRESSION_OBSERVERS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 6303
+    assert sha(source[start:stop]) == 'ce1517f07c912d399029bc98927289f02a378645f2aaff3247ea59c81b1e63d8'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '1e5a1e1439e54c592cb33333a9eb084cc0cbc337593b7d49d0459a65dc6bf2a2'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5222,6 +5242,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_EXPRESSION_OBSERVERS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_EXPRESSION_OBSERVERS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_EXPRESSION_OBSERVERS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_CHAINED_EXPRESSIONS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_CHAINED_EXPRESSIONS_REGISTERED_SHA256:

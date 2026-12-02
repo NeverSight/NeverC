@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_expression_observers_registered = cls.registered
+        cls.valarray_expression_observers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_expression_observers_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_expression_observers_suffix)
+        cls.valarray_expression_observers_predecessor = cls.adapter.restore_valarray_expression_observers_history(
+            cls.registered, cls.valarray_expression_observers_suffix)
+        cls.registered = cls.valarray_expression_observers_predecessor
         cls.valarray_chained_expressions_registered = cls.registered
         cls.valarray_chained_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_chained_expressions_maintained = cls.adapter.restore_original_gtests(
@@ -5574,6 +5581,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_chained_expressions_maintained, selected)
         self.assertEqual(report['selected_count'], 12)
         self.assertEqual(report['original_test_names'], 9924)
+
+
+    def test_valarray_expression_observers_preserves_previous_source(self):
+        self.assertEqual(self.valarray_expression_observers_maintained + self.valarray_expression_observers_suffix,
+                         self.valarray_expression_observers_registered)
+        self.assertEqual(self.adapter.restore_valarray_expression_observers_history(
+            self.valarray_expression_observers_registered, self.valarray_expression_observers_suffix),
+            self.valarray_expression_observers_predecessor)
+
+    def test_valarray_expression_observers_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBinaryObserversTraverseTheCompleteExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryObserversHandleEmptyAndSingletonOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinarySizeEvaluatesOperandsWithoutReadingElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryReductionDoesNotAllocateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryObserverRejectsAStoredExpressionRejected', 'TranslateTest.CoreV2ValarrayBinaryObserverRejectsASourceSpelledMemberRejected']
+        extractor = module('extract_valarray_expression_observers_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_expression_observers_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 9930)
 
 
 if __name__ == '__main__':

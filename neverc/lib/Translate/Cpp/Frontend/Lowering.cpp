@@ -32222,6 +32222,107 @@ class FunctionLowering {
     return Output;
   }
 
+  struct CapturedValarrayOperand {
+    const CXXOperatorCallExpr *Call = nullptr;
+    size_t Left = 0;
+    size_t Right = 0;
+    bool Scalar = false;
+    Expression Address;
+    Expression Count;
+    Expression Data;
+  };
+
+  Expression valarrayBinaryValue(OverloadedOperatorKind Operation, Expression First,
+                                 Expression Second, SourceLocation L) {
+    if (Operation == OO_LessLess) return valarrayLeftShift(First, Second, L);
+    return binary(clang::getOperatorSpelling(Operation), First, Second, "int", L);
+  }
+
+  Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
+                               size_t Index, SourceLocation L) {
+    const auto &Part = Operands[Index];
+    if (!Part.Call) return valarraySize(dereference(Part.Address, L), L);
+    if (Operands[Part.Left].Scalar) return Part.Count;
+    return valarrayOperandSize(Operands, Part.Left, L);
+  }
+
+  size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CXXOperatorCallExpr *Node,
+                                  std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
+    auto Capture = [&](unsigned Index) {
+      const auto *Input = Node->getArg(Index);
+      if (const auto *Child = Proof.nestedOperand(Input))
+        return captureValarrayOperands(Proof, Child, Operands, L);
+      CapturedValarrayOperand Leaf;
+      Leaf.Scalar = Input->getType()->isIntegerType();
+      Leaf.Address = argument(Input, Node->getDirectCallee()->getParamDecl(Index)->getType());
+      Operands.push_back(std::move(Leaf));
+      return Operands.size() - 1;
+    };
+    CapturedValarrayOperand Part;
+    Part.Call = Node;
+    Part.Left = Capture(0);
+    Part.Right = Capture(1);
+    // The left scalar wrapper keeps the size at operator evaluation.
+    if (Operands[Part.Left].Scalar)
+      Part.Count = snapshot(valarrayOperandSize(Operands, Part.Right, L), L);
+    Operands.push_back(std::move(Part));
+    return Operands.size() - 1;
+  }
+
+  void prepareValarrayOperandReads(std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
+    for (auto &Part : Operands)
+      if (!Part.Call && !Part.Scalar)
+        Part.Data = snapshotValarrayReadPointer(dereference(Part.Address, L), L);
+  }
+
+  Expression lowerValarrayOperand(const std::vector<CapturedValarrayOperand> &Operands,
+                                  size_t Position, const Expression &Index, SourceLocation L) {
+    const auto &Part = Operands[Position];
+    if (Part.Scalar) return dereference(Part.Address, L);
+    if (!Part.Call) return dereference(binary("+", Part.Data, Index, "cptr:int", L), L);
+    auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
+    auto Second = lowerValarrayOperand(Operands, Part.Right, Index, L);
+    return valarrayBinaryValue(Part.Call->getOperator(), std::move(First), std::move(Second), L);
+  }
+
+  Expression utilityValarrayBinaryObserver(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    std::vector<CapturedValarrayOperand> Operands;
+    const auto Root = captureValarrayOperands(Proof, Operator, Operands, L);
+    auto Count = snapshot(valarrayOperandSize(Operands, Root, L), L);
+    const auto Name = Proof.Method->getName();
+    if (Name == "size") return Count;
+
+    auto Result = temporary("int", L);
+    assign(Result, quantity(0, "int", L), L);
+    const auto First = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), First, Done, L);
+    label(First, L);
+    prepareValarrayOperandReads(Operands, L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    assign(Result, lowerValarrayOperand(Operands, Root, quantity(0, Difference, L), L), L);
+    const auto One = quantity(1, "u64", L);
+    visitValarraySlice(binary("-", Count, One, "u64", L), One, One, [&](Expression Index) {
+      auto Value = lowerValarrayOperand(Operands, Root, cast(Index, Difference, L), L);
+      if (Name == "sum") {
+        assign(Result, binary("+", Result, Value, "int", L), L);
+        return;
+      }
+      Value = snapshot(std::move(Value), L);
+      const auto Replace = labelName(), Advance = labelName();
+      const auto Minimum = Name == "min";
+      branch(binary("<", Minimum ? Value : Result, Minimum ? Result : Value, "bool", L), Replace, Advance, L);
+      label(Replace, L);
+      assign(Result, Value, L);
+      jump(Advance, L);
+      label(Advance, L);
+    }, L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
   Expression utilityValarrayBinary(const CallExpr *Call, const UtilityValarrayCall &Proof,
                                   std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
@@ -32262,67 +32363,16 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     };
-    auto BinaryValue = [&](OverloadedOperatorKind Operation, Expression First, Expression Second) {
-      if (Operation == OO_LessLess) return valarrayLeftShift(First, Second, L);
-      return binary(clang::getOperatorSpelling(Operation), First, Second, "int", L);
-    };
-
     if (!Proof.NestedOperands.empty()) {
-      struct Operand {
-        const CXXOperatorCallExpr *Call = nullptr;
-        size_t Left = 0;
-        size_t Right = 0;
-        bool Scalar = false;
-        Expression Address;
-        Expression Count;
-        Expression Data;
-      };
-      std::vector<Operand> Operands;
-      auto Size = [&](auto &&Self, size_t Index) -> Expression {
-        const auto &Part = Operands[Index];
-        if (!Part.Call) return valarraySize(dereference(Part.Address, L), L);
-        if (Operands[Part.Left].Scalar) return Part.Count;
-        return Self(Self, Part.Left);
-      };
-      auto Capture = [&](auto &&Self, const CXXOperatorCallExpr *Node) -> size_t {
-        auto AddInput = [&](unsigned Index) {
-          const auto *Input = Node->getArg(Index);
-          if (const auto *Child = Proof.nestedOperand(Input)) return Self(Self, Child);
-          Operand Part;
-          Part.Scalar = Input->getType()->isIntegerType();
-          Part.Address = argument(Input, Node->getDirectCallee()->getParamDecl(Index)->getType());
-          Operands.push_back(std::move(Part));
-          return Operands.size() - 1;
-        };
-        Operand Part;
-        Part.Call = Node;
-        Part.Left = AddInput(0);
-        Part.Right = AddInput(1);
-        // Only a scalar on the left keeps the size at operator evaluation.
-        if (Operands[Part.Left].Scalar)
-          Part.Count = snapshot(Size(Size, Part.Right), L);
-        Operands.push_back(std::move(Part));
-        return Operands.size() - 1;
-      };
-      const auto Root = Capture(Capture, Operator);
+      std::vector<CapturedValarrayOperand> Operands;
+      const auto Root = captureValarrayOperands(Proof, Operator, Operands, L);
       if (Assignment && OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
-      auto Count = snapshot(Size(Size, Root), L);
+      auto Count = snapshot(valarrayOperandSize(Operands, Root, L), L);
       auto Fill = [&](Expression Output) {
-        for (auto &Part : Operands)
-          if (!Part.Call && !Part.Scalar)
-            Part.Data = snapshotValarrayReadPointer(dereference(Part.Address, L), L);
+        prepareValarrayOperandReads(Operands, L);
         const auto Difference = type(A.Context.getPointerDiffType(), L);
-        auto Element = [&](auto &&Self, size_t Position, const Expression &Index) -> Expression {
-          const auto &Part = Operands[Position];
-          if (Part.Scalar) return dereference(Part.Address, L);
-          if (!Part.Call)
-            return dereference(binary("+", Part.Data, Index, "cptr:int", L), L);
-          auto First = Self(Self, Part.Left, Index);
-          auto Second = Self(Self, Part.Right, Index);
-          return BinaryValue(Part.Call->getOperator(), std::move(First), std::move(Second));
-        };
         visitValarraySlice(Count, quantity(0, "u64", L), quantity(1, "u64", L), [&](Expression Index) {
-          auto Value = Element(Element, Root, cast(Index, Difference, L));
+          auto Value = lowerValarrayOperand(Operands, Root, cast(Index, Difference, L), L);
           if (Absolute) Value = valarrayAbsoluteElement(std::move(Value), L);
           assign(dereference(Output, L), Value, L);
           assign(Output, binary("+", Output, quantity(1, Difference, L), "ptr:int", L), L);
@@ -32354,7 +32404,7 @@ class FunctionLowering {
         if (!Scalar)
           assign(Other, binary("+", Other, quantity(1, Difference, L), "cptr:int", L), L);
         if (ScalarFirst) std::swap(First, Second);
-        auto Element = BinaryValue(Operation, std::move(First), std::move(Second));
+        auto Element = valarrayBinaryValue(Operation, std::move(First), std::move(Second), L);
         if (Absolute) return valarrayAbsoluteElement(std::move(Element), L);
         return Element;
       }, L);
@@ -32460,6 +32510,8 @@ class FunctionLowering {
     const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
     if (!Proof || !Proof->Receiver || (!Proof->Method && !Proof->Function))
       reject(L, "valarray operation", "The selected SDK body, layout and receiver are required.");
+    if (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver)
+      return utilityValarrayBinaryObserver(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
