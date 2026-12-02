@@ -28761,6 +28761,11 @@ public:
         if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
     return true;
   }
+  bool traverseValarrayObserver(CallExpr *Call, const UtilityValarrayCall &Proof) {
+    if (!traverseValarrayExpressionInput(Proof)) return false;
+    return Proof.Method->getOverloadedOperator() != OO_Subscript ||
+           TraverseStmt(Call->getArg(Proof.ArgumentOffset));
+  }
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
@@ -28776,9 +28781,11 @@ public:
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
-                    Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver))
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver))
+        return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
           return false;
@@ -28801,6 +28808,12 @@ public:
   bool TraverseCXXOperatorCallExpr(CXXOperatorCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCall(Call)) return *Bind;
     if (auto NotFn = traverseNotFnCall(Call)) return *NotFn;
+    if (A.S.coreV2() && Call->getOperator() == OO_Subscript) {
+      const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver))
+        return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
+    }
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||

@@ -54475,37 +54475,6 @@ const CXXRecordDecl *valarrayBinaryOwner(const State &S, const SourceManager &SM
   return nullptr;
 }
 
-std::optional<UtilityValarrayCall> valarrayBinaryObserver(const State &S, const SourceManager &SM,
-    const CallExpr *Call, const ASTContext &Context) {
-  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
-  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
-  if (!Method || !Method->getIdentifier() || !Method->isConst() || Method->isStatic() ||
-      Method->isVolatile() || Method->getNumParams() || Call->getNumArgs() || !Call->isPRValue())
-    return std::nullopt;
-  const auto Name = Method->getName();
-  if (Name != "size" && Name != "sum" && Name != "min" && Name != "max") return std::nullopt;
-  const auto Result = Name == "size" ? Context.getSizeType() : Context.IntTy;
-  if (!Context.hasSameType(Method->getReturnType(), Result) || !Context.hasSameType(Call->getType(), Result))
-    return std::nullopt;
-  const auto *Input = Member->getImplicitObjectArgument();
-  const auto *Object = Input->IgnoreParens();
-  if (const auto *Qualification = dyn_cast<ImplicitCastExpr>(Object);
-      Qualification && Qualification->getCastKind() == CK_NoOp &&
-      Context.hasSameUnqualifiedType(Object->getType(), Qualification->getSubExpr()->getType()))
-    Object = Qualification->getSubExpr()->IgnoreParens();
-  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Object);
-  if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
-  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Temporary->getSubExpr()->IgnoreParenImpCasts());
-  const auto *Owner = Operator ? valarrayBinaryOwner(S, SM, Operator, Context) : nullptr;
-  if (!Owner) return std::nullopt;
-  const auto Binary = valarrayBinaryOperand(S, SM, Operator, Owner, Context);
-  if (!Binary || Binary->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
-      !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
-    return std::nullopt;
-  return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryObserver, Input, Method, 0,
-                            Operator->getDirectCallee(), Operator, nullptr, Binary->NestedOperands};
-}
-
 const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager &SM,
                                                 const CXXRecordDecl *Functor,
                                                 const ASTContext &Context) {
@@ -54607,6 +54576,76 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
   if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar))
     return std::nullopt;
   return ValarrayAbsOperand{Function, Input, Proxy, Scalar, std::move(Binary)};
+}
+
+const Expr *valarrayObserverTemporary(const Expr *Input, const ASTContext &Context) {
+  const auto *Object = Input->IgnoreParens();
+  if (const auto *Qualification = dyn_cast<ImplicitCastExpr>(Object);
+      Qualification && Qualification->getCastKind() == CK_NoOp &&
+      Context.hasSameUnqualifiedType(Object->getType(), Qualification->getSubExpr()->getType()))
+    Object = Qualification->getSubExpr()->IgnoreParens();
+  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Object);
+  return fullExpressionTemporary(Temporary, Context) ? Temporary->getSubExpr()->IgnoreParenImpCasts() : nullptr;
+}
+
+std::optional<UtilityValarrayCall> valarrayBinaryObserver(const State &S, const SourceManager &SM,
+    const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Syntax = dyn_cast<CXXOperatorCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  if ((!Member && !Syntax) || !Method || !Method->isConst() || Method->isStatic() ||
+      Method->isVolatile() || !Call->isPRValue() ||
+      !Method->getParent()->getIdentifier() || Method->getParent()->getName() != "__val_expr")
+    return std::nullopt;
+  const bool Index = Method->getOverloadedOperator() == OO_Subscript;
+  if (Syntax && (!Index || Syntax->getOperator() != OO_Subscript)) return std::nullopt;
+  const unsigned Offset = Syntax ? 1 : 0;
+  const unsigned Parameters = Index ? 1 : 0;
+  if (Method->getNumParams() != Parameters || Call->getNumArgs() != Parameters + Offset) return std::nullopt;
+  if (Index && (!Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getSizeType()) ||
+                !Context.hasSameType(Call->getArg(Offset)->getType(), Context.getSizeType())))
+    return std::nullopt;
+  const StringRef Name = Method->getIdentifier() ? Method->getName() : StringRef();
+  if (!Index && Name != "size" && Name != "sum" && Name != "min" && Name != "max") return std::nullopt;
+  const auto Result = Name == "size" ? Context.getSizeType() : Context.IntTy;
+  if (!Context.hasSameType(Method->getReturnType(), Result) || !Context.hasSameType(Call->getType(), Result))
+    return std::nullopt;
+  const auto *Input = Member ? Member->getImplicitObjectArgument() : Call->getArg(0);
+  const auto *Temporary = valarrayObserverTemporary(Input, Context);
+  if (!Temporary) return std::nullopt;
+  const auto *BinaryCall = dyn_cast<CXXOperatorCallExpr>(Temporary);
+  if (BinaryCall) {
+    const auto *Owner = valarrayBinaryOwner(S, SM, BinaryCall, Context);
+    const auto Binary = Owner ? valarrayBinaryOperand(S, SM, BinaryCall, Owner, Context) : std::nullopt;
+    if (!Binary || Binary->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+        !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryObserver, Input, Method, Offset,
+                              BinaryCall->getDirectCallee(), BinaryCall, nullptr, Binary->NestedOperands};
+  }
+
+  const auto *Magnitude = dyn_cast<CallExpr>(Temporary);
+  if (!Magnitude || Magnitude->getNumArgs() != 1) return std::nullopt;
+  const auto *Argument = Magnitude->getArg(0);
+  const auto *Owner = Argument->getType()->getAsCXXRecordDecl();
+  const auto Info = Owner ? approvedUtilityValarrayRecord(S, SM, Owner, Context) : std::nullopt;
+  Owner = Info ? Info->Record : nullptr;
+  if (!Owner)
+    if (const auto *Expression = valarrayObserverTemporary(Argument, Context))
+      if (const auto *Binary = dyn_cast<CXXOperatorCallExpr>(Expression))
+        Owner = valarrayBinaryOwner(S, SM, Binary, Context);
+  if (!Owner) return std::nullopt;
+  const auto Abs = valarrayIntegerAbsOperand(S, SM, Temporary, Owner, Context);
+  if (!Abs || Abs->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !valarrayFunctionDeclarations(S, SM, Method) ||
+      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs->Scalar))
+    return std::nullopt;
+  if (Abs->Binary)
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryObserver, Input, Method, Offset,
+                              Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call, nullptr,
+                              Abs->Binary->NestedOperands, true};
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::AbsObserver, Input, Method, Offset,
+                            Abs->Function, Abs->Input};
 }
 
 std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
