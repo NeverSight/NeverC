@@ -4164,9 +4164,17 @@ std::optional<UtilityValarrayRecord> approvedUtilityValarrayRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 
-enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice };
+struct UtilityValarrayIndexedOperand {
+  const clang::Expr *Source;
+  const clang::Expr *Indices;
+  const clang::CXXRecordDecl *IndexStorage;
+  bool Mask;
+  bool TransferIndices;
+};
+
+enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver
 };
 
 struct UtilityValarrayCall {
@@ -4180,6 +4188,7 @@ struct UtilityValarrayCall {
   std::vector<const clang::CXXOperatorCallExpr *> NestedOperands{};
 
   bool ObserveMagnitude = false;
+  std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
 };
@@ -4189,6 +4198,7 @@ struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
   const clang::Expr *SliceInput = nullptr;
   const clang::CXXConstructExpr *Slice = nullptr;
+  std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 };
 std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruction(
     const State &S, const clang::SourceManager &SM,

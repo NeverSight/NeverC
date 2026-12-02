@@ -28701,11 +28701,23 @@ public:
       if (!TraverseStmt(Call->getArg(I))) return false;
     return true;
   }
+  bool traverseValarrayIndexedInput(const UtilityValarrayIndexedOperand &Selected,
+                                   SourceLocation L) {
+    // A mask selection constructs an index table even when the source
+    // expression contains no std::valarray<size_t> object.
+    return A.requireUtilityValarray(Selected.IndexStorage, L, 0) &&
+           TraverseStmt(const_cast<Expr *>(Selected.Source)) &&
+           TraverseStmt(const_cast<Expr *>(Selected.Indices));
+  }
   template <typename Visit>
-  std::optional<bool> traverseValarraySliceConstruction(const CXXConstructExpr *Construction, Visit Walk) {
+  std::optional<bool> traverseValarraySelectionConstruction(const CXXConstructExpr *Construction, Visit Walk) {
     if (Construction->getNumArgs() != 1) return std::nullopt;
     const auto Proof = approvedUtilityValarrayConstruction(A.S, A.Sources, Construction, A.Context);
-    if (!Proof || !Proof->Slice) return std::nullopt;
+    if (!Proof) return std::nullopt;
+    if (Proof->IndexedOperand) {
+      return Walk() && traverseValarrayIndexedInput(*Proof->IndexedOperand, Construction->getExprLoc());
+    }
+    if (!Proof->Slice) return std::nullopt;
     if (!Walk() || !TraverseStmt(const_cast<Expr *>(Proof->SliceInput))) return false;
     for (const auto *Argument : Proof->Slice->arguments())
       if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
@@ -28713,7 +28725,7 @@ public:
   }
   bool TraverseCXXConstructExpr(CXXConstructExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
-    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+    if (auto Slice = traverseValarraySelectionConstruction(Construction, [&] {
           return WalkUpFromCXXConstructExpr(Construction);
         }))
       return *Slice;
@@ -28721,7 +28733,7 @@ public:
   }
   bool TraverseCXXTemporaryObjectExpr(CXXTemporaryObjectExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
-    if (auto Slice = traverseValarraySliceConstruction(Construction, [&] {
+    if (auto Slice = traverseValarraySelectionConstruction(Construction, [&] {
           return WalkUpFromCXXTemporaryObjectExpr(Construction);
         }))
       return *Slice;
@@ -28776,7 +28788,9 @@ public:
     return true;
   }
   bool traverseValarrayObserver(CallExpr *Call, const UtilityValarrayCall &Proof) {
-    if (!traverseValarrayExpressionInput(Proof)) return false;
+    if (const auto &Selected = Proof.IndexedOperand) {
+      if (!traverseValarrayIndexedInput(*Selected, Call->getExprLoc())) return false;
+    } else if (!traverseValarrayExpressionInput(Proof)) return false;
     return Proof.Method->getOverloadedOperator() != OO_Subscript ||
            TraverseStmt(Call->getArg(Proof.ArgumentOffset));
   }
@@ -28787,6 +28801,10 @@ public:
          Method->getOverloadedOperator() == OO_Equal ||
          (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization) {
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc());
+      }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization)) {
         // The SDK proxy is consumed by the checked conversion. Its original
@@ -28798,7 +28816,8 @@ public:
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver))
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceMaterialization) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver)))
@@ -28825,7 +28844,8 @@ public:
     if (A.S.coreV2() && Call->getOperator() == OO_Subscript) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver))
+                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
         return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarrayObserver(Call, *Proof);
     }
     if (A.S.coreV2() && Call->isAssignmentOp()) {
@@ -28839,6 +28859,11 @@ public:
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                traverseValarrayExpressionInput(*Proof) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
+      if (Proof && Proof->IndexedOperand) {
+        return WalkUpFromCXXOperatorCallExpr(Call) &&
+               TraverseStmt(Call->getArg(Proof->ArgumentOffset)) &&
+               traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc());
+      }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
                     Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)) {
         if (!WalkUpFromCXXOperatorCallExpr(Call) ||
