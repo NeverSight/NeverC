@@ -54983,8 +54983,7 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   if (!Scalar && !Array) return std::nullopt;
   const auto Element = Scalar ? Value.getUnqualifiedType() : Array->ElementType;
   if (Compound) {
-    if (Scalar || !Context.hasSameType(Element, Context.IntTy) ||
-        !valarrayCompoundSpecialization(S, SM, Method, Value.getUnqualifiedType(), Context))
+    if (Scalar || !valarrayCompoundSpecialization(S, SM, Method, Value.getUnqualifiedType(), Context))
       return std::nullopt;
   } else if (Method->getPrimaryTemplate()) {
     return std::nullopt;

@@ -32210,13 +32210,17 @@ class FunctionLowering {
   }
 
   void assignValarrayCompound(Expression Value, Expression OperandValue,
-                              OverloadedOperatorKind Selected, SourceLocation L) {
-    if (Selected == OO_LessLessEqual) {
-      assign(Value, valarrayLeftShift(Value, OperandValue, L), L);
-    } else {
-      const auto Spelling = StringRef(clang::getOperatorSpelling(Selected));
-      assign(Value, binary(Spelling.drop_back(), Value, OperandValue, "int", L), L);
-    }
+                              OverloadedOperatorKind Selected, QualType Element, SourceLocation L) {
+    const bool Boolean = Element->isBooleanType();
+    const auto Type = type(Element, L);
+    const auto Arithmetic = Boolean ? "int" : Type;
+    auto Left = Boolean ? cast(Value, Arithmetic, L) : Value;
+    auto Right = Boolean ? cast(std::move(OperandValue), Arithmetic, L) : std::move(OperandValue);
+    const auto Spelling = StringRef(clang::getOperatorSpelling(Selected)).drop_back();
+    auto Result = Selected == OO_LessLessEqual && Arithmetic == "int"
+        ? valarrayLeftShift(std::move(Left), std::move(Right), L)
+        : binary(Spelling, std::move(Left), std::move(Right), Arithmetic, L);
+    assign(Value, Boolean ? cast(std::move(Result), Type, L) : std::move(Result), L);
   }
 
   struct CapturedValarrayIndexed {
@@ -32389,7 +32393,7 @@ class FunctionLowering {
       auto Read = Array ? binary("+", Input, cast(Offset, Difference, L), Pointer, L) : Input;
       auto Value = dereference(std::move(Read), L);
       if (Kind == OO_Equal) assign(Place, Value, L);
-      else assignValarrayCompound(Place, Value, Kind, L);
+      else assignValarrayCompound(Place, Value, Kind, Element, L);
     }, L);
     return Expression{};
   }
@@ -32420,7 +32424,7 @@ class FunctionLowering {
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Output = binary("+", Begin, cast(Index, Difference, L), Pointer, L);
       if (Compound)
-        assignValarrayCompound(dereference(Output, L), dereference(Input, L), Kind, L);
+        assignValarrayCompound(dereference(Output, L), dereference(Input, L), Kind, Element, L);
       else
         assign(dereference(Output, L), dereference(Input, L), L);
       if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), ReadPointer, L), L);
@@ -32916,7 +32920,7 @@ class FunctionLowering {
     auto Value = dereference(Current, L);
     if (Compound) {
       assignValarrayCompound(Value, dereference(Input ? *Input : *Operand, L),
-                             Proof->Method->getOverloadedOperator(), L);
+                             Proof->Method->getOverloadedOperator(), ElementType, L);
     } else if (Fill) {
       assign(Value, dereference(*Operand, L), L);
     } else if (Extremum) {
