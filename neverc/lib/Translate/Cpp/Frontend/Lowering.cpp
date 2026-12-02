@@ -32246,31 +32246,35 @@ class FunctionLowering {
     const auto IndexType = A.Context.getRecordType(Proof.IndexStorage);
     const auto Element = A.Context.getSizeType();
     auto Receiver = snapshot(address(lvalue(Proof.Source), Proof.Source->getType(), L), L);
-    auto IndexSource = snapshot(argument(Proof.Indices, A.Context.getLValueReferenceType(InputType.withConst())), L);
+    const auto IndexReference = Proof.TransferIndices ? A.Context.getRValueReferenceType(InputType)
+                                                    : A.Context.getLValueReferenceType(InputType.withConst());
+    auto IndexSource = snapshot(argument(Proof.Indices, IndexReference), L);
     const bool Const = Proof.Source->getType().isConstQualified();
     Expression Data;
     // A mutable proxy stores the data pointer. A const expression stores an
     // owner reference and reads the current data after result allocation.
     if (!Const) Data = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
-    auto Copy = objectTemporary(IndexType, L);
-    initializeValarrayStorage(Copy, Element, L);
-    if (Proof.Mask) buildValarrayMaskIndices(Copy, dereference(IndexSource, L), L);
-    else constructValarrayCopy(Copy, dereference(IndexSource, L), Element, L);
+    auto Table = objectTemporary(IndexType, L);
+    initializeValarrayStorage(Table, Element, L);
+    auto Input = dereference(IndexSource, L);
+    if (Proof.Mask) buildValarrayMaskIndices(Table, Input, L);
+    else if (Proof.TransferIndices) transferValarrayStorage(Table, Input, Element, L);
+    else constructValarrayCopy(Table, Input, Element, L);
     if (Const) {
       // __val_expr takes its node by const reference and copies its table.
       // The node argument dies inside the SDK subscript call.
       auto Wrapped = objectTemporary(IndexType, L);
       initializeValarrayStorage(Wrapped, Element, L);
-      constructValarrayCopy(Wrapped, Copy, Element, L);
-      destroyValarrayStorage(Copy, Element, L);
-      Copy = std::move(Wrapped);
+      constructValarrayCopy(Wrapped, Table, Element, L);
+      destroyValarrayStorage(Table, Element, L);
+      Table = std::move(Wrapped);
     }
     if (FullExpressions.empty())
       reject(L, "valarray index lifetime", "The selected index copy needs an enclosing full-expression.");
-    own(Copy, IndexType, L, FullExpressions.back());
+    own(Table, IndexType, L, FullExpressions.back());
     const auto Pointer = type(A.Context.getPointerType(Element), L);
-    auto Indices = snapshot(valarrayMember(Copy, "nct_valarray_begin", L, Pointer), L);
-    return {Data, Indices, snapshot(valarraySize(Copy, L, Pointer), L), Receiver};
+    auto Indices = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
+    return {Data, Indices, snapshot(valarraySize(Table, L, Pointer), L), Receiver};
   }
 
   template <typename Access>

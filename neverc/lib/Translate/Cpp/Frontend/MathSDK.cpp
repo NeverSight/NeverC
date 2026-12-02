@@ -54964,16 +54964,20 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
   const auto Indices = approvedUtilityValarrayStorage(S, SM, Index->getType()->getAsCXXRecordDecl(), Context);
   auto OwnerType = Context.getRecordType(Owner->Record);
   if (Const) OwnerType = OwnerType.withConst();
-  if (!Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) ||
-      !Indices || !Index->IgnoreParenImpCasts()->isLValue())
+  if (!Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) || !Indices)
     return std::nullopt;
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  const bool TransferIndices = Parameter->isRValueReferenceType();
   const bool Mask = Context.hasSameType(Indices->ElementType, Context.BoolTy);
-  if (Mask ? !valarrayMaskTableBound(S, SM, Index, Context) :
-             !Context.hasSameType(Indices->ElementType, Context.getSizeType()))
+  if (Mask ? (TransferIndices || !valarrayMaskTableBound(S, SM, Index, Context))
+           : !Context.hasSameType(Indices->ElementType, Context.getSizeType()))
     return std::nullopt;
   const auto IndexType = Context.getRecordType(Indices->Record);
-  if (!Context.hasSameType(Index->getType(), IndexType.withConst()) ||
-      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(IndexType.withConst())))
+  const auto Referent = TransferIndices ? IndexType : IndexType.withConst();
+  const auto Reference = TransferIndices ? Context.getRValueReferenceType(Referent)
+                                         : Context.getLValueReferenceType(Referent);
+  if (!Context.hasSameType(Index->getType(), Referent) || !Context.hasSameType(Parameter, Reference) ||
+      (TransferIndices ? !Index->isXValue() : !Index->IgnoreParenImpCasts()->isLValue()))
     return std::nullopt;
   const ClassTemplateSpecializationDecl *Wrapper = nullptr;
   QualType Term = Call->getType();
@@ -55015,7 +55019,7 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
       !approvedUtilityValarrayDestructor(S, SM, Table->Record->getDestructor(), Context) ||
       !valarraySourceGraph(S, SM, Method, Context, Mask))
     return std::nullopt;
-  return ValarrayIndexedSelection{{Array, Index, Table->Record, Mask}, Method, Result};
+  return ValarrayIndexedSelection{{Array, Index, Table->Record, Mask, TransferIndices}, Method, Result};
 }
 
 std::optional<UtilityValarrayConstructionProof> valarrayMutableIndexedConstruction(
