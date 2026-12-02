@@ -31904,6 +31904,12 @@ class FunctionLowering {
     initializeValarrayStorage(Source, Element, L);
   }
 
+  Expression valarrayZero(QualType Element, SourceLocation L) {
+    if (Element->isRealFloatingType())
+      return A.floatingLiteral(llvm::APFloat::getZero(A.Context.getFloatTypeSemantics(Element)), L);
+    return quantity(0, type(Element, L), L);
+  }
+
   void resizeValarrayStorage(Expression Place, Expression Count, Expression Fill,
                             QualType Element, SourceLocation L) {
     const auto PointerType = type(A.Context.getPointerType(Element), L);
@@ -32080,7 +32086,7 @@ class FunctionLowering {
     const auto Resize = labelName(), Store = labelName();
     branch(binary("!=", Count, Existing, "bool", L), Resize, Store, L);
     label(Resize, L);
-    resizeValarrayStorage(Place, Count, quantity(0, type(Element, L), L), Element, L);
+    resizeValarrayStorage(Place, Count, valarrayZero(Element, L), Element, L);
     jump(Store, L);
     label(Store, L);
     return snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
@@ -32584,7 +32590,7 @@ class FunctionLowering {
     const bool Predicate = Call->getType()->isBooleanType();
     const auto Type = type(Call->getType(), L);
     auto Result = temporary(Type, L);
-    assign(Result, quantity(0, Type, L), L);
+    assign(Result, valarrayZero(Call->getType(), L), L);
     const auto First = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), First, Done, L);
     label(First, L);
@@ -32903,7 +32909,7 @@ class FunctionLowering {
     assign(Current, cast(Begin, Pointer, L), L);
     auto Limit = snapshot(cast(End, Pointer, L), L);
     auto Result = temporary(Scalar, L);
-    assign(Result, quantity(0, Scalar, L), L);
+    assign(Result, valarrayZero(ElementType, L), L);
     const auto Check = labelName(), Element = labelName(), Done = labelName();
     if (!WritesElements) {
       const auto First = labelName();
@@ -43753,7 +43759,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       jump(Check, L); label(Check, L);
       branch(binary("!=", Current, Limit, "bool", L), Store, Done, L);
       label(Store, L);
-      assign(dereference(Current, L), Fill ? *Fill : quantity(0, type(Element, L), L), L);
+      assign(dereference(Current, L), Fill ? *Fill : valarrayZero(Element, L), L);
       assign(Current, binary("+", Current,
           quantity(1, type(A.Context.getPointerDiffType(), L), L), Pointer, L), L);
       assign(End, Current, L);

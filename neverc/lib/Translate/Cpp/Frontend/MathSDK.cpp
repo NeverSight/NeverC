@@ -53447,6 +53447,10 @@ bool valarrayStandardNamespace(const DeclContext *Scope) {
 }
 bool valarrayStorageElement(QualType Element, const ASTContext &Context) {
   if (Element.isNull()) return false;
+  if (Context.hasSameType(Element, Context.FloatTy))
+    return &Context.getFloatTypeSemantics(Element) == &llvm::APFloat::IEEEsingle();
+  if (Context.hasSameType(Element, Context.DoubleTy))
+    return &Context.getFloatTypeSemantics(Element) == &llvm::APFloat::IEEEdouble();
   return Context.hasSameType(Element, Context.IntTy) ||
          (Context.hasSameType(Element, Context.BoolTy) && Context.getTypeSize(Context.BoolTy) == 8) ||
          (Context.hasSameType(Element, Context.getSizeType()) && Context.getTypeSize(Context.getSizeType()) == 64);
