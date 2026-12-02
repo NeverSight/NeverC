@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-02T00:59:18Z
+
+- Sampled the [dev comparison](https://github.com/NeverSight/NeverC/compare/9b40f32c91b0dfdb784200a3fb42536edff9c441...00e3618c05b4059a6d3e088fa2c3195ebd1c7450) (27 commits ahead, 67 changed paths). Read the analyzer's x64 narrow builtin exception, feature advertisement and existing positive and negative tests in [fc458879](https://github.com/NeverSight/NeverC/commit/fc458879) and [05d689ee](https://github.com/NeverSight/NeverC/commit/05d689ee). Read the nested integer `valarray` operand admission and traversal in [00e3618c](https://github.com/NeverSight/NeverC/commit/00e3618c): scalar checks, bounded recursion and full-expression temporary checks precede admission. Did not audit all lowering/runtime variants or the full compiler. No newly confirmed source defect or source change.
+- Activity since 2026-11-29T00:58:14Z: ten open issues and zero open product PRs, unchanged. Indexed searches returned no issue openings or closures and no product PR openings, merges or unmerged closures. The merged documentation-only [#41](https://github.com/NeverSight/NeverC/pull/41) is excluded; the reviewed product work reached dev through integration commits. No open product PR was awaiting review.
+- Existing verification: [plugin fuzz](https://github.com/NeverSight/NeverC/actions/runs/46779815612/job/143114726158) for exact `00e3618c` was in progress at sampling; translation diagnostic runs on other heads are not exact-dev verification. This report did not run builds, tests, benchmarks, repository scripts or CI dispatches.
+- Suggested priorities: (1) Run admitted and rejected nested integer expression fixtures at O0 and O2, including temporary lifetime and length mismatch. (2) Check advertised x64 builtin availability and the ordinary naked-function rejection control on all three target object formats. (3) Inspect the exact-head fuzz report when complete; distinguish a real sanitizer finding from setup or runner failure.
+
 ## Current snapshot — 2026-11-29T00:58:14Z
 
 - Reviewed selected changes in [585c62d7 to 9b40f32c](https://github.com/NeverSight/NeverC/compare/585c62d7e14f281b686a6ef40a5f8c10a5900e53...9b40f32c91b0dfdb784200a3fb42536edff9c441): 11 commits ahead and 169 changed paths. Sampled the native target ABI helper in [5a70f35](https://github.com/NeverSight/NeverC/commit/5a70f35), and linked-list constructor lowering and approval in `Lowering.cpp` and `MathSDK.cpp`. The shared helper admits x86-64/AArch64 with 64-bit pointer ABIs rather than assuming ISA width implies pointer width. The linked-list paths distinguish checked constructor defaults from forwarded operands, and the move path requires a matching rvalue reference and an admitted constructor. Looked at affected test and registry paths; did not run the registry or audit the whole compiler. No newly confirmed defect or product fix.
@@ -1747,3 +1754,8 @@ Bounded static review of unordered multiset modifier lowering and documented sup
 ## 2026-11-29 — static review
 
 - 2026-11-29T00:58:14Z: Reviewed native pointer-ABI admission and linked-list constructor lowering; ten open issues and no open product PRs. Prioritize target-rejection controls and exact constructor cases. No product code change or execution in this static review.
+
+
+## 2026-12-02 — static review
+
+- 2026-12-02T00:59:18Z: Sampled the x64 builtin contract and nested integer valarray admission. Ten open issues, no open product PRs. Prioritize exact-head expression, target and fuzz evidence. No product code or execution in this snapshot.
