@@ -32394,21 +32394,27 @@ class FunctionLowering {
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::SliceArrayAssignment;
     const auto Kind = Proof.Method->getOverloadedOperator();
     const bool Compound = Kind != OO_Equal;
+    const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
+        Proof.Receiver->getType()->getAsCXXRecordDecl(), A.Context);
+    if (!Storage) reject(L, "valarray slice assignment", "The authenticated owner layout is required.");
+    const auto Element = Storage->ElementType;
+    const auto Pointer = type(Storage->Begin->getType(), L);
+    const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
     auto Input = Value;
     if (Array) {
       auto Source = dereference(Value, L);
-      if (!Compound) Count = snapshot(valarraySize(Source, L), L);
-      Input = snapshot(cast(valarrayMember(Source, "nct_valarray_begin", L), "cptr:int", L), L);
+      if (!Compound) Count = snapshot(valarraySize(Source, L, Pointer), L);
+      Input = snapshotValarrayReadPointer(Source, Element, L);
     }
-    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L), L);
+    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
-      auto Output = binary("+", Begin, cast(Index, Difference, L), "ptr:int", L);
+      auto Output = binary("+", Begin, cast(Index, Difference, L), Pointer, L);
       if (Compound)
         assignValarrayCompound(dereference(Output, L), dereference(Input, L), Kind, L);
       else
         assign(dereference(Output, L), dereference(Input, L), L);
-      if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), "cptr:int", L), L);
+      if (Array) assign(Input, binary("+", Input, quantity(1, Difference, L), ReadPointer, L), L);
     }, L);
     return quantity(0, "int", L);
   }

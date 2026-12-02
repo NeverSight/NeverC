@@ -54955,11 +54955,14 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   if (!Value.isConstQualified() || Value.isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(Operator->getArg(1)->getType(), Value))
     return std::nullopt;
-  const bool Scalar = Context.hasSameType(Value, Context.IntTy.withConst());
-  if (!Scalar && !approvedUtilityValarrayRecord(S, SM, Value->getAsCXXRecordDecl(), Context))
-    return std::nullopt;
+  const bool Scalar = valarrayStorageElement(Value.getUnqualifiedType(), Context);
+  const auto Array = Scalar ? std::nullopt
+      : approvedUtilityValarrayStorage(S, SM, Value->getAsCXXRecordDecl(), Context);
+  if (!Scalar && !Array) return std::nullopt;
+  const auto Element = Scalar ? Value.getUnqualifiedType() : Array->ElementType;
   if (Compound) {
-    if (Scalar || !valarrayCompoundSpecialization(S, SM, Method, Value.getUnqualifiedType(), Context))
+    if (Scalar || !Context.hasSameType(Element, Context.IntTy) ||
+        !valarrayCompoundSpecialization(S, SM, Method, Value.getUnqualifiedType(), Context))
       return std::nullopt;
   } else if (Method->getPrimaryTemplate()) {
     return std::nullopt;
@@ -54967,7 +54970,7 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   const auto Operand = valarraySliceOperand(S, SM, Operator->getArg(0), false, Context);
   if (!Operand) return std::nullopt;
 
-  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Operand->Subscript->getType(), Context.IntTy, Context);
+  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Operand->Subscript->getType(), Element, Context);
   if (!Proxy || Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Method, Context))
     return std::nullopt;
