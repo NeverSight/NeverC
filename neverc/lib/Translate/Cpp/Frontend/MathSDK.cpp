@@ -53623,7 +53623,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
   const auto Element = Info->ElementType;
   const bool IntElement = Context.hasSameType(Element, Context.IntTy);
   if (M->getPrimaryTemplate()) {
-    if (!IntElement || M->isConst() || M->getNumParams() != 1 || !valarrayCompoundKind(M->getOverloadedOperator()) ||
+    if (M->isConst() || M->getNumParams() != 1 || !valarrayCompoundKind(M->getOverloadedOperator()) ||
         !Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)) ||
         !Context.hasSameType(M->getParamDecl(0)->getType(),
                             Context.getLValueReferenceType(Owner.withConst())) ||
@@ -53688,7 +53688,7 @@ std::optional<UtilityValarrayScalarOperation> valarrayMethodSignature(
     if (Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Referenced)))
       return UtilityValarrayScalarOperation::Subscript;
   }
-  if (IntElement && !M->isConst() && valarrayCompoundKind(M->getOverloadedOperator()) &&
+  if (!M->isConst() && valarrayCompoundKind(M->getOverloadedOperator()) &&
       Context.hasSameType(M->getParamDecl(0)->getType(),
           Context.getLValueReferenceType(Element.withConst())) &&
       Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Owner)))
