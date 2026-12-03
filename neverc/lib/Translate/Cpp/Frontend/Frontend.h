@@ -217,6 +217,7 @@ struct State {
   std::map<std::string, std::string> Dependencies;
   std::map<unsigned, std::vector<ExpandedToken>> ExpandedTokens;
   std::map<std::string, std::string> SDKRoots;
+  std::set<unsigned> ValarrayForeignMacroLocations;
   std::map<std::pair<std::string, std::string>, std::string> SDKHeaders,
       SDKDependencies;
   std::map<std::string, llvm::sys::fs::UniqueID> SDKVirtualFiles;
@@ -4168,13 +4169,14 @@ struct UtilityValarrayIndexedOperand {
   const clang::Expr *Source;
   const clang::Expr *Indices;
   const clang::CXXRecordDecl *IndexStorage;
+  clang::QualType ElementType;
   bool Mask;
-  bool TransferIndices;
+  bool RvalueIndices;
 };
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment
 };
 
 struct UtilityValarrayCall {

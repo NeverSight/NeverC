@@ -1,0 +1,132 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-mutable-indexed-owner-assignment-keeps-unselected-tail",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMutableIndexedOwnerAssignmentKeepsUnselectedTailRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "85964ba2dda82fcb67baeead101386c24d40bc26bd81242a2ab78d112ed57a15",
+      "original_case_source_sha256": "85964ba2dda82fcb67baeead101386c24d40bc26bd81242a2ab78d112ed57a15",
+      "gtest_body_sha256": "f7e1ec2a2b1e9a8222dedfbcb7aa158b7d652504fa76104d89cc6a48275efa74"
+    },
+    {
+      "name": "valarray-const-indexed-owner-assignment-reads-live-aliased-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayConstIndexedOwnerAssignmentReadsLiveAliasedElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "605e6b5af8115551eb88cfb9a8e3d526a514c49d28c6aab1f8864aed32fa101a",
+      "original_case_source_sha256": "605e6b5af8115551eb88cfb9a8e3d526a514c49d28c6aab1f8864aed32fa101a",
+      "gtest_body_sha256": "8bf15b7afc2443eaaabdc671ceced6ea1172871c3e9018af2b553e13947c4ab6"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-resizes-wide-values-and-returns-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentResizesWideValuesAndReturnsOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "89cfa75b7fc91229dc11feb9e21f6bfe5335f78692e49052ef867f99b6e242ee",
+      "original_case_source_sha256": "89cfa75b7fc91229dc11feb9e21f6bfe5335f78692e49052ef867f99b6e242ee",
+      "gtest_body_sha256": "65c78951a478e907f87a6ed104fae3983929a0e4474d9238b9c20724ec3e83b4"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-keeps-assignment-expression-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentKeepsAssignmentExpressionOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6abc2f09e75314e12ecd1d1521e0e4cb5c426ed35dbcb80c2adbfae43d448df4",
+      "original_case_source_sha256": "6abc2f09e75314e12ecd1d1521e0e4cb5c426ed35dbcb80c2adbfae43d448df4",
+      "gtest_body_sha256": "f936ff35f36c0b725e97f3ed0d1446bc063a629c925bce1b895e4506344cda35"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-indexed-owner-assignment-rejects-a-saved-view",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentRejectsASavedViewRejected",
+      "expected": "reject",
+      "source_sha256": "3bcc22bdb3aa9cab1d29b458ec9c7e356a5223725ba3560770715b0cbe93ad13",
+      "original_case_source_sha256": "3bcc22bdb3aa9cab1d29b458ec9c7e356a5223725ba3560770715b0cbe93ad13",
+      "gtest_body_sha256": "a484af00f8c31165085e809447a06ac58df6c14723ba312f24a4d0af1103b09a"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-rejects-source-spelled-proxy-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentRejectsSourceSpelledProxyStorageRejected",
+      "expected": "reject",
+      "source_sha256": "1f8404fc452894e7efc8a90587b10bb14fb3c7ad9505d08fa259dca9674088d3",
+      "original_case_source_sha256": "1f8404fc452894e7efc8a90587b10bb14fb3c7ad9505d08fa259dca9674088d3",
+      "gtest_body_sha256": "d02ecdbef00331cb263d125ff2f4b732ea65691c632de402e00f3bc9b1570038"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-mutable-indexed-owner-assignment-keeps-unselected-tail",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> source{3, 5, 8, 13};\n  const std::valarray<std::size_t> indices{3, 0};\n  std::valarray<int> target{21, 34, 55, 89};\n  int* address = &target[0];\n  target = source[indices];\n  return target.size() != 4 || &target[0] != address || target[0] != 13 ||\n         target[1] != 3 || target[2] != 55 || target[3] != 89;\n}\n",
+      "source_sha256": "85964ba2dda82fcb67baeead101386c24d40bc26bd81242a2ab78d112ed57a15",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-const-indexed-owner-assignment-reads-live-aliased-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> target{3, 5, 8, 13};\n  const std::valarray<int>& source = target;\n  const std::valarray<std::size_t> indices{1, 0, 3, 2};\n  int* address = &target[0];\n  target = source[indices];\n  return target.size() != 4 || &target[0] != address || target[0] != 5 ||\n         target[1] != 5 || target[2] != 13 || target[3] != 13;\n}\n",
+      "source_sha256": "605e6b5af8115551eb88cfb9a8e3d526a514c49d28c6aab1f8864aed32fa101a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-resizes-wide-values-and-returns-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  constexpr std::size_t width = 0x100000009ULL;\n  const std::valarray<std::size_t> source{width, width + 1, width + 3};\n  std::valarray<std::size_t> target{1};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<std::size_t>& assigned = target.operator=(source[mask]);\n  return &assigned != &target || target.size() != 2 || target[0] != width || target[1] != width + 3;\n}\n",
+      "source_sha256": "89cfa75b7fc91229dc11feb9e21f6bfe5335f78692e49052ef867f99b6e242ee",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-keeps-assignment-expression-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nconst std::valarray<int>& right(const std::valarray<int>& value, int& order) {\n  order = 10 * order + 1;\n  return value;\n}\nstd::valarray<int>& left(std::valarray<int>& value, int& order) {\n  order = 10 * order + 2;\n  return value;\n}\nint main() {\n  const std::valarray<int> source{3, 5, 8};\n  const std::valarray<std::size_t> indices{2, 0};\n  std::valarray<int> target{0, 0};\n  int order = 0;\n  left(target, order) = right(source, order)[indices];\n  if (order != 12 || target[0] != 8 || target[1] != 3) return 1;\n  order = 0;\n  left(target, order).operator=(right(source, order)[indices]);\n  return order != 21 || target[0] != 8 || target[1] != 3;\n}\n",
+      "source_sha256": "6abc2f09e75314e12ecd1d1521e0e4cb5c426ed35dbcb80c2adbfae43d448df4",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-rejects-a-saved-view",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{3, 5};\n  const std::valarray<std::size_t> indices{1};\n  const auto saved = source[indices];\n  std::valarray<int> target(1);\n  target = saved;\n  return target[0] != 5;\n}\n",
+      "source_sha256": "3bcc22bdb3aa9cab1d29b458ec9c7e356a5223725ba3560770715b0cbe93ad13",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-indexed-owner-assignment-rejects-source-spelled-proxy-storage",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __1d_ __1d_\n#include <valarray>\n#undef __1d_\nint main() {\n  std::valarray<int> source{3, 5};\n  const std::valarray<std::size_t> indices{1};\n  std::valarray<int> target(1);\n  target = source[indices];\n  return target[0] != 5;\n}\n",
+      "source_sha256": "1f8404fc452894e7efc8a90587b10bb14fb3c7ad9505d08fa259dca9674088d3",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayMutableIndexedOwnerAssignmentKeepsUnselectedTailRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayConstIndexedOwnerAssignmentReadsLiveAliasedElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentResizesWideValuesAndReturnsOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentKeepsAssignmentExpressionOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentRejectsASavedViewRejected",
+    "TranslateTest.CoreV2ValarrayIndexedOwnerAssignmentRejectsSourceSpelledProxyStorageRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10014,
+  "current_python_registry_tests": 464,
+  "registered_source_sha256": "2707df7a31757f94fa69c849e8c2acb96c2d45af6da12336ae0adcb6fa4aed22",
+  "maintained_original_sha256": "fcfa04b31fc8ab3a4fd50c99befa91054786daf43796a681e8aaedb33fcaeceb",
+  "previous_registered_source_sha256": "fe8b9b5a8dfef36f68faa6d7bada9bc2ab68be08e22fc74a655f9f9df57ccabd",
+  "restorer_sha256": "c2209180896a99318455b19dee8f20b8a6affa33b1a8597ef0213d55aa0f3f46",
+  "extractor_sha256": "ec23f7274785be06c260208645fe9492b606845d2603d1be75248bf5e1c18c80",
+  "source_proof_sha256": "67e12a2aa14caa07f9cc6f6706dcff939ac6aa55ead2336c80ef8cffa424bfea",
+  "original750_proof_sha256": "73187202fe556974e123cf94428ea18a9c8ed7dc41255acde0b634580484cd03",
+  "native_reference_proofs": {
+    "valarray-indexed-owner-assignment": "b11402d9892934c4468a934f27f10c8d5e67eb6b0ed9ceca074c54ed099615ea"
+  },
+  "native_reference_sources": {
+    "valarray-mutable-indexed-owner-assignment-keeps-unselected-tail": "85964ba2dda82fcb67baeead101386c24d40bc26bd81242a2ab78d112ed57a15",
+    "valarray-const-indexed-owner-assignment-reads-live-aliased-elements": "605e6b5af8115551eb88cfb9a8e3d526a514c49d28c6aab1f8864aed32fa101a",
+    "valarray-indexed-owner-assignment-resizes-wide-values-and-returns-owner": "89cfa75b7fc91229dc11feb9e21f6bfe5335f78692e49052ef867f99b6e242ee",
+    "valarray-indexed-owner-assignment-keeps-assignment-expression-order": "6abc2f09e75314e12ecd1d1521e0e4cb5c426ed35dbcb80c2adbfae43d448df4"
+  },
+  "native_reference_authentication_sha256": "90bcb0c5c43201b635b9db65978f926b681df95b07e9d9847043533e89b2700d"
+}

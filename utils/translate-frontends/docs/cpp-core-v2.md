@@ -18949,3 +18949,7 @@ Immediate integer arithmetic, bitwise and shift expressions expose size, sum, mi
 ## Valarray index and mask selection
 
 The translator supports 64-bit index owners and immediate integer selections through index arrays and boolean masks. Owned results, writes, direct element reads and reductions use the selected values with the checked allocation order. Predicate operations evaluate both operands and preserve boolean reductions.
+
+## Typed valarray slice construction and writes
+
+Immediate slice selections over bool and size_t valarrays can initialize independent owners. Direct fills and assignments through mutable slices write the selected elements and preserve the remaining values.

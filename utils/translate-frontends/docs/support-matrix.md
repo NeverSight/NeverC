@@ -1414,3 +1414,7 @@ The cumulative and retained regressions passed 12,228 and 750 source requests ac
 ## R19 Valarray index and mask selection
 
 The cumulative and retained regressions passed 12,588 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,202 tests with 1,557 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Typed valarray slice construction and writes
+
+The cumulative and original regressions passed 12,804 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,238 tests with 1,581 generated C23 programs matching native C++ at each of O0 and O2.
