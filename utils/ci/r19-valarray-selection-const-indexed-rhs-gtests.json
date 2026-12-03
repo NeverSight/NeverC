@@ -160,12 +160,27 @@
     "TranslateTest.CoreV2ValarraySelectionRejectsASavedConstIndexExpressionRejected",
     "TranslateTest.CoreV2ValarraySelectionRejectsSourceSpelledConstIndexStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10294,
   "current_python_registry_tests": 494,
   "registered_source_sha256": "a43d479aaef0a6d447919ff9ab6fd68199b8964841296691c0e81d220969adb0",
   "maintained_original_sha256": "6b4aa4bacb99271efa59fa1d5196d2c80abf0b6fc361e867d15388eba46956ec",
   "previous_registered_source_sha256": "d8054904f302c90ec853fa1f58a179ab1c8617e8aac538a6f96c90d07037aeb9",
   "restorer_sha256": "7474db95660a895fc240824b4d0dead45fee1d670e28b617a7679ac13eefdcc2",
-  "extractor_sha256": "1ef6477202e706d01c1110d90e432b719250bd45591445247fcacd2cf5a5d325"
+  "extractor_sha256": "1ef6477202e706d01c1110d90e432b719250bd45591445247fcacd2cf5a5d325",
+  "source_proof_sha256": "4fe404a789c8a48cf723da46191628fa3249eb554fcf8f25d9ed91c811e2839d",
+  "original750_proof_sha256": "056bae7345473b77870de6f9addcf46d04a5e2e110335478dcc86b0047c5dd60",
+  "native_reference_proofs": {
+    "valarray-selection-const-indexed-rhs": "15f770f38a7e2eff613ece9b1d3b9fafc544d5947e5c76f1e83b34e6f518262e"
+  },
+  "native_reference_sources": {
+    "valarray-slice-assigns-a-const-mask-expression": "9c194ff05a2693f7237887e66de87d8eadafd11be73d272d6e08e83c34ee930e",
+    "valarray-mask-assigns-a-const-indirect-expression": "36bcacc2984febc96770f7f4ae280f67821f6f254f8668a2b1bd24348912ae3a",
+    "valarray-gslice-compounds-a-const-temporary-indirect-expression": "ad12752ce241c82a12d7bb573ddb30c3a69273cf8b6bebb766dc4131d4c4347d",
+    "valarray-indirect-assigns-a-const-named-gslice-expression": "eddefcd66c44605880443e06e7309a9091cbe5d0c491f7f4d768b71402dc1fb3",
+    "valarray-mask-compounds-a-const-temporary-gslice-expression": "d9b4d8ffb1f924660a59e9b82d89e7df37142bd8dcbb2c8d1111a8ae3f72bb05",
+    "valarray-const-index-expression-copies-the-selector-in-cpp-order": "e491202892c28edb2d110a36681c8e56f2a79ce3b30743c48df13ebb20236b84",
+    "valarray-empty-const-gslice-retains-proxy-operand-effects": "b1d4ac4ff3fb90e80b69af7f75805166261c1043b198db9461555619ea75857c"
+  },
+  "native_reference_authentication_sha256": "2b98ee24ba817dfb7d87fb2781f921f1d01c4a364f06e8ce65e3544fb7e001ab"
 }
