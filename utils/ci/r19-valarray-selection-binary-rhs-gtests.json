@@ -1,0 +1,221 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-slice-assigns-an-immediate-wide-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySliceAssignsAnImmediateWideExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d48079a87a1b165fb89421c6c9d33a8ef6b4d640cf4f349eaac23c72edc06943",
+      "original_case_source_sha256": "d48079a87a1b165fb89421c6c9d33a8ef6b4d640cf4f349eaac23c72edc06943",
+      "gtest_body_sha256": "2a0ede1f72aa717b11b729e8898c9149b0f1139d9237b8e3684246eca140f30f"
+    },
+    {
+      "name": "valarray-mask-compounds-an-immediate-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskCompoundsAnImmediateExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "12a8074e49b722abb851ce7128223f6c5724576a207bc72407520390828cadac",
+      "original_case_source_sha256": "12a8074e49b722abb851ce7128223f6c5724576a207bc72407520390828cadac",
+      "gtest_body_sha256": "03b2c6e0145784d67632af6678d1a075e9650afb53c2694721e33c0a022cdd3d"
+    },
+    {
+      "name": "valarray-indirect-expression-assignment-preserves-evaluation-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndirectExpressionAssignmentPreservesEvaluationOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d3e4db1fa46a9958eac33217c7b5be7247314ddbb06e34a5dc223af738d7fbf7",
+      "original_case_source_sha256": "d3e4db1fa46a9958eac33217c7b5be7247314ddbb06e34a5dc223af738d7fbf7",
+      "gtest_body_sha256": "407d1090e31e9fdc94d3e1fc8a299babbfc25bd368bf207d2fd618174913e388"
+    },
+    {
+      "name": "valarray-slice-writes-an-immediate-floating-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySliceWritesAnImmediateFloatingExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f17481f7d98ca8901184a93b960bbad8ec68ce053a94a499d583ea2da523e788",
+      "original_case_source_sha256": "f17481f7d98ca8901184a93b960bbad8ec68ce053a94a499d583ea2da523e788",
+      "gtest_body_sha256": "8741657b409484ecdeb7d0cbd1358b27370aacd5df92e0e383a2e36f11b08e2d"
+    },
+    {
+      "name": "valarray-gslice-writes-a-nested-expression-in-index-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayGsliceWritesANestedExpressionInIndexOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7b5ccf0e0dedb5d2c6881d9a8dbe808e5b01655d6887b364bb8e3ff6fa1f3be8",
+      "original_case_source_sha256": "7b5ccf0e0dedb5d2c6881d9a8dbe808e5b01655d6887b364bb8e3ff6fa1f3be8",
+      "gtest_body_sha256": "6860b0f494f1d21fa0b6b6f54b34e49f91c998765e923518dec1f6f7b0dd32af"
+    },
+    {
+      "name": "valarray-gslice-compounds-an-expression-in-explicit-call-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayGsliceCompoundsAnExpressionInExplicitCallOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "80f060358e0363a619901e6494db9983540b0e132607cd616deadbcc4eb493b1",
+      "original_case_source_sha256": "80f060358e0363a619901e6494db9983540b0e132607cd616deadbcc4eb493b1",
+      "gtest_body_sha256": "ff975eb0a3ccf04fb195587eeb43f0a414c49eb4186aa684a478b4cc3302516f"
+    },
+    {
+      "name": "valarray-empty-gslice-evaluates-expression-and-receiver",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayEmptyGsliceEvaluatesExpressionAndReceiverRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ac69ed3d789e4d866462aa2fd10e6ef5150c15d35939e913fdc13b0258c0063d",
+      "original_case_source_sha256": "ac69ed3d789e4d866462aa2fd10e6ef5150c15d35939e913fdc13b0258c0063d",
+      "gtest_body_sha256": "d4add99971592856b6b7163280ae54fb0638dec7df61bf85f60d4b45881466c1"
+    },
+    {
+      "name": "valarray-indexed-compound-applies-an-immediate-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndexedCompoundAppliesAnImmediateBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b700404805feee0406bd0fcc1316361f88b9b7d7ec96018f32ba51fcf524eccd",
+      "original_case_source_sha256": "b700404805feee0406bd0fcc1316361f88b9b7d7ec96018f32ba51fcf524eccd",
+      "gtest_body_sha256": "736c7ea1051bd3f1f9398804cc157c83fe6289e50918dabd8207fa58e42901ac"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-slice-expression-write-rejects-a-stored-input",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySliceExpressionWriteRejectsAStoredInputRejected",
+      "expected": "reject",
+      "source_sha256": "ae8b554fbbc5cfd252cd6a09f3e2af696c7bde62efa9704f9845c74030764663",
+      "original_case_source_sha256": "ae8b554fbbc5cfd252cd6a09f3e2af696c7bde62efa9704f9845c74030764663",
+      "gtest_body_sha256": "f39f6c19b73f3863717530014427cc749086ab6e6b92a9db8ee46c973d2446ee"
+    },
+    {
+      "name": "valarray-indexed-expression-write-rejects-a-stored-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIndexedExpressionWriteRejectsAStoredProxyRejected",
+      "expected": "reject",
+      "source_sha256": "e67071564757a37edc6a1636c89b16274075870fb133cffc90776f91c791dee4",
+      "original_case_source_sha256": "e67071564757a37edc6a1636c89b16274075870fb133cffc90776f91c791dee4",
+      "gtest_body_sha256": "728d9758e31fb3e0fff9681a20969504c31673b0776171650f252f2dd39fb5bf"
+    },
+    {
+      "name": "valarray-gslice-expression-write-rejects-a-stored-input",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayGsliceExpressionWriteRejectsAStoredInputRejected",
+      "expected": "reject",
+      "source_sha256": "2899e82f65960324f5c8932973538dc58f2a560e81488c58887d1a44444fa07d",
+      "original_case_source_sha256": "2899e82f65960324f5c8932973538dc58f2a560e81488c58887d1a44444fa07d",
+      "gtest_body_sha256": "ad12bdb5e1bbd034083dd60b7ea3ded0072f820d678a55951a94b61de70253a4"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-slice-assigns-an-immediate-wide-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  constexpr std::size_t wide = 0x100000037ULL;\n  const std::valarray<std::size_t> a{wide, wide + 8}, b{2, 3};\n  std::valarray<std::size_t> target{7, 8, 9, 10, 11};\n  target[std::slice{1, 2, 2}] = a + b;\n  return target[0] != 7 || target[1] != wide + 2 || target[2] != 9 ||\n      target[3] != wide + 11 || target[4] != 11 || a[1] != wide + 8;\n}\n",
+      "source_sha256": "d48079a87a1b165fb89421c6c9d33a8ef6b4d640cf4f349eaac23c72edc06943",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-compounds-an-immediate-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> named{false, true, false, true};\n  const std::valarray<int> a{4, 5}, b{3, 7};\n  std::valarray<int> target{1, 2, 3, 4};\n  target[named].operator+=(a * b);\n  return target[0] != 1 || target[1] != 14 || target[2] != 3 || target[3] != 39;\n}\n",
+      "source_sha256": "12a8074e49b722abb851ce7128223f6c5724576a207bc72407520390828cadac",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-indirect-expression-assignment-preserves-evaluation-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint trace;\nusing Owner = std::valarray<int>;\nOwner& mark(Owner& owner, int digit) { trace = trace * 10 + digit; return owner; }\nint main() {\n  Owner target{1, 2, 3}, a{4, 5}, b{8, 9};\n  const std::valarray<std::size_t> selection{2, 0};\n  mark(target, 1)[selection] = mark(a, 2) + b;\n  if (trace != 21 || target[0] != 14 || target[1] != 2 || target[2] != 12) return 1;\n  trace = 0;\n  mark(target, 1)[selection].operator-=(mark(a, 2) + b);\n  return trace != 12 || target[0] || target[1] != 2 || target[2];\n}\n",
+      "source_sha256": "d3e4db1fa46a9958eac33217c7b5be7247314ddbb06e34a5dc223af738d7fbf7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-slice-writes-an-immediate-floating-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> a{0.5, 1.25}, b{3.0, 2.0};\n  std::valarray<double> target{0.125, 3.0, 5.0, 6.0};\n  const std::slice pick{0, 2, 2};\n  target[pick] += (a * b) + b;\n  return target[0] != 4.625 || target[1] != 3.0 || target[2] != 9.5 || target[3] != 6.0;\n}\n",
+      "source_sha256": "f17481f7d98ca8901184a93b960bbad8ec68ce053a94a499d583ea2da523e788",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-slice-expression-write-rejects-a-stored-input",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{2, 3}, b{6, 9};\n  std::valarray<int> target{1, 2, 3};\n  const auto expression = a + b;\n  target[std::slice{0, 2, 1}] = expression;\n  return target[0] != 8;\n}\n",
+      "source_sha256": "ae8b554fbbc5cfd252cd6a09f3e2af696c7bde62efa9704f9845c74030764663",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-indexed-expression-write-rejects-a-stored-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> a{2, 3}, b{6, 9};\n  std::valarray<int> target{1, 2, 3};\n  const std::valarray<std::size_t> pick{1, 0};\n  auto saved = target[pick];\n  saved.operator+=(a + b);\n  return target[1] != 10;\n}\n",
+      "source_sha256": "e67071564757a37edc6a1636c89b16274075870fb133cffc90776f91c791dee4",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-gslice-writes-a-nested-expression-in-index-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::gslice selected{1, std::valarray<std::size_t>{2, 2},\n                            std::valarray<std::size_t>{3, 1}};\n  std::valarray<int> target{1, 2, 3, 4, 5, 6};\n  const std::valarray<int> a{1, 2, 3, 4}, b{2, 3, 4, 5};\n  target[selected] = (a + b) * b;\n  return target[0] != 1 || target[1] != 6 || target[2] != 15 ||\n      target[3] != 4 || target[4] != 28 || target[5] != 45;\n}\n",
+      "source_sha256": "7b5ccf0e0dedb5d2c6881d9a8dbe808e5b01655d6887b364bb8e3ff6fa1f3be8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-gslice-compounds-an-expression-in-explicit-call-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint trace;\nusing Owner = std::valarray<double>;\nOwner& use(Owner& value, int tag) { trace = trace * 10 + tag; return value; }\nint main() {\n  const std::gslice selected{0, std::valarray<std::size_t>{2}, std::valarray<std::size_t>{2}};\n  Owner target{1.0, 2.0, 3.0, 4.0}, a{0.5, 1.5}, b{2.0, 3.0};\n  use(target, 1)[selected].operator+=(use(a, 2) * b);\n  return trace != 12 || target[0] != 2.0 || target[1] != 2.0 ||\n      target[2] != 7.5 || target[3] != 4.0 || a[1] != 1.5;\n}\n",
+      "source_sha256": "80f060358e0363a619901e6494db9983540b0e132607cd616deadbcc4eb493b1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-empty-gslice-evaluates-expression-and-receiver",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint trace;\nusing Owner = std::valarray<int>;\nOwner& use(Owner& value, int tag) { trace = trace * 10 + tag; return value; }\nint main() {\n  Owner target{1, 2}, a{}, b{};\n  use(target, 1)[std::gslice{}] = use(a, 2) + b;\n  return trace != 21 || target[0] != 1 || target[1] != 2;\n}\n",
+      "source_sha256": "ac69ed3d789e4d866462aa2fd10e6ef5150c15d35939e913fdc13b0258c0063d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-gslice-expression-write-rejects-a-stored-input",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> target{1, 2, 3}, a{2, 3}, b{4, 5};\n  const std::gslice selected{0, std::valarray<std::size_t>{2}, std::valarray<std::size_t>{1}};\n  const auto sum = a + b;\n  target[selected] += sum;\n  return target[0] != 7;\n}\n",
+      "source_sha256": "2899e82f65960324f5c8932973538dc58f2a560e81488c58887d1a44444fa07d",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-indexed-compound-applies-an-immediate-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> values{3, 6, 9};\n  const std::valarray<int> input{2, 4};\n  const std::valarray<std::size_t> indices{2, 0};\n  values[indices] += input + input;\n  return values[2] != 13;\n}\n",
+      "source_sha256": "b700404805feee0406bd0fcc1316361f88b9b7d7ec96018f32ba51fcf524eccd",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarraySliceAssignsAnImmediateWideExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskCompoundsAnImmediateExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIndirectExpressionAssignmentPreservesEvaluationOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySliceWritesAnImmediateFloatingExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayGsliceWritesANestedExpressionInIndexOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayGsliceCompoundsAnExpressionInExplicitCallOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayEmptyGsliceEvaluatesExpressionAndReceiverRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIndexedCompoundAppliesAnImmediateBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySliceExpressionWriteRejectsAStoredInputRejected",
+    "TranslateTest.CoreV2ValarrayIndexedExpressionWriteRejectsAStoredProxyRejected",
+    "TranslateTest.CoreV2ValarrayGsliceExpressionWriteRejectsAStoredInputRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10268,
+  "current_python_registry_tests": 488,
+  "registered_source_sha256": "e21f10eefdc8878882bc5756ba819e34ce9b50cc241bb13f4fb4762f91715f3c",
+  "maintained_original_sha256": "575f9407ff40f669e4a93802fa3e8ff11d94723cecb30f5c916598a5ff817919",
+  "previous_registered_source_sha256": "d9e384af93395dfe4d34f0f404830923a4b3a44674ccf6c1ab587479d02ec0e1",
+  "restorer_sha256": "c23c5d6907d0289fc3416a5865beaa917d471b093d1a0eb8a4ad1b3ec9aabfb9",
+  "extractor_sha256": "2d6143544e24972cb3fa7423686583fc350beabb4013164b44a4ea75944bc505",
+  "source_proof_sha256": "47ee3a0ff38863d03b5674ee5e4261c415e2aa28c24df0d8b14caa2525761e9f",
+  "original750_proof_sha256": "78e65d60af51b2f6951427c03035ee449441516b136baa72a0325b4ebccda902",
+  "native_reference_proofs": {
+    "valarray-selection-binary-rhs": "363bf1915949a8e352b35fe9de83a52c1ba9b01d1e8917df3ecc91f6b8b37a52"
+  },
+  "native_reference_sources": {
+    "valarray-slice-assigns-an-immediate-wide-expression": "d48079a87a1b165fb89421c6c9d33a8ef6b4d640cf4f349eaac23c72edc06943",
+    "valarray-mask-compounds-an-immediate-expression": "12a8074e49b722abb851ce7128223f6c5724576a207bc72407520390828cadac",
+    "valarray-indirect-expression-assignment-preserves-evaluation-order": "d3e4db1fa46a9958eac33217c7b5be7247314ddbb06e34a5dc223af738d7fbf7",
+    "valarray-slice-writes-an-immediate-floating-expression": "f17481f7d98ca8901184a93b960bbad8ec68ce053a94a499d583ea2da523e788",
+    "valarray-gslice-writes-a-nested-expression-in-index-order": "7b5ccf0e0dedb5d2c6881d9a8dbe808e5b01655d6887b364bb8e3ff6fa1f3be8",
+    "valarray-gslice-compounds-an-expression-in-explicit-call-order": "80f060358e0363a619901e6494db9983540b0e132607cd616deadbcc4eb493b1",
+    "valarray-empty-gslice-evaluates-expression-and-receiver": "ac69ed3d789e4d866462aa2fd10e6ef5150c15d35939e913fdc13b0258c0063d",
+    "valarray-indexed-compound-applies-an-immediate-binary-expression": "b700404805feee0406bd0fcc1316361f88b9b7d7ec96018f32ba51fcf524eccd"
+  },
+  "native_reference_authentication_sha256": "7ae12e5cfd43b211947e57f9a132266285ba924f0ebd1ca709de84174f50a104"
+}
