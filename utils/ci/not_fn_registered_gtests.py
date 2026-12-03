@@ -5460,6 +5460,26 @@ def restore_valarray_shaped_gslice_history(source, additions):
     return restored
 
 
+R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_REGISTERED_SHA256 = '1ffd405d60c1962d548066e9a16041fb5cec2bd5ba879878e9075f166a5dece9'
+R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_MAINTAINED_SHA256 = '3053009f07ff5e0d0f0d2a4d5002999829be7d21e0f40e477748a15c497b506e'
+
+
+def restore_valarray_gslice_operations_and_dimensions_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 30426
+    assert sha(source[start:stop]) == 'dd53acbbf7d48d28e1e6a4cce6f55c746871282052677096aa1d790e2b89af75'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'f19687ad36d85fd747b475aa1e872bf3e98f7fc9ea87edb260863fc9521bc4eb'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5502,6 +5522,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_SHAPED_GSLICE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_SHAPED_GSLICE_REGISTERED_SHA256:
