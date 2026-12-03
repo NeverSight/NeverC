@@ -28767,6 +28767,7 @@ public:
     if (Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+        Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CXXOperatorCallExpr *Binary) -> bool {
@@ -28798,7 +28799,7 @@ public:
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
-         Method->getOverloadedOperator() == OO_Equal ||
+         CXXOperatorCallExpr::isAssignmentOp(Method->getOverloadedOperator()) ||
          (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization ||
@@ -28834,6 +28835,7 @@ public:
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
@@ -28860,6 +28862,7 @@ public:
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))

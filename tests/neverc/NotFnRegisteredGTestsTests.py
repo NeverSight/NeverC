@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_composed_expressions_registered = cls.registered
+        cls.valarray_composed_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_composed_expressions_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_composed_expressions_suffix)
+        cls.valarray_composed_expressions_predecessor = cls.adapter.restore_valarray_composed_expressions_history(
+            cls.registered, cls.valarray_composed_expressions_suffix)
+        cls.registered = cls.valarray_composed_expressions_predecessor
         cls.valarray_unary_expressions_registered = cls.registered
         cls.valarray_unary_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_unary_expressions_maintained = cls.adapter.restore_original_gtests(
@@ -5816,6 +5823,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_unary_expressions_maintained, selected)
         self.assertEqual(report['selected_count'], 12)
         self.assertEqual(report['original_test_names'], 10098)
+
+
+    def test_valarray_composed_expressions_preserves_previous_source(self):
+        self.assertEqual(self.valarray_composed_expressions_maintained + self.valarray_composed_expressions_suffix,
+                         self.valarray_composed_expressions_registered)
+        self.assertEqual(self.adapter.restore_valarray_composed_expressions_history(
+            self.valarray_composed_expressions_registered, self.valarray_composed_expressions_suffix),
+            self.valarray_composed_expressions_predecessor)
+
+    def test_valarray_composed_expressions_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBoolBinaryMaterializationPromotesThenConvertsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolBinaryAssignmentPromotesWidthAndKeepsOwnerSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolOwnerCombinesIndependentIntAndFloatPredicatesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolBinaryObserversUseLiveBooleanStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatAbsMaterializesWithBinary32StorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDoubleAbsAssignmentReadsTheAliasedStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatAbsIndexObservesStorageAfterIndexEvaluationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDoubleAbsReducesACheckedBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryCompoundKeepsAnAliasedScalarLiveRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideBinaryCompoundSequencesNativeReceiverAndOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDoubleBinaryCompoundEvaluatesANestedExpressionInPlaceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolBinaryCompoundPromotesAndComparesTypedOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolBinaryRejectsEscapedMixedPredicatesRejected', 'TranslateTest.CoreV2ValarrayBoolBinaryRejectsSourceSpelledScalarReferenceRejected', 'TranslateTest.CoreV2ValarrayFloatAbsRejectsASavedExpressionRejected', 'TranslateTest.CoreV2ValarrayFloatAbsRejectsSourceSpelledBuiltinRejected', 'TranslateTest.CoreV2ValarrayBinaryCompoundRejectsASavedExpressionRejected', 'TranslateTest.CoreV2ValarrayBinaryCompoundRejectsSourceSpelledOperandStorageRejected']
+        extractor = module('extract_valarray_composed_expressions_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_composed_expressions_maintained, selected)
+        self.assertEqual(report['selected_count'], 18)
+        self.assertEqual(report['original_test_names'], 10116)
 
 
 if __name__ == '__main__':
