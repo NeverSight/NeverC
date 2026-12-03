@@ -32779,8 +32779,18 @@ class FunctionLowering {
     };
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
-    const auto *Binary = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
-    const auto Root = captureValarrayOperands(Proof, Binary, Inputs, L);
+    const auto *Rhs = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const bool Unary = Rhs->getNumArgs() == 1;
+    size_t Root = 0;
+    if (Unary) {
+      const auto *Input = Rhs->getArg(0);
+      CapturedValarrayOperand Owner;
+      Owner.OwnerElement = valarrayExpressionElement(Input, L);
+      Owner.Address = snapshot(address(lvalue(Input), Input->getType(), L), L);
+      Inputs.push_back(std::move(Owner));
+    } else {
+      Root = captureValarrayOperands(Proof, Rhs, Inputs, L);
+    }
     if (OperatorSyntax) CaptureSelection();
     if (!Indexed && !Proof.Slice) return Expression{};
     prepareValarrayOperandReads(Inputs, L);
@@ -32788,6 +32798,7 @@ class FunctionLowering {
     const auto Kind = Proof.Method->getOverloadedOperator();
     auto Write = [&](Expression Target, Expression Index) {
       auto Value = lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
+      if (Unary) Value = valarrayUnaryValue(std::move(Value), Rhs->getOperator(), L);
       if (Kind == OO_Equal)
         assign(Target, std::move(Value), L);
       else

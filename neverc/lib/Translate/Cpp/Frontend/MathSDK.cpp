@@ -55958,17 +55958,21 @@ std::optional<UtilityValarrayCall> valarraySelectionExpressionAssignment(
   const auto Storage = approvedUtilityValarrayStorage(S, SM, Receiver->getType()->getAsCXXRecordDecl(), Context);
   if (!Storage) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
-  auto Binary = valarrayBinaryResultOperand(S, SM, valarrayObserverTemporary(Input, Context), *Storage, Context);
-  if (!Binary) return std::nullopt;
-  const auto Type = Context.getRecordType(Binary->Proxy);
+  const auto *Expression = dyn_cast_or_null<CXXOperatorCallExpr>(valarrayObserverTemporary(Input, Context));
+  if (!Expression) return std::nullopt;
+  const auto Unary = valarrayUnaryOperand(S, SM, Expression, Context);
+  auto Binary = Unary ? std::nullopt : valarrayBinaryResultOperand(S, SM, Expression, *Storage, Context);
+  if ((!Unary && !Binary) || (Unary && !Context.hasSameType(Unary->Result, Storage->ElementType)))
+    return std::nullopt;
+  const auto Type = Context.getRecordType(Unary ? Unary->Proxy : Binary->Proxy);
   if (!Context.hasSameType(Input->getType(), Type.withConst()) ||
       !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Type.withConst())) ||
       !valarrayCompoundSpecialization(S, SM, Method, Type, Context) ||
       !valarraySourceGraph(S, SM, Method, Context))
     return std::nullopt;
   UtilityValarrayCall Proof{UtilityValarrayScalarOperation::SelectionExpressionAssignment,
-                            Receiver, Method, Offset, Binary->Call->getDirectCallee(),
-                            Binary->Call, Slice, std::move(Binary->NestedOperands)};
+                            Receiver, Method, Offset, Expression->getDirectCallee(), Expression, Slice};
+  if (Binary) Proof.NestedOperands = std::move(Binary->NestedOperands);
   Proof.IndexedOperand = std::move(Indexed);
   Proof.GSlice = GSlice;
   Proof.StoredGSlice = StoredGSlice;
