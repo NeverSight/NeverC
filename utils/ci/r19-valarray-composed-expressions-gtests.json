@@ -1,0 +1,344 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-bool-binary-materialization-promotes-then-converts",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryMaterializationPromotesThenConvertsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f31f40fbfbc2087ed68b6647762724c1befa68c9e5a19783b94cbb6210854908",
+      "original_case_source_sha256": "f31f40fbfbc2087ed68b6647762724c1befa68c9e5a19783b94cbb6210854908",
+      "gtest_body_sha256": "d1ef06cca92cf960c7808a0761dd292166eb957903eafcb42f919784f0f407a3"
+    },
+    {
+      "name": "valarray-bool-binary-assignment-promotes-width-and-keeps-owner-size",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryAssignmentPromotesWidthAndKeepsOwnerSizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "11c191769f86e8a48f3d3c9e67f5b2c5f431a801e21022422199065dbb5862cf",
+      "original_case_source_sha256": "11c191769f86e8a48f3d3c9e67f5b2c5f431a801e21022422199065dbb5862cf",
+      "gtest_body_sha256": "38abc235e769b6a81cee5f3ed9335ef90b99c25fa9436de9955ee62526d44ae9"
+    },
+    {
+      "name": "valarray-bool-owner-combines-independent-int-and-float-predicates",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolOwnerCombinesIndependentIntAndFloatPredicatesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "96e5e029ef33233fb1768b1d1f45c21863d9eb7f02c791586ba6ae5f2f72f308",
+      "original_case_source_sha256": "96e5e029ef33233fb1768b1d1f45c21863d9eb7f02c791586ba6ae5f2f72f308",
+      "gtest_body_sha256": "f34ddeab0ad402ed0892d8967ab13c8de197e4eb0002d84bee5b74912f9e0295"
+    },
+    {
+      "name": "valarray-bool-binary-observers-use-live-boolean-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryObserversUseLiveBooleanStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "655031c00e1da67a9403abf74c6cd3abd01f2d00d93e6206e857df6f8625f7d3",
+      "original_case_source_sha256": "655031c00e1da67a9403abf74c6cd3abd01f2d00d93e6206e857df6f8625f7d3",
+      "gtest_body_sha256": "167a5d842537f21e57c6fdca43f14b7ec234d01ce7f53be2696e1d36820be9eb"
+    },
+    {
+      "name": "valarray-float-abs-materializes-with-binary32-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayFloatAbsMaterializesWithBinary32StorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1cf1ccbc5a8b836aab45f08afc295e7b4435c66cb501c614d526c73240310bad",
+      "original_case_source_sha256": "1cf1ccbc5a8b836aab45f08afc295e7b4435c66cb501c614d526c73240310bad",
+      "gtest_body_sha256": "cc3478c37a7c90f9672e3813a9d91df7c418d1a0f7b5e2d937f1b95b9843aee4"
+    },
+    {
+      "name": "valarray-double-abs-assignment-reads-the-aliased-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDoubleAbsAssignmentReadsTheAliasedStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1a26aad453d60daf835ff1c733081d8418c65d4aa9deba75eaf80526d934bedc",
+      "original_case_source_sha256": "1a26aad453d60daf835ff1c733081d8418c65d4aa9deba75eaf80526d934bedc",
+      "gtest_body_sha256": "846b388a7dd7848f5c74e06892ebd0d0bf0c6d56e9683935cda67edf87257186"
+    },
+    {
+      "name": "valarray-float-abs-index-observes-storage-after-index-evaluation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayFloatAbsIndexObservesStorageAfterIndexEvaluationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5b6b5dc3a2c3466017df9bb2c935eb9eb9be07e44668b0a3200aed405c70485b",
+      "original_case_source_sha256": "5b6b5dc3a2c3466017df9bb2c935eb9eb9be07e44668b0a3200aed405c70485b",
+      "gtest_body_sha256": "4190751c31d2fc8fa4fc5a2a9233f577fcf504ac3cfb870a8e2f77af313bf33e"
+    },
+    {
+      "name": "valarray-double-abs-reduces-a-checked-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDoubleAbsReducesACheckedBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "82bc7aeda9826af8cb472c8e8ff1741a773c5d71e7abbb3e5cb406944d7693c1",
+      "original_case_source_sha256": "82bc7aeda9826af8cb472c8e8ff1741a773c5d71e7abbb3e5cb406944d7693c1",
+      "gtest_body_sha256": "0c10c522e5b8cafc0bd4f71342ec72c559772f3e68b8f9b4cc6be85df7546273"
+    },
+    {
+      "name": "valarray-binary-compound-keeps-an-aliased-scalar-live",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryCompoundKeepsAnAliasedScalarLiveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "936e27afab00b64dc2fcca75bb0116b49ca971f62565b669add229c836c0a94e",
+      "original_case_source_sha256": "936e27afab00b64dc2fcca75bb0116b49ca971f62565b669add229c836c0a94e",
+      "gtest_body_sha256": "ff9d37fe3ab9166749c76228690f98bb49bd9d68d5296346728a1a4c8fd8c6cb"
+    },
+    {
+      "name": "valarray-wide-binary-compound-sequences-native-receiver-and-operands",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideBinaryCompoundSequencesNativeReceiverAndOperandsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e712582666d289892b8f057682bad2e94bf646f21599448c5f678c225bfe70bc",
+      "original_case_source_sha256": "e712582666d289892b8f057682bad2e94bf646f21599448c5f678c225bfe70bc",
+      "gtest_body_sha256": "dc525d989e1d30a3d90e5a4fd3a110fe659a561d45711c27520ebe54f5604b3d"
+    },
+    {
+      "name": "valarray-double-binary-compound-evaluates-a-nested-expression-in-place",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDoubleBinaryCompoundEvaluatesANestedExpressionInPlaceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "aeeece18d16bbff22518167664c80271ff1b9d40398c9de80f14f857fbbf6465",
+      "original_case_source_sha256": "aeeece18d16bbff22518167664c80271ff1b9d40398c9de80f14f857fbbf6465",
+      "gtest_body_sha256": "200a3cf680f57165a240214c7bf46b20e08c72809066590f5e94d06eb8c270c5"
+    },
+    {
+      "name": "valarray-bool-binary-compound-promotes-and-compares-typed-operands",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryCompoundPromotesAndComparesTypedOperandsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ada154a9fee56909cc706ed9fc0c059828140cd6facc4175cefe0b42a3a8fb1c",
+      "original_case_source_sha256": "ada154a9fee56909cc706ed9fc0c059828140cd6facc4175cefe0b42a3a8fb1c",
+      "gtest_body_sha256": "a5fdb4ff0a8bfb0918c8b4edac788a707859e86d15c9838666f6da55c8519700"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-bool-binary-rejects-escaped-mixed-predicates",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryRejectsEscapedMixedPredicatesRejected",
+      "expected": "reject",
+      "source_sha256": "0e0648e563350c118ee566214e50932ee6d8b2fbde647f9f0d8eed19f9b91f3e",
+      "original_case_source_sha256": "0e0648e563350c118ee566214e50932ee6d8b2fbde647f9f0d8eed19f9b91f3e",
+      "gtest_body_sha256": "9e554f70b39ab7d095f4289e429407e7e7ad4b21d34c82bb51a54a6d0c663c57"
+    },
+    {
+      "name": "valarray-bool-binary-rejects-source-spelled-scalar-reference",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryRejectsSourceSpelledScalarReferenceRejected",
+      "expected": "reject",
+      "source_sha256": "be139e8cee65e6a3eeb70135b3aa738096a098abeeb5133377488bb889bf84f7",
+      "original_case_source_sha256": "be139e8cee65e6a3eeb70135b3aa738096a098abeeb5133377488bb889bf84f7",
+      "gtest_body_sha256": "be4eb1c8362e0fdee83ff1b070e1ff87bbb4065c3963b2c0db715c86c1e4f4a6"
+    },
+    {
+      "name": "valarray-float-abs-rejects-a-saved-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayFloatAbsRejectsASavedExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "7db077f4d832304ff2faed95d504c4256944e9574340855ad5d58cfb4d9d8901",
+      "original_case_source_sha256": "7db077f4d832304ff2faed95d504c4256944e9574340855ad5d58cfb4d9d8901",
+      "gtest_body_sha256": "f955b01308e4665950a7e70bf227028f1dc25c976a12c5177e67ac1fd7b2bf6c"
+    },
+    {
+      "name": "valarray-float-abs-rejects-source-spelled-builtin",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayFloatAbsRejectsSourceSpelledBuiltinRejected",
+      "expected": "reject",
+      "source_sha256": "a6ce980b4a1a3721fd70e637f75230b137e53d115f4cde3aeff0e2e29ae0a4cd",
+      "original_case_source_sha256": "a6ce980b4a1a3721fd70e637f75230b137e53d115f4cde3aeff0e2e29ae0a4cd",
+      "gtest_body_sha256": "b5c8695c1389bf8ab3b39c75363fc19199a2c01ca9cc06f152bc46161700adfe"
+    },
+    {
+      "name": "valarray-binary-compound-rejects-a-saved-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryCompoundRejectsASavedExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "f98c0d89856db9e38d751b9de2b8adc43f3222147ea006105504f12df0289162",
+      "original_case_source_sha256": "f98c0d89856db9e38d751b9de2b8adc43f3222147ea006105504f12df0289162",
+      "gtest_body_sha256": "a5e2d560b0dadae6ec9853265fb00aeced38175cac89cf6e6b0ba99229223061"
+    },
+    {
+      "name": "valarray-binary-compound-rejects-source-spelled-operand-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryCompoundRejectsSourceSpelledOperandStorageRejected",
+      "expected": "reject",
+      "source_sha256": "9de2635fee2661c7d8fd584082aa1f28ce849f17e8435ad3e06f043884f071e3",
+      "original_case_source_sha256": "9de2635fee2661c7d8fd584082aa1f28ce849f17e8435ad3e06f043884f071e3",
+      "gtest_body_sha256": "285c177db1b664e995c34a5bd9ff1c7a227adb848ca7c376c0b49bbf42de3d7f"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-bool-binary-materialization-promotes-then-converts",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> left{false, true, false, true};\n  const std::valarray<bool> right{false, false, true, true};\n  const std::valarray<bool> sum = left + right;\n  const std::valarray<bool> difference = left - right;\n  return sum.size() != 4 || sum[0] || !sum[1] || !sum[2] || !sum[3] ||\n         difference[0] || !difference[1] || !difference[2] || difference[3];\n}\n",
+      "source_sha256": "f31f40fbfbc2087ed68b6647762724c1befa68c9e5a19783b94cbb6210854908",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-binary-assignment-promotes-width-and-keeps-owner-size",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> values{false, true, true, false};\n  std::valarray<bool> result;\n  result = (values << true) ^ true;\n  if (result.size() != 4 || !result[0] || result[1] || result[2] || !result[3]) return 1;\n  result = values >> true;\n  return result.sum();\n}\n",
+      "source_sha256": "11c191769f86e8a48f3d3c9e67f5b2c5f431a801e21022422199065dbb5862cf",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-owner-combines-independent-int-and-float-predicates",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> flags{true, true, false, false};\n  const std::valarray<int> numbers{-2, 4, 1, 0};\n  const std::valarray<double> fractions{2.25, 0.5, 0.25, 1.5};\n  const std::valarray<bool> selected = (flags && (numbers >= 0)) || (fractions < 1.0);\n  return selected.size() != 4 || selected[0] || !selected[1] || !selected[2] || selected[3];\n}\n",
+      "source_sha256": "96e5e029ef33233fb1768b1d1f45c21863d9eb7f02c791586ba6ae5f2f72f308",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-binary-observers-use-live-boolean-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> values{false, true, false};\n  const std::valarray<bool> empty;\n  return (values ^ true).size() != 3 || (values ^ true).min() ||\n         !(values ^ true).max() || !(values ^ true).sum() ||\n         (values ^ true)[1] || (false != empty).sum();\n}\n",
+      "source_sha256": "655031c00e1da67a9403abf74c6cd3abd01f2d00d93e6206e857df6f8625f7d3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-binary-rejects-escaped-mixed-predicates",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> flags{true, false};\n  const std::valarray<int> source{-1, 2};\n  const auto saved = flags || (source > 0);\n  const std::valarray<bool> result = saved;\n  return !result[1];\n}\n",
+      "source_sha256": "0e0648e563350c118ee566214e50932ee6d8b2fbde647f9f0d8eed19f9b91f3e",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-bool-binary-rejects-source-spelled-scalar-reference",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __t_ __t_\n#include <valarray>\n#undef __t_\nint main() {\n  const std::valarray<bool> flags{true, false};\n  const std::valarray<bool> result = flags ^ true;\n  return result[0];\n}\n",
+      "source_sha256": "be139e8cee65e6a3eeb70135b3aa738096a098abeeb5133377488bb889bf84f7",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-float-abs-materializes-with-binary32-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> values{-1.25f, 3.75f, -6.125f};\n  const std::valarray<float> result = std::abs(values);\n  const std::valarray<float> empty;\n  const std::valarray<float> empty_result = std::abs(empty);\n  return result.size() != 3 || result[0] != 1.25f || result[1] != 3.75f ||\n         result[2] != 6.125f || empty_result.size() != 0;\n}\n",
+      "source_sha256": "1cf1ccbc5a8b836aab45f08afc295e7b4435c66cb501c614d526c73240310bad",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-double-abs-assignment-reads-the-aliased-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<double> values{0x1.0000000000001p+2, -4.0, 3.0};\n  values = std::abs(values - 4.0);\n  if (values.size() != 3 || values[0] != 0x1.0p-50 ||\n      values[1] != 8.0 || values[2] != 1.0) return 1;\n  const std::valarray<double> other{-2.5, 1.75};\n  values = std::abs(other);\n  return values.size() != 2 || values[0] != 2.5 || values[1] != 1.75;\n}\n",
+      "source_sha256": "1a26aad453d60daf835ff1c733081d8418c65d4aa9deba75eaf80526d934bedc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-float-abs-index-observes-storage-after-index-evaluation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::size_t replace(std::valarray<float>& value, int& calls) {\n  ++calls;\n  value.resize(3, -7.25f);\n  return 2;\n}\nint main() {\n  std::valarray<float> values{-1.25f, 4.5f};\n  int calls = 0;\n  const float element = std::abs(values)[replace(values, calls)];\n  return calls != 1 || element != 7.25f || std::abs(values).size() != 3 ||\n         std::abs(values).min() != 7.25f || std::abs(values).sum() != 21.75f;\n}\n",
+      "source_sha256": "5b6b5dc3a2c3466017df9bb2c935eb9eb9be07e44668b0a3200aed405c70485b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-double-abs-reduces-a-checked-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> lhs{-2.25, 5.5, -1.125};\n  const std::valarray<double> rhs{-1.5, 6.25, 0.125};\n  const std::valarray<double> result = std::abs((lhs - rhs) * 2.0);\n  return result[0] != 1.5 || result[1] != 1.5 || result[2] != 2.5 ||\n         std::abs(lhs - rhs).max() != 1.25 || std::abs(lhs - rhs).sum() != 2.75;\n}\n",
+      "source_sha256": "82bc7aeda9826af8cb472c8e8ff1741a773c5d71e7abbb3e5cb406944d7693c1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-float-abs-rejects-a-saved-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> input{-2.25f, 6.25f};\n  const auto saved = std::abs(input);\n  const std::valarray<float> result = saved;\n  return result[0] != 2.25f;\n}\n",
+      "source_sha256": "7db077f4d832304ff2faed95d504c4256944e9574340855ad5d58cfb4d9d8901",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-float-abs-rejects-source-spelled-builtin",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __builtin_fabsf __builtin_fabsf\n#include <valarray>\n#undef __builtin_fabsf\nint main() {\n  const std::valarray<float> input{-2.25f, 6.25f};\n  const std::valarray<float> result = std::abs(input);\n  return result[0] != 2.25f;\n}\n",
+      "source_sha256": "a6ce980b4a1a3721fd70e637f75230b137e53d115f4cde3aeff0e2e29ae0a4cd",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-binary-compound-keeps-an-aliased-scalar-live",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> values{1, 2, 3};\n  int* const original = &values[0];\n  std::valarray<int>& result = (values += values + values[0]);\n  return &result != &values || &result[0] != original ||\n         result[0] != 3 || result[1] != 7 || result[2] != 9;\n}\n",
+      "source_sha256": "936e27afab00b64dc2fcca75bb0116b49ca971f62565b669add229c836c0a94e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-binary-compound-sequences-native-receiver-and-operands",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::valarray<std::size_t>& mark(std::valarray<std::size_t>& a, int& order, int token) {\n  order = order * 10 + token;\n  return a;\n}\nint main() {\n  const std::size_t high = std::size_t{1} << 44;\n  std::valarray<std::size_t> target{high, 7};\n  std::valarray<std::size_t> input{1, 3};\n  int order = 0;\n  mark(target, order, 1) ^= high + mark(input, order, 2);\n  if (order != 21 || target[0] != 1 || target[1] != (high + 4)) return 1;\n  order = 0;\n  mark(target, order, 1).operator^=(high + mark(input, order, 2));\n  return order != 12 || target[0] != high || target[1] != 7;\n}\n",
+      "source_sha256": "e712582666d289892b8f057682bad2e94bf646f21599448c5f678c225bfe70bc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-double-binary-compound-evaluates-a-nested-expression-in-place",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<double> values{0x1.0000000000001p+0, 2.25, -3.0};\n  const std::valarray<double> scale{1.0, 3.25, -2.0};\n  double* const first = &values[0];\n  values += (scale - 1.0) * 2.0;\n  return values.size() != 3 || &values[0] != first ||\n         values[0] != 0x1.0000000000001p+0 || values[1] != 6.75 || values[2] != -9.0;\n}\n",
+      "source_sha256": "aeeece18d16bbff22518167664c80271ff1b9d40398c9de80f14f857fbbf6465",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-binary-compound-promotes-and-compares-typed-operands",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<bool> values{false, false, true};\n  const std::valarray<int> input{-1, 2, -3};\n  const std::valarray<bool> mask{false, true, true};\n  values ^= (input >= 0) || mask;\n  if (values[0] || !values[1] || values[2]) return 1;\n  values += values ^ true;\n  return !values[0] || !values[1] || !values[2];\n}\n",
+      "source_sha256": "ada154a9fee56909cc706ed9fc0c059828140cd6facc4175cefe0b42a3a8fb1c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-compound-rejects-a-saved-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> value{1, 2};\n  const auto saved = value + 3;\n  value += saved;\n  return value[0] != 5;\n}\n",
+      "source_sha256": "f98c0d89856db9e38d751b9de2b8adc43f3222147ea006105504f12df0289162",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-binary-compound-rejects-source-spelled-operand-storage",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __a0_ __a0_\n#include <valarray>\n#undef __a0_\nint main() {\n  std::valarray<int> value{1, 2};\n  value += value + 3;\n  return value[0] != 5;\n}\n",
+      "source_sha256": "9de2635fee2661c7d8fd584082aa1f28ce849f17e8435ad3e06f043884f071e3",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayBoolBinaryMaterializationPromotesThenConvertsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolBinaryAssignmentPromotesWidthAndKeepsOwnerSizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolOwnerCombinesIndependentIntAndFloatPredicatesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolBinaryObserversUseLiveBooleanStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayFloatAbsMaterializesWithBinary32StorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDoubleAbsAssignmentReadsTheAliasedStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayFloatAbsIndexObservesStorageAfterIndexEvaluationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDoubleAbsReducesACheckedBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryCompoundKeepsAnAliasedScalarLiveRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideBinaryCompoundSequencesNativeReceiverAndOperandsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDoubleBinaryCompoundEvaluatesANestedExpressionInPlaceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolBinaryCompoundPromotesAndComparesTypedOperandsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolBinaryRejectsEscapedMixedPredicatesRejected",
+    "TranslateTest.CoreV2ValarrayBoolBinaryRejectsSourceSpelledScalarReferenceRejected",
+    "TranslateTest.CoreV2ValarrayFloatAbsRejectsASavedExpressionRejected",
+    "TranslateTest.CoreV2ValarrayFloatAbsRejectsSourceSpelledBuiltinRejected",
+    "TranslateTest.CoreV2ValarrayBinaryCompoundRejectsASavedExpressionRejected",
+    "TranslateTest.CoreV2ValarrayBinaryCompoundRejectsSourceSpelledOperandStorageRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10116,
+  "current_python_registry_tests": 476,
+  "registered_source_sha256": "7dfa9a84008b2d526ae7d4c07214668e862c1e4eace576db2649ea8c833dec31",
+  "maintained_original_sha256": "5302bbe7aadacdc270be42a3d449fc77fa26065b2a78ac1ab77a2ff7afb3e73e",
+  "previous_registered_source_sha256": "849f3a5e1d647a6d869151b8b159fa938a4ddffa9261bd49c4f159143fea9193",
+  "restorer_sha256": "af9fd7d9e39e34d524f0a0eeb1e47e178bbd20defea838ac4e747e7250c5c54f",
+  "extractor_sha256": "bd2b6ffa3bfb29a6fe14ab88e357b71ea074d921776bb745739d95b67629237b",
+  "source_proof_sha256": "4fa183e1e7889333b99c23b3388ec36479dd84d2aeba69244294ab0de8fcb7f0",
+  "original750_proof_sha256": "147e99a7d9a8a93763f0eeb6df69bccfb30cb72d497ead0046fc2114bcef1cff",
+  "native_reference_proofs": {
+    "valarray-composed-expressions": "9e903809341bd456d7ae294494f6a75330ffe8a544b5b039ef12125eafe9f851"
+  },
+  "native_reference_sources": {
+    "valarray-bool-binary-materialization-promotes-then-converts": "f31f40fbfbc2087ed68b6647762724c1befa68c9e5a19783b94cbb6210854908",
+    "valarray-bool-binary-assignment-promotes-width-and-keeps-owner-size": "11c191769f86e8a48f3d3c9e67f5b2c5f431a801e21022422199065dbb5862cf",
+    "valarray-bool-owner-combines-independent-int-and-float-predicates": "96e5e029ef33233fb1768b1d1f45c21863d9eb7f02c791586ba6ae5f2f72f308",
+    "valarray-bool-binary-observers-use-live-boolean-storage": "655031c00e1da67a9403abf74c6cd3abd01f2d00d93e6206e857df6f8625f7d3",
+    "valarray-float-abs-materializes-with-binary32-storage": "1cf1ccbc5a8b836aab45f08afc295e7b4435c66cb501c614d526c73240310bad",
+    "valarray-double-abs-assignment-reads-the-aliased-storage": "1a26aad453d60daf835ff1c733081d8418c65d4aa9deba75eaf80526d934bedc",
+    "valarray-float-abs-index-observes-storage-after-index-evaluation": "5b6b5dc3a2c3466017df9bb2c935eb9eb9be07e44668b0a3200aed405c70485b",
+    "valarray-double-abs-reduces-a-checked-binary-expression": "82bc7aeda9826af8cb472c8e8ff1741a773c5d71e7abbb3e5cb406944d7693c1",
+    "valarray-binary-compound-keeps-an-aliased-scalar-live": "936e27afab00b64dc2fcca75bb0116b49ca971f62565b669add229c836c0a94e",
+    "valarray-wide-binary-compound-sequences-native-receiver-and-operands": "e712582666d289892b8f057682bad2e94bf646f21599448c5f678c225bfe70bc",
+    "valarray-double-binary-compound-evaluates-a-nested-expression-in-place": "aeeece18d16bbff22518167664c80271ff1b9d40398c9de80f14f857fbbf6465",
+    "valarray-bool-binary-compound-promotes-and-compares-typed-operands": "ada154a9fee56909cc706ed9fc0c059828140cd6facc4175cefe0b42a3a8fb1c"
+  },
+  "native_reference_authentication_sha256": "5b3fd684de4c76c1f446a36da4eec8588825558f0e3bc861f473c73407cc7038"
+}

@@ -18957,3 +18957,11 @@ Immediate slice selections over bool and size_t valarrays can initialize indepen
 ## Typed valarray storage and expressions
 
 Binary32 and binary64 valarrays support the checked scalar storage operations. Typed shift, circular shift, and apply retain the element type. Immediate binary expressions use the original floating-point or size_t operands.
+
+## Valarray expressions and generalized slices
+
+Checked unary valarray expressions support materialization, assignment, subscript, size, and reductions. Element evaluation retains the selected scalar result type. Boolean expressions preserve promotions and can combine independently typed predicates. Floating absolute value preserves the IEEE magnitude representation. Compound assignments read the checked immediate expression at each destination element.
+
+Checked temporary `std::slice` observers expose start, size, and stride. A default `std::gslice` reports empty extents. Immediate const selections can materialize empty owners and evaluate size, sum, minimum, and maximum.
+
+Checked generalized slices accept empty and counted dimension owners. Shaped selections expose start, size, and stride and can gather from const valarray owners. Checked selections support filling, assignment, reductions, and valarray initialization.

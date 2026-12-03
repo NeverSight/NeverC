@@ -1422,3 +1422,7 @@ The cumulative and original regressions passed 12,804 and 750 source requests ac
 ## R19 Typed valarray storage and expressions
 
 The cumulative and original regressions passed 13,164 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,298 tests with 1,621 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Valarray expressions and generalized slices
+
+The cumulative and original regressions passed 13,812 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,406 tests with 1,693 generated C23 programs matching native C++ at each of O0 and O2.
