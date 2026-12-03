@@ -18969,3 +18969,7 @@ Checked generalized slices accept empty and counted dimension owners. Shaped sel
 ## Named valarray selectors and proxy assignments
 
 Named slice and generalized slice descriptors preserve their checked fields and ownership. Immediate strided, indirect and shared-mask proxies support copy assignment.
+
+## Explicit valarray proxy assignments
+
+Immediate slice, mask and indirect proxies support explicit assignment calls. The selected destination is captured before the argument of an explicit member call.

@@ -1430,3 +1430,7 @@ The cumulative and original regressions passed 13,812 and 750 source requests ac
 ## R19 Named valarray selectors and proxy assignments
 
 The cumulative and original regressions passed 14,160 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,464 tests with 1,739 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Explicit valarray proxy assignments
+
+The cumulative and original regressions passed 14,196 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,470 tests with 1,743 generated C23 programs matching native C++ at each of O0 and O2.

@@ -5288,6 +5288,26 @@ def restore_valarray_named_selectors_and_proxies_history(source, additions):
     return restored
 
 
+R19_VALARRAY_EXPLICIT_PROXY_WRITE_REGISTERED_SHA256 = 'd9e384af93395dfe4d34f0f404830923a4b3a44674ccf6c1ab587479d02ec0e1'
+R19_VALARRAY_EXPLICIT_PROXY_WRITE_MAINTAINED_SHA256 = '12652bc97dddce10b20da731c81c283711cc8841606d844dfcbd6b55f6637feb'
+
+
+def restore_valarray_explicit_proxy_write_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_EXPLICIT_PROXY_WRITE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7184
+    assert sha(source[start:stop]) == 'ab8fe22fed294967f7f7eb6a9b88eb64c5a045e04cd4bc2b831d5f608ba63e7d'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'e9559a86b5a466019198ef523aa33292be0216fd1ecc8d10901bff1867167b8c'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5330,6 +5350,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_EXPLICIT_PROXY_WRITE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_EXPLICIT_PROXY_WRITE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_EXPLICIT_PROXY_WRITE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_NAMED_SLICE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_NAMED_SLICE_REGISTERED_SHA256:
