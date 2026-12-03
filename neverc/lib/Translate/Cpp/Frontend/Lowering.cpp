@@ -32695,7 +32695,11 @@ class FunctionLowering {
       CapturedValarrayOperand Leaf;
       Leaf.Scalar = Input->getType()->isArithmeticType();
       if (!Leaf.Scalar) Leaf.OwnerElement = valarrayExpressionElement(Input, L);
-      Leaf.Address = argument(Input, Node->getDirectCallee()->getParamDecl(Index)->getType());
+      // Member operator calls store the receiver as argument zero in the AST.
+      const auto Parameter = isa<CXXMethodDecl>(Node->getDirectCallee())
+          ? A.Context.getLValueReferenceType(Input->getType().withConst())
+          : Node->getDirectCallee()->getParamDecl(Index)->getType();
+      Leaf.Address = argument(Input, Parameter);
       Operands.push_back(std::move(Leaf));
       return Operands.size() - 1;
     };
@@ -32725,8 +32729,11 @@ class FunctionLowering {
     if (!Part.Call)
       return dereference(binary("+", Part.Data, Index, *Part.Data.getString("type"), L), L);
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
-    if (Part.Call->getNumArgs() == 1)
+    if (Part.Call->getNumArgs() == 1) {
+      if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Part.Call))
+        return valarrayUnaryValue(std::move(First), Operator->getOperator(), L);
       return valarrayScalarMathElement(std::move(First), Part.Call->getDirectCallee()->getName(), L);
+    }
     auto Second = lowerValarrayOperand(Operands, Part.Right, Index, L);
     return valarrayBinaryValue(Part.Call, std::move(First), std::move(Second), L);
   }
