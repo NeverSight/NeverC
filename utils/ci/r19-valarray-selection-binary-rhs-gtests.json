@@ -194,12 +194,28 @@
     "TranslateTest.CoreV2ValarrayIndexedExpressionWriteRejectsAStoredProxyRejected",
     "TranslateTest.CoreV2ValarrayGsliceExpressionWriteRejectsAStoredInputRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10268,
   "current_python_registry_tests": 488,
   "registered_source_sha256": "e21f10eefdc8878882bc5756ba819e34ce9b50cc241bb13f4fb4762f91715f3c",
   "maintained_original_sha256": "575f9407ff40f669e4a93802fa3e8ff11d94723cecb30f5c916598a5ff817919",
   "previous_registered_source_sha256": "d9e384af93395dfe4d34f0f404830923a4b3a44674ccf6c1ab587479d02ec0e1",
   "restorer_sha256": "c23c5d6907d0289fc3416a5865beaa917d471b093d1a0eb8a4ad1b3ec9aabfb9",
-  "extractor_sha256": "2d6143544e24972cb3fa7423686583fc350beabb4013164b44a4ea75944bc505"
+  "extractor_sha256": "2d6143544e24972cb3fa7423686583fc350beabb4013164b44a4ea75944bc505",
+  "source_proof_sha256": "47ee3a0ff38863d03b5674ee5e4261c415e2aa28c24df0d8b14caa2525761e9f",
+  "original750_proof_sha256": "78e65d60af51b2f6951427c03035ee449441516b136baa72a0325b4ebccda902",
+  "native_reference_proofs": {
+    "valarray-selection-binary-rhs": "363bf1915949a8e352b35fe9de83a52c1ba9b01d1e8917df3ecc91f6b8b37a52"
+  },
+  "native_reference_sources": {
+    "valarray-slice-assigns-an-immediate-wide-expression": "d48079a87a1b165fb89421c6c9d33a8ef6b4d640cf4f349eaac23c72edc06943",
+    "valarray-mask-compounds-an-immediate-expression": "12a8074e49b722abb851ce7128223f6c5724576a207bc72407520390828cadac",
+    "valarray-indirect-expression-assignment-preserves-evaluation-order": "d3e4db1fa46a9958eac33217c7b5be7247314ddbb06e34a5dc223af738d7fbf7",
+    "valarray-slice-writes-an-immediate-floating-expression": "f17481f7d98ca8901184a93b960bbad8ec68ce053a94a499d583ea2da523e788",
+    "valarray-gslice-writes-a-nested-expression-in-index-order": "7b5ccf0e0dedb5d2c6881d9a8dbe808e5b01655d6887b364bb8e3ff6fa1f3be8",
+    "valarray-gslice-compounds-an-expression-in-explicit-call-order": "80f060358e0363a619901e6494db9983540b0e132607cd616deadbcc4eb493b1",
+    "valarray-empty-gslice-evaluates-expression-and-receiver": "ac69ed3d789e4d866462aa2fd10e6ef5150c15d35939e913fdc13b0258c0063d",
+    "valarray-indexed-compound-applies-an-immediate-binary-expression": "b700404805feee0406bd0fcc1316361f88b9b7d7ec96018f32ba51fcf524eccd"
+  },
+  "native_reference_authentication_sha256": "7ae12e5cfd43b211947e57f9a132266285ba924f0ebd1ca709de84174f50a104"
 }
