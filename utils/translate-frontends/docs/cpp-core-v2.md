@@ -18973,3 +18973,7 @@ Named slice and generalized slice descriptors preserve their checked fields and 
 ## Explicit valarray proxy assignments
 
 Immediate slice, mask and indirect proxies support explicit assignment calls. The selected destination is captured before the argument of an explicit member call.
+
+## Binary-expression writes through valarray selections
+
+Checked slice, generalized slice, mask and indirect selections accept immediate binary expressions. The lowering retains operand evaluation order and the target element type.
