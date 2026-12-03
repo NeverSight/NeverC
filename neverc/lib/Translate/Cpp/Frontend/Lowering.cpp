@@ -32990,8 +32990,17 @@ class FunctionLowering {
     auto Start = snapshot(argument(C->getArg(0), Ctor->getParamDecl(0)->getType()), L);
     auto Shape = snapshot(argument(C->getArg(1), Ctor->getParamDecl(1)->getType()), L);
     auto Strides = snapshot(argument(C->getArg(2), Ctor->getParamDecl(2)->getType()), L);
-    transferValarrayStorage(Fields.Shape, dereference(Shape, L), Index, L);
-    transferValarrayStorage(Fields.Strides, dereference(Strides, L), Index, L);
+    auto Initialize = [&](Expression Place, Expression Address, unsigned Parameter) {
+      auto Input = dereference(Address, L);
+      if (Ctor->getParamDecl(Parameter)->getType()->isRValueReferenceType()) {
+        transferValarrayStorage(Place, Input, Index, L);
+      } else {
+        initializeValarrayStorage(Place, Index, L);
+        constructValarrayCopy(Place, Input, Index, L);
+      }
+    };
+    Initialize(Fields.Shape, Shape, 1);
+    Initialize(Fields.Strides, Strides, 2);
     initializeValarrayStorage(Fields.Indices, Index, L);
     buildValarrayGSliceTable(Fields.Indices, Fields.Shape, Fields.Strides, Start, Owner, L);
   }
