@@ -28857,6 +28857,8 @@ public:
     if (Proof.SliceSource)
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
              traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
+    if (!Proof.ElementMath.empty() && !Proof.Function->isOverloadedOperator())
+      return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput));
     return traverseValarrayExpressionInput(Proof);
   }
 
