@@ -4195,7 +4195,7 @@ struct UtilityValarrayCall {
   const clang::CXXConstructExpr *Slice = nullptr;
   std::vector<const clang::CallExpr *> NestedOperands{};
 
-  llvm::StringRef ElementMath{};
+  std::vector<llvm::StringRef> ElementMath{};
   std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 
   const clang::CallExpr *nestedOperand(const clang::Expr *Input) const;

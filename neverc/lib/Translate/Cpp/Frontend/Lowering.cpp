@@ -32114,7 +32114,7 @@ class FunctionLowering {
     return snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
   }
 
-  Expression valarrayMathElement(Expression Input, StringRef Operation, SourceLocation L) {
+  Expression valarrayScalarMathElement(Expression Input, StringRef Operation, SourceLocation L) {
     if (Operation != "abs") {
       const auto Scalar = Input.getString("type")->str();
       const bool Promote = Scalar != "float" && Scalar != "double";
@@ -32149,6 +32149,12 @@ class FunctionLowering {
     jump(Ready, L);
     label(Ready, L);
     return Value;
+  }
+
+  Expression valarrayMathElement(Expression Input, llvm::ArrayRef<StringRef> Operations, SourceLocation L) {
+    for (StringRef Operation : Operations)
+      Input = valarrayScalarMathElement(std::move(Input), Operation, L);
+    return Input;
   }
 
   Expression utilityValarrayExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
