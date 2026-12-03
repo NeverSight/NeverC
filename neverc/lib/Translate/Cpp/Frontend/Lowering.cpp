@@ -32939,9 +32939,6 @@ class FunctionLowering {
     const auto Element = Storage->ElementType;
     const auto Pointer = type(Storage->Begin->getType(), L);
     const auto *Operator = llvm::cast<CallExpr>(Proof.ExpressionInput);
-    const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
-    const bool ScalarFirst = LeftInput->getType()->isArithmeticType();
-    const bool ScalarSecond = RightInput->getType()->isArithmeticType();
     const bool Compound = Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
         (Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment &&
          Proof.Method->getOverloadedOperator() != OO_Equal);
@@ -32981,7 +32978,7 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     };
-    if (Compound || !Proof.NestedOperands.empty()) {
+    if (Compound || Operator->getNumArgs() == 1 || !Proof.NestedOperands.empty()) {
       std::vector<CapturedValarrayOperand> Operands;
       const auto Root = captureValarrayOperands(Proof, Operator, Operands, L);
       if (Assignment && OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
@@ -33003,6 +33000,10 @@ class FunctionLowering {
       };
       return Complete(Count, Fill);
     }
+
+    const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
+    const bool ScalarFirst = LeftInput->getType()->isArithmeticType();
+    const bool ScalarSecond = RightInput->getType()->isArithmeticType();
 
     auto Left = argument(LeftInput, Proof.Function->getParamDecl(0)->getType());
     auto Right = argument(RightInput, Proof.Function->getParamDecl(1)->getType());
