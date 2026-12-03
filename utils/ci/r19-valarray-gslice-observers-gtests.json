@@ -415,12 +415,36 @@
     "TranslateTest.CoreV2ValarrayDefaultGsliceObserverRejectsAnEscapedSelectionRejected",
     "TranslateTest.CoreV2ValarrayDefaultGsliceObserverRejectsSourceSpelledWrapperFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10140,
   "current_python_registry_tests": 478,
   "registered_source_sha256": "fad16d9b77111ad112b5a9468f6cbd959d7708a08391b89e871aa700480aa63f",
   "maintained_original_sha256": "66f58a707909c62cd1b176187ee5e38ff48464ad93468dfc487575dae96ef7e2",
   "previous_registered_source_sha256": "7dfa9a84008b2d526ae7d4c07214668e862c1e4eace576db2649ea8c833dec31",
   "restorer_sha256": "ec05eca3c6524dd8f035e1ccf46320ba9eaab468f26c7fc5ce9dc677e7b7dcca",
-  "extractor_sha256": "a0f22634773cb28d41ff64a58b1cea9a21b4795955941128aef8d3bbff38df1a"
+  "extractor_sha256": "a0f22634773cb28d41ff64a58b1cea9a21b4795955941128aef8d3bbff38df1a",
+  "source_proof_sha256": "ad0745a6171f80b961c08361da0c1fdd8c52c8d14ff26f4ce89ed9870bb1e863",
+  "original750_proof_sha256": "ad3833fbf0e1daf1ed3b994a196e4f2856ac8f20172bcc76450bd628c117ddfa",
+  "native_reference_proofs": {
+    "valarray-gslice-observers": "8d7b47171849815956989ced279db3893e5f84ee5bbd7a7001745ad253af7ede"
+  },
+  "native_reference_sources": {
+    "valarray-slice-temporary-default-observers-are-zero": "e4e5c7148f65c54aefd6c7b6e2b3623ce19aaa3b65ca1bd1d00bf5b9503ac2a8",
+    "valarray-slice-temporary-observers-preserve-64-bit-fields": "631f41e95012c05c7678b1acea6fab3355cd0b74985d149fa8819e619318aad2",
+    "valarray-slice-temporary-observer-evaluates-every-constructor-argument": "aa791990184e9329075613277cc6a2f6c085c95bb4e565771f4d34e2d11d4abf",
+    "valarray-slice-temporary-keeps-zero-and-distinct-field-values": "3a515e6902b9e32862a742433ee0bf4b03e1c34f1649196f4635da97c6fcf603",
+    "valarray-default-gslice-reports-empty-start-and-extents": "961a1e2fbe56c0ca3c2e5285d152bec0bd9841e456bd642e1433b3a534b782ae",
+    "valarray-default-gslice-returns-independent-empty-owners": "6b8e3bd6a123949c3f27b3a58552071931a79a7b28ac568a601c80ee548b2a1e",
+    "valarray-default-gslice-empty-copy-releases-no-allocation": "a6a7e01a6e9d088a5b2c238b37b82af4595cc479fe6071aeebde274556b35f27",
+    "valarray-default-gslice-observers-compose-with-range-and-owner-return": "165b20d5984585096f2eab406656a3c813797dd4446357ef152efd68f5880f63",
+    "valarray-default-gslice-materializes-an-empty-const-integer-owner": "2e59bf6f2fa20d07a351caa1c4757531d6fcca00bdc0b0bc13d42514938bd366",
+    "valarray-default-gslice-materialization-evaluates-the-borrowed-owner": "7931c39eb374744c7596d75a49b0c1e9b60551230925534a77fd15f00b87888b",
+    "valarray-default-gslice-materializes-an-independent-wide-owner": "aa5d3323c5137f51a52a9d3fa0d7f105828c63b36b882d8a286897ddd142565d",
+    "valarray-default-gslice-const-result-allocates-no-element-or-table": "228bcd9b8fb416183bc54e35973b5a778de6bd0b0e9244fbd6550137aee7e723",
+    "valarray-default-gslice-observes-empty-integer-and-boolean-selections": "290aac6d60509fc564963bc0eae933cad3ed8fcfe8944a2db902c9badd5271fc",
+    "valarray-default-gslice-reduction-retains-floating-result-type": "273b288ab7d79729d68074440f9cb6429eb566633273883871f3c95b5441d47a",
+    "valarray-default-gslice-observers-evaluate-the-owner-once": "21e70b4dcf195f4ee3459845a01602277f5f9d6b479489561057cc8164e98e80",
+    "valarray-default-gslice-observers-do-not-allocate-an-index-table": "5d711d5a1953e6c1d2f68f660457b84320187409659ff15a23fd2336891f56b1"
+  },
+  "native_reference_authentication_sha256": "9e782709c4bc282830e0cf11f0803958924b5345357bb4bcda873408fda6a709"
 }
