@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_unary_expressions_registered = cls.registered
+        cls.valarray_unary_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_unary_expressions_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_unary_expressions_suffix)
+        cls.valarray_unary_expressions_predecessor = cls.adapter.restore_valarray_unary_expressions_history(
+            cls.registered, cls.valarray_unary_expressions_suffix)
+        cls.registered = cls.valarray_unary_expressions_predecessor
         cls.valarray_typed_expressions_registered = cls.registered
         cls.valarray_typed_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_typed_expressions_maintained = cls.adapter.restore_original_gtests(
@@ -5794,6 +5801,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_typed_expressions_maintained, selected)
         self.assertEqual(report['selected_count'], 24)
         self.assertEqual(report['original_test_names'], 10086)
+
+
+    def test_valarray_unary_expressions_preserves_previous_source(self):
+        self.assertEqual(self.valarray_unary_expressions_maintained + self.valarray_unary_expressions_suffix,
+                         self.valarray_unary_expressions_registered)
+        self.assertEqual(self.adapter.restore_valarray_unary_expressions_history(
+            self.valarray_unary_expressions_registered, self.valarray_unary_expressions_suffix),
+            self.valarray_unary_expressions_predecessor)
+
+    def test_valarray_unary_expressions_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayFloatUnaryValuesPreserveFractionsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideUnaryComplementAssignsAFullWidthOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDoubleNegationUsesFloatingTruthAndBoolOutputRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolUnaryAssignmentRetainsPromotionAndEmptySizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatUnaryObserversFoldTheTransformedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDoubleUnaryIndexReadsTheResizedReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryBooleanObserversPreserveResultTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideUnaryComplementObservesHighBitsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideUnaryRejectsASavedProxyRejected', 'TranslateTest.CoreV2ValarrayFloatingUnaryRejectsLongDoubleStorageRejected', 'TranslateTest.CoreV2ValarrayUnaryObserverRejectsASavedWrapperRejected', 'TranslateTest.CoreV2ValarrayUnaryObserverRejectsSourceSpelledReferenceStorageRejected']
+        extractor = module('extract_valarray_unary_expressions_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_unary_expressions_maintained, selected)
+        self.assertEqual(report['selected_count'], 12)
+        self.assertEqual(report['original_test_names'], 10098)
 
 
 if __name__ == '__main__':
