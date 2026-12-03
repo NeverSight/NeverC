@@ -32690,7 +32690,7 @@ class FunctionLowering {
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
     auto Capture = [&](unsigned Index) {
       const auto *Input = Node->getArg(Index);
-      if (const auto *Child = Proof.nestedOperand(Input))
+      if (const auto *Child = Proof.nestedOperand(Input, A.Context))
         return captureValarrayOperands(Proof, Child, Operands, L);
       CapturedValarrayOperand Leaf;
       Leaf.Scalar = Input->getType()->isArithmeticType();
@@ -32868,7 +32868,7 @@ class FunctionLowering {
     const auto *Rhs = DirectMath || Proof.SliceSource || Proof.IndexedSource || Proof.GSliceSource
         ? nullptr : llvm::cast<CallExpr>(Proof.ExpressionInput);
     std::optional<CapturedValarrayIndexed> SourceIndexed;
-    const bool Unary = Rhs && Rhs->getNumArgs() == 1;
+    const bool Unary = Rhs && Rhs->getNumArgs() == 1 && Proof.NestedOperands.empty();
     size_t Root = 0;
     Expression SourceStart, SourceStride;
     if (Proof.IndexedSource) {

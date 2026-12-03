@@ -4198,7 +4198,7 @@ struct UtilityValarrayCall {
   std::vector<llvm::StringRef> ElementMath{};
   std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 
-  const clang::CallExpr *nestedOperand(const clang::Expr *Input) const;
+  const clang::CallExpr *nestedOperand(const clang::Expr *Input, const clang::ASTContext &Context) const;
   const clang::CXXConstructExpr *GSlice = nullptr;
   const clang::Expr *StoredGSlice = nullptr;
   std::optional<UtilityValarrayGSliceOperand> GSliceSource;
