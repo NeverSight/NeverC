@@ -32700,10 +32700,12 @@ class FunctionLowering {
     CapturedValarrayOperand Part;
     Part.Call = Node;
     Part.Left = Capture(0);
-    Part.Right = Capture(1);
-    // The left scalar wrapper keeps the size at operator evaluation.
-    if (Operands[Part.Left].Scalar)
-      Part.Count = snapshot(valarrayOperandSize(Operands, Part.Right, L), L);
+    if (Node->getNumArgs() == 2) {
+      Part.Right = Capture(1);
+      // The left scalar wrapper keeps the size at operator evaluation.
+      if (Operands[Part.Left].Scalar)
+        Part.Count = snapshot(valarrayOperandSize(Operands, Part.Right, L), L);
+    }
     Operands.push_back(std::move(Part));
     return Operands.size() - 1;
   }
@@ -32721,6 +32723,8 @@ class FunctionLowering {
     if (!Part.Call)
       return dereference(binary("+", Part.Data, Index, *Part.Data.getString("type"), L), L);
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
+    if (Part.Call->getNumArgs() == 1)
+      return valarrayScalarMathElement(std::move(First), Part.Call->getDirectCallee()->getName(), L);
     auto Second = lowerValarrayOperand(Operands, Part.Right, Index, L);
     return valarrayBinaryValue(Part.Call, std::move(First), std::move(Second), L);
   }
