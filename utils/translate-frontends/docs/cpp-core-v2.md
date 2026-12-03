@@ -18977,3 +18977,7 @@ Immediate slice, mask and indirect proxies support explicit assignment calls. Th
 ## Binary-expression writes through valarray selections
 
 Checked slice, generalized slice, mask and indirect selections accept immediate binary expressions. The lowering retains operand evaluation order and the target element type.
+
+## Unary writes and const slice compound assignments
+
+Checked selection proxies accept immediate unary expressions. Owning valarrays support compound assignment from immediate const slices without reallocating their storage.
