@@ -32178,6 +32178,15 @@ class FunctionLowering {
       const auto Pointer = type(A.Context.getPointerType(InputElement), L);
       Count = snapshot(valarraySize(Source, L, Pointer), L);
     }
+    const auto Operation = Proof.Method->getOverloadedOperator();
+    if (Proof.Slice && Operation != OO_Equal) {
+      const auto Pointer = type(A.Context.getPointerType(Element), L);
+      auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
+      auto Read = snapshotValarrayReadPointer(Source, Element, L);
+      Count = snapshot(valarraySize(Place, L, Pointer), L);
+      copyValarraySlice(Output, Read, Count, Start, Stride, Element, L, Operation);
+      return Place;
+    }
     auto Output = prepareValarrayAssignmentOutput(Place, Count, Element, L);
     if (Proof.Slice) {
       auto Read = snapshotValarrayReadPointer(Source, Element, L);
@@ -32244,14 +32253,19 @@ class FunctionLowering {
   }
 
   void copyValarraySlice(Expression Output, Expression Begin, Expression Count,
-                         Expression Start, Expression Stride, QualType Element, SourceLocation L) {
+                         Expression Start, Expression Stride, QualType Element, SourceLocation L, OverloadedOperatorKind Operation = OO_Equal) {
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     const auto Pointer = type(A.Context.getPointerType(Element), L);
     const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
     const auto Step = quantity(1, Difference, L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Input = binary("+", Begin, cast(Index, Difference, L), ReadPointer, L);
-      assign(dereference(Output, L), dereference(Input, L), L);
+      auto Place = dereference(Output, L);
+      auto Value = dereference(Input, L);
+      if (Operation == OO_Equal)
+        assign(Place, std::move(Value), L);
+      else
+        assignValarrayCompound(Place, std::move(Value), Operation, Element, L);
       assign(Output, binary("+", Output, Step, Pointer, L), L);
     }, L);
   }
@@ -32779,8 +32793,18 @@ class FunctionLowering {
     };
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
-    const auto *Binary = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
-    const auto Root = captureValarrayOperands(Proof, Binary, Inputs, L);
+    const auto *Rhs = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const bool Unary = Rhs->getNumArgs() == 1;
+    size_t Root = 0;
+    if (Unary) {
+      const auto *Input = Rhs->getArg(0);
+      CapturedValarrayOperand Owner;
+      Owner.OwnerElement = valarrayExpressionElement(Input, L);
+      Owner.Address = snapshot(address(lvalue(Input), Input->getType(), L), L);
+      Inputs.push_back(std::move(Owner));
+    } else {
+      Root = captureValarrayOperands(Proof, Rhs, Inputs, L);
+    }
     if (OperatorSyntax) CaptureSelection();
     if (!Indexed && !Proof.Slice) return Expression{};
     prepareValarrayOperandReads(Inputs, L);
@@ -32788,6 +32812,7 @@ class FunctionLowering {
     const auto Kind = Proof.Method->getOverloadedOperator();
     auto Write = [&](Expression Target, Expression Index) {
       auto Value = lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
+      if (Unary) Value = valarrayUnaryValue(std::move(Value), Rhs->getOperator(), L);
       if (Kind == OO_Equal)
         assign(Target, std::move(Value), L);
       else

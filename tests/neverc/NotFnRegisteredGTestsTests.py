@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_unary_and_const_slice_compound_registered = cls.registered
+        cls.valarray_unary_and_const_slice_compound_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_unary_and_const_slice_compound_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_unary_and_const_slice_compound_suffix)
+        cls.valarray_unary_and_const_slice_compound_predecessor = cls.adapter.restore_valarray_unary_and_const_slice_compound_history(
+            cls.registered, cls.valarray_unary_and_const_slice_compound_suffix)
+        cls.registered = cls.valarray_unary_and_const_slice_compound_predecessor
         cls.valarray_selection_binary_rhs_registered = cls.registered
         cls.valarray_selection_binary_rhs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_selection_binary_rhs_maintained = cls.adapter.restore_original_gtests(
@@ -5970,6 +5977,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_selection_binary_rhs_maintained, selected)
         self.assertEqual(report['selected_count'], 11)
         self.assertEqual(report['original_test_names'], 10268)
+
+
+    def test_valarray_unary_and_const_slice_compound_preserves_previous_source(self):
+        self.assertEqual(self.valarray_unary_and_const_slice_compound_maintained + self.valarray_unary_and_const_slice_compound_suffix,
+                         self.valarray_unary_and_const_slice_compound_registered)
+        self.assertEqual(self.adapter.restore_valarray_unary_and_const_slice_compound_history(
+            self.valarray_unary_and_const_slice_compound_registered, self.valarray_unary_and_const_slice_compound_suffix),
+            self.valarray_unary_and_const_slice_compound_predecessor)
+
+    def test_valarray_unary_and_const_slice_compound_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySliceAssignsAnImmediateUnaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundUsesAnImmediateUnaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideIndirectAssignmentPreservesUnaryComplementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskAssignmentUsesTheBooleanResultOfFloatingNotRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitGsliceUnaryCompoundEvaluatesTheReceiverFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptyGsliceEvaluatesTheUnaryOperandBeforeTheReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerCompoundsAnImmediateConstSliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideSliceCompoundKeepsTheOwnerAddressRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerCompoundReadsALiveAliasedSliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceCompoundPreservesExplicitCallOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryProxyAssignmentRejectsASavedExpressionRejected', 'TranslateTest.CoreV2ValarrayUnaryProxyAssignmentRejectsSourceSpelledUnaryStorageRejected', 'TranslateTest.CoreV2ValarrayOwnerCompoundRejectsAStoredConstSliceRejected']
+        extractor = module('extract_valarray_unary_and_const_slice_compound_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_unary_and_const_slice_compound_maintained, selected)
+        self.assertEqual(report['selected_count'], 13)
+        self.assertEqual(report['original_test_names'], 10278)
 
 
 if __name__ == '__main__':

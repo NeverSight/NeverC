@@ -5540,6 +5540,26 @@ def restore_valarray_selection_binary_rhs_history(source, additions):
     return restored
 
 
+R19_VALARRAY_UNARY_AND_CONST_SLICE_COMPOUND_REGISTERED_SHA256 = '3b4f37809d6219641d60768580e9ccfd718ea3ae8e8fd4e785f11261c44c65de'
+R19_VALARRAY_UNARY_AND_CONST_SLICE_COMPOUND_MAINTAINED_SHA256 = '9f6c1b76491e9367a7bd7d4ad955448be6b31f08dcf655dd15211682462284fb'
+
+
+def restore_valarray_unary_and_const_slice_compound_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_UNARY_AND_CONST_SLICE_COMPOUND_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 14836
+    assert sha(source[start:stop]) == 'b5192bf8124ee672636cc759c23db0643dbfad29d74b41faa4f1ad0eb6c096ec'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'// The accepted selection case replaces CoreV2ValarraySliceAssignArrayRejectsUnmaterializedExpressionRejected.', b'TEST_F(TranslateTest, CoreV2ValarraySliceAssignArrayRejectsUnmaterializedExpressionRejected) {\n  const auto Source = tmpFile("valarray-slice-assign-array-rejects-unmaterialized-expression.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  std::valarray<int> values{2, 5, 11};\n  const std::valarray<int> source{13, 17};\n  values[std::slice(0, 2, 1)] = -source;\n  return values[0];\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarraySliceCompoundArrayRejectsLazyOperandRejected.', b'TEST_F(TranslateTest, CoreV2ValarraySliceCompoundArrayRejectsLazyOperandRejected) {\n  const auto Source = tmpFile("valarray-slice-compound-array-rejects-lazy-operand.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  std::valarray<int> values{2, 5, 11};\n  const std::valarray<int> source{13, 17};\n  values[std::slice(0, 2, 1)] += -source;\n  return values[0];\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarrayArrayCompoundAssignRejectsLazySliceExpressionRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayArrayCompoundAssignRejectsLazySliceExpressionRejected) {\n  const auto Source = tmpFile("valarray-array-compound-assign-rejects-lazy-slice-expression.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  std::valarray<int> left{3, 7};\n  const std::valarray<int> right{2, 5, 11};\n  left += right[std::slice(0, 2, 1)];\n  return left[0];\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'e21f10eefdc8878882bc5756ba819e34ce9b50cc241bb13f4fb4762f91715f3c'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5582,6 +5602,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_UNARY_AND_CONST_SLICE_COMPOUND_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_UNARY_AND_CONST_SLICE_COMPOUND_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_UNARY_AND_CONST_SLICE_COMPOUND_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_SELECTION_BINARY_RHS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_SELECTION_BINARY_RHS_REGISTERED_SHA256:
