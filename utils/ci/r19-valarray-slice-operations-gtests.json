@@ -1,0 +1,344 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-int-const-slice-observes-strided-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntConstSliceObservesStridedElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8feeb0fcbafa45b1d3e9ba6db222e55ebbf5462a6769227a47248343631ef19b",
+      "original_case_source_sha256": "8feeb0fcbafa45b1d3e9ba6db222e55ebbf5462a6769227a47248343631ef19b",
+      "gtest_body_sha256": "8f51157f4b7e3f0ef84cc9ab5b1b349410759d123457ce107f5b02e244046d68"
+    },
+    {
+      "name": "valarray-wide-const-slice-observes-dynamic-count-and-zero-stride",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideConstSliceObservesDynamicCountAndZeroStrideRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "73be9d67c54e52c0000b1903788ddc80df9cc5bb39ed9f15e14c352f2140f3c8",
+      "original_case_source_sha256": "73be9d67c54e52c0000b1903788ddc80df9cc5bb39ed9f15e14c352f2140f3c8",
+      "gtest_body_sha256": "f2083be546f102faa7a3e912c7dfbcb2de1c9dfb4a11475ea4e2289028b15ba1"
+    },
+    {
+      "name": "valarray-bool-const-slice-observers-reduce-and-handle-empty-input",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolConstSliceObserversReduceAndHandleEmptyInputRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "13b29bb112fa12ab6a6c617d71089d18e3a8ced70757d20e2c599a1dcb56b13d",
+      "original_case_source_sha256": "13b29bb112fa12ab6a6c617d71089d18e3a8ced70757d20e2c599a1dcb56b13d",
+      "gtest_body_sha256": "23d0ee9f23e3cdcc9310e704205a6637584e9d5f38fef5ce416debcc2e4ab40c"
+    },
+    {
+      "name": "valarray-const-slice-index-reads-the-live-owner-after-index-evaluation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayConstSliceIndexReadsTheLiveOwnerAfterIndexEvaluationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6d48f35858e4a2b71f2f0227631b64aae9c432c78ded2ba73dc4ff0f1e382b33",
+      "original_case_source_sha256": "6d48f35858e4a2b71f2f0227631b64aae9c432c78ded2ba73dc4ff0f1e382b33",
+      "gtest_body_sha256": "fd8edd660af266c9fdcde6c10b6a8a331951da22f5f90faa424d7b18fd5ea1f7"
+    },
+    {
+      "name": "valarray-bool-mutable-slice-owner-assignment-writes-the-existing-prefix",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolMutableSliceOwnerAssignmentWritesTheExistingPrefixRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "295c42fb37e7c4cc923bb64f9d2c555c0068fc040cbe7dc1fcc00aefe6731b79",
+      "original_case_source_sha256": "295c42fb37e7c4cc923bb64f9d2c555c0068fc040cbe7dc1fcc00aefe6731b79",
+      "gtest_body_sha256": "b7c73d7dc9609a97f53bfa82fbe8c41a843dd1ecb73f8d8d5b922c6e2f29c498"
+    },
+    {
+      "name": "valarray-wide-const-slice-owner-assignment-resizes-without-truncation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideConstSliceOwnerAssignmentResizesWithoutTruncationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1eace0c1d5f7487838d6f16e19eafe75ee320303aa40b04288986d399b01c2db",
+      "original_case_source_sha256": "1eace0c1d5f7487838d6f16e19eafe75ee320303aa40b04288986d399b01c2db",
+      "gtest_body_sha256": "39f931146591799d7751def27ff8c7c12d2b6117b6d349dc71a9cba42a423ed4"
+    },
+    {
+      "name": "valarray-bool-const-slice-owner-assignment-accepts-an-empty-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolConstSliceOwnerAssignmentAcceptsAnEmptySelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c4137ec84b56ebf45d5f0d9e81612caaf6b7c6fda8942cc2a4715b5b4446faa6",
+      "original_case_source_sha256": "c4137ec84b56ebf45d5f0d9e81612caaf6b7c6fda8942cc2a4715b5b4446faa6",
+      "gtest_body_sha256": "f6bc767e568aec7b059d0c6299c63994143b61611cd76dd55ef68e70fbe00433"
+    },
+    {
+      "name": "valarray-wide-slice-owner-assignment-orders-the-source-and-target",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideSliceOwnerAssignmentOrdersTheSourceAndTargetRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c3c7bdeaa9a3efe95385f3f5b6d5746372a5d45e537176bbfa3b3dad7fef91f2",
+      "original_case_source_sha256": "c3c7bdeaa9a3efe95385f3f5b6d5746372a5d45e537176bbfa3b3dad7fef91f2",
+      "gtest_body_sha256": "01aa6e658859e44f42276f4f7ec5ccc02a2cba4b52ee9bfcdd992cc7ff38544f"
+    },
+    {
+      "name": "valarray-wide-slice-compound-preserves-arithmetic-width-and-unselected-values",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideSliceCompoundPreservesArithmeticWidthAndUnselectedValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8b733e09cb45646e285529305f1d09c0eb8cc680e49a478f6b1e86746781efd6",
+      "original_case_source_sha256": "8b733e09cb45646e285529305f1d09c0eb8cc680e49a478f6b1e86746781efd6",
+      "gtest_body_sha256": "8d61c6b15b79b470f873ec253a889d81b8a2425d1d09dcc4f161f8a5fa7d3431"
+    },
+    {
+      "name": "valarray-wide-slice-compound-shifts-retain-the-high-bits",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideSliceCompoundShiftsRetainTheHighBitsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "beb5fcd78c29005512104b0e68c6d5d8347f66a5314524aa018c7f7007d40a69",
+      "original_case_source_sha256": "beb5fcd78c29005512104b0e68c6d5d8347f66a5314524aa018c7f7007d40a69",
+      "gtest_body_sha256": "94ff173e41f89b45d23e9a55b3b5e5eeec325ac1e66af64e784cbbb9113a27ac"
+    },
+    {
+      "name": "valarray-bool-slice-compound-promotes-and-converts-back-to-bool",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolSliceCompoundPromotesAndConvertsBackToBoolRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9fcb9b02f85daf2264dddb6fe12a14d6e1e582afbc4809b51f38cae2cc684451",
+      "original_case_source_sha256": "9fcb9b02f85daf2264dddb6fe12a14d6e1e582afbc4809b51f38cae2cc684451",
+      "gtest_body_sha256": "922172d7d3edd9deff6983bf6cc78206cd0b26f97c118dfca08031daafcd8169"
+    },
+    {
+      "name": "valarray-slice-compound-evaluates-the-right-reference-before-the-receiver",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySliceCompoundEvaluatesTheRightReferenceBeforeTheReceiverRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "929d1a15838e90b018663021c922946668c384c5317c48acb30e04eaac2ee140",
+      "original_case_source_sha256": "929d1a15838e90b018663021c922946668c384c5317c48acb30e04eaac2ee140",
+      "gtest_body_sha256": "eb8694d4d9c2775f9ce5c93f56f84afecbd804f22a4a4473140edc8e15caac2f"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-const-slice-observer-rejects-a-saved-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayConstSliceObserverRejectsASavedProxyRejected",
+      "expected": "reject",
+      "source_sha256": "3fde9a57ad1939bc3164a6220722648d338f7bbc4a39f4ddb253ac45c6c473c3",
+      "original_case_source_sha256": "3fde9a57ad1939bc3164a6220722648d338f7bbc4a39f4ddb253ac45c6c473c3",
+      "gtest_body_sha256": "d78da5c923200cbcfb8762722d46bdb2fcd79538d51ba5eca038f78b27a13c0d"
+    },
+    {
+      "name": "valarray-const-slice-observer-rejects-source-spelled-stride",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayConstSliceObserverRejectsSourceSpelledStrideRejected",
+      "expected": "reject",
+      "source_sha256": "fd6ccbe45552d3ed713237e3c985ef7040ab5af0e85eb29eb4e575d84ee8e924",
+      "original_case_source_sha256": "fd6ccbe45552d3ed713237e3c985ef7040ab5af0e85eb29eb4e575d84ee8e924",
+      "gtest_body_sha256": "d831ffa069589d25f0322f01ddf091a3cfb09004c41c315b6f97533569848c58"
+    },
+    {
+      "name": "valarray-wide-slice-owner-assignment-rejects-a-stored-selector",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideSliceOwnerAssignmentRejectsAStoredSelectorRejected",
+      "expected": "reject",
+      "source_sha256": "78fa01ab9e60f9282a6e70457355c4dd856147ae9783b4194beecca8b2f17b16",
+      "original_case_source_sha256": "78fa01ab9e60f9282a6e70457355c4dd856147ae9783b4194beecca8b2f17b16",
+      "gtest_body_sha256": "3e5b5b610c3f7b93e0d90def813744984981e60a0d183ea5a2a4144312c193d1"
+    },
+    {
+      "name": "valarray-bool-slice-owner-assignment-rejects-source-spelled-proxy-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolSliceOwnerAssignmentRejectsSourceSpelledProxyStorageRejected",
+      "expected": "reject",
+      "source_sha256": "a0e3b33fa4ef28f21151a347ade32b63d6d650466da64894db2fc86f4f7a0121",
+      "original_case_source_sha256": "a0e3b33fa4ef28f21151a347ade32b63d6d650466da64894db2fc86f4f7a0121",
+      "gtest_body_sha256": "e83c299b751e72acfc014c5b3effb0e19b455b64a32c992008fc6d862908af83"
+    },
+    {
+      "name": "valarray-wide-slice-compound-rejects-a-saved-selector",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideSliceCompoundRejectsASavedSelectorRejected",
+      "expected": "reject",
+      "source_sha256": "72bf052793814c7621b9d1066b94ce2bac15dfc3d640a06ab257e773650e19f1",
+      "original_case_source_sha256": "72bf052793814c7621b9d1066b94ce2bac15dfc3d640a06ab257e773650e19f1",
+      "gtest_body_sha256": "3737da0d6670dc794b6e352edd85d64065b51e0b61001bafcd3cf05a475cab83"
+    },
+    {
+      "name": "valarray-bool-slice-compound-rejects-source-spelled-strided-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolSliceCompoundRejectsSourceSpelledStridedStorageRejected",
+      "expected": "reject",
+      "source_sha256": "1073789b3b8dbc5a248d3fdacee82ef82ffe4c53124c4400dcd07d7301d81358",
+      "original_case_source_sha256": "1073789b3b8dbc5a248d3fdacee82ef82ffe4c53124c4400dcd07d7301d81358",
+      "gtest_body_sha256": "58b98c7037ab84fe99143fecd86a6aeb970e41caba3808231eace8173306ab97"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-int-const-slice-observes-strided-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{7, -3, 4, 8, 2, -5};\n  return input[std::slice(1, 3, 2)][1] != 8 ||\n         input[std::slice(1, 3, 2)].size() != 3 ||\n         input[std::slice(1, 3, 2)].sum() != 0 ||\n         input[std::slice(1, 3, 2)].min() != -5 ||\n         input[std::slice(1, 3, 2)].max() != 8;\n}\n",
+      "source_sha256": "8feeb0fcbafa45b1d3e9ba6db222e55ebbf5462a6769227a47248343631ef19b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-const-slice-observes-dynamic-count-and-zero-stride",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint observe(const std::valarray<std::size_t>& input, std::size_t count) {\n  constexpr std::size_t wide = 0x100000009ULL;\n  return input[std::slice(1, count, 0)].operator[](1) != wide ||\n         input[std::slice(1, count, 0)].size() != count ||\n         input[std::slice(1, count, 0)].sum() != count * wide ||\n         input[std::slice(1, count, 0)].min() != wide ||\n         input[std::slice(1, count, 0)].max() != wide;\n}\nint main() {\n  const std::valarray<std::size_t> input{9, 0x100000009ULL, 8};\n  return observe(input, 3);\n}\n",
+      "source_sha256": "73be9d67c54e52c0000b1903788ddc80df9cc5bb39ed9f15e14c352f2140f3c8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-const-slice-observers-reduce-and-handle-empty-input",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input{true, true, false, false, true};\n  return input[std::slice(0, 3, 2)][1] ||\n         !input[std::slice(0, 3, 2)].sum() ||\n         input[std::slice(0, 3, 2)].min() ||\n         !input[std::slice(0, 3, 2)].max() ||\n         input[std::slice(0, 0, 1)].size() != 0 ||\n         input[std::slice(0, 0, 1)].sum() ||\n         input[std::slice(0, 0, 1)].min() ||\n         input[std::slice(0, 0, 1)].max();\n}\n",
+      "source_sha256": "13b29bb112fa12ab6a6c617d71089d18e3a8ced70757d20e2c599a1dcb56b13d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-const-slice-index-reads-the-live-owner-after-index-evaluation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nconst std::valarray<int>& receiver(std::valarray<int>& input, int& order) {\n  order = 10 * order + 1;\n  return input;\n}\nstd::size_t start(int& order) {\n  order = 10 * order + 2;\n  return 1;\n}\nstd::size_t replace(std::valarray<int>& input, int& order) {\n  order = 10 * order + 3;\n  input.resize(6, 0);\n  input[3] = 37;\n  return 1;\n}\nint main() {\n  std::valarray<int> input{1, 2, 3, 4, 5};\n  int order = 0;\n  int selected = receiver(input, order)[std::slice(start(order), 2, 2)][replace(input, order)];\n  return order != 123 || selected != 37 || input.size() != 6;\n}\n",
+      "source_sha256": "6d48f35858e4a2b71f2f0227631b64aae9c432c78ded2ba73dc4ff0f1e382b33",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-const-slice-observer-rejects-a-saved-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{1, 2, 3};\n  auto saved = input[std::slice(0, 2, 1)];\n  return saved.sum() != 3;\n}\n",
+      "source_sha256": "3fde9a57ad1939bc3164a6220722648d338f7bbc4a39f4ddb253ac45c6c473c3",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-const-slice-observer-rejects-source-spelled-stride",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __stride_ __stride_\n#include <valarray>\n#undef __stride_\nint main() {\n  const std::valarray<std::size_t> input{9, 0x100000009ULL};\n  return input[std::slice(1, 1, 1)].max() != 0x100000009ULL;\n}\n",
+      "source_sha256": "fd6ccbe45552d3ed713237e3c985ef7040ab5af0e85eb29eb4e575d84ee8e924",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-bool-mutable-slice-owner-assignment-writes-the-existing-prefix",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<bool> source{false, true, false, true, false};\n  std::valarray<bool> target{false, false, false, true};\n  auto& assigned = (target = source[std::slice(1, 2, 2)]);\n  return &assigned != &target || target.size() != 4 || !target[0] ||\n         !target[1] || target[2] || !target[3];\n}\n",
+      "source_sha256": "295c42fb37e7c4cc923bb64f9d2c555c0068fc040cbe7dc1fcc00aefe6731b79",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-const-slice-owner-assignment-resizes-without-truncation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  constexpr std::size_t wide = 0x100000009ULL;\n  const std::valarray<std::size_t> source{0, wide, 2, wide + 5, 4};\n  std::valarray<std::size_t> target{17};\n  auto& assigned = (target = source[std::slice(1, 2, 2)]);\n  return &assigned != &target || target.size() != 2 ||\n         target[0] != wide || target[1] != wide + 5;\n}\n",
+      "source_sha256": "1eace0c1d5f7487838d6f16e19eafe75ee320303aa40b04288986d399b01c2db",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-const-slice-owner-assignment-accepts-an-empty-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> source{true, false};\n  std::valarray<bool> target{true};\n  auto& assigned = (target = source[std::slice(0, 0, 1)]);\n  return &assigned != &target || target.size() != 0 || !source[0];\n}\n",
+      "source_sha256": "c4137ec84b56ebf45d5f0d9e81612caaf6b7c6fda8942cc2a4715b5b4446faa6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-slice-owner-assignment-orders-the-source-and-target",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::valarray<std::size_t>& mark(std::valarray<std::size_t>& owner,\n                                  int& order, int digit) {\n  order = order * 10 + digit;\n  return owner;\n}\nint main() {\n  constexpr std::size_t wide = 0x100000009ULL;\n  std::valarray<std::size_t> source{wide, 1, wide + 7};\n  std::valarray<std::size_t> target{0, 0, 4};\n  int order = 0;\n  mark(target, order, 2) = mark(source, order, 1)[std::slice(0, 2, 2)];\n  if (order != 12 || target[0] != wide || target[1] != wide + 7 || target[2] != 4)\n    return 1;\n  order = 0;\n  mark(target, order, 2).operator=(mark(source, order, 1)[std::slice(2, 1, 0)]);\n  return order != 21 || target[0] != wide + 7 || target[1] != wide + 7 || target[2] != 4;\n}\n",
+      "source_sha256": "c3c7bdeaa9a3efe95385f3f5b6d5746372a5d45e537176bbfa3b3dad7fef91f2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-slice-owner-assignment-rejects-a-stored-selector",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<std::size_t> source{0x100000009ULL, 2};\n  std::valarray<std::size_t> target{0};\n  const std::slice selected(0, 1, 1);\n  target = source[selected];\n  return target[0] != 0x100000009ULL;\n}\n",
+      "source_sha256": "78fa01ab9e60f9282a6e70457355c4dd856147ae9783b4194beecca8b2f17b16",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-bool-slice-owner-assignment-rejects-source-spelled-proxy-storage",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __vp_ __vp_\n#include <valarray>\n#undef __vp_\nint main() {\n  std::valarray<bool> source{true, false};\n  std::valarray<bool> target{false};\n  target = source[std::slice(0, 1, 1)];\n  return !target[0];\n}\n",
+      "source_sha256": "a0e3b33fa4ef28f21151a347ade32b63d6d650466da64894db2fc86f4f7a0121",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-wide-slice-compound-preserves-arithmetic-width-and-unselected-values",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  constexpr std::size_t wide = 0x100000009ULL;\n  std::valarray<std::size_t> target{wide, 4, wide + 2, 8};\n  const std::valarray<std::size_t> add{wide + 1, wide + 3};\n  const std::valarray<std::size_t> multiply{2, 3};\n  target[std::slice(0, 2, 2)] += add;\n  target[std::slice(0, 2, 2)] *= multiply;\n  return target[0] != (2 * wide + 1) * 2 || target[1] != 4 ||\n         target[2] != (2 * wide + 5) * 3 || target[3] != 8;\n}\n",
+      "source_sha256": "8b733e09cb45646e285529305f1d09c0eb8cc680e49a478f6b1e86746781efd6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-slice-compound-shifts-retain-the-high-bits",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<std::size_t> target{1, 7, 2, 9};\n  const std::valarray<std::size_t> left{41, 37};\n  const std::valarray<std::size_t> right{3, 5};\n  target[std::slice(0, 2, 2)] <<= left;\n  target[std::slice(0, 2, 2)] >>= right;\n  return target[0] != (1ULL << 38) || target[1] != 7 ||\n         target[2] != (2ULL << 32) || target[3] != 9;\n}\n",
+      "source_sha256": "beb5fcd78c29005512104b0e68c6d5d8347f66a5314524aa018c7f7007d40a69",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-slice-compound-promotes-and-converts-back-to-bool",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<bool> target{false, false, true, true, true};\n  const std::valarray<bool> terms{true, true, false};\n  target[std::slice(0, 3, 2)] -= terms;\n  if (!target[0] || target[1] || target[2] || !target[3] || !target[4])\n    return 1;\n  target[std::slice(0, 3, 2)] ^= terms;\n  return target[0] || target[1] || !target[2] || !target[3] || !target[4];\n}\n",
+      "source_sha256": "9fcb9b02f85daf2264dddb6fe12a14d6e1e582afbc4809b51f38cae2cc684451",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-slice-compound-evaluates-the-right-reference-before-the-receiver",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nconst std::valarray<std::size_t>& right(\n    const std::valarray<std::size_t>& input, int& order) {\n  order = 10 * order + 1;\n  return input;\n}\nstd::valarray<std::size_t>& left(std::valarray<std::size_t>& output,\n                                std::valarray<std::size_t>& input, int& order) {\n  order = 10 * order + 2;\n  input[0] = 0x100000009ULL;\n  return output;\n}\nint main() {\n  std::valarray<std::size_t> input{1, 2};\n  std::valarray<std::size_t> output{4, 5, 6};\n  int order = 0;\n  left(output, input, order)[std::slice(0, 2, 2)] += right(input, order);\n  return order != 12 || output[0] != 0x10000000dULL || output[1] != 5 || output[2] != 8;\n}\n",
+      "source_sha256": "929d1a15838e90b018663021c922946668c384c5317c48acb30e04eaac2ee140",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-slice-compound-rejects-a-saved-selector",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<std::size_t> target{4, 5};\n  const std::valarray<std::size_t> input{1};\n  const std::slice selection(0, 1, 1);\n  target[selection] += input;\n  return target[0] != 5;\n}\n",
+      "source_sha256": "72bf052793814c7621b9d1066b94ce2bac15dfc3d640a06ab257e773650e19f1",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-bool-slice-compound-rejects-source-spelled-strided-storage",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __stride_ __stride_\n#include <valarray>\n#undef __stride_\nint main() {\n  std::valarray<bool> target{false, false};\n  const std::valarray<bool> input{true};\n  target[std::slice(0, 1, 1)] ^= input;\n  return !target[0];\n}\n",
+      "source_sha256": "1073789b3b8dbc5a248d3fdacee82ef82ffe4c53124c4400dcd07d7301d81358",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayIntConstSliceObservesStridedElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideConstSliceObservesDynamicCountAndZeroStrideRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolConstSliceObserversReduceAndHandleEmptyInputRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayConstSliceIndexReadsTheLiveOwnerAfterIndexEvaluationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolMutableSliceOwnerAssignmentWritesTheExistingPrefixRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideConstSliceOwnerAssignmentResizesWithoutTruncationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolConstSliceOwnerAssignmentAcceptsAnEmptySelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideSliceOwnerAssignmentOrdersTheSourceAndTargetRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideSliceCompoundPreservesArithmeticWidthAndUnselectedValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideSliceCompoundShiftsRetainTheHighBitsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolSliceCompoundPromotesAndConvertsBackToBoolRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySliceCompoundEvaluatesTheRightReferenceBeforeTheReceiverRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayConstSliceObserverRejectsASavedProxyRejected",
+    "TranslateTest.CoreV2ValarrayConstSliceObserverRejectsSourceSpelledStrideRejected",
+    "TranslateTest.CoreV2ValarrayWideSliceOwnerAssignmentRejectsAStoredSelectorRejected",
+    "TranslateTest.CoreV2ValarrayBoolSliceOwnerAssignmentRejectsSourceSpelledProxyStorageRejected",
+    "TranslateTest.CoreV2ValarrayWideSliceCompoundRejectsASavedSelectorRejected",
+    "TranslateTest.CoreV2ValarrayBoolSliceCompoundRejectsSourceSpelledStridedStorageRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10044,
+  "current_python_registry_tests": 468,
+  "registered_source_sha256": "410965f57a1ba91a7d03c7e686d3a8b4ef72ff75f7d83e9f0cb6edc0d8753b24",
+  "maintained_original_sha256": "e461e6e39bf713a8e21ee7045f72e3295d316f463fe8c022c20de4323c08aa7b",
+  "previous_registered_source_sha256": "04c0b8efdf7969ee0c9be8629c4da849ce7ec353e51c0db0242a0e11f5a679ba",
+  "restorer_sha256": "c9bc1967e592b04c46145e979ad00598bd7cdab073d5a95d745c263ca95aa897",
+  "extractor_sha256": "190038b4a2f7133f2b8a30bece7b4c662d10eb7759b03ef69593c6dcb74e700b",
+  "source_proof_sha256": "d337b9e1d3e5395fd75b4ba90a62524d76e455aaf0a650265263f9e8ede3246c",
+  "original750_proof_sha256": "48464c592750482e08642f365ba28e3aaa4811e4c1fd9998f816b4233c62fbe6",
+  "native_reference_proofs": {
+    "valarray-slice-operations": "605f7d1e1b24b77d5c7ebe949dc5f8709b2c623f89f5e4af2690ef7e324b5e53"
+  },
+  "native_reference_sources": {
+    "valarray-int-const-slice-observes-strided-elements": "8feeb0fcbafa45b1d3e9ba6db222e55ebbf5462a6769227a47248343631ef19b",
+    "valarray-wide-const-slice-observes-dynamic-count-and-zero-stride": "73be9d67c54e52c0000b1903788ddc80df9cc5bb39ed9f15e14c352f2140f3c8",
+    "valarray-bool-const-slice-observers-reduce-and-handle-empty-input": "13b29bb112fa12ab6a6c617d71089d18e3a8ced70757d20e2c599a1dcb56b13d",
+    "valarray-const-slice-index-reads-the-live-owner-after-index-evaluation": "6d48f35858e4a2b71f2f0227631b64aae9c432c78ded2ba73dc4ff0f1e382b33",
+    "valarray-bool-mutable-slice-owner-assignment-writes-the-existing-prefix": "295c42fb37e7c4cc923bb64f9d2c555c0068fc040cbe7dc1fcc00aefe6731b79",
+    "valarray-wide-const-slice-owner-assignment-resizes-without-truncation": "1eace0c1d5f7487838d6f16e19eafe75ee320303aa40b04288986d399b01c2db",
+    "valarray-bool-const-slice-owner-assignment-accepts-an-empty-selection": "c4137ec84b56ebf45d5f0d9e81612caaf6b7c6fda8942cc2a4715b5b4446faa6",
+    "valarray-wide-slice-owner-assignment-orders-the-source-and-target": "c3c7bdeaa9a3efe95385f3f5b6d5746372a5d45e537176bbfa3b3dad7fef91f2",
+    "valarray-wide-slice-compound-preserves-arithmetic-width-and-unselected-values": "8b733e09cb45646e285529305f1d09c0eb8cc680e49a478f6b1e86746781efd6",
+    "valarray-wide-slice-compound-shifts-retain-the-high-bits": "beb5fcd78c29005512104b0e68c6d5d8347f66a5314524aa018c7f7007d40a69",
+    "valarray-bool-slice-compound-promotes-and-converts-back-to-bool": "9fcb9b02f85daf2264dddb6fe12a14d6e1e582afbc4809b51f38cae2cc684451",
+    "valarray-slice-compound-evaluates-the-right-reference-before-the-receiver": "929d1a15838e90b018663021c922946668c384c5317c48acb30e04eaac2ee140"
+  },
+  "native_reference_authentication_sha256": "60a56a36295fddb5019d748a3dd536b7374ad260b5594fed905daf965b7ef90a"
+}

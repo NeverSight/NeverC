@@ -18953,3 +18953,7 @@ The translator supports 64-bit index owners and immediate integer selections thr
 ## Typed valarray slice construction and writes
 
 Immediate slice selections over bool and size_t valarrays can initialize independent owners. Direct fills and assignments through mutable slices write the selected elements and preserve the remaining values.
+
+## Typed valarray storage and expressions
+
+Binary32 and binary64 valarrays support the checked scalar storage operations. Typed shift, circular shift, and apply retain the element type. Immediate binary expressions use the original floating-point or size_t operands.
