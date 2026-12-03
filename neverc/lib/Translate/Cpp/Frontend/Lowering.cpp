@@ -32385,13 +32385,30 @@ class FunctionLowering {
     }, L);
   }
 
-  void copyValarrayIndexed(Expression Output, const CapturedValarrayIndexed &Selection,
-                           StringRef Pointer, SourceLocation L) {
+  void writeValarrayIndexedElements(Expression Output, const CapturedValarrayIndexed &Selection,
+                                    StringRef Pointer, QualType Element, SourceLocation L,
+                                    OverloadedOperatorKind Operation = OO_Equal) {
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     visitValarrayIndexed(Selection, [&](Expression Value, Expression) {
-      assign(dereference(Output, L), Value, L);
+      auto Place = dereference(Output, L);
+      if (Operation == OO_Equal)
+        assign(Place, std::move(Value), L);
+      else
+        assignValarrayCompound(Place, std::move(Value), Operation, Element, L);
       assign(Output, binary("+", Output, Step, Pointer, L), L);
     }, L);
+  }
+
+  void writeValarrayOwnerFromIndexed(Expression Place, CapturedValarrayIndexed Selection, QualType Element,
+                                     OverloadedOperatorKind Operation, SourceLocation L) {
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const bool Const = Selection.Source.empty();
+    auto Output = Const && Operation == OO_Equal
+        ? prepareValarrayAssignmentOutput(Place, Selection.Count, Element, L)
+        : snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
+    if (Const) Selection.Source = snapshotValarrayReadPointer(dereference(Selection.Receiver, L), Element, L);
+    if (Operation != OO_Equal) Selection.Count = snapshot(valarraySize(Place, L, Pointer), L);
+    writeValarrayIndexedElements(std::move(Output), Selection, Pointer, Element, L, Operation);
   }
 
   Expression utilityValarrayIndexedOwnerAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
@@ -32406,17 +32423,9 @@ class FunctionLowering {
     if (!OperatorSyntax) Target = CaptureDestination();
     auto Selection = captureValarrayIndexed(*Proof.IndexedOperand, L);
     if (OperatorSyntax) Target = CaptureDestination();
-    const auto Element = Proof.IndexedOperand->ElementType;
-    const auto Pointer = type(A.Context.getPointerType(Element), L);
     auto Place = dereference(Target, L);
-    Expression Output;
-    if (Selection.Source.empty()) {
-      Output = prepareValarrayAssignmentOutput(Place, Selection.Count, Element, L);
-      Selection.Source = snapshotValarrayReadPointer(dereference(Selection.Receiver, L), Element, L);
-    } else {
-      Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
-    }
-    copyValarrayIndexed(Output, Selection, Pointer, L);
+    writeValarrayOwnerFromIndexed(Place, std::move(Selection), Proof.IndexedOperand->ElementType,
+                                  Proof.Method->getOverloadedOperator(), L);
     return Place;
   }
 
@@ -32430,7 +32439,7 @@ class FunctionLowering {
     allocateValarrayTransformStorage(Place, Selection.Count, Element, L);
     if (Selection.Source.empty())
       Selection.Source = snapshotValarrayReadPointer(dereference(Selection.Receiver, L), Element, L);
-    copyValarrayIndexed(valarrayMember(Place, "nct_valarray_end", L, Pointer), Selection, Pointer, L);
+    writeValarrayIndexedElements(valarrayMember(Place, "nct_valarray_end", L, Pointer), Selection, Pointer, Element, L);
     jump(Done, L); label(Done, L);
   }
 
@@ -33436,19 +33445,11 @@ class FunctionLowering {
         discard(Proof->ExpressionInput);
       if (OperatorSyntax) Target = Capture();
       auto Place = dereference(Target, L);
-      if (!Selection) {
-        if (Const) prepareValarrayAssignmentOutput(Place, quantity(0, "u64", L), Element, L);
-        return Place;
-      }
-      const auto Pointer = type(A.Context.getPointerType(Element), L);
-      Expression Output;
-      if (Const) {
-        Output = prepareValarrayAssignmentOutput(Place, Selection->Count, Element, L);
-        Selection->Source = snapshotValarrayReadPointer(dereference(Selection->Receiver, L), Element, L);
-      } else {
-        Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
-      }
-      copyValarrayIndexed(Output, *Selection, Pointer, L);
+      const auto Operation = Proof->Method->getOverloadedOperator();
+      if (Selection)
+        writeValarrayOwnerFromIndexed(Place, std::move(*Selection), Element, Operation, L);
+      else if (Const && Operation == OO_Equal)
+        prepareValarrayAssignmentOutput(Place, quantity(0, "u64", L), Element, L);
       return Place;
     }
     if (Proof->Operation == UtilityValarrayScalarOperation::GSliceProxyAssignment)
