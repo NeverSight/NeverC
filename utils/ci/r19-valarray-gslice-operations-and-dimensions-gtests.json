@@ -415,12 +415,36 @@
     "TranslateTest.CoreV2ValarrayGsliceRejectsDimensionOwnersWithDifferentRanksRejected",
     "TranslateTest.CoreV2ValarrayGsliceRejectsAnUnprovedFilledExtentRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10194,
   "current_python_registry_tests": 482,
   "registered_source_sha256": "1ffd405d60c1962d548066e9a16041fb5cec2bd5ba879878e9075f166a5dece9",
   "maintained_original_sha256": "3053009f07ff5e0d0f0d2a4d5002999829be7d21e0f40e477748a15c497b506e",
   "previous_registered_source_sha256": "f19687ad36d85fd747b475aa1e872bf3e98f7fc9ea87edb260863fc9521bc4eb",
   "restorer_sha256": "72ea6d02b31a6169c3ba2700721ea0ca24d8764c5dd0f367e97659ba1a1d3527",
-  "extractor_sha256": "608dfce9cada3c0fa311fd427231a81178d9f1d1a54320a7d400c3482905f8c7"
+  "extractor_sha256": "608dfce9cada3c0fa311fd427231a81178d9f1d1a54320a7d400c3482905f8c7",
+  "source_proof_sha256": "18c29eeb306636d8ecd60d433eaa40e19caa40a36bfc63c7cb3decad74628e50",
+  "original750_proof_sha256": "cb76afb6a134a73aa446e24f4fadb639cb40fe4711fc9c60ae6149c9f02aed7a",
+  "native_reference_proofs": {
+    "valarray-gslice-operations-and-dimensions": "722afc3c763af07681cb92204f52a873529495709c46bd32ee9fb608b1d3687d"
+  },
+  "native_reference_sources": {
+    "valarray-shaped-gslice-fills-the-selected-boolean-elements": "af4766236099a0e3d886fff6c01aa284b2bd4caa68be5bbf6b7137bc48683b30",
+    "valarray-shaped-gslice-writes-arrays-in-index-order": "2980aa88266db4fde7964974e5db5394c7e99527210c984985547811370e8c91",
+    "valarray-shaped-gslice-sequences-both-spellings-of-write": "2f8c7fbe91af7abd6d82f33aa2643734e6d1d5c97afbad921a36c95278d77812",
+    "valarray-shaped-gslice-mutable-proxy-moves-its-index-allocation": "a7053ab2878283f0fd02fcdc972924887d214a3bf3b50730a82b5aa7abbf54e6",
+    "valarray-shaped-gslice-reduces-multidimensional-indices": "43d3e3865ff067bf320be82575d4e7c888e26c0f0d1ae3c462a78c1ebfe28700",
+    "valarray-shaped-gslice-sums-floating-values-in-index-order": "ed76a8834320e2a9abe253f33f0102785f537a77b916552bacee12a8909a4a02",
+    "valarray-shaped-gslice-reduces-a-zero-extent-with-source-effects": "1e4678355ea83c259160101d2b079bdeba56bf7fbc8c79473b8aecd2335a707b",
+    "valarray-shaped-gslice-reduction-allocates-no-result-elements": "ce4bdf14c5fc71bede4d363674116a05746e5cbad30a76f4a026f62282603c24",
+    "valarray-shaped-gslice-materializes-an-owner-from-a-mutable-selection": "ccdb921f09afadbfdb100b15231a142d54a4cf724f513dc05c23835e91057956",
+    "valarray-shaped-gslice-owner-assigns-a-mutable-selection-in-place": "e1b3d458af7973ffb524e7ba33f7275efde09ed76ad13a338844af5715abb6cd",
+    "valarray-shaped-gslice-const-owner-assignment-resizes-its-storage": "1dea7c6d82f0a6b5eb180f8fd9535f3e52307e1a29042856b67a97e457b7ec6e",
+    "valarray-shaped-gslice-owner-assignment-sequences-both-spellings": "1ee38f633b24d6fa5d17545c2fab3ebf1da2cd5c9a423f880d1bd21655584ccd",
+    "valarray-gslice-explicit-zero-rank-evaluates-its-start": "c0208ea6c605d934932002b082010077b60b52aaf525e3d1cc694269bb962ed4",
+    "valarray-gslice-filled-dimensions-gather-in-order": "47d6aa629a50190a2e20aebffad002e12405f802b0a3025b1c64905793757eea",
+    "valarray-gslice-count-constructed-extents-retain-zero-dimensions": "e520643f3637b251a15bbe316ea82e5bba53b319a995e2c725a0a2aec445463f",
+    "valarray-gslice-filled-strides-retain-source-effects": "5fb312d206a58b254410026de65814abd0d4fd31cd24526e9bd85826dd06f825"
+  },
+  "native_reference_authentication_sha256": "31ccc3cf6f49356d3d252ea2fecb069afbb5c1f638543927008bf21a42087b20"
 }
