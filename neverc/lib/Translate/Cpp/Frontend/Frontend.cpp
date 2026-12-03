@@ -28696,6 +28696,8 @@ public:
       return Walk() && TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Source)) &&
              TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Indices));
     }
+    if (Proof->Kind == UtilityValarrayConstruction::MutableDefaultGSlice)
+      return Walk() && TraverseStmt(const_cast<Expr *>(Proof->SliceInput));
     if (!Proof->Slice) return std::nullopt;
     if (!Walk() || !TraverseStmt(const_cast<Expr *>(Proof->SliceInput))) return false;
     for (const auto *Argument : Proof->Slice->arguments())
@@ -28839,6 +28841,7 @@ public:
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceOwnerAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
@@ -28869,6 +28872,7 @@ public:
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceOwnerAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                traverseValarrayExpressionInput(*Proof) &&

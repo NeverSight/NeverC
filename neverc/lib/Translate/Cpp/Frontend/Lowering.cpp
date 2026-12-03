@@ -32897,6 +32897,22 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceOwnerAssignment) {
+      const auto *Object = Proof->Receiver;
+      auto Capture = [&] {
+        return snapshot(Object->getType()->isPointerType() ? expression(Object)
+            : address(lvalue(Object), Object->getType(), L), L);
+      };
+      const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+      Expression Target;
+      if (!OperatorSyntax) Target = Capture();
+      discard(Proof->ExpressionInput);
+      if (OperatorSyntax) Target = Capture();
+      auto Place = dereference(Target, L);
+      if (Proof->Method->getPrimaryTemplate())
+        prepareValarrayAssignmentOutput(Place, quantity(0, "u64", L), valarrayExpressionElement(Call, L), L);
+      return Place;
+    }
     if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite) {
       const auto *Argument = Call->getArg(Proof->ArgumentOffset);
       if (isa<CXXOperatorCallExpr>(Call)) {
@@ -43800,6 +43816,11 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (!Info) reject(L, "valarray construction", "The authenticated two-pointer layout is required.");
       const auto Element = Info->ElementType;
       const auto Pointer = type(Info->Begin->getType(), L);
+      if (Kind == UtilityValarrayConstruction::MutableDefaultGSlice) {
+        discard(Proof->SliceInput);
+        initializeValarrayStorage(Place, Element, L);
+        return;
+      }
       if (Kind == UtilityValarrayConstruction::Copy || Kind == UtilityValarrayConstruction::Move) {
         auto SourceAddress = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
         initializeValarrayStorage(Place, Element, L);
