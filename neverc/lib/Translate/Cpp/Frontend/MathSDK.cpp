@@ -54546,8 +54546,6 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     return std::nullopt;
   const auto ScalarType = Element.getAsType();
   if (!Math.empty()) {
-    if (!Context.hasSameType(ScalarType, Context.FloatTy) && !Context.hasSameType(ScalarType, Context.DoubleTy))
-      return std::nullopt;
     const auto *Scalar = valarrayMathTarget(S, SM, Operation->getDefinition(), ScalarType, Context, Math, 2);
     if (!Scalar) return std::nullopt;
     Scalars.push_back(Scalar);
@@ -54703,7 +54701,8 @@ const ValarrayFloatingMathFunction *valarrayFloatingMathFunction(StringRef Name)
 const FunctionDecl *valarrayFloatingMathTarget(const State &S, const SourceManager &SM,
     const FunctionDecl *Target, QualType Element, const ASTContext &Context, StringRef Name, unsigned Arity) {
   const bool Float = Context.hasSameType(Element, Context.FloatTy);
-  const bool Promote = Arity == 1 && Element->isIntegerType() && valarrayStorageElement(Element, Context);
+  const bool Promote = Element->isIntegerType() && valarrayStorageElement(Element, Context);
+  const bool Forward = Promote && Arity == 2;
   if (!Promote && !Float && !Context.hasSameType(Element, Context.DoubleTy)) return nullptr;
   const auto Scalar = Promote ? Context.DoubleTy : Element;
   const auto *Function = valarrayFloatingMathFunction(Name);
@@ -54738,17 +54737,29 @@ const FunctionDecl *valarrayFloatingMathTarget(const State &S, const SourceManag
       if (!Pinned(D)) return nullptr;
   const auto *Definition = Target->getDefinition();
   const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
-  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  if (!Body || Body->size() != (Forward ? 3u : 1u)) return nullptr;
+  if (Forward) {
+    const auto *AliasStmt = dyn_cast<DeclStmt>(Body->body_begin()[0]);
+    const auto *AssertStmt = dyn_cast<DeclStmt>(Body->body_begin()[1]);
+    const auto *Alias = AliasStmt && AliasStmt->isSingleDecl()
+        ? dyn_cast<TypeAliasDecl>(AliasStmt->getSingleDecl()) : nullptr;
+    const auto *Assert = AssertStmt && AssertStmt->isSingleDecl()
+        ? dyn_cast<StaticAssertDecl>(AssertStmt->getSingleDecl()) : nullptr;
+    if (!Alias || !Alias->getIdentifier() || Alias->getName() != "__result_type" ||
+        !Context.hasSameType(Alias->getUnderlyingType(), Scalar) || !Pinned(Alias) ||
+        !Assert || Assert->isFailed() || !Pinned(Assert)) return nullptr;
+  }
+  const auto *Return = dyn_cast<ReturnStmt>(Body->body_back());
   const auto *Call = Return && Return->getRetValue()
       ? dyn_cast<CallExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
-  const auto *Builtin = Call && Call->getNumArgs() == Arity ? Call->getDirectCallee() : nullptr;
-  if (!Builtin || Return->getReturnLoc().isMacroID() || Call->getBeginLoc().isMacroID() ||
-      Call->getEndLoc().isMacroID() || Call->getExprLoc().isMacroID() || Builtin->getBuiltinID() != Intrinsic ||
-      Builtin->hasBody() || Builtin->isVariadic() || Builtin->getNumParams() != Arity ||
-      !Context.hasSameType(Builtin->getReturnType(), Scalar))
+  const auto *Callee = Call && Call->getNumArgs() == Arity ? Call->getDirectCallee() : nullptr;
+  if (!Callee || Return->getReturnLoc().isMacroID() || Call->getBeginLoc().isMacroID() ||
+      Call->getEndLoc().isMacroID() || Call->getExprLoc().isMacroID() ||
+      Callee->isVariadic() || Callee->getNumParams() != Arity ||
+      !Context.hasSameType(Callee->getReturnType(), Scalar))
     return nullptr;
   for (unsigned I = 0; I != Arity; ++I) {
-    if (!Context.hasSameType(Builtin->getParamDecl(I)->getType(), Scalar)) return nullptr;
+    if (!Context.hasSameType(Callee->getParamDecl(I)->getType(), Scalar)) return nullptr;
     const auto *Argument = Call->getArg(I)->IgnoreParenImpCasts();
     if (Promote) {
       const auto *Cast = dyn_cast<CStyleCastExpr>(Argument);
@@ -54766,7 +54777,13 @@ const FunctionDecl *valarrayFloatingMathTarget(const State &S, const SourceManag
     if (!Input || Input->getExprLoc().isMacroID() || Input->getDecl() != Definition->getParamDecl(I))
       return nullptr;
   }
-  for (const auto *D : Builtin->redecls()) {
+  if (Forward) {
+    if (Callee == Target || !Callee->getIdentifier() || Callee->getName() != Name || !Pinned(Callee) ||
+        !valarrayFloatingMathTarget(S, SM, Callee, Scalar, Context, Name, Arity)) return nullptr;
+    return Target->getCanonicalDecl();
+  }
+  if (Callee->getBuiltinID() != Intrinsic || Callee->hasBody()) return nullptr;
+  for (const auto *D : Callee->redecls()) {
     if (!D->isImplicit() || !D->getDeclContext()->getRedeclContext()->isTranslationUnit()) return nullptr;
     if (D->getLocation().isValid() && !Pinned(D)) return nullptr;
   }
@@ -54791,7 +54808,7 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   }
   const auto *Body = Invoke ? dyn_cast_or_null<CompoundStmt>(Invoke->getBody()) : nullptr;
   const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
-  const bool Promote = Name != "abs" && Arity == 1 && Element->isIntegerType() &&
+  const bool Promote = Name != "abs" && Element->isIntegerType() &&
                        valarrayStorageElement(Element, Context);
   const auto Scalar = Promote ? Context.DoubleTy : Element;
   const auto *Value = Return && Return->getRetValue() ? Return->getRetValue()->IgnoreParens() : nullptr;
