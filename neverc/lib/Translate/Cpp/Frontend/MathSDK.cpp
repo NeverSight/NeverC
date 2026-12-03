@@ -53800,7 +53800,7 @@ bool valarrayScalarParameterDestruction(const State &S, const SourceManager &SM,
 
 bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
     const FunctionDecl *F, const ASTContext &Context, bool ScalarExtremum,
-    const CXXRecordDecl *IndexMoveOwner) {
+    const CXXRecordDecl *IndexMoveOwner, const CXXRecordDecl *DescriptorMoveOwner) {
   if (!F || !F->getBuiltinID() || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
       isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getNumParams() != 1 ||
       F->getParamDecl(0)->hasDefaultArg() || !valarrayStandardNamespace(F->getDeclContext()) ||
@@ -53834,7 +53834,9 @@ bool valarrayBuiltinUtility(const State &S, const SourceManager &SM,
         Context.hasSameType(Pointee, Pointee.isConstQualified() ? Scalar.withConst() : Scalar);
     const bool IndexOwner = Move && IndexMoveOwner &&
         Context.hasSameType(Element, Context.getRecordType(IndexMoveOwner));
-    if (!StoragePointer && !ForwardedElement && !IndexOwner) return false;
+    const bool DescriptorOwner = Move && DescriptorMoveOwner &&
+        Context.hasSameType(Element, Context.getRecordType(DescriptorMoveOwner));
+    if (!StoragePointer && !ForwardedElement && !IndexOwner && !DescriptorOwner) return false;
     const auto Expected = Forward ? Context.getLValueReferenceType(Element) :
         Deduced->isReferenceType() ? Deduced : Context.getRValueReferenceType(Deduced);
     const auto Result = Forward && Deduced->isLValueReferenceType() ? Context.getLValueReferenceType(Element) :
@@ -53951,7 +53953,9 @@ bool valarrayExternSizeResize(const State &S, const SourceManager &SM,
 bool valarraySourceGraph(const State &S, const SourceManager &SM,
     const FunctionDecl *Root, const ASTContext &Context, bool ScalarExtremum = false,
     const ParmVarDecl *Callback = nullptr, const FunctionDecl *Absolute = nullptr,
-    const CXXRecordDecl *IndexMoveOwner = nullptr, const CXXRecordDecl *ExternResizeOwner = nullptr) {
+    const CXXRecordDecl *IndexMoveOwner = nullptr, const CXXRecordDecl *ExternResizeOwner = nullptr,
+    const CXXRecordDecl *DescriptorMoveOwner = nullptr,
+    const CXXMethodDecl *PinnedGSliceInit = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0, CallbackCalls = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -53987,7 +53991,8 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
     // Its exact overload and source-definition checks remain mandatory.
     if (valarrayHeapBoundary(F, Context)) return true;
     if (Absolute && F->getCanonicalDecl() == Absolute) return true;
-    if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum, IndexMoveOwner)) return true;
+    if (valarrayBuiltinUtility(S, SM, F, Context, ScalarExtremum, IndexMoveOwner, DescriptorMoveOwner))
+      return true;
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();
@@ -54034,7 +54039,9 @@ bool valarraySourceGraph(const State &S, const SourceManager &SM,
       for (const auto *Init : C->inits())
         if (!Statement(Init->getInit(), Depth + 1)) return false;
     const auto *Body = F->getBody();
-    if (!Body) return valarrayExternSizeResize(S, SM, F, Context, ExternResizeOwner);
+    if (!Body)
+      return (PinnedGSliceInit && F->getCanonicalDecl() == PinnedGSliceInit->getCanonicalDecl()) ||
+             valarrayExternSizeResize(S, SM, F, Context, ExternResizeOwner);
     return Statement(Body, Depth + 1);
   };
   Statement = [&](const Stmt *Node, unsigned Depth) {
@@ -54089,6 +54096,8 @@ namespace {
 std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction(
     const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
     const ASTContext &Context);
+std::optional<UtilityValarrayConstructionProof> valarrayMutableGSliceConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructExpr *Construction, const ASTContext &Context);
 std::optional<UtilityValarrayConstructionProof> valarrayMutableIndexedConstruction(
     const State &S, const SourceManager &SM, const CXXConstructExpr *Construction, const ASTContext &Context);
 }
@@ -54107,12 +54116,19 @@ std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruct
   const auto Kind = valarrayConstructorSignature(S, SM, C, Storage->ElementType, Context);
   if (!Kind) {
     if (const auto Slice = valarrayMutableSliceConstruction(S, SM, Construction, Context)) return Slice;
+    if (const auto Generalized = valarrayMutableGSliceConstruction(S, SM, Construction, Context))
+      return Generalized;
     return valarrayMutableIndexedConstruction(S, SM, Construction, Context);
   }
+  // libc++ explicitly instantiates valarray<size_t>::resize. Its pinned
+  // fill constructor delegates to that same authenticated out-of-line leaf.
+  const auto *ResizeOwner = *Kind == UtilityValarrayConstruction::Fill &&
+      Context.hasSameType(Storage->ElementType, Context.getSizeType()) ? Storage->Record : nullptr;
   if (Construction->getNumArgs() != C->getNumParams() ||
       !Context.hasSameUnqualifiedType(Construction->getType(),
           Context.getRecordType(C->getParent())) ||
-      !valarraySourceGraph(S, SM, C, Context)) return std::nullopt;
+      !valarraySourceGraph(S, SM, C, Context, false, nullptr, nullptr, nullptr, ResizeOwner))
+    return std::nullopt;
   if (*Kind == UtilityValarrayConstruction::Count || *Kind == UtilityValarrayConstruction::Fill ||
       *Kind == UtilityValarrayConstruction::PointerCount) {
     const unsigned CountIndex = *Kind == UtilityValarrayConstruction::Count ? 0 : 1;
@@ -54249,14 +54265,19 @@ const ClassTemplateSpecializationDecl *valarrayExpressionRecord(
   return Definition && Pinned(Definition) ? Record : nullptr;
 }
 
+bool valarrayExpressionFields(const State &S, const SourceManager &SM,
+    const CXXRecordDecl *Definition, ArrayRef<llvm::StringRef> Names, ArrayRef<QualType> Types,
+    const ASTContext &Context);
+
 struct ValarrayUnaryOperand {
   const Expr *Input;
   const CXXMethodDecl *Method;
   const ClassTemplateSpecializationDecl *Proxy;
+  QualType Result;
 };
 
 std::optional<ValarrayUnaryOperand> valarrayUnaryOperand(
-    const State &S, const SourceManager &SM, const Expr *Object, const CXXRecordDecl *Owner,
+    const State &S, const SourceManager &SM, const Expr *Object,
     const ASTContext &Context) {
   // Consume only the temporary proxy immediately produced by this operator.
   // An lvalue proxy may have captured references in an earlier full-expression.
@@ -54266,21 +54287,29 @@ std::optional<ValarrayUnaryOperand> valarrayUnaryOperand(
       !S.owns(SM, Operator->getExprLoc()))
     return std::nullopt;
   const auto *Unary = dyn_cast_or_null<CXXMethodDecl>(Operator->getDirectCallee());
-  if (!Unary || Unary->isStatic() || !Unary->isConst() || Unary->getNumParams() ||
+  if (!Unary || Unary->isStatic() || !Unary->isConst() || Unary->isVolatile() || Unary->getNumParams() ||
       !Context.hasSameType(Unary->getReturnType(), Operator->getType()) ||
       !valarrayFunctionDeclarations(S, SM, Unary))
     return std::nullopt;
+  const auto Storage = approvedUtilityValarrayStorage(S, SM, Unary->getParent(), Context);
+  if (!Storage) return std::nullopt;
+  const auto Kind = Operator->getOperator();
+  const auto Expected = Kind == OO_Exclaim ? Context.BoolTy : Storage->ElementType;
+  const auto Owner = Context.getRecordType(Storage->Record);
   const auto *Input = Operator->getArg(0);
   if (!Input->isLValue() || Input->getType().isVolatileQualified() ||
-      !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Owner)) ||
-      Unary->getParent()->getCanonicalDecl() != Owner->getCanonicalDecl())
+      !Context.hasSameUnqualifiedType(Input->getType(), Owner))
     return std::nullopt;
 
   StringRef Functor, Header = "valarray";
-  switch (Operator->getOperator()) {
+  switch (Kind) {
   case OO_Plus: Functor = "__unary_plus"; break;
   case OO_Minus: Functor = "negate"; Header = "__functional/operations.h"; break;
-  case OO_Tilde: Functor = "__bit_not"; break;
+  case OO_Tilde:
+    if (!Storage->ElementType->isIntegerType()) return std::nullopt;
+    Functor = "__bit_not";
+    break;
+  case OO_Exclaim: Functor = "logical_not"; Header = "__functional/operations.h"; break;
   default: return std::nullopt;
   }
   const auto *Proxy = valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1);
@@ -54289,21 +54318,26 @@ std::optional<ValarrayUnaryOperand> valarrayUnaryOperand(
   const auto &Expression = Proxy->getTemplateArgs().get(0);
   const auto *Node = Expression.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Expression.getAsType(), "_UnaryOp", "valarray", 2) : nullptr;
-  if (!Node) return std::nullopt;
+  if (!Node || !Node->getDefinition()->hasTrivialDestructor()) return std::nullopt;
   const auto &Action = Node->getTemplateArgs().get(0);
   const auto &Source = Node->getTemplateArgs().get(1);
-  const auto Reference = Context.getLValueReferenceType(Context.getRecordType(Owner).withConst());
+  const auto Reference = Context.getLValueReferenceType(Owner.withConst());
   if (Source.getKind() != TemplateArgument::Type || !Context.hasSameType(Source.getAsType(), Reference))
     return std::nullopt;
   const auto *Operation = Action.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Action.getAsType(), Functor, Header, 1) : nullptr;
-  if (!Operation) return std::nullopt;
+  if (!Operation || !Operation->getDefinition()->isEmpty() ||
+      !Operation->getDefinition()->isTriviallyCopyable())
+    return std::nullopt;
   const auto &Element = Operation->getTemplateArgs().get(0);
+  const StringRef Fields[] = {"__op_", "__a0_"};
+  const QualType Types[] = {Action.getAsType(), Reference};
   if (Element.getKind() != TemplateArgument::Type ||
-      !Context.hasSameType(Element.getAsType(), Context.IntTy) ||
+      !valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Types, Context) ||
+      !Context.hasSameType(Element.getAsType(), Storage->ElementType) ||
       !valarraySourceGraph(S, SM, Unary, Context))
     return std::nullopt;
-  return ValarrayUnaryOperand{Input, Unary, Proxy};
+  return ValarrayUnaryOperand{Input, Unary, Proxy, Expected};
 }
 
 const CXXConversionDecl *valarrayOwningConversion(
@@ -54323,12 +54357,12 @@ std::optional<UtilityValarrayCall> valarrayUnaryMaterialization(
   const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
   if (!Conversion) return std::nullopt;
   const auto *Member = cast<CXXMemberCallExpr>(Call);
-  const auto Result = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  const auto Result = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
   if (!Result) return std::nullopt;
 
-  const auto Unary = valarrayUnaryOperand(S, SM, Member->getImplicitObjectArgument(),
-                                        Result->Record, Context);
-  if (!Unary || Unary->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+  const auto Unary = valarrayUnaryOperand(S, SM, Member->getImplicitObjectArgument(), Context);
+  if (!Unary || !Context.hasSameType(Unary->Result, Result->ElementType) ||
+      Unary->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Conversion, Context))
     return std::nullopt;
   return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryMaterialization, Unary->Input, Unary->Method};
@@ -54396,8 +54430,8 @@ struct ValarrayBinaryOperand {
 };
 
 std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
-    const State &S, const SourceManager &SM, const Expr *Input, const UtilityValarrayRecord &Owner,
-    const ASTContext &Context, unsigned Depth = 0, bool AdmitPredicate = false) {
+    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
+    unsigned Depth = 0) {
   if (Depth == 64) return std::nullopt;
   const auto *Operator = Input ? dyn_cast<CXXOperatorCallExpr>(Input->IgnoreParenImpCasts()) : nullptr;
   if (!Operator || Operator->getNumArgs() != 2 || !Operator->isPRValue() ||
@@ -54414,7 +54448,6 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   StringRef Functor = valarrayPredicateFunctor(Operator->getOperator());
   StringRef Header = "__functional/operations.h";
   const bool Predicate = !Functor.empty();
-  if (Predicate && !AdmitPredicate) return std::nullopt;
   switch (Operator->getOperator()) {
   case OO_Plus: Functor = "plus"; break;
   case OO_Minus: Functor = "minus"; break;
@@ -54430,20 +54463,14 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     if (!Predicate) return std::nullopt;
     break;
   }
-  if (Owner.ElementType->isRealFloatingType() && !Predicate &&
-      Operator->getOperator() != OO_Plus && Operator->getOperator() != OO_Minus &&
-      Operator->getOperator() != OO_Star && Operator->getOperator() != OO_Slash)
-    return std::nullopt;
-  const auto Array = Context.getRecordType(Owner.Record);
-  const auto Reference = Context.getLValueReferenceType(Array.withConst());
-  const auto ScalarReference = Context.getLValueReferenceType(Owner.ElementType.withConst());
-  const auto BooleanReference = Context.getLValueReferenceType(Context.BoolTy.withConst());
+  auto ScalarParameter = [&](QualType Parameter) {
+    if (!Parameter->isLValueReferenceType()) return false;
+    const auto Referred = Parameter->getPointeeType();
+    return Referred.isConstQualified() && !Referred.isVolatileQualified() &&
+        valarrayStorageElement(Referred.getUnqualifiedType(), Context);
+  };
   const QualType Parameters[] = {Function->getParamDecl(0)->getType(), Function->getParamDecl(1)->getType()};
-  const bool Scalar[] = {
-      Context.hasSameType(Parameters[0], ScalarReference) ||
-          (Predicate && Context.hasSameType(Parameters[0], BooleanReference)),
-      Context.hasSameType(Parameters[1], ScalarReference) ||
-          (Predicate && Context.hasSameType(Parameters[1], BooleanReference))};
+  const bool Scalar[] = {ScalarParameter(Parameters[0]), ScalarParameter(Parameters[1])};
   if (Scalar[0] && Scalar[1]) return std::nullopt;
 
   llvm::SmallVector<QualType, 2> Operands;
@@ -54458,15 +54485,15 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
         return std::nullopt;
       continue;
     }
-    if (Context.hasSameType(Value->getType(), Array.withConst())) {
+    if (const auto Owner = approvedUtilityValarrayStorage(S, SM, Value->getType()->getAsCXXRecordDecl(), Context)) {
       if (!valarrayBorrowedOperand(Value, Context)) return std::nullopt;
-      OperandTypes[I] = Array;
-      FieldTypes[I] = Reference;
-      ElementTypes[I] = Owner.ElementType;
+      OperandTypes[I] = Context.getRecordType(Owner->Record);
+      FieldTypes[I] = Context.getLValueReferenceType(OperandTypes[I].withConst());
+      ElementTypes[I] = Owner->ElementType;
     } else {
       const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Value->IgnoreParens());
       if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
-      const auto Child = valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Owner, Context, Depth + 1, Predicate);
+      const auto Child = valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1);
       if (!Child || !Child->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
       OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Child->Proxy);
       ElementTypes[I] = Child->Element;
@@ -54501,6 +54528,11 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       !Context.hasSameType(Element.getAsType(), ElementTypes[0]) ||
       !Context.hasSameType(Element.getAsType(), ElementTypes[1]))
     return std::nullopt;
+  const auto ScalarType = Element.getAsType();
+  if (ScalarType->isRealFloatingType() && !Predicate &&
+      Operator->getOperator() != OO_Plus && Operator->getOperator() != OO_Minus &&
+      Operator->getOperator() != OO_Star && Operator->getOperator() != OO_Slash)
+    return std::nullopt;
   // The selected partial specializations borrow each array. A scalar slot
   // owns a trivial wrapper whose reference borrows the original scalar.
   const StringRef Fields[] = {"__op_", "__a0_", "__a1_"};
@@ -54528,39 +54560,13 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       !valarraySourceGraph(S, SM, Function, Context))
     return std::nullopt;
   return ValarrayBinaryOperand{Operator, Proxy, std::move(Nested),
-                              Predicate ? Context.BoolTy : Owner.ElementType};
-}
-
-std::optional<UtilityValarrayRecord> valarrayBinaryOwner(const State &S, const SourceManager &SM,
-    const CXXOperatorCallExpr *Operator, const ASTContext &Context, unsigned Depth = 0) {
-  if (Depth == 64 || Operator->getNumArgs() != 2 ||
-      !valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1))
-    return std::nullopt;
-  for (const auto *Input : Operator->arguments()) {
-    if (const auto *Record = Input->getType()->getAsCXXRecordDecl())
-      if (const auto Owner = approvedUtilityValarrayStorage(S, SM, Record, Context);
-          Owner && !Owner->ElementType->isBooleanType())
-        return Owner;
-    const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
-    if (!fullExpressionTemporary(Temporary, Context)) continue;
-    if (const auto *Child = dyn_cast<CXXOperatorCallExpr>(Temporary->getSubExpr()->IgnoreParenImpCasts()))
-      if (const auto Owner = valarrayBinaryOwner(S, SM, Child, Context, Depth + 1))
-        return Owner;
-  }
-  return std::nullopt;
+                              Predicate ? Context.BoolTy : ScalarType};
 }
 
 std::optional<ValarrayBinaryOperand> valarrayBinaryResultOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const UtilityValarrayRecord &Result,
     const ASTContext &Context) {
-  const bool Predicate = Context.hasSameType(Result.ElementType, Context.BoolTy);
-  std::optional<UtilityValarrayRecord> Owner = Result;
-  if (Predicate) {
-    const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Input->IgnoreParenImpCasts());
-    Owner = Operator ? valarrayBinaryOwner(S, SM, Operator, Context) : std::nullopt;
-  }
-  if (!Owner) return std::nullopt;
-  auto Binary = valarrayBinaryOperand(S, SM, Input, *Owner, Context, 0, Predicate);
+  auto Binary = valarrayBinaryOperand(S, SM, Input, Context);
   if (!Binary || !Context.hasSameType(Binary->Element, Result.ElementType)) return std::nullopt;
   return Binary;
 }
@@ -54581,17 +54587,51 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
                             Binary->Call, nullptr, Binary->NestedOperands};
 }
 
-const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager &SM,
-                                                const CXXRecordDecl *Functor,
+const FunctionDecl *valarrayFloatingAbsBuiltin(const State &S, const SourceManager &SM,
+    const FunctionDecl *Target, QualType Element, const ASTContext &Context) {
+  if (Target->isExternC()) return nullptr;
+  for (const auto *D : Target->redecls()) {
+    const auto File = S.sdkFile(SM, D->getLocation());
+    if (!File || File->Root != "libcxx" || File->Path != "stdlib.h" ||
+        !valarrayDependencyDeclaration(S, SM, D) || D->getLocation().isMacroID())
+      return nullptr;
+  }
+  const auto *Definition = Target->getDefinition();
+  const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Call = Return && Return->getRetValue()
+      ? dyn_cast<CallExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Intrinsic = Call && Call->getNumArgs() == 1 ? Call->getDirectCallee() : nullptr;
+  const auto ID = Context.hasSameType(Element, Context.FloatTy)
+      ? Builtin::BI__builtin_fabsf : Builtin::BI__builtin_fabs;
+  if (!Intrinsic || Intrinsic->getBuiltinID() != ID || Intrinsic->getNumParams() != 1 ||
+      !Context.hasSameType(Intrinsic->getReturnType(), Element) ||
+      !Context.hasSameType(Intrinsic->getParamDecl(0)->getType(), Element))
+    return nullptr;
+  const auto *Input = dyn_cast<DeclRefExpr>(Call->getArg(0)->IgnoreParenImpCasts());
+  if (!Input || Input->getDecl() != Definition->getParamDecl(0)) return nullptr;
+  for (const auto *D : Intrinsic->redecls()) {
+    if (D->hasBody() || !D->isImplicit() ||
+        !D->getDeclContext()->getRedeclContext()->isTranslationUnit()) return nullptr;
+    if (D->getLocation().isValid()) {
+      const auto File = S.sdkFile(SM, D->getLocation());
+      if (!File || (File->Root != "libcxx" && File->Root != "resource")) return nullptr;
+    }
+  }
+  return Intrinsic->getCanonicalDecl();
+}
+
+const FunctionDecl *valarrayAbsTarget(const State &S, const SourceManager &SM,
+                                                const CXXRecordDecl *Functor, QualType Element,
                                                 const ASTContext &Context) {
-  const auto Reference = Context.getLValueReferenceType(Context.IntTy.withConst());
+  const auto Reference = Context.getLValueReferenceType(Element.withConst());
   const CXXMethodDecl *Invoke = nullptr;
   for (const auto *Method : Functor->methods()) {
     if (Method->getOverloadedOperator() != OO_Call) continue;
     if (Invoke || !Method->isConst() || Method->isVolatile() || Method->isStatic() ||
         Method->getNumParams() != 1 ||
         !Context.hasSameType(Method->getParamDecl(0)->getType(), Reference) ||
-        !Context.hasSameType(Method->getReturnType(), Context.IntTy) ||
+        !Context.hasSameType(Method->getReturnType(), Element) ||
         !valarrayFunctionDeclarations(S, SM, Method))
       return nullptr;
     Invoke = Method;
@@ -54602,13 +54642,16 @@ const FunctionDecl *valarrayIntegerAbsTarget(const State &S, const SourceManager
       ? dyn_cast<CallExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
   const auto *Target = Call && Call->getNumArgs() == 1 ? Call->getDirectCallee() : nullptr;
   if (!Target || !Target->getIdentifier() || Target->getName() != "abs" ||
-      !Target->isExternC() || Target->hasBody() || Target->isVariadic() ||
-      !Target->getDeclContext()->getRedeclContext()->isTranslationUnit() ||
-      Target->getNumParams() != 1 || !Context.hasSameType(Target->getReturnType(), Context.IntTy) ||
-      !Context.hasSameType(Target->getParamDecl(0)->getType(), Context.IntTy))
+      Target->isVariadic() || !Target->getDeclContext()->getRedeclContext()->isTranslationUnit() ||
+      Target->getTemplatedKind() != FunctionDecl::TK_NonTemplate || Target->getNumParams() != 1 ||
+      !Context.hasSameType(Target->getReturnType(), Element) ||
+      !Context.hasSameType(Target->getParamDecl(0)->getType(), Element))
     return nullptr;
   const auto *Input = dyn_cast<DeclRefExpr>(Call->getArg(0)->IgnoreParenImpCasts());
   if (!Input || Input->getDecl() != Invoke->getParamDecl(0)) return nullptr;
+  if (Element->isRealFloatingType())
+    return valarrayFloatingAbsBuiltin(S, SM, Target, Element, Context);
+  if (!Target->isExternC() || Target->hasBody()) return nullptr;
   for (const auto *D : Target->redecls()) {
     const auto Location = D->getLocation();
     const auto File = S.sdkFile(SM, Location);
@@ -54625,11 +54668,12 @@ struct ValarrayAbsOperand {
   const Expr *Input;
   const ClassTemplateSpecializationDecl *Proxy;
   const FunctionDecl *Scalar;
+  QualType Element;
   std::optional<ValarrayBinaryOperand> Binary;
 };
 
-std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
-    const State &S, const SourceManager &SM, const Expr *Object, const CXXRecordDecl *Owner,
+std::optional<ValarrayAbsOperand> valarrayAbsOperand(
+    const State &S, const SourceManager &SM, const Expr *Object,
     const ASTContext &Context) {
   const auto *Application = dyn_cast<CallExpr>(Object->IgnoreParenImpCasts());
   const auto *Function = Application && !isa<CXXOperatorCallExpr>(Application) &&
@@ -54645,12 +54689,15 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
 
   const auto *Input = Application->getArg(0);
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
-  const auto Storage = approvedUtilityValarrayRecord(S, SM, Owner, Context);
-  if (!Storage) return std::nullopt;
+  const auto Storage = approvedUtilityValarrayStorage(S, SM, Input->getType()->getAsCXXRecordDecl(), Context);
   auto Binary = fullExpressionTemporary(Temporary, Context)
-      ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), *Storage, Context) : std::nullopt;
-  if (Binary && !Binary->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
-  const auto Operand = Context.getRecordType(Binary ? Binary->Proxy : Owner);
+      ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context) : std::nullopt;
+  if ((!Binary && !Storage) || (Binary && !Binary->Proxy->getDefinition()->isTriviallyCopyable()))
+    return std::nullopt;
+  const auto ElementType = Binary ? Binary->Element : Storage->ElementType;
+  if (!Context.hasSameType(ElementType, Context.IntTy) && !ElementType->isRealFloatingType())
+    return std::nullopt;
+  const auto Operand = Context.getRecordType(Binary ? Binary->Proxy : Storage->Record);
   const auto Reference = Context.getLValueReferenceType(Operand.withConst());
   if ((!Binary && !valarrayBorrowedOperand(Input, Context)) ||
       !Context.hasSameType(Input->getType(), Operand.withConst()) ||
@@ -54677,13 +54724,13 @@ std::optional<ValarrayAbsOperand> valarrayIntegerAbsOperand(
   // The primary unary node copies an expression wrapper. The valarray
   // specialization borrows the owning array directly.
   const QualType Types[] = {Action.getAsType(), Binary ? Operand : Reference};
-  if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), Context.IntTy) ||
+  if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), ElementType) ||
       !valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Types, Context))
     return std::nullopt;
-  const auto *Scalar = valarrayIntegerAbsTarget(S, SM, Operation->getDefinition(), Context);
+  const auto *Scalar = valarrayAbsTarget(S, SM, Operation->getDefinition(), ElementType, Context);
   if (!Scalar || !valarraySourceGraph(S, SM, Function, Context, false, nullptr, Scalar))
     return std::nullopt;
-  return ValarrayAbsOperand{Function, Input, Proxy, Scalar, std::move(Binary)};
+  return ValarrayAbsOperand{Function, Input, Proxy, Scalar, ElementType, std::move(Binary)};
 }
 
 const Expr *valarrayObserverTemporary(const Expr *Input, const ASTContext &Context) {
@@ -54747,10 +54794,17 @@ std::optional<UtilityValarrayCall> valarrayExpressionObserver(const State &S, co
     Proof.IndexedOperand = Selected->Inputs;
     return Proof;
   }
+  if (const auto Unary = valarrayUnaryOperand(S, SM, Temporary, Context)) {
+    if (Unary->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+        (Name != "size" && !Context.hasSameType(Result, Unary->Result)) ||
+        !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryObserver, Input, Method, Offset,
+                              Unary->Method, Unary->Input};
+  }
   const auto *BinaryCall = dyn_cast<CXXOperatorCallExpr>(Temporary);
   if (BinaryCall) {
-    const auto Owner = valarrayBinaryOwner(S, SM, BinaryCall, Context);
-    const auto Binary = Owner ? valarrayBinaryOperand(S, SM, BinaryCall, *Owner, Context, 0, true) : std::nullopt;
+    const auto Binary = valarrayBinaryOperand(S, SM, BinaryCall, Context);
     if (!Binary || Binary->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
         (Name != "size" && !Context.hasSameType(Result, Binary->Element)) ||
         !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
@@ -54759,22 +54813,9 @@ std::optional<UtilityValarrayCall> valarrayExpressionObserver(const State &S, co
                               BinaryCall->getDirectCallee(), BinaryCall, nullptr, Binary->NestedOperands};
   }
 
-  const auto *Magnitude = dyn_cast<CallExpr>(Temporary);
-  if (!Magnitude || Magnitude->getNumArgs() != 1 ||
-      (Name != "size" && !Context.hasSameType(Result, Context.IntTy)))
-    return std::nullopt;
-  const auto *Argument = Magnitude->getArg(0);
-  const auto *Owner = Argument->getType()->getAsCXXRecordDecl();
-  const auto Info = Owner ? approvedUtilityValarrayRecord(S, SM, Owner, Context) : std::nullopt;
-  Owner = Info ? Info->Record : nullptr;
-  if (!Owner)
-    if (const auto *Expression = valarrayObserverTemporary(Argument, Context))
-      if (const auto *Binary = dyn_cast<CXXOperatorCallExpr>(Expression))
-        if (const auto Storage = valarrayBinaryOwner(S, SM, Binary, Context))
-          Owner = Storage->Record;
-  if (!Owner) return std::nullopt;
-  const auto Abs = valarrayIntegerAbsOperand(S, SM, Temporary, Owner, Context);
+  const auto Abs = valarrayAbsOperand(S, SM, Temporary, Context);
   if (!Abs || Abs->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      (Name != "size" && !Context.hasSameType(Result, Abs->Element)) ||
       !valarrayFunctionDeclarations(S, SM, Method) ||
       !valarraySourceGraph(S, SM, Method, Context, false, nullptr, Abs->Scalar))
     return std::nullopt;
@@ -54786,15 +54827,16 @@ std::optional<UtilityValarrayCall> valarrayExpressionObserver(const State &S, co
                             Abs->Function, Abs->Input};
 }
 
-std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
+std::optional<UtilityValarrayCall> valarrayAbsMaterialization(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
   if (!Conversion) return std::nullopt;
-  const auto Owner = approvedUtilityValarrayRecord(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  const auto Owner = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
   if (!Owner) return std::nullopt;
   const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
-  const auto Abs = valarrayIntegerAbsOperand(S, SM, Object, Owner->Record, Context);
-  if (!Abs || Abs->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+  const auto Abs = valarrayAbsOperand(S, SM, Object, Context);
+  if (!Abs || !Context.hasSameType(Abs->Element, Owner->ElementType) ||
+      Abs->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Conversion, Context, false, nullptr, Abs->Scalar))
     return std::nullopt;
   if (Abs->Binary)
@@ -54806,16 +54848,18 @@ std::optional<UtilityValarrayCall> valarrayIntegerAbsMaterialization(
 }
 
 const CXXConstructExpr *valarraySliceConstruction(
-    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context) {
-  const auto *Construction = dyn_cast<CXXConstructExpr>(Input->IgnoreParenImpCasts());
+    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context, bool AdmitDefault = false) {
+  const auto *Construction = Input ? dyn_cast<CXXConstructExpr>(Input->IgnoreParenImpCasts()) : nullptr;
   const auto *Constructor = Construction ? Construction->getConstructor() : nullptr;
   const auto *Record = Constructor ? Constructor->getParent()->getDefinition() : nullptr;
+  const bool Default = AdmitDefault && Constructor && Constructor->isDefaultConstructor() &&
+                       !Constructor->getNumParams() && !Construction->getNumArgs();
   if (!Record || !Record->getIdentifier() || Record->getName() != "slice" ||
       !valarrayStandardNamespace(Record->getDeclContext()) || Record->isDependentContext() ||
       Record->getNumBases() || !Record->isStandardLayout() || !Record->hasTrivialDestructor() ||
       !Context.hasSameType(Construction->getType(), Context.getRecordType(Record)) ||
       Construction->getConstructionKind() != CXXConstructionKind::Complete ||
-      Construction->getNumArgs() != 3 || Constructor->getNumParams() != 3 ||
+      (!Default && (Construction->getNumArgs() != 3 || Constructor->getNumParams() != 3)) ||
       !S.owns(SM, Construction->getExprLoc()) || !valarrayFunctionDeclarations(S, SM, Constructor))
     return nullptr;
   for (const auto *Declaration : Record->redecls())
@@ -54829,11 +54873,509 @@ const CXXConstructExpr *valarraySliceConstruction(
       return nullptr;
   }
   if (Index != 3) return nullptr;
-  for (unsigned I = 0; I != 3; ++I)
+  for (unsigned I = 0; I != Construction->getNumArgs(); ++I)
     if (!Context.hasSameType(Constructor->getParamDecl(I)->getType(), Context.getSizeType()) ||
         !Context.hasSameType(Construction->getArg(I)->getType(), Context.getSizeType()))
       return nullptr;
   return valarraySourceGraph(S, SM, Constructor, Context) ? Construction : nullptr;
+}
+
+std::optional<UtilityValarrayCall> valarraySliceDescriptorObserver(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
+      Method->getNumParams() || Call->getNumArgs() || !Call->isPRValue() ||
+      !Method->getIdentifier() || !Context.hasSameType(Method->getReturnType(), Context.getSizeType()) ||
+      !Context.hasSameType(Call->getType(), Context.getSizeType()) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto FieldName = llvm::StringSwitch<llvm::StringRef>(Method->getName())
+      .Case("start", "__start_").Case("size", "__size_").Case("stride", "__stride_").Default({});
+  if (FieldName.empty()) return std::nullopt;
+  const auto *Object = Member->getImplicitObjectArgument();
+  const auto *Construction = valarraySliceConstruction(S, SM, valarrayObserverTemporary(Object, Context),
+                                                      Context, /*AdmitDefault=*/true);
+  if (!Construction || Construction->getConstructor()->getParent()->getCanonicalDecl() !=
+          Method->getParent()->getCanonicalDecl())
+    return std::nullopt;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Method->getBody());
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Field = Return && Return->getRetValue()
+      ? dyn_cast<MemberExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  if (!Field || !Field->getMemberDecl()->getIdentifier() || Field->getMemberDecl()->getName() != FieldName ||
+      !isa<CXXThisExpr>(Field->getBase()->IgnoreParenImpCasts()) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::SliceDescriptorObserver,
+                            Object, Method, 0, nullptr, nullptr, Construction};
+}
+
+const CXXRecordDecl *valarrayDefaultGSliceTemporary(const State &S, const SourceManager &SM,
+    const Expr *Object, const ASTContext &Context) {
+  const auto *Temporary = Object ? valarrayObserverTemporary(Object, Context) : nullptr;
+  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary);
+  const auto *Destructor = Bound ? Bound->getTemporary()->getDestructor() : nullptr;
+  const auto *Construction = Bound
+      ? dyn_cast<CXXConstructExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Ctor = Construction ? Construction->getConstructor() : nullptr;
+  const auto *Parent = Ctor ? Ctor->getParent()->getDefinition() : nullptr;
+  if (!Parent || !Parent->getIdentifier() || Parent->getName() != "gslice" ||
+      !valarrayStandardNamespace(Parent->getDeclContext()) || Parent->isDependentContext() ||
+      Parent->getNumBases() || !Parent->isStandardLayout()) return nullptr;
+  for (const auto *D : Parent->redecls())
+    if (!valarrayPinned(S, SM, D)) return nullptr;
+  const auto *Body = Ctor ? dyn_cast_or_null<CompoundStmt>(Ctor->getBody()) : nullptr;
+  if (!Destructor || !Destructor->isImplicit() || !Destructor->isDefaulted() ||
+      Destructor->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      !Ctor || !Ctor->isDefaultConstructor() || Ctor->getNumParams() || Construction->getNumArgs() ||
+      Construction->getConstructionKind() != CXXConstructionKind::Complete ||
+      Ctor->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      !S.owns(SM, Construction->getExprLoc()) || !Body || Body->size() ||
+      !valarrayFunctionDeclarations(S, SM, Ctor))
+    return nullptr;
+  static constexpr llvm::StringLiteral Names[] = {"__size_", "__stride_", "__1d_"};
+  llvm::SmallVector<const FieldDecl *, 3> Fields;
+  const auto Index = Context.getSizeType();
+  for (const auto *Field : Parent->fields()) {
+    if (Fields.size() == 3 || !Field->getIdentifier() || Field->getName() != Names[Fields.size()] ||
+        Field->isBitField() || !valarrayPinned(S, SM, Field))
+      return nullptr;
+    const auto Storage = approvedUtilityValarrayStorage(S, SM, Field->getType()->getAsCXXRecordDecl(), Context);
+    if (!Storage || !Context.hasSameType(Storage->ElementType, Index) ||
+        !Context.hasSameType(Field->getType(), Context.getRecordType(Storage->Record)))
+      return nullptr;
+    Fields.push_back(Field);
+  }
+  if (Fields.size() != 3) return nullptr;
+  for (const auto *Init : Ctor->inits()) {
+    const auto *Construct = dyn_cast<CXXConstructExpr>(Init->getInit()->IgnoreParenImpCasts());
+    if (!Init->isMemberInitializer() || !llvm::is_contained(Fields, Init->getMember()) || !Construct ||
+        Construct->getNumArgs() || !Construct->getConstructor()->isDefaultConstructor() ||
+        !Context.hasSameType(Construct->getType(), Init->getMember()->getType()))
+      return nullptr;
+  }
+  if (Ctor->getNumCtorInitializers() != 3 || !valarraySourceGraph(S, SM, Ctor, Context))
+    return nullptr;
+  return Parent;
+}
+
+std::optional<UtilityValarrayCall> valarrayDefaultGSliceObserver(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || !Method->getParent()->getIdentifier() || Method->getParent()->getName() != "gslice" ||
+      !Method->getIdentifier() || Method->getNumParams() || Call->getNumArgs() ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() || !Call->isPRValue() ||
+      !Context.hasSameType(Method->getReturnType(), Call->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto Name = Method->getName();
+  const auto *Object = Member->getImplicitObjectArgument();
+  const auto *Parent = valarrayDefaultGSliceTemporary(S, SM, Object, Context);
+  if (!Parent || Parent->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  const auto Index = Context.getSizeType();
+  if (Name == "start") {
+    if (!Context.hasSameType(Call->getType(), Index)) return std::nullopt;
+  } else {
+    if (Name != "size" && Name != "stride") return std::nullopt;
+    const auto Storage = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+    if (!Storage || !Context.hasSameType(Storage->ElementType, Index)) return std::nullopt;
+  }
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceObserver, Object, Method, 0};
+}
+
+std::optional<uint64_t> valarrayGSliceRank(const State &S, const SourceManager &SM, const Expr *Input,
+                                          const ASTContext &Context, bool Extents) {
+  const auto *Temporary = valarrayObserverTemporary(Input, Context);
+  if (const auto *Cast = dyn_cast_or_null<CXXFunctionalCastExpr>(Temporary)) {
+    if (Cast->getCastKind() != CK_ConstructorConversion || !S.owns(SM, Cast->getExprLoc()) ||
+        !Context.hasSameUnqualifiedType(Cast->getType(), Cast->getSubExpr()->getType()))
+      return std::nullopt;
+    Temporary = Cast->getSubExpr()->IgnoreParens();
+  }
+  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary);
+  const auto *C = Bound ? dyn_cast<CXXConstructExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto Proof = approvedUtilityValarrayConstruction(S, SM, C, Context);
+  if (!Proof) return std::nullopt;
+  if (Proof->Kind == UtilityValarrayConstruction::Default) return 0;
+
+  const uint64_t Max = std::numeric_limits<uint64_t>::max() /
+      Context.getTypeSizeInChars(Context.getSizeType()).getQuantity();
+  auto Constant = [&](const Expr *Expression) -> std::optional<uint64_t> {
+    Expr::EvalResult Value;
+    if (!Expression->IgnoreParenImpCasts()->EvaluateAsInt(Value, Context) ||
+        Value.HasSideEffects || Value.HasUndefinedBehavior ||
+        Value.Val.getInt().isNegative()) return std::nullopt;
+    return Value.Val.getInt().getLimitedValue();
+  };
+
+  if (Proof->Kind == UtilityValarrayConstruction::Count || Proof->Kind == UtilityValarrayConstruction::Fill) {
+    const bool Fill = Proof->Kind == UtilityValarrayConstruction::Fill;
+    const auto Rank = Constant(C->getArg(Fill ? 1 : 0));
+    if (!Rank || *Rank > Max) return std::nullopt;
+    if (Extents && Fill && *Rank) {
+      const auto Extent = Constant(C->getArg(0));
+      if (!Extent) return std::nullopt;
+      if (*Extent > 1) {
+        uint64_t Count = 1;
+        for (uint64_t I = 0; I != *Rank; ++I) {
+          if (Count > Max / *Extent) return std::nullopt;
+          Count *= *Extent;
+        }
+      }
+    }
+    return Rank;
+  }
+
+  if (Proof->Kind != UtilityValarrayConstruction::InitializerList) return std::nullopt;
+  const auto *List = dyn_cast<CXXStdInitializerListExpr>(C->getArg(0)->IgnoreParenImpCasts());
+  const auto *Backing = List ? dyn_cast<MaterializeTemporaryExpr>(List->getSubExpr()->IgnoreParens()) : nullptr;
+  if (!Backing || !fullExpressionTemporary(Backing, Context)) return std::nullopt;
+  const auto *Values = dyn_cast<InitListExpr>(Backing->getSubExpr()->IgnoreParenImpCasts());
+  if (!Values) return std::nullopt;
+  if (Extents) {
+    uint64_t Count = 1;
+    for (const auto *Value : Values->inits()) {
+      const auto Extent = Constant(Value);
+      if (!Extent || (*Extent && Count > Max / *Extent)) return std::nullopt;
+      Count *= *Extent;
+    }
+  }
+  return Values->getNumInits();
+}
+
+const CXXConstructExpr *valarrayShapedGSliceTemporary(const State &S, const SourceManager &SM,
+    const Expr *Object, const ASTContext &Context) {
+  const auto Index = Context.getSizeType();
+  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(valarrayObserverTemporary(Object, Context));
+  const auto *Cleanup = Bound ? Bound->getTemporary()->getDestructor() : nullptr;
+  const auto *C = Bound ? dyn_cast<CXXConstructExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Ctor = C ? C->getConstructor() : nullptr;
+  const auto *Body = Ctor ? dyn_cast_or_null<CompoundStmt>(Ctor->getBody()) : nullptr;
+  const auto *Parent = Ctor ? Ctor->getParent()->getDefinition() : nullptr;
+  if (!Parent || !Parent->getIdentifier() || Parent->getName() != "gslice" ||
+      !valarrayStandardNamespace(Parent->getDeclContext()) || Parent->isDependentContext() ||
+      Parent->getNumBases() || !Parent->isStandardLayout())
+    return nullptr;
+  for (const auto *Declaration : Parent->redecls())
+    if (!valarrayPinned(S, SM, Declaration)) return nullptr;
+  if (!Ctor || Ctor->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      C->getConstructionKind() != CXXConstructionKind::Complete || !S.owns(SM, C->getExprLoc()) ||
+      Ctor->getNumParams() != 3 || C->getNumArgs() != 3 || !Cleanup || !Cleanup->isImplicit() ||
+      !Cleanup->isDefaulted() || Cleanup->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      !Body || Body->size() != 1 || !Context.hasSameType(Ctor->getParamDecl(0)->getType(), Index) ||
+      !Context.hasSameType(C->getArg(0)->getType(), Index)) return nullptr;
+
+  const auto *Initialize = dyn_cast<CXXMemberCallExpr>(Body->body_front());
+  const auto *Init = Initialize ? Initialize->getMethodDecl() : nullptr;
+  const auto *Start = Initialize && Initialize->getNumArgs() == 1
+      ? dyn_cast<DeclRefExpr>(Initialize->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+  if (!Init || !Init->getIdentifier() || Init->getName() != "__init" || Init->hasBody() ||
+      Init->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() || Init->isStatic() ||
+      Init->isConst() || Init->isVolatile() || Init->getNumParams() != 1 ||
+      !Init->getReturnType()->isVoidType() || !Context.hasSameType(Init->getParamDecl(0)->getType(), Index) ||
+      !Start || Start->getDecl()->getCanonicalDecl() != Ctor->getParamDecl(0)->getCanonicalDecl() ||
+      !isa<CXXThisExpr>(Initialize->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+      !valarrayFunctionDeclarations(S, SM, Init)) return nullptr;
+  // The declaration belongs to the pinned valarray header whose LLVM 20.1.8
+  // out-of-line initializer builds the generalized index table.
+  const auto Header = S.sdkFile(SM, Init->getLocation());
+  if (!Header || Header->Root != "libcxx" || Header->Path != "valarray" ||
+      Header->SHA256 != "1448149d186c366ec97a69f8b63b5d8d8b07f69fe678a6341ef7d391be19447e")
+    return nullptr;
+
+  const auto Storage = approvedUtilityValarrayStorage(S, SM, C->getArg(1)->getType()->getAsCXXRecordDecl(), Context);
+  if (!Storage || !Context.hasSameType(Storage->ElementType, Index)) return nullptr;
+  const auto IndexOwner = Context.getRecordType(Storage->Record);
+  const auto Rvalue = Context.getRValueReferenceType(IndexOwner);
+  for (unsigned I = 1; I != 3; ++I)
+    if (!Context.hasSameType(C->getArg(I)->getType(), IndexOwner) || !C->getArg(I)->isXValue() ||
+        !Context.hasSameType(Ctor->getParamDecl(I)->getType(), Rvalue)) return nullptr;
+  const StringRef Fields[] = {"__size_", "__stride_", "__1d_"};
+  if (!valarrayExpressionFields(S, SM, Parent, Fields, {IndexOwner, IndexOwner, IndexOwner}, Context) ||
+      Ctor->getNumCtorInitializers() != 3)
+    return nullptr;
+  unsigned Initializer = 0;
+  for (const auto *Init : Ctor->inits()) {
+    const unsigned I = Initializer++;
+    const auto *Field = Init->isMemberInitializer() ? Init->getMember() : nullptr;
+    const auto *Construct = dyn_cast<CXXConstructExpr>(Init->getInit()->IgnoreParenImpCasts());
+    if (!Field || !Field->getIdentifier() || Field->getName() != Fields[I] || !Construct ||
+        !Context.hasSameType(Construct->getType(), IndexOwner))
+      return nullptr;
+    const auto *Constructor = Construct->getConstructor();
+    if (I == 2) {
+      if (!Constructor->isDefaultConstructor() || Construct->getNumArgs()) return nullptr;
+      continue;
+    }
+    const auto *Move = Construct->getNumArgs() == 1
+        ? dyn_cast<CallExpr>(Construct->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+    const auto *Parameter = Move && Move->getNumArgs() == 1
+        ? dyn_cast<DeclRefExpr>(Move->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+    if (!Constructor->isMoveConstructor() || !Parameter ||
+        Parameter->getDecl()->getCanonicalDecl() != Ctor->getParamDecl(I + 1)->getCanonicalDecl())
+      return nullptr;
+  }
+
+  const auto ShapeRank = valarrayGSliceRank(S, SM, C->getArg(1), Context, true);
+  const auto StrideRank = valarrayGSliceRank(S, SM, C->getArg(2), Context, false);
+  if (!ShapeRank || ShapeRank != StrideRank) return nullptr;
+  if (!approvedUtilityValarrayDestructor(S, SM, Storage->Record->getDestructor(), Context) ||
+      !valarraySourceGraph(S, SM, Ctor, Context, false, nullptr, nullptr, Storage->Record, nullptr, nullptr, Init))
+    return nullptr;
+  return C;
+}
+
+std::optional<UtilityValarrayCall> valarrayShapedGSliceObserver(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  const auto *Parent = Method ? Method->getParent()->getDefinition() : nullptr;
+  const auto Index = Context.getSizeType();
+  if (!Parent || !Parent->getIdentifier() || Parent->getName() != "gslice" ||
+      !valarrayStandardNamespace(Parent->getDeclContext()) || Parent->isDependentContext() ||
+      Parent->getNumBases() || !Parent->isStandardLayout() || !Method->getIdentifier() ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
+      Method->getNumParams() || Call->getNumArgs() || !Call->isPRValue() ||
+      !Context.hasSameType(Method->getReturnType(), Call->getType()))
+    return std::nullopt;
+  const auto Name = Method->getName();
+  if (Name != "start" && Name != "size" && Name != "stride") return std::nullopt;
+  for (const auto *Declaration : Parent->redecls())
+    if (!valarrayPinned(S, SM, Declaration)) return std::nullopt;
+
+  const auto *Object = Member->getImplicitObjectArgument();
+  const auto *C = valarrayShapedGSliceTemporary(S, SM, Object, Context);
+  if (!C || C->getConstructor()->getParent()->getCanonicalDecl() != Parent->getCanonicalDecl() ||
+      !Context.hasSameType(Call->getType(), Name == "start" ? Index : C->getArg(1)->getType()) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::ShapedGSliceObserver, Object, Method};
+  Proof.GSlice = C;
+  return Proof;
+}
+
+struct ValarrayGSliceSelection {
+  const Expr *Owner;
+  const CXXMethodDecl *Subscript;
+  const ClassTemplateSpecializationDecl *Wrapper;
+  QualType Element;
+  const CXXConstructExpr *Construction;
+};
+
+struct ValarrayGSliceSubscript {
+  const Expr *Owner;
+  const CXXMethodDecl *Method;
+  const CXXOperatorCallExpr *Subscript;
+  const CXXBindTemporaryExpr *Bound;
+  const CXXRecordDecl *Descriptor;
+  const CXXConstructExpr *Construction;
+  QualType Element;
+  bool Move;
+};
+
+std::optional<ValarrayGSliceSubscript> valarrayGSliceSubscript(
+    const State &S, const SourceManager &SM, const Expr *Object, bool IsConst, const ASTContext &Context,
+    bool Shaped = false) {
+  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(valarrayObserverTemporary(Object, Context));
+  const auto *Subscript = Bound ? dyn_cast<CXXOperatorCallExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  if (!Subscript || Subscript->getOperator() != OO_Subscript || Subscript->getNumArgs() != 2 ||
+      !Subscript->isPRValue() || !S.owns(SM, Subscript->getExprLoc()))
+    return std::nullopt;
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Subscript->getDirectCallee());
+  const auto Owner = Method ? approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context) : std::nullopt;
+  if (!Owner) return std::nullopt;
+  const auto *Array = Subscript->getArg(0);
+  auto OwnerType = Context.getRecordType(Owner->Record);
+  if (IsConst) OwnerType = OwnerType.withConst();
+  if (Method->isStatic() || Method->isVolatile() || Method->isConst() != IsConst || Method->getNumParams() != 1 ||
+      !Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) ||
+      !Context.hasSameType(Method->getReturnType(), Subscript->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto *Slice = Subscript->getArg(1);
+  const auto *Construction = Shaped ? valarrayShapedGSliceTemporary(S, SM, Slice, Context) : nullptr;
+  const auto *Selected = Shaped ? (Construction ? Construction->getConstructor()->getParent() : nullptr)
+                                : valarrayDefaultGSliceTemporary(S, SM, Slice, Context);
+  if (!Selected) return std::nullopt;
+  const auto Type = Context.getRecordType(Selected);
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  const bool Move = Parameter->isRValueReferenceType();
+  if (Shaped && !Move) return std::nullopt;
+  if (!Context.hasSameType(Parameter, Context.getLValueReferenceType(Type.withConst())) &&
+      !Context.hasSameType(Parameter, Context.getRValueReferenceType(Type)))
+    return std::nullopt;
+
+  return ValarrayGSliceSubscript{Array, Method, Subscript, Bound, Selected, Construction, Owner->ElementType, Move};
+}
+
+std::optional<ValarrayGSliceSelection> valarrayGSliceSelection(
+    const State &S, const SourceManager &SM, const Expr *Object, const ASTContext &Context, bool Shaped = false) {
+  const auto Input = valarrayGSliceSubscript(S, SM, Object, true, Context, Shaped);
+  if (!Input) return std::nullopt;
+  const auto *Subscript = Input->Subscript;
+  const auto *Method = Input->Method;
+  const auto OwnerType = Context.getRecordType(Method->getParent()).withConst();
+  const auto *Wrapper = valarrayExpressionRecord(S, SM, Subscript->getType(), "__val_expr", "valarray", 1);
+  if (!Wrapper) return std::nullopt;
+  const auto &Term = Wrapper->getTemplateArgs().get(0);
+  const auto *Node = Term.getKind() == TemplateArgument::Type
+      ? valarrayExpressionRecord(S, SM, Term.getAsType(), "__indirect_expr", "valarray", 1) : nullptr;
+  if (!Node) return std::nullopt;
+  const auto Reference = Context.getLValueReferenceType(OwnerType);
+  const auto &Argument = Node->getTemplateArgs().get(0);
+  if (Argument.getKind() != TemplateArgument::Type || !Context.hasSameType(Argument.getAsType(), Reference))
+    return std::nullopt;
+  const auto TableField = llvm::find_if(Node->getDefinition()->fields(),
+      [](const FieldDecl *Field) { return Field->getIdentifier() && Field->getName() == "__1d_"; });
+  if (TableField == Node->getDefinition()->field_end()) return std::nullopt;
+  const auto Table = approvedUtilityValarrayStorage(S, SM,
+      (*TableField)->getType()->getAsCXXRecordDecl(), Context);
+  const auto *Destructor = Wrapper->getDefinition()->getDestructor();
+  const auto *Cleanup = Input->Bound->getTemporary()->getDestructor();
+  const StringRef WrapperFields[] = {"__expr_"};
+  const StringRef NodeFields[] = {"__expr_", "__1d_"};
+  if (!Table || !Context.hasSameType(Table->ElementType, Context.getSizeType()) ||
+      !Destructor || !Destructor->isImplicit() || Destructor->isDeleted() ||
+      !Cleanup || Cleanup->getCanonicalDecl() != Destructor->getCanonicalDecl() ||
+      !approvedUtilityValarrayDestructor(S, SM, Table->Record->getDestructor(), Context) ||
+      !valarrayExpressionFields(S, SM, Node->getDefinition(), NodeFields,
+                               {Reference, Context.getRecordType(Table->Record)}, Context) ||
+      !valarrayExpressionFields(S, SM, Wrapper->getDefinition(), WrapperFields, {Term.getAsType()}, Context) ||
+      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, nullptr, Input->Move ? Table->Record : nullptr))
+    return std::nullopt;
+  return ValarrayGSliceSelection{Input->Owner, Method, Wrapper, Input->Element, Input->Construction};
+}
+
+std::optional<UtilityValarrayCall> valarrayGSliceMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
+  if (!Conversion) return std::nullopt;
+  const auto Owner = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Owner) return std::nullopt;
+  const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+  auto Selection = valarrayGSliceSelection(S, SM, Object, Context);
+  if (!Selection) Selection = valarrayGSliceSelection(S, SM, Object, Context, true);
+  if (!Selection || !Context.hasSameType(Selection->Element, Owner->ElementType) ||
+      Selection->Wrapper->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
+      !valarraySourceGraph(S, SM, Conversion, Context))
+    return std::nullopt;
+  const auto Operation = Selection->Construction ? UtilityValarrayScalarOperation::ShapedGSliceMaterialization
+                                                 : UtilityValarrayScalarOperation::DefaultGSliceMaterialization;
+  UtilityValarrayCall Proof{Operation, Selection->Owner, Selection->Subscript};
+  Proof.GSlice = Selection->Construction;
+  return Proof;
+}
+
+std::optional<UtilityValarrayCall> valarrayGSliceReduction(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || !Method->getParent()->getIdentifier() ||
+      Method->getParent()->getName() != "__val_expr" || Method->isStatic() ||
+      !Method->isConst() || Method->isVolatile() || Method->getNumParams() || Call->getNumArgs() ||
+      !Call->isPRValue() || !Context.hasSameType(Method->getReturnType(), Call->getType()))
+    return std::nullopt;
+  const auto Name = Method->getName();
+  const bool Size = Name == "size";
+  if (!Size && Name != "sum" && Name != "min" && Name != "max") return std::nullopt;
+  const auto *Object = Member->getImplicitObjectArgument();
+  auto Selection = valarrayGSliceSelection(S, SM, Object, Context);
+  if (!Selection) Selection = valarrayGSliceSelection(S, SM, Object, Context, true);
+  if (!Selection || Selection->Wrapper->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !Context.hasSameType(Call->getType(), Size ? Context.getSizeType() : Selection->Element) ||
+      !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceReduction, Selection->Owner, Method};
+  Proof.GSlice = Selection->Construction;
+  return Proof;
+}
+
+const ClassTemplateSpecializationDecl *valarrayGSliceMutableProxy(
+    const State &S, const SourceManager &SM, const ValarrayGSliceSubscript *Selected, const ASTContext &Context) {
+  if (!Selected) return nullptr;
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Selected->Subscript->getType(), "gslice_array", "valarray", 1);
+  if (!Proxy) return nullptr;
+  const auto &Argument = Proxy->getTemplateArgs().get(0);
+  if (Argument.getKind() != TemplateArgument::Type || !Context.hasSameType(Argument.getAsType(), Selected->Element))
+    return nullptr;
+  const auto TableField = llvm::find_if(Proxy->getDefinition()->fields(),
+      [](const FieldDecl *Field) { return Field->getIdentifier() && Field->getName() == "__1d_"; });
+  if (TableField == Proxy->getDefinition()->field_end()) return nullptr;
+  const auto Table = approvedUtilityValarrayStorage(S, SM,
+      (*TableField)->getType()->getAsCXXRecordDecl(), Context);
+  const auto *Destructor = Proxy->getDefinition()->getDestructor();
+  const auto *Cleanup = Selected->Bound->getTemporary()->getDestructor();
+  const StringRef Fields[] = {"__vp_", "__1d_"};
+  if (!Table || !Context.hasSameType(Table->ElementType, Context.getSizeType()) ||
+      !Destructor || !Destructor->isImplicit() || Destructor->isDeleted() || Destructor->isTrivial() ||
+      !Cleanup || Cleanup->getCanonicalDecl() != Destructor->getCanonicalDecl() ||
+      !approvedUtilityValarrayDestructor(S, SM, Table->Record->getDestructor(), Context) ||
+      !valarrayExpressionFields(S, SM, Proxy->getDefinition(), Fields,
+          {Context.getPointerType(Selected->Element), Context.getRecordType(Table->Record)}, Context) ||
+      !valarraySourceGraph(S, SM, Selected->Method, Context, false, nullptr, nullptr,
+                           Selected->Move ? Table->Record : nullptr, nullptr,
+                           Selected->Move ? Selected->Descriptor : nullptr))
+    return nullptr;
+  return Proxy;
+}
+
+std::optional<UtilityValarrayCall> valarrayGSliceWrite(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  if (!Method || (!Operator && !Member) || !Call->getType()->isVoidType() ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() || Method->getNumParams() != 1)
+    return std::nullopt;
+  const auto Kind = Method->getOverloadedOperator();
+  const bool Compound = valarrayCompoundKind(Kind);
+  const unsigned Offset = Operator ? 1 : 0;
+  if ((Kind != OO_Equal && !Compound) || Call->getNumArgs() != Offset + 1 ||
+      (Operator && Operator->getOperator() != Kind) || !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto *Object = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
+  auto Selected = valarrayGSliceSubscript(S, SM, Object, false, Context);
+  if (!Selected) Selected = valarrayGSliceSubscript(S, SM, Object, false, Context, true);
+  const auto *Proxy = valarrayGSliceMutableProxy(S, SM, Selected ? &*Selected : nullptr, Context);
+  if (!Proxy || Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl()) return std::nullopt;
+  const auto Value = Method->getParamDecl(0)->getType();
+  const auto Scalar = Context.getLValueReferenceType(Selected->Element.withConst());
+  const auto Owner = Context.getRecordType(Selected->Method->getParent());
+  if (Context.hasSameType(Value, Scalar)) {
+    if (Compound || Method->getPrimaryTemplate()) return std::nullopt;
+  } else if (!Context.hasSameType(Value, Context.getLValueReferenceType(Owner.withConst())) ||
+             !valarrayCompoundSpecialization(S, SM, Method, Owner, Context)) {
+    return std::nullopt;
+  }
+  if (!Context.hasSameUnqualifiedType(Call->getArg(Offset)->getType(), Value->getPointeeType()))
+    return std::nullopt;
+  if (!valarraySourceGraph(S, SM, Method, Context)) return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceWrite, Selected->Owner, Method, Offset};
+  Proof.GSlice = Selected->Construction;
+  return Proof;
+}
+
+std::optional<UtilityValarrayConstructionProof> valarrayMutableGSliceConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructExpr *Construction, const ASTContext &Context) {
+  const auto *C = Construction->getConstructor();
+  if (C->getNumParams() != 1 || Construction->getNumArgs() != 1 ||
+      !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
+    return std::nullopt;
+  const auto *Object = Construction->getArg(0);
+  auto Input = valarrayGSliceSubscript(S, SM, Object, false, Context);
+  if (!Input) Input = valarrayGSliceSubscript(S, SM, Object, false, Context, true);
+  const auto *Proxy = valarrayGSliceMutableProxy(S, SM, Input ? &*Input : nullptr, Context);
+  if (!Proxy || Input->Method->getParent()->getCanonicalDecl() != C->getParent()->getCanonicalDecl() ||
+      !Context.hasSameType(C->getParamDecl(0)->getType(),
+          Context.getLValueReferenceType(Context.getRecordType(Proxy).withConst())) ||
+      !valarraySourceGraph(S, SM, C, Context))
+    return std::nullopt;
+  return UtilityValarrayConstructionProof{UtilityValarrayConstruction::MutableGSlice,
+                                          Input->Owner, Input->Construction};
 }
 
 struct ValarraySliceOperand {
@@ -55204,8 +55746,10 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const auto *Primary = Method ? Method->getPrimaryTemplate() : nullptr;
+  const auto Kind = Method ? Method->getOverloadedOperator() : OO_None;
+  const bool Compound = valarrayCompoundKind(Kind);
   if (!Method || Method->isStatic() || Method->isConst() || Method->isVolatile() ||
-      Method->getOverloadedOperator() != OO_Equal || Method->getNumParams() != 1 || !Call->isLValue() ||
+      (Kind != OO_Equal && !Compound) || Method->getNumParams() != 1 || !Call->isLValue() ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
   const auto Info = approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context);
@@ -55221,7 +55765,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const auto *Ref = directMethodReference(Call);
     if (Ref && S.owns(SM, Ref->getExprLoc())) Receiver = Member->getImplicitObjectArgument();
   } else if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
-             Operator && Operator->getOperator() == OO_Equal && Operator->getNumArgs() == 2) {
+             Operator && Operator->getOperator() == Kind && Operator->getNumArgs() == 2) {
     Receiver = Operator->getArg(0);
     Offset = 1;
   }
@@ -55231,6 +55775,57 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (!Context.hasSameType(Object, Owner)) return std::nullopt;
   const auto *Input = Call->getArg(Offset);
+  if (Compound) {
+    const auto *Expression = valarrayObserverTemporary(Input, Context);
+    const auto Binary = valarrayBinaryResultOperand(S, SM, Expression, *Info, Context);
+    if (!Binary) return std::nullopt;
+    const auto Proxy = Context.getRecordType(Binary->Proxy);
+    if (!Context.hasSameType(Input->getType(), Proxy.withConst()) ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(),
+                             Context.getLValueReferenceType(Proxy.withConst())) ||
+        !valarrayCompoundSpecialization(S, SM, Method, Proxy, Context) ||
+        !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryCompoundAssignment,
+                              Receiver, Method, Offset, Binary->Call->getDirectCallee(),
+                              Binary->Call, nullptr, Binary->NestedOperands};
+  }
+  auto MutableGSlice = valarrayGSliceSubscript(S, SM, Input, false, Context);
+  if (!MutableGSlice) MutableGSlice = valarrayGSliceSubscript(S, SM, Input, false, Context, true);
+  if (const auto &Generalized = MutableGSlice) {
+    const auto *Proxy = valarrayGSliceMutableProxy(S, SM, &*Generalized, Context);
+    if (!Proxy || Primary || !Context.hasSameType(Generalized->Element, Info->ElementType) ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(),
+            Context.getLValueReferenceType(Context.getRecordType(Proxy).withConst())) ||
+        !valarraySourceGraph(S, SM, Method, Context))
+      return std::nullopt;
+    UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceOwnerAssignment,
+                            Receiver, Method, Offset, nullptr, Generalized->Owner};
+    Proof.GSlice = Generalized->Construction;
+    return Proof;
+  }
+  auto ConstGSlice = valarrayGSliceSelection(S, SM, Input, Context);
+  if (!ConstGSlice) ConstGSlice = valarrayGSliceSelection(S, SM, Input, Context, true);
+  if (const auto &Generalized = ConstGSlice) {
+    if (!Primary || Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+        !Context.hasSameType(Generalized->Element, Info->ElementType) ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(),
+            Context.getLValueReferenceType(Context.getRecordType(Generalized->Wrapper).withConst())))
+      return std::nullopt;
+    const auto *Parameters = Primary->getTemplateParameters();
+    const auto *Arguments = Method->getTemplateSpecializationArgs();
+    if (Parameters->size() != 1 || !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
+        !valarrayPinned(S, SM, Parameters->getParam(0)) || !Arguments || Arguments->size() != 1 ||
+        Arguments->get(0).getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Arguments->get(0).getAsType(),
+            Generalized->Wrapper->getTemplateArgs().get(0).getAsType()) ||
+        !valarraySourceGraph(S, SM, Method, Context, false, nullptr, nullptr, nullptr, Info->Record))
+      return std::nullopt;
+    UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceOwnerAssignment,
+                            Receiver, Method, Offset, nullptr, Generalized->Owner};
+    Proof.GSlice = Generalized->Construction;
+    return Proof;
+  }
   const auto Indexed = valarrayIndexedOperand(S, SM, Input, Primary != nullptr, Context);
   if (Indexed && Indexed->Method->getParent()->getCanonicalDecl() != Info->Record->getCanonicalDecl())
     return std::nullopt;
@@ -55239,7 +55834,6 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     Proof.IndexedOperand = Indexed->Inputs;
     return Proof;
   };
-  const bool Integer = Context.hasSameType(Info->ElementType, Context.IntTy);
   if (!Primary) {
     if (Indexed) {
       const auto Proxy = Context.getRecordType(Indexed->Proxy);
@@ -55261,9 +55855,11 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   }
   if (Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
     return std::nullopt;
-  const auto Unary = Integer ? valarrayUnaryOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
+  auto Unary = valarrayUnaryOperand(S, SM, Input, Context);
+  if (Unary && !Context.hasSameType(Unary->Result, Info->ElementType)) Unary.reset();
   const auto Binary = valarrayBinaryResultOperand(S, SM, Input, *Info, Context);
-  const auto Abs = Integer ? valarrayIntegerAbsOperand(S, SM, Input, Info->Record, Context) : std::nullopt;
+  auto Abs = valarrayAbsOperand(S, SM, Input, Context);
+  if (Abs && !Context.hasSameType(Abs->Element, Info->ElementType)) Abs.reset();
   const auto Slice = valarraySliceOperand(S, SM, Input, true, Context);
   const auto *Proxy = Unary ? Unary->Proxy : nullptr;
   if (Binary) Proxy = Binary->Proxy;
@@ -55276,7 +55872,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   const auto ProxyType = Context.getRecordType(Proxy);
   const auto *Parameters = Primary->getTemplateParameters();
   const auto *Arguments = Method->getTemplateSpecializationArgs();
-  const bool UsesCheckedResize = Binary || Slice ||
+  const bool UsesCheckedResize = Unary || Binary || Slice ||
       (Indexed && Indexed->Inputs.IndexStorage->getCanonicalDecl() == Info->Record->getCanonicalDecl());
   if (Parameters->size() != 1 || !isa<TemplateTypeParmDecl>(Parameters->getParam(0)) ||
       !valarrayPinned(S, SM, Parameters->getParam(0)) || !Arguments || Arguments->size() != 1 ||
@@ -55336,13 +55932,19 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
       Call->isInstantiationDependent() || !S.owns(SM, Call->getExprLoc())) return std::nullopt;
   const auto *F = Call->getDirectCallee();
   if (const auto Endpoint = valarrayIteratorCall(S, SM, Call, F, Context)) return Endpoint;
+  if (const auto Descriptor = valarraySliceDescriptorObserver(S, SM, Call, Context)) return Descriptor;
+  if (const auto Descriptor = valarrayDefaultGSliceObserver(S, SM, Call, Context)) return Descriptor;
+  if (const auto Descriptor = valarrayShapedGSliceObserver(S, SM, Call, Context)) return Descriptor;
   if (const auto Observer = valarrayExpressionObserver(S, SM, Call, Context)) return Observer;
   if (const auto Materialized = valarrayUnaryMaterialization(S, SM, Call, Context))
     return Materialized;
   if (const auto Binary = valarrayBinaryMaterialization(S, SM, Call, Context))
     return Binary;
-  if (const auto Magnitude = valarrayIntegerAbsMaterialization(S, SM, Call, Context))
+  if (const auto Magnitude = valarrayAbsMaterialization(S, SM, Call, Context))
     return Magnitude;
+  if (const auto Generalized = valarrayGSliceMaterialization(S, SM, Call, Context)) return Generalized;
+  if (const auto Generalized = valarrayGSliceReduction(S, SM, Call, Context)) return Generalized;
+  if (const auto Generalized = valarrayGSliceWrite(S, SM, Call, Context)) return Generalized;
   if (const auto Slice = valarraySliceMaterialization(S, SM, Call, Context))
     return Slice;
   if (const auto Indexed = valarrayConstIndexedMaterialization(S, SM, Call, Context))
