@@ -126,12 +126,25 @@
     "TranslateTest.CoreV2ValarraySelectionRejectsASavedConstSliceRejected",
     "TranslateTest.CoreV2ValarraySelectionRejectsSourceSpelledConstSliceStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10285,
   "current_python_registry_tests": 491,
   "registered_source_sha256": "d8054904f302c90ec853fa1f58a179ab1c8617e8aac538a6f96c90d07037aeb9",
   "maintained_original_sha256": "7e6698c4a5eaa455b5da10c5716b5fae6fab8504070ca921c5b69c24fe67d594",
   "previous_registered_source_sha256": "3b4f37809d6219641d60768580e9ccfd718ea3ae8e8fd4e785f11261c44c65de",
   "restorer_sha256": "87c58f2fa22d8bc97a1118b2b1f694dfa4867e841a068705a0770d12e8171e18",
-  "extractor_sha256": "4fce97a59edaa20b318dab938c2fc836ae57d76065487d21a2a9e7aab844451b"
+  "extractor_sha256": "4fce97a59edaa20b318dab938c2fc836ae57d76065487d21a2a9e7aab844451b",
+  "source_proof_sha256": "def28b95986f2ba042d8399834a496a7f1538f3b8ecae57670b62947b96f4bdd",
+  "original750_proof_sha256": "84f40073c674352483bf89de0dc383b632185034f9be9a289e3c08554479fc75",
+  "native_reference_proofs": {
+    "valarray-selection-const-slice-rhs": "83dbcf685a65cd731779fda505106c88fe2618bf4bb92f2a354b4d0aa5af96dc"
+  },
+  "native_reference_sources": {
+    "valarray-slice-assigns-a-const-wide-slice": "9c857ec7013c0de1c8506a9ec8d1d68deb4de0d2bfebd7c64061dad9d11d8818",
+    "valarray-gslice-compounds-a-const-floating-slice": "e330689cb6df3065977de6cbc7ae69ac93b6b5cc81af70cb4e8bafed78d5a23e",
+    "valarray-mask-assigns-a-const-boolean-slice": "399a93c1995b6d7ad9b795f2f0f8135861e0168656795d8e871e8c30d02a285e",
+    "valarray-indirect-const-slice-preserves-explicit-and-infix-order": "7c82fa7be6eab59c9533b0e22a5fab4dcf5f22d2533ff245249eacd91d5d12a7",
+    "valarray-empty-selection-still-evaluates-the-const-slice-source": "b324b67e6c650d95e188abd185b611368778fc05291a34cf85239824a2e1d6a9"
+  },
+  "native_reference_authentication_sha256": "66d3f1c23a6c616d44de8c9f942186d348be9b9bda5fe1ba26dc53892e5476d2"
 }
