@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_explicit_proxy_write_registered = cls.registered
+        cls.valarray_explicit_proxy_write_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_explicit_proxy_write_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_explicit_proxy_write_suffix)
+        cls.valarray_explicit_proxy_write_predecessor = cls.adapter.restore_valarray_explicit_proxy_write_history(
+            cls.registered, cls.valarray_explicit_proxy_write_suffix)
+        cls.registered = cls.valarray_explicit_proxy_write_predecessor
         cls.valarray_named_selectors_and_proxies_registered = cls.registered
         cls.valarray_named_selectors_and_proxies_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_named_selectors_and_proxies_maintained = cls.adapter.restore_original_gtests(
@@ -5926,6 +5933,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_named_selectors_and_proxies_maintained, selected)
         self.assertEqual(report['selected_count'], 64)
         self.assertEqual(report['original_test_names'], 10252)
+
+
+    def test_valarray_explicit_proxy_write_preserves_previous_source(self):
+        self.assertEqual(self.valarray_explicit_proxy_write_maintained + self.valarray_explicit_proxy_write_suffix,
+                         self.valarray_explicit_proxy_write_registered)
+        self.assertEqual(self.adapter.restore_valarray_explicit_proxy_write_history(
+            self.valarray_explicit_proxy_write_registered, self.valarray_explicit_proxy_write_suffix),
+            self.valarray_explicit_proxy_write_predecessor)
+
+    def test_valarray_explicit_proxy_write_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySliceExplicitFillEvaluatesTheReceiverFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceExplicitCompoundPreservesWideElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskExplicitAssignmentCapturesTheSelectionFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndirectExplicitCompoundKeepsMovedIndexOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceExplicitWriteRejectsASavedProxyRejected', 'TranslateTest.CoreV2ValarrayIndexedExplicitWriteRejectsASavedProxyRejected']
+        extractor = module('extract_valarray_explicit_proxy_write_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_explicit_proxy_write_maintained, selected)
+        self.assertEqual(report['selected_count'], 6)
+        self.assertEqual(report['original_test_names'], 10258)
 
 
 if __name__ == '__main__':
