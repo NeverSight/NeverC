@@ -55666,21 +55666,24 @@ std::optional<UtilityValarrayCall> valarraySliceProxyAssignment(
 std::optional<UtilityValarrayCall> valarraySliceAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
-  if (!Operator || Operator->getNumArgs() != 2 || !Call->getType()->isVoidType())
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const unsigned Offset = Operator ? 1 : 0;
+  if (!Method || (!Operator && !Member) || Call->getNumArgs() != Offset + 1 ||
+      !Call->getType()->isVoidType())
     return std::nullopt;
-  const auto Kind = Operator->getOperator();
+  const auto Kind = Method->getOverloadedOperator();
   const bool Compound = valarrayCompoundKind(Kind);
-  if (!Compound && Kind != OO_Equal) return std::nullopt;
-  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Operator->getDirectCallee());
-  if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
-      Method->getNumParams() != 1 ||
-      !valarrayFunctionDeclarations(S, SM, Method))
+  if ((!Compound && Kind != OO_Equal) || (Operator && Operator->getOperator() != Kind) ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
+      Method->getNumParams() != 1 || !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
+  const auto *Object = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
   const auto Parameter = Method->getParamDecl(0)->getType();
   if (!Parameter->isLValueReferenceType()) return std::nullopt;
   const auto Value = Parameter->getPointeeType();
   if (!Value.isConstQualified() || Value.isVolatileQualified() ||
-      !Context.hasSameUnqualifiedType(Operator->getArg(1)->getType(), Value))
+      !Context.hasSameUnqualifiedType(Call->getArg(Offset)->getType(), Value))
     return std::nullopt;
   const bool Scalar = valarrayStorageElement(Value.getUnqualifiedType(), Context);
   const auto Array = Scalar ? std::nullopt
@@ -55693,7 +55696,7 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   } else if (Method->getPrimaryTemplate()) {
     return std::nullopt;
   }
-  const auto Operand = valarraySliceOperand(S, SM, Operator->getArg(0), false, Context);
+  const auto Operand = valarraySliceOperand(S, SM, Object, false, Context);
   if (!Operand) return std::nullopt;
 
   const auto *Proxy = valarrayMutableSliceProxy(S, SM, Operand->Subscript->getType(), Element, Context);
@@ -55702,7 +55705,7 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
     return std::nullopt;
   const auto Operation = Scalar ? UtilityValarrayScalarOperation::SliceFill
                                 : UtilityValarrayScalarOperation::SliceArrayAssignment;
-  return UtilityValarrayCall{Operation, Operand->Source, Method, 1, nullptr, nullptr, Operand->Slice};
+  return UtilityValarrayCall{Operation, Operand->Source, Method, Offset, nullptr, nullptr, Operand->Slice};
 }
 
 bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
@@ -55868,12 +55871,15 @@ std::optional<UtilityValarrayCall> valarrayIndexedProxyAssignment(
 std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
-  if (!Operator || !Method) return std::nullopt;
-  const auto Kind = Operator->getOperator();
+  if (!Method || (!Operator && !Member)) return std::nullopt;
+  const auto Kind = Method->getOverloadedOperator();
+  const unsigned Offset = Operator ? 1 : 0;
   const bool Compound = valarrayCompoundKind(Kind);
-  if ((Kind != OO_Equal && !Compound) || Operator->getNumArgs() != 2 ||
-      !Call->getType()->isVoidType() || !S.owns(SM, Operator->getExprLoc()) ||
+  if ((Kind != OO_Equal && !Compound) || Call->getNumArgs() != Offset + 1 ||
+      (Operator && Operator->getOperator() != Kind) ||
+      !Call->getType()->isVoidType() || !S.owns(SM, Call->getExprLoc()) ||
       Method->isStatic() || !Method->isConst() || Method->isVolatile() || Method->getNumParams() != 1 ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
@@ -55881,9 +55887,10 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
   if (!Parameter->isLValueReferenceType()) return std::nullopt;
   const auto Value = Parameter->getPointeeType();
   if (!Value.isConstQualified() || Value.isVolatileQualified() ||
-      !Context.hasSameUnqualifiedType(Value, Operator->getArg(1)->getType()))
+      !Context.hasSameUnqualifiedType(Value, Call->getArg(Offset)->getType()))
     return std::nullopt;
-  const auto Selected = valarrayIndexedOperand(S, SM, Operator->getArg(0), false, Context);
+  const auto *Object = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
+  const auto Selected = valarrayIndexedOperand(S, SM, Object, false, Context);
   if (!Selected || Selected->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
     return std::nullopt;
   const bool Scalar = Context.hasSameType(Value, Selected->Inputs.ElementType.withConst());
@@ -55895,7 +55902,7 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
     return std::nullopt;
   if (!valarraySourceGraph(S, SM, Method, Context)) return std::nullopt;
   UtilityValarrayCall Proof{Scalar ? UtilityValarrayScalarOperation::IndexedFill :
-                           UtilityValarrayScalarOperation::IndexedArrayAssignment, Selected->Inputs.Source, Method, 1};
+                           UtilityValarrayScalarOperation::IndexedArrayAssignment, Selected->Inputs.Source, Method, Offset};
   Proof.IndexedOperand = Selected->Inputs;
   return Proof;
 }
