@@ -4176,7 +4176,7 @@ struct UtilityValarrayIndexedOperand {
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed, MutableDefaultGSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, DefaultGSliceReduction, DefaultGSliceWrite, DefaultGSliceOwnerAssignment
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, DefaultGSliceReduction, DefaultGSliceWrite, DefaultGSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization
 };
 
 struct UtilityValarrayCall {
@@ -4193,6 +4193,7 @@ struct UtilityValarrayCall {
   std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
+  const clang::CXXConstructExpr *GSlice = nullptr;
 };
 llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
 

@@ -28786,6 +28786,15 @@ public:
           (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice" ||
            Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->GSlice) {
+        if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
+        if (Proof->Operation == UtilityValarrayScalarOperation::ShapedGSliceMaterialization &&
+            !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
+        for (const auto *Argument : Proof->GSlice->arguments())
+          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        return !Call->getType()->isRecordType() ||
+            A.requireUtilityValarray(Call->getType()->getAsCXXRecordDecl(), Call->getExprLoc(), 0);
+      }
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite)
         return WalkUpFromCXXMemberCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
                TraverseStmt(Call->getArg(Proof->ArgumentOffset));
