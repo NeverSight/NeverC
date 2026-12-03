@@ -429783,6 +429783,1651 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexReadsLiveOperandsAfterTheIndexRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-reads-live-operands-after-the-index.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+std::size_t update(std::valarray<int>& a) {
+  ++calls;
+  a[1] = 19;
+  return 1;
+}
+int main() {
+  std::valarray<int> a{2, 4, 1};
+  const std::valarray<int> b{1, 3, 6};
+  const int x = ((a - b) * 2)[update(a)];
+  return x != 32 || calls != 1 || (b + 2).operator[](2) != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-reads-live-operands-after-the-index.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-reads-live-operands-after-the-index" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMagnitudeObserversComposeWithBinaryChainsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-magnitude-observers-compose-with-binary-chains.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 9, 4}, b{6, 5, 4};
+  return std::abs((a - b) * 3).min() != 0 ||
+         std::abs((a - b) * 3).max() != 12 ||
+         std::abs((a - b) * 3).sum() != 24 ||
+         std::abs((a - b) * 3).size() != 3 ||
+         std::abs((a - b) * 3)[0] != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-magnitude-observers-compose-with-binary-chains.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-magnitude-observers-compose-with-binary-chains" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMagnitudeOwnerObserversCoverEmptyAndLiveStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-magnitude-owner-observers-cover-empty-and-live-storage.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+std::size_t update(std::valarray<int>& a) {
+  a[1] = -29;
+  return 1;
+}
+int main() {
+  const std::valarray<int> empty;
+  std::valarray<int> a{-8, 4};
+  const int live = std::abs(a)[update(a)];
+  return std::abs(empty).size() != 0 || std::abs(empty).sum() != 0 ||
+         std::abs(a).min() != 8 || std::abs(a).max() != 29 || live != 29;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-magnitude-owner-observers-cover-empty-and-live-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-magnitude-owner-observers-cover-empty-and-live-storage" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMagnitudeObserverAllocatesOnlyItsTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-magnitude-observer-allocates-only-its-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations, releases;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* storage) noexcept {
+  if (active) ++releases;
+  std::free(storage);
+}
+void operator delete(void* storage, std::size_t) noexcept {
+  if (active) ++releases;
+  std::free(storage);
+}
+int main() {
+  const std::valarray<int> a{1, -2};
+  active = true;
+  const int value = std::abs(std::valarray<int>{-4, 3} - a)[1];
+  active = false;
+  return value != 5 || allocations != 1 || releases != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-magnitude-observer-allocates-only-its-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-magnitude-observer-allocates-only-its-temporary-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexRejectsAStoredExpressionRejected) {
+  const auto Source = tmpFile("valarray-expression-index-rejects-a-stored-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{1, 2};
+  const auto saved = a + 3;
+  return saved[1];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMagnitudeObserverRejectsASourceSpelledProxyMemberRejected) {
+  const auto Source = tmpFile("valarray-magnitude-observer-rejects-a-source-spelled-proxy-member.cpp");
+  writeFile(Source, R"r19containers(#define __expr_ __expr_
+#include <valarray>
+#undef __expr_
+int main() {
+  const std::valarray<int> a{1, 2};
+  return std::abs(a - 3).sum();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateIndexChecksAllSixRelationalOperatorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-index-checks-all-six-relational-operators.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{1, 4, 7}, b{3, 4, 2};
+  return !(a < b)[0] || (a < b)[2] || !(a > b)[2] || !(a <= b)[1] ||
+         (a >= b)[0] || !(a == b)[1] || (a != b)[1] || !(a != b)[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-index-checks-all-six-relational-operators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-index-checks-all-six-relational-operators" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateReductionsCoverScalarAndEmptyInputsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-reductions-cover-scalar-and-empty-inputs.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{1, 4, 7}, empty;
+  return !(0 < a).min() || (4 == a).min() || !(a == 4).max() ||
+         !(a > 1).sum() || (a < 0).sum() || (empty < 0).size() != 0 ||
+         (empty > 0).min() || (empty >= 0).max() || (empty <= 0).sum();
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-reductions-cover-scalar-and-empty-inputs.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-reductions-cover-scalar-and-empty-inputs" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateChainsPreserveBothBooleanOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-chains-preserve-both-boolean-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{1, 4, 7}, b{1, 2, 3};
+  return ((a - b) > 1)[0] || !((a - b) >= 2)[2] ||
+         ((a > 2) && (a < 6))[0] || !((a > 2) && (a < 6))[1] ||
+         !((a < 3) || (a > 5))[2] || ((a < 3) || (a > 5))[1] ||
+         !(true && (a >= 4))[1] || (a && 0).sum() || !(a || 0).min();
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-chains-preserve-both-boolean-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-chains-preserve-both-boolean-operands" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateIndexReadsLiveReferencesWithoutAllocatingRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-index-reads-live-references-without-allocating.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* storage) noexcept { std::free(storage); }
+void operator delete(void* storage, std::size_t) noexcept { std::free(storage); }
+std::size_t update(int& threshold) {
+  threshold = 10;
+  return 0;
+}
+int main() {
+  const std::valarray<int> a{7, 2};
+  int threshold = 1;
+  active = true;
+  bool value = ((a > threshold) && (a < 9))[update(threshold)];
+  active = false;
+  return value || allocations != 0 || threshold != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-index-reads-live-references-without-allocating.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-index-reads-live-references-without-allocating" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateRejectsASavedBooleanProxyRejected) {
+  const auto Source = tmpFile("valarray-predicate-rejects-a-saved-boolean-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{1, 2};
+  const auto saved = a > 1;
+  return saved[1];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateRejectsASourceSpelledBinaryOperandRejected) {
+  const auto Source = tmpFile("valarray-predicate-rejects-a-source-spelled-binary-operand.cpp");
+  writeFile(Source, R"r19containers(#define __a1_ __a1_
+#include <valarray>
+#undef __a1_
+int main() {
+  const std::valarray<int> a{1, 2};
+  return (a > 1).sum();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolListPointerAndReferenceObserversRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-list-pointer-and-reference-observers.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const bool input[] = {true, false, true};
+  std::valarray<bool> from_pointer(input, 3);
+  std::valarray<bool> from_list{false, true, false};
+  bool& element = from_list.operator[](2);
+  element = true;
+  const std::valarray<bool>& read = from_list;
+  bool* const first = std::begin(from_pointer);
+  const bool* const last = std::end(read);
+  first[1] = true;
+  return read.size() != 3 || last - std::begin(read) != 3 ||
+         read[0] || !read[1] || !read[2] || !from_pointer[1] ||
+         std::end(from_pointer) - first != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-list-pointer-and-reference-observers.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-list-pointer-and-reference-observers" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolCopyMoveSwapAndListAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-copy-move-swap-and-list-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <utility>
+int main() {
+  const std::valarray<bool> original{true, false, true};
+  std::valarray<bool> copy(original);
+  std::valarray<bool> moved(std::move(copy));
+  copy = original;
+  moved[1] = true;
+  moved.swap(copy);
+  std::swap(moved, copy);
+  std::valarray<bool> dest{false};
+  dest = std::move(moved);
+  if (dest.size() != 3 || !dest[1] || moved.size() != 0 || copy[1]) return 1;
+  dest = {false, true};
+  dest = {true, false};
+  return dest.size() != 2 || !dest[0] || dest[1] || !original[0] || original[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-copy-move-swap-and-list-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-copy-move-swap-and-list-assignment" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolResizeFillAndReductionsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-resize-fill-and-reductions.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> empty;
+  if (empty.size() || empty.sum() || empty.min() || empty.max()) return 1;
+  std::valarray<bool> value(3);
+  if (value.size() != 3 || value.sum() || value.max()) return 2;
+  value = true;
+  if (!value.sum() || !value.min() || !value.max()) return 3;
+  value.resize(2);
+  if (value.size() != 2 || value[0] || value[1]) return 4;
+  value.resize(3, true);
+  value[0] = false;
+  if (!value.sum() || value.min() || !value.max()) return 5;
+  value.resize(0, true);
+  return value.size() || value.sum() || std::begin(value) != std::end(value);
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-resize-fill-and-reductions.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-resize-fill-and-reductions" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolByteAllocationAndLiveCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-byte-allocation-and-live-copy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+bool* observed;
+std::size_t bytes[4];
+int allocations, releases;
+void* operator new(std::size_t n) {
+  if (active) {
+    bytes[allocations++] = n;
+    if (observed) *observed = false;
+  }
+  return std::malloc(n);
+}
+void operator delete(void* p) noexcept {
+  if (active) ++releases;
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept {
+  if (active) ++releases;
+  std::free(p);
+}
+int main() {
+  std::valarray<bool> source{true, true, false};
+  active = true;
+  observed = &source[0];
+  bool valid;
+  {
+    std::valarray<bool> fill(source[0], 5);
+    source[0] = true;
+    std::valarray<bool> copy(source);
+    valid = fill[0] && fill[4] && !copy[0] && copy[1] && !copy[2];
+  }
+  active = false;
+  return !valid || allocations != 2 || bytes[0] != 5 || bytes[1] != 3 || releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-byte-allocation-and-live-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-byte-allocation-and-live-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolRejectsSourceSpelledOwnerMemberRejected) {
+  const auto Source = tmpFile("valarray-bool-rejects-source-spelled-owner-member.cpp");
+  writeFile(Source, R"r19containers(#define __begin_ __begin_
+#include <valarray>
+#undef __begin_
+int main() {
+  const std::valarray<bool> value{false, true};
+  return value[1] ? 0 : 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolRejectsASavedSliceProxyRejected) {
+  const auto Source = tmpFile("valarray-bool-rejects-a-saved-slice-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> value{true, false, true};
+  const auto saved = value[std::slice(0, 2, 1)];
+  saved = false;
+  return value[0] || value[1];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateOwnerRetainsTheMaterializedComparisonRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-owner-retains-the-materialized-comparison.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> a{2, 5, 9};
+  const std::valarray<int> b{3, 5, 6};
+  std::valarray<bool> materialized = (a < b) || ((a == b) && (a <= 5));
+  a[0] = 21;
+  return materialized.size() != 3 || !materialized[0] || !materialized[1] || materialized[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-owner-retains-the-materialized-comparison.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-owner-retains-the-materialized-comparison" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateOwnerAssignmentRetainsEqualCapacityStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-owner-assignment-retains-equal-capacity-storage.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{3, 4, 5};
+  std::valarray<bool> target{false};
+  target = a >= 4;
+  if (target.size() != 3 || target[0] || !target[1] || !target[2]) return 1;
+  const bool* storage = std::begin(target);
+  target.operator=(a != 4);
+  if (std::begin(target) != storage || !target[0] || target[1] || !target[2]) return 2;
+  const std::valarray<int> empty;
+  target = 7 > empty;
+  return target.size() || target.sum();
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-owner-assignment-retains-equal-capacity-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-owner-assignment-retains-equal-capacity-storage" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateOwnerAssignmentReadsALiveScalarReferenceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-owner-assignment-reads-a-live-scalar-reference.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int limit = 2;
+std::valarray<bool>& change(std::valarray<bool>& value, int new_limit) {
+  limit = new_limit;
+  return value;
+}
+int main() {
+  const std::valarray<int> values{2, 4, 6};
+  std::valarray<bool> bits;
+  change(bits, 5) = limit < values;
+  if (bits[0] || bits[1] || !bits[2]) return 1;
+  change(bits, 3).operator=(limit < values);
+  return bits[0] || !bits[1] || !bits[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-owner-assignment-reads-a-live-scalar-reference.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-owner-assignment-reads-a-live-scalar-reference" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateOwnerAllocationPrecedesReadingTheBorrowedOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-owner-allocation-precedes-reading-the-borrowed-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+int limit = 2;
+bool active;
+int allocations, releases;
+std::size_t bytes;
+void* operator new(std::size_t n) {
+  if (active) {
+    ++allocations;
+    bytes = n;
+    limit = 4;
+  }
+  return std::malloc(n);
+}
+void operator delete(void* p) noexcept {
+  if (active) ++releases;
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept {
+  if (active) ++releases;
+  std::free(p);
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  active = true;
+  bool valid;
+  {
+    const std::valarray<bool> result = values < limit;
+    valid = result.size() == 3 && result[0] && result[1] && !result[2];
+  }
+  active = false;
+  return !valid || allocations != 1 || bytes != 3 || releases != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-owner-allocation-precedes-reading-the-borrowed-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-owner-allocation-precedes-reading-the-borrowed-operands" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateOwnerRejectsASavedPredicateRejected) {
+  const auto Source = tmpFile("valarray-predicate-owner-rejects-a-saved-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const auto saved = values > 1;
+  const std::valarray<bool> result = saved;
+  return result[1] ? 0 : 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateOwnerRejectsASourceSpelledExpressionFieldRejected) {
+  const auto Source = tmpFile("valarray-predicate-owner-rejects-a-source-spelled-expression-field.cpp");
+  writeFile(Source, R"r19containers(#define __op_ __op_
+#include <valarray>
+#undef __op_
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  std::valarray<bool> result;
+  result = values <= 3;
+  return result[1] ? 0 : 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexOwnerPreservesPointerElementsAndReferencesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-owner-preserves-pointer-elements-and-references.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::size_t high = std::size_t{1} << 41;
+  const std::size_t input[] = {high, 7, high + 5};
+  std::valarray<std::size_t> value(input, 3);
+  std::size_t& middle = value[1];
+  middle = high + 1;
+  const std::valarray<std::size_t>& read = value;
+  const std::size_t* const first = std::begin(read);
+  return read.size() != 3 || std::end(read) - first != 3 ||
+         *first != high || read[1] != high + 1 || read[2] != high + 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-owner-preserves-pointer-elements-and-references.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-owner-preserves-pointer-elements-and-references" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexOwnerReductionsKeep64BitsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-owner-reductions-keep-64-bits.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<std::size_t> empty;
+  if (empty.sum() || empty.min() || empty.max()) return 1;
+  std::valarray<std::size_t> value(3);
+  if (value[0] || value[1] || value[2]) return 2;
+  const std::size_t big = std::size_t{1} << 39;
+  value = big;
+  value[1] += 7;
+  return value.sum() != 3 * big + 7 || value.min() != big || value.max() != big + 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-owner-reductions-keep-64-bits.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-owner-reductions-keep-64-bits" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexOwnerCopiesMovesAndAssignsExactStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-owner-copies-moves-and-assigns-exact-storage.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <utility>
+int main() {
+  const std::size_t large = std::size_t{1} << 45;
+  const std::valarray<std::size_t> original{large, 4};
+  std::valarray<std::size_t> copy(original);
+  std::valarray<std::size_t> moved(std::move(copy));
+  if (copy.size() != 0 || moved[0] != large) return 1;
+  copy = original;
+  moved[0] += 2;
+  std::swap(copy, moved);
+  if (copy[0] != large + 2 || moved[0] != large) return 2;
+  moved = {large + 3, 8, 2};
+  copy = std::move(moved);
+  return moved.size() || copy.size() != 3 || copy[0] != large + 3 || copy[1] != 8 || copy[2] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-owner-copies-moves-and-assigns-exact-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-owner-copies-moves-and-assigns-exact-storage" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexOwnerAllocationKeepsLiveSourceAndByteCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-owner-allocation-keeps-live-source-and-byte-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocated, released;
+std::size_t bytes;
+std::size_t* watched;
+void* operator new(std::size_t n) {
+  if (active) {
+    ++allocated;
+    bytes = n;
+    *watched = std::size_t{1} << 43;
+  }
+  return std::malloc(n);
+}
+void operator delete(void* p) noexcept {
+  if (active) ++released;
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept {
+  if (active) ++released;
+  std::free(p);
+}
+int main() {
+  std::valarray<std::size_t> original{1, 2, 3};
+  watched = &original[0];
+  active = true;
+  bool copied;
+  {
+    const std::valarray<std::size_t> value(original);
+    copied = value[0] == (std::size_t{1} << 43) && value[2] == 3;
+  }
+  active = false;
+  return !copied || allocated != 1 || released != 1 || bytes != 24;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-owner-allocation-keeps-live-source-and-byte-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-owner-allocation-keeps-live-source-and-byte-count" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexOwnerRejectsAnUnboundedAllocationCountRejected) {
+  const auto Source = tmpFile("valarray-index-owner-rejects-an-unbounded-allocation-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+std::size_t length(std::size_t count) {
+  const std::valarray<std::size_t> value(count);
+  return value.size();
+}
+int main() { return length(2) != 2; }
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexOwnerRejectsASourceSpelledStorageMemberRejected) {
+  const auto Source = tmpFile("valarray-index-owner-rejects-a-source-spelled-storage-member.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<std::size_t> value{1, 2};
+  return value[0] == 1 ? 0 : 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndirectConstructionPreservesOrderRepeatsAndEmptySelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indirect-construction-preserves-order-repeats-and-empty-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> source{2, 5, 7, 11};
+  const std::valarray<std::size_t> indices{2, 0, 2};
+  const std::valarray<int> result(source[indices]);
+  const std::valarray<std::size_t> empty;
+  const std::valarray<int> none(source[empty]);
+  source[2] = 99;
+  return result.size() != 3 || result[0] != 7 || result[1] != 2 ||
+         result[2] != 7 || none.size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indirect-construction-preserves-order-repeats-and-empty-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indirect-construction-preserves-order-repeats-and-empty-selection" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndirectScalarAssignmentSequencesTheProxyAndValueRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indirect-scalar-assignment-sequences-the-proxy-and-value.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int sequence, wrong, fill = 12;
+const int& value() {
+  if (sequence++ != 0) ++wrong;
+  return fill;
+}
+const std::valarray<std::size_t>& select(const std::valarray<std::size_t>& indices) {
+  if (sequence++ != 1) ++wrong;
+  fill = 19;
+  return indices;
+}
+int main() {
+  std::valarray<int> target{3, 5, 7, 9};
+  const std::valarray<std::size_t> indices{0, 3, 3};
+  target[select(indices)] = value();
+  return wrong || sequence != 2 || target[0] != 19 ||
+         target[1] != 5 || target[2] != 7 || target[3] != 19;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indirect-scalar-assignment-sequences-the-proxy-and-value.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indirect-scalar-assignment-sequences-the-proxy-and-value" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndirectOwnerAssignmentReadsAliasedValuesLiveRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indirect-owner-assignment-reads-aliased-values-live.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> target{2, 5, 7};
+  const std::valarray<std::size_t> indices{1, 2, 0};
+  target[indices] = target;
+  return target[0] != 2 || target[1] != 2 || target[2] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indirect-owner-assignment-reads-aliased-values-live.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indirect-owner-assignment-reads-aliased-values-live" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndirectProxyRetainsIndexOwnershipThroughTheFullExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indirect-proxy-retains-index-ownership-through-the-full-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocated, released;
+std::size_t bytes[2];
+std::size_t* first;
+void* operator new(std::size_t n) {
+  if (active) {
+    if (allocated == 0) *first = 3;
+    if (allocated < 2) bytes[allocated] = n;
+    ++allocated;
+  }
+  return std::malloc(n);
+}
+void operator delete(void* p) noexcept {
+  if (active) ++released;
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept {
+  if (active) ++released;
+  std::free(p);
+}
+bool check(const std::valarray<int>& values) {
+  return allocated == 2 && released == 0 && values.size() == 2 && values[0] == 9 && values[1] == 3;
+}
+int main() {
+  std::valarray<int> values{3, 5, 7, 9};
+  std::valarray<std::size_t> indices{1, 0};
+  first = &indices[0];
+  active = true;
+  const bool valid = check(std::valarray<int>(values[indices]));
+  active = false;
+  return !valid || allocated != 2 || released != 2 || bytes[0] != 16 || bytes[1] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indirect-proxy-retains-index-ownership-through-the-full-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indirect-proxy-retains-index-ownership-through-the-full-expression" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndirectSelectionRejectsASavedProxyRejected) {
+  const auto Source = tmpFile("valarray-indirect-selection-rejects-a-saved-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> values{3, 5, 7};
+  const std::valarray<std::size_t> indices{2, 0};
+  const auto saved = values[indices];
+  saved = 11;
+  return values[0] != 11;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndirectSelectionRejectsASourceSpelledProxyMemberRejected) {
+  const auto Source = tmpFile("valarray-indirect-selection-rejects-a-source-spelled-proxy-member.cpp");
+  writeFile(Source, R"r19containers(#define __vp_ __vp_
+#include <valarray>
+#undef __vp_
+int main() {
+  std::valarray<int> values{3, 5, 7};
+  const std::valarray<std::size_t> indices{2, 0};
+  values[indices] = 11;
+  return values[0] != 11;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskGathersACheckedConstOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-gathers-a-checked-const-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> source{6, 8, 13, 21};
+  const std::valarray<bool> mask{true, false, true, false};
+  const std::valarray<int> selected(source[mask]);
+  const std::valarray<bool> none(false, 4);
+  const std::valarray<int> empty(source[none]);
+  return selected.size() != 2 || selected[0] != 6 || selected[1] != 13 || empty.size();
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-gathers-a-checked-const-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-gathers-a-checked-const-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskScalarAssignmentUsesSelectedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-scalar-assignment-uses-selected-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> target{2, 3, 5, 8};
+  const std::valarray<bool> mask{false, true, false, true};
+  target[mask] = 19;
+  return target[0] != 2 || target[1] != 19 || target[2] != 5 || target[3] != 19;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-scalar-assignment-uses-selected-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-scalar-assignment-uses-selected-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskArrayAssignmentPreservesSelectedOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-array-assignment-preserves-selected-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> target{2, 3, 5, 8};
+  const std::valarray<bool> mask{false, true, false, true};
+  const std::valarray<int> source{11, 17};
+  target[mask] = source;
+  return target[0] != 2 || target[1] != 11 || target[2] != 5 || target[3] != 17;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-array-assignment-preserves-selected-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-array-assignment-preserves-selected-order" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskIndexAllocationPrecedesTheSecondMaskReadRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-index-allocation-precedes-the-second-mask-read.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool tracking_mask, active;
+bool* selected_mask;
+int allocated, released;
+std::size_t bytes[2];
+void* operator new(std::size_t n) {
+  void* p = std::malloc(n);
+  if (tracking_mask) selected_mask = static_cast<bool*>(p);
+  if (active) {
+    if (allocated == 0) selected_mask[0] = false;
+    if (allocated < 2) bytes[allocated] = n;
+    ++allocated;
+  }
+  return p;
+}
+void operator delete(void* p) noexcept {
+  if (active) ++released;
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept {
+  if (active) ++released;
+  std::free(p);
+}
+int main() {
+  std::valarray<int> values{3, 5, 7};
+  tracking_mask = true;
+  const std::valarray<bool> mask{true, false, true};
+  tracking_mask = false;
+  active = true;
+  bool valid;
+  {
+    const std::valarray<int> gathered(values[mask]);
+    valid = gathered.size() == 2 && gathered[0] == 7 && gathered[1] == 3;
+  }
+  active = false;
+  return !valid || allocated != 2 || released != 2 || bytes[0] != 16 || bytes[1] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-index-allocation-precedes-the-second-mask-read.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-index-allocation-precedes-the-second-mask-read" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskRejectsAnUnboundedIndexTableRejected) {
+  const auto Source = tmpFile("valarray-mask-rejects-an-unbounded-index-table.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+void fill(std::valarray<int>& values, std::size_t length) {
+  const std::valarray<bool> mask(true, length);
+  values[mask] = 8;
+}
+int main() {
+  std::valarray<int> values{3, 5};
+  fill(values, 2);
+  return values[0] != 8;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskRejectsASourceSpelledIndexOwnerRejected) {
+  const auto Source = tmpFile("valarray-mask-rejects-a-source-spelled-index-owner.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  std::valarray<int> values{3, 5};
+  const std::valarray<bool> mask{false, true};
+  values[mask] = 8;
+  return values[1] != 8;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstIndirectMaterializationRetainsRepeatedIndicesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-indirect-materialization-retains-repeated-indices.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{6, 8, 13, 21};
+  const std::valarray<std::size_t> indices{3, 0, 3};
+  const std::valarray<int> selected = source[indices];
+  const std::valarray<std::size_t> empty;
+  const std::valarray<int> none = source[empty];
+  return selected.size() != 3 || selected[0] != 21 || selected[1] != 6 ||
+         selected[2] != 21 || none.size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-indirect-materialization-retains-repeated-indices.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-indirect-materialization-retains-repeated-indices" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstMaskMaterializationSelectsInSourceOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-mask-materialization-selects-in-source-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 3, 5, 8};
+  const std::valarray<bool> mask{false, true, true, false};
+  const std::valarray<int> selected = source[mask];
+  return selected.size() != 2 || selected[0] != 3 || selected[1] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-mask-materialization-selects-in-source-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-mask-materialization-selects-in-source-order" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSelectionCopiesLiveIndicesAndReleasesTheFirstTableRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-selection-copies-live-indices-and-releases-the-first-table.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int events[6], count;
+std::size_t* first_table;
+void* operator new(std::size_t bytes) {
+  void* p = std::malloc(bytes);
+  if (active) {
+    if (count == 0) first_table = static_cast<std::size_t*>(p);
+    if (count == 1) first_table[0] = 2;
+    if (count < 6) events[count] = static_cast<int>(bytes);
+    ++count;
+  }
+  return p;
+}
+void operator delete(void* p) noexcept {
+  if (active) {
+    if (count < 6) events[count] = -1;
+    ++count;
+  }
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept { ::operator delete(p); }
+int main() {
+  const std::valarray<int> source{2, 3, 5};
+  const std::valarray<std::size_t> indices{1, 0};
+  active = true;
+  bool valid;
+  {
+    const std::valarray<int> selected = source[indices];
+    valid = selected[0] == 5 && selected[1] == 2 && count == 5;
+  }
+  active = false;
+  return !valid || count != 6 || events[0] != 16 || events[1] != 16 ||
+         events[2] != -1 || events[3] != 8 || events[4] != -1 || events[5] != -1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-selection-copies-live-indices-and-releases-the-first-table.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-selection-copies-live-indices-and-releases-the-first-table" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSelectionReadsSourceElementsAfterResultAllocationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-selection-reads-source-elements-after-result-allocation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations;
+int* original;
+void* operator new(std::size_t n) {
+  if (active && ++allocations == 3) *original = 41;
+  return std::malloc(n);
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+int main() {
+  std::valarray<int> source{1, 2, 3};
+  original = &source[0];
+  const std::valarray<int>& read = source;
+  const std::valarray<std::size_t> indices{2, 0};
+  active = true;
+  const std::valarray<int> selected = read[indices];
+  active = false;
+  return allocations != 3 || selected[0] != 3 || selected[1] != 41;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-selection-reads-source-elements-after-result-allocation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-selection-reads-source-elements-after-result-allocation" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSelectionRejectsASavedExpressionRejected) {
+  const auto Source = tmpFile("valarray-const-selection-rejects-a-saved-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{3, 5, 7};
+  const std::valarray<std::size_t> indices{2, 0};
+  const auto saved = source[indices];
+  const std::valarray<int> result = saved;
+  return result[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSelectionRejectsASourceSpelledExpressionFieldRejected) {
+  const auto Source = tmpFile("valarray-const-selection-rejects-a-source-spelled-expression-field.cpp");
+  writeFile(Source, R"r19containers(#define __expr_ __expr_
+#include <valarray>
+#undef __expr_
+int main() {
+  const std::valarray<int> source{3, 5, 7};
+  const std::valarray<std::size_t> indices{2, 0};
+  const std::valarray<int> result = source[indices];
+  return result[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRvalueIndexInitializerSelectsRepeatedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-rvalue-index-initializer-selects-repeated-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> source{3, 5, 8, 13};
+  const std::valarray<int> selected = source[std::valarray<std::size_t>{3, 0, 3}];
+  const std::valarray<int> empty = source[std::valarray<std::size_t>{}];
+  return selected.size() != 3 || selected[0] != 13 || selected[1] != 3 ||
+         selected[2] != 13 || empty.size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-rvalue-index-initializer-selects-repeated-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-rvalue-index-initializer-selects-repeated-elements" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMovedIndexScalarAssignmentTransfersWithoutCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-moved-index-scalar-assignment-transfers-without-copy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <utility>
+#include <new>
+#include <cstdlib>
+bool active;
+int allocations, releases;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* p) noexcept {
+  if (active) ++releases;
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept { ::operator delete(p); }
+int main() {
+  std::valarray<int> source{3, 5, 8, 13};
+  std::valarray<std::size_t> indices{2, 0};
+  active = true;
+  source[std::move(indices)] = 19;
+  active = false;
+  return allocations != 0 || releases != 1 || indices.size() != 0 ||
+         source[0] != 19 || source[1] != 5 || source[2] != 19 || source[3] != 13;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-moved-index-scalar-assignment-transfers-without-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-moved-index-scalar-assignment-transfers-without-copy" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRvalueIndexArrayAssignmentUsesTheTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-rvalue-index-array-assignment-uses-the-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> source{3, 5, 8, 13};
+  const std::valarray<int> values{21, 34};
+  source[std::valarray<std::size_t>{3, 1}] = values;
+  return source[0] != 3 || source[1] != 34 || source[2] != 8 || source[3] != 21;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-rvalue-index-array-assignment-uses-the-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-rvalue-index-array-assignment-uses-the-temporary-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstMovedIndexSelectionCopiesOnlyTheExpressionWrapperRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-moved-index-selection-copies-only-the-expression-wrapper.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <utility>
+#include <new>
+#include <cstdlib>
+bool active;
+std::size_t* original;
+int events[5], count;
+void* operator new(std::size_t bytes) {
+  if (active) {
+    if (count == 0) original[0] = 2;
+    if (count < 5) events[count] = static_cast<int>(bytes);
+    ++count;
+  }
+  return std::malloc(bytes);
+}
+void operator delete(void* p) noexcept {
+  if (active) {
+    if (count < 5) events[count] = -1;
+    ++count;
+  }
+  std::free(p);
+}
+void operator delete(void* p, std::size_t) noexcept { ::operator delete(p); }
+int main() {
+  const std::valarray<int> source{11, 22, 33};
+  std::valarray<std::size_t> indices{1, 0};
+  original = &indices[0];
+  bool selected;
+  active = true;
+  {
+    const std::valarray<int> result = source[std::move(indices)];
+    selected = result.size() == 2 && result[0] == 33 && result[1] == 11 &&
+               count == 4 && indices.size() == 0;
+  }
+  active = false;
+  return !selected || count != 5 || events[0] != 16 || events[1] != -1 ||
+         events[2] != 8 || events[3] != -1 || events[4] != -1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-moved-index-selection-copies-only-the-expression-wrapper.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-moved-index-selection-copies-only-the-expression-wrapper" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRvalueIndexRejectsASavedMutableProxyRejected) {
+  const auto Source = tmpFile("valarray-rvalue-index-rejects-a-saved-mutable-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> source{3, 5};
+  auto proxy = source[std::valarray<std::size_t>{1}];
+  proxy = 8;
+  return source[1] != 8;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRvalueIndexRejectsASourceSpelledIndexStorageFieldRejected) {
+  const auto Source = tmpFile("valarray-rvalue-index-rejects-a-source-spelled-index-storage-field.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> source{3, 5};
+  const std::valarray<int> selected = source[std::valarray<std::size_t>{1}];
+  return selected[0] != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedObserverReportsTableCountWithoutResultAllocationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indexed-observer-reports-table-count-without-result-allocation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <new>
+#include <cstdlib>
+bool tracing;
+int allocations, releases;
+void* operator new(std::size_t count) {
+  if (tracing) ++allocations;
+  return std::malloc(count);
+}
+void operator delete(void* pointer) noexcept {
+  if (tracing) ++releases;
+  std::free(pointer);
+}
+void operator delete(void* pointer, std::size_t) noexcept { ::operator delete(pointer); }
+int main() {
+  const std::valarray<int> values{3, 5, 8};
+  const std::valarray<std::size_t> selection{2, 0, 2};
+  const std::valarray<std::size_t> empty;
+  tracing = true;
+  const auto result = values[selection].size();
+  const auto none = values[empty].size();
+  tracing = false;
+  return result != 3 || none != 0 || allocations != 2 || releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indexed-observer-reports-table-count-without-result-allocation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indexed-observer-reports-table-count-without-result-allocation" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedObserverRetainsCopiedIndexAndReadsLiveSourceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indexed-observer-retains-copied-index-and-reads-live-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+std::size_t select(std::size_t& index, int& value, int& calls) {
+  index = 2;
+  value = 55;
+  ++calls;
+  return 0;
+}
+int main() {
+  std::valarray<int> values{3, 5, 8};
+  const std::valarray<int>& read = values;
+  std::valarray<std::size_t> indices{1, 0};
+  int calls = 0;
+  const int found = read[indices][select(indices[0], values[1], calls)];
+  return found != 55 || indices[0] != 2 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indexed-observer-retains-copied-index-and-reads-live-source.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indexed-observer-retains-copied-index-and-reads-live-source" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedObserverReducesRepeatedElementsAndEmptyIndicesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-indexed-observer-reduces-repeated-elements-and-empty-indices.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{-13, 3, -2, -8};
+  const std::valarray<std::size_t> selected{3, 2, 3};
+  const std::valarray<std::size_t> empty;
+  return values[selected].sum() != -18 || values[selected].min() != -8 ||
+         values[selected].max() != -2 || values[empty].sum() != 0 ||
+         values[empty].min() != 0 || values[empty].max() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-indexed-observer-reduces-repeated-elements-and-empty-indices.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-indexed-observer-reduces-repeated-elements-and-empty-indices" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskObserverUsesOnlyTheIndexedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-observer-uses-only-the-indexed-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{21, -5, 8, -13};
+  const std::valarray<bool> selected{false, true, true, false};
+  const std::valarray<bool> empty{false, false, false, false};
+  return values[selected].size() != 2 || values[selected][1] != 8 ||
+         values[selected].sum() != 3 || values[selected].min() != -5 ||
+         values[selected].max() != 8 || values[empty].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-observer-uses-only-the-indexed-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-observer-uses-only-the-indexed-values" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedObserverRejectsASavedViewRejected) {
+  const auto Source = tmpFile("valarray-indexed-observer-rejects-a-saved-view.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{3, 5, 8};
+  const std::valarray<std::size_t> indices{1};
+  const auto saved = values[indices];
+  return saved[0] != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexedObserverRejectsASourceSpelledTableFieldRejected) {
+  const auto Source = tmpFile("valarray-indexed-observer-rejects-a-source-spelled-table-field.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> values{3, 5, 8};
+  const std::valarray<std::size_t> indices{1};
+  return values[indices].sum() != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

@@ -18945,3 +18945,7 @@ Immediate chains of checked arithmetic, bitwise and shift expressions can initia
 ## Integer valarray expression observers
 
 Immediate integer arithmetic, bitwise and shift expressions expose size, sum, minimum and maximum through the checked libc++ observer declarations. The lowering evaluates their operands and reduces the elements without allocating an intermediate valarray. Size evaluates only the operand expressions and the selected size computation.
+
+## Valarray index and mask selection
+
+The translator supports 64-bit index owners and immediate integer selections through index arrays and boolean masks. Owned results, writes, direct element reads and reductions use the selected values with the checked allocation order. Predicate operations evaluate both operands and preserve boolean reductions.
