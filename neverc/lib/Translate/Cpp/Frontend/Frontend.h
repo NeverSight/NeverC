@@ -4176,7 +4176,7 @@ struct UtilityValarrayIndexedOperand {
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed, MutableGSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization, StoredGSliceObserver, GSliceDescriptorAssignment
 };
 
 struct UtilityValarrayCall {
@@ -4194,6 +4194,7 @@ struct UtilityValarrayCall {
 
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
   const clang::CXXConstructExpr *GSlice = nullptr;
+  const clang::Expr *StoredGSlice = nullptr;
 };
 llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
 
@@ -4202,6 +4203,7 @@ struct UtilityValarrayConstructionProof {
   const clang::Expr *SliceInput = nullptr;
   const clang::CXXConstructExpr *Slice = nullptr;
   std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
+  const clang::Expr *StoredGSlice = nullptr;
 };
 std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruction(
     const State &S, const clang::SourceManager &SM,
@@ -4211,6 +4213,16 @@ bool approvedUtilityValarrayDestructor(const State &S, const clang::SourceManage
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     const State &S, const clang::SourceManager &SM,
     const clang::CallExpr *Call, const clang::ASTContext &Context);
+
+struct UtilityGSliceRecord {
+  const clang::CXXRecordDecl *Record, *IndexOwner;
+  const clang::FieldDecl *Extents, *Strides, *Indices;
+};
+std::optional<UtilityGSliceRecord> approvedUtilityGSliceRecord(
+    const State &S, const clang::SourceManager &SM, const clang::CXXRecordDecl *Record,
+    const clang::ASTContext &Context);
+bool approvedUtilityGSliceConstruction(const State &S, const clang::SourceManager &SM,
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 
 struct UtilityVectorRecord {
   const clang::CXXRecordDecl *Record;
@@ -5212,6 +5224,7 @@ public:
   bool requireUtilityPriorityQueue(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityDeque(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityValarray(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
+  bool requireUtilityGSlice(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityVector(const clang::CXXRecordDecl *Record,
                             clang::SourceLocation Location,
                             unsigned Depth = 0);
