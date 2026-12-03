@@ -32897,6 +32897,27 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction) {
+      discard(Proof->Receiver);
+      return A.zero(Call->getType(), L);
+    }
+    if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver ||
+        Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization) {
+      if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization)
+        discard(Proof->Receiver);
+      const auto ResultType = type(Call->getType(), L);
+      if (!Call->getType()->isRecordType()) return quantity(0, ResultType, L);
+      auto Result = Destination ? std::move(*Destination) : temporary(ResultType, L);
+      initializeValarrayStorage(Result, valarrayExpressionElement(Call, L), L);
+      return Result;
+    }
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
+      if (!Proof->Slice->getNumArgs()) return quantity(0, type(Call->getType(), L), L);
+      auto [Start, Size, Stride] = captureValarraySlice(Proof->Slice, L);
+      if (Proof->Method->getName() == "start") return Start;
+      if (Proof->Method->getName() == "size") return Size;
+      return Stride;
+    }
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);
