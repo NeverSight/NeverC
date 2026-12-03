@@ -28832,6 +28832,12 @@ public:
     return traverseValarrayGSliceArguments(Proof.GSlice, Proof.StoredGSlice);
   }
 
+  bool traverseValarraySliceProxyAssignment(const UtilityValarrayCall &Proof) {
+    return TraverseStmt(const_cast<Expr *>(Proof.Receiver)) && traverseValarrayGSliceArguments(Proof.Slice, nullptr) &&
+           TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
+           traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
+  }
+
   bool traverseValarrayGSliceProxyAssignment(const UtilityValarrayCall &Proof) {
     const auto &Source = *Proof.GSliceSource;
     return TraverseStmt(const_cast<Expr *>(Proof.Receiver)) && traverseValarrayGSliceArguments(Proof) &&
@@ -28855,6 +28861,12 @@ public:
                traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::GSliceProxyAssignment)
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayGSliceProxyAssignment(*Proof);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceProxyAssignment)
+        return WalkUpFromCXXMemberCallExpr(Call) && traverseValarraySliceProxyAssignment(*Proof);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::IndexedProxyAssignment)
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc()) &&
+               traverseValarrayIndexedInput(*Proof->IndexedSource, Call->getExprLoc());
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::StoredGSliceObserver) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
         return !Call->getType()->isRecordType() ||
@@ -28952,6 +28964,12 @@ public:
                traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::GSliceProxyAssignment)
         return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarrayGSliceProxyAssignment(*Proof);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceProxyAssignment)
+        return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarraySliceProxyAssignment(*Proof);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::IndexedProxyAssignment)
+        return WalkUpFromCXXOperatorCallExpr(Call) &&
+               traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc()) &&
+               traverseValarrayIndexedInput(*Proof->IndexedSource, Call->getExprLoc());
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
