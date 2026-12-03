@@ -28887,6 +28887,14 @@ public:
         return WalkUpFromCXXMemberCallExpr(Call) &&
                traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc()) &&
                traverseValarrayIndexedInput(*Proof->IndexedSource, Call->getExprLoc());
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::IndexedFill ||
+                    Proof->Operation == UtilityValarrayScalarOperation::IndexedArrayAssignment))
+        return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc()) &&
+               TraverseStmt(Call->getArg(Proof->ArgumentOffset));
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment))
+        return WalkUpFromCXXMemberCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
+               traverseValarrayGSliceArguments(Proof->Slice, nullptr) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::StoredGSliceObserver) {
         if (!WalkUpFromCXXMemberCallExpr(Call) || !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
         return !Call->getType()->isRecordType() ||
