@@ -56033,14 +56033,20 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
   if (Compound) {
     const auto *Expression = valarrayObserverTemporary(Input, Context);
     const auto Binary = valarrayBinaryResultOperand(S, SM, Expression, *Info, Context);
-    if (!Binary) return std::nullopt;
-    const auto Proxy = Context.getRecordType(Binary->Proxy);
+    const auto Slice = Binary ? std::nullopt : valarraySliceOperand(S, SM, Expression, true, Context);
+    const auto *Wrapper = Binary ? Binary->Proxy
+        : Slice ? valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context) : nullptr;
+    if (!Wrapper) return std::nullopt;
+    const auto Proxy = Context.getRecordType(Wrapper);
     if (!Context.hasSameType(Input->getType(), Proxy.withConst()) ||
         !Context.hasSameType(Method->getParamDecl(0)->getType(),
                              Context.getLValueReferenceType(Proxy.withConst())) ||
         !valarrayCompoundSpecialization(S, SM, Method, Proxy, Context) ||
         !valarraySourceGraph(S, SM, Method, Context))
       return std::nullopt;
+    if (Slice)
+      return UtilityValarrayCall{UtilityValarrayScalarOperation::ConstSliceAssignment,
+                                  Receiver, Method, Offset, nullptr, Slice->Source, Slice->Slice};
     return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryCompoundAssignment,
                               Receiver, Method, Offset, Binary->Call->getDirectCallee(),
                               Binary->Call, nullptr, Binary->NestedOperands};
