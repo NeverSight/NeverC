@@ -415,12 +415,36 @@
     "TranslateTest.CoreV2ValarrayBinaryExpressionRejectsUnsupportedLongDoubleRejected",
     "TranslateTest.CoreV2ValarrayBinaryExpressionRejectsSourceSpelledOperandFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10086,
   "current_python_registry_tests": 472,
   "registered_source_sha256": "839b82eddf3134de479b2e29337bf14e4ec30074fd86a5ecd7a86eac7c74eaf0",
   "maintained_original_sha256": "53e948a912b1e3759183128bc805ee3a8a842545ba00373ead71291f1170b498",
   "previous_registered_source_sha256": "700f451232750ae8613fbd4638587decc044fdcc7c1dbf8371874744a52a19bc",
   "restorer_sha256": "5b3cb7bac580028995a76e195d666e1f5773bd88aa8660a40cec820834edae27",
-  "extractor_sha256": "c7f702d6dc98a5eb8a0b5c82381fb9843c685c710c6a4a4949e55b2439bef224"
+  "extractor_sha256": "c7f702d6dc98a5eb8a0b5c82381fb9843c685c710c6a4a4949e55b2439bef224",
+  "source_proof_sha256": "7be23cd9539aa8146d72531fcc30883bb1ed1f6fc44bcbdf7a8a6312944e52ef",
+  "original750_proof_sha256": "58f8c7f52044b1e6be70be5527f5312cead3133dacc59b15004a62957edb1eca",
+  "native_reference_proofs": {
+    "valarray-typed-expressions": "818cd397635a17fa922a28fc42bde2c1cd7c748e1cabb2c5d5e3d316b23e9bb2"
+  },
+  "native_reference_sources": {
+    "valarray-float-owners-reduce-scalar-initializers": "0ecd0ed20cf36902adfaad880bf6b0d49123cf40943843b4402ca40317b2edd2",
+    "valarray-double-count-and-resize-use-a-floating-zero": "9cadceee8a42407ca11a45c629a8cc2228aa89cae681b97da3de8162f1e762dd",
+    "valarray-float-const-slice-observers-use-typed-elements": "3e8943d8fe67bc207b4857765895c8de2e22734ba948130b0559c58769d55722",
+    "valarray-double-compound-preserves-binary64-values": "0c7ed3a575bc5bbd0c109f5a3e50ef0dac5060857414322ea2bbf3f027014b1d",
+    "valarray-bool-shifts-pad-both-directions-with-false": "035d6869ae4e12f0e57aa8c8ce67be30572c12bb55e9c5a4dd03ecc2361dfc31",
+    "valarray-wide-shifts-preserve-full-width-and-clamp": "66989d6ce5a92cb148dc11a3b382427e15b5c7bc5f7b4af8b9d5a9c4098a6f24",
+    "valarray-float-circular-shifts-normalize-positive-and-negative-offsets": "c14ded62a9591d8a6afc4573bbd1f21b0bbfddef2a99e6a3ad07a1767c00cee4",
+    "valarray-double-shift-preserves-wide-precision-and-empty-circular-shift": "764d677c8426f672ad7f975b4dd6e93948c59430b5764de1bfe7acc747b8a21e",
+    "valarray-bool-apply-calls-the-value-overload": "8f280d682ffeaf7b146a7932288f42962e99e52cc3204d48114fa0982b6cd87b",
+    "valarray-wide-apply-binds-the-original-element-reference": "638b4d0415883669f0e04ebc9007124449fb051f683ee263fdcf277308370be1",
+    "valarray-float-apply-preserves-fractional-values": "6dde4828a6dd09bc7d8b5e6ffa48629fd5ec921ba1f4a82c358f4acdaa122682",
+    "valarray-double-apply-skips-empty-input-and-retains-precision": "7cc2f39a8337c1aaf1a76f8165e5e47d5d98c12a158fb0b050f84761878753e3",
+    "valarray-float-nested-binary-materialization-retains-fractions": "f80e0f3bf8db6402d53e2dd3f8ef15599af2cde0a53b2b515d0f46abe1a315d3",
+    "valarray-double-binary-assignment-and-observation-use-binary64": "ad146f17b241212b8857d9efb00cce51715009a7fd551950cbb19680ac90e7cf",
+    "valarray-float-predicate-chains-compare-original-values": "08ed6c8723fc1efd60b7eae84d886818d58f81c9cb06dcdc0bf6f2409f5e570a",
+    "valarray-wide-binary-assignment-and-predicate-preserve-high-bits": "5ebf3fa0e05aeddae7e740672e65e39eef6e7769387e0c065bbd1421caa0996b"
+  },
+  "native_reference_authentication_sha256": "69067dee47ebc754dac9dfaee027ee31261282f34edf81a8b50edb4f1d8c8fde"
 }
