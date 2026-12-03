@@ -211,12 +211,28 @@
     "TranslateTest.CoreV2ValarrayUnaryObserverRejectsASavedWrapperRejected",
     "TranslateTest.CoreV2ValarrayUnaryObserverRejectsSourceSpelledReferenceStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10098,
   "current_python_registry_tests": 474,
   "registered_source_sha256": "849f3a5e1d647a6d869151b8b159fa938a4ddffa9261bd49c4f159143fea9193",
   "maintained_original_sha256": "4151746e77682e129152c921dbfad8cfedba02a87e42f80873f96cc9a1820120",
   "previous_registered_source_sha256": "839b82eddf3134de479b2e29337bf14e4ec30074fd86a5ecd7a86eac7c74eaf0",
   "restorer_sha256": "d8180dbcc351a22bf34a97886a2159f0de7c3992d7a8ea7a4294bd5c140617a5",
-  "extractor_sha256": "efff7c33c17337c5dac25503cda4113609c8a11259d701f933d524efee51cca7"
+  "extractor_sha256": "efff7c33c17337c5dac25503cda4113609c8a11259d701f933d524efee51cca7",
+  "source_proof_sha256": "fffbde4d27aef8b549ecb74da4b2b86f48152e7c8ac400a8b9e6e29dbe0aa2b6",
+  "original750_proof_sha256": "f4ecb0bbb57d58686efc5c95fe1488bad0e0bbc55bc304607fbf030fbf89f614",
+  "native_reference_proofs": {
+    "valarray-unary-expressions": "1808e8fcb3ecc270ba66923973df1f050f01d634e1730c162ea454c693cc482f"
+  },
+  "native_reference_sources": {
+    "valarray-float-unary-values-preserve-fractions": "f2eee3f2309b968296f4891bd2e20b04321c8c375117b3cb95a08dfce864e361",
+    "valarray-wide-unary-complement-assigns-a-full-width-owner": "5320b6f2284fe6b202c303fbb3637e6f73044508db1edfd74a67c9f2abf90b7c",
+    "valarray-double-negation-uses-floating-truth-and-bool-output": "22efc331b2ce15df0e2fd51c5a03b0c39bedb9ecc8c0881e3bd4b31cdde0ff72",
+    "valarray-bool-unary-assignment-retains-promotion-and-empty-size": "f6bf76588d3c5296efb54e76fec9195e8f3644894177c8eb2b71e4d0e7641ada",
+    "valarray-float-unary-observers-fold-the-transformed-values": "32aae72209ad634c0f63d2cf9a5043a244798be36bb3fb8eaa93865ef742cbf1",
+    "valarray-double-unary-index-reads-the-resized-receiver": "d9f7e7920bb33fedc5e4ce0b738afc986eeaedcdb6e48c77cd25cbf0ccb8ecd3",
+    "valarray-unary-boolean-observers-preserve-result-type": "f2e3e660490cce21de86e97e31168a5116922f319cd055c11bd62db607c5e17f",
+    "valarray-wide-unary-complement-observes-high-bits": "a7ab118cd33d3916575387572cc6232d8dfbd6ccffc90e8726141aa9783faabb"
+  },
+  "native_reference_authentication_sha256": "f5294e7b156108cfe044e216aa5c4ffd88b4896a514b22149bbedd2aa481c900"
 }
