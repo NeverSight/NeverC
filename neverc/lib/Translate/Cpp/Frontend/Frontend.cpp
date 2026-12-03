@@ -19388,7 +19388,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
           const bool Size = Alias->getDecl()->getName() == "size_t" && Origin &&
                             Origin->Root == "libcxx" &&
                             Origin->Path == "__cstddef/size_t.h" &&
-                            A.Context.hasSameType(T, A.Context.getSizeType());
+                            A.Context.hasSameUnqualifiedType(T, A.Context.getSizeType());
           const bool Difference =
               Alias->getDecl()->getName() == "ptrdiff_t" && Origin &&
               Origin->Root == "libcxx" &&
@@ -28801,8 +28801,11 @@ public:
          Method->getOverloadedOperator() == OO_Equal ||
          (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization) {
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)) {
         return WalkUpFromCXXMemberCallExpr(Call) &&
+               (Proof->Operation != UtilityValarrayScalarOperation::IndexedOwnerAssignment ||
+                TraverseStmt(const_cast<Expr *>(Proof->Receiver))) &&
                traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc());
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
@@ -28860,8 +28863,9 @@ public:
                traverseValarrayExpressionInput(*Proof) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       if (Proof && Proof->IndexedOperand) {
-        return WalkUpFromCXXOperatorCallExpr(Call) &&
-               TraverseStmt(Call->getArg(Proof->ArgumentOffset)) &&
+        const auto *Other = Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment
+            ? Proof->Receiver : Call->getArg(Proof->ArgumentOffset);
+        return WalkUpFromCXXOperatorCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Other)) &&
                traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc());
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
@@ -33144,10 +33148,20 @@ public:
     S.Dependencies[Path] = digest(Bytes);
     checkDirectives(PP, FID);
   }
-  void MacroExpands(const Token &T, const MacroDefinition &, SourceRange,
+  void MacroExpands(const Token &T, const MacroDefinition &Definition, SourceRange,
                     const MacroArgs *) override {
     if (!T.getIdentifierInfo())
       return;
+    if (S.coreV2()) {
+      const auto *Macro = Definition.getMacroInfo();
+      const auto Origin = Macro ? S.sdkFile(SM, Macro->getDefinitionLoc()) : std::nullopt;
+      if (!Origin || (Origin->Root != "libcxx" && Origin->Root != "resource")) {
+        const auto Expansion = SM.getExpansionLoc(T.getLocation());
+        const auto Header = S.sdkFile(SM, Expansion);
+        if (Header && Header->Root == "libcxx" && Header->Path == "valarray")
+          S.ValarrayForeignMacroLocations.insert(Expansion.getRawEncoding());
+      }
+    }
     auto N = T.getIdentifierInfo()->getName();
     if (N == "__DATE__" || N == "__TIME__" || N == "__TIMESTAMP__" ||
         N == "__FILE__" || N == "__BASE_FILE__" || N == "__FILE_NAME__" ||
