@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsASavedConstIndexExpressionRejected",
     "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsSourceSpelledConstIndexStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10302,
   "current_python_registry_tests": 496,
   "registered_source_sha256": "2a7ef79329d6d60cd9fc548530de80a04ef68da962f165bf30d421db36653c02",
   "maintained_original_sha256": "2ba158320b9b8272e783894c05a5b7c575cc5f25170deb98606e647aba343705",
   "previous_registered_source_sha256": "a43d479aaef0a6d447919ff9ab6fd68199b8964841296691c0e81d220969adb0",
   "restorer_sha256": "61eeccaab91708ec095e25f990ee69621f667ec9d1e0ebeb8f107c248bcb946b",
-  "extractor_sha256": "261860fe7f62fc441216e4884d421cdbcfaa9c90ac4f5551d2c639f5045b32f4"
+  "extractor_sha256": "261860fe7f62fc441216e4884d421cdbcfaa9c90ac4f5551d2c639f5045b32f4",
+  "source_proof_sha256": "dd469939d76d630c335b58107053cdd7a21bd67a6a6e7e658b91e053feaeda31",
+  "original750_proof_sha256": "a8231e05ec4dfd6a253a819ee9cff29ab0ebd7fe0577947a6f900fe2b51b8685",
+  "native_reference_proofs": {
+    "valarray-owner-const-indexed-compound": "203ff8462c0c3a85408e02e61b34eda9b9b4434c9900e149ab7cabcceb4c017a"
+  },
+  "native_reference_sources": {
+    "valarray-owner-compounds-a-const-floating-mask": "038879a6d790333c66b6b42f3ba700a0b9b9568ca16639368e196cdaa403b4c1",
+    "valarray-owner-compound-reads-a-live-aliased-indirect-selection": "9e5fa7b9769e5733cc2e6dfda4d860ec0b7b046bbc7f4913582064102583fe2d",
+    "valarray-owner-compounds-a-const-wide-named-gslice": "7a8ed0db6d5cc59efa2031cc613a30e451015f830534c7ae9f8c651d873a8efc",
+    "valarray-owner-compounds-a-const-temporary-gslice-in-table-order": "b29f69195926b453ac9e6227bfd7c52d6b079e19a4825b445287edacd5ed658c",
+    "valarray-owner-const-index-compound-keeps-cpp-operand-evaluation": "9fc32132d42a30c31e443ef8d0145ebbaaec9a22f9dc411efde03690276a974e",
+    "valarray-empty-owner-compound-evaluates-the-const-default-gslice": "1a8dddc8b43946cfdf1f895f6515c9b1735f0e53d624500c02378f9d97cc05c2"
+  },
+  "native_reference_authentication_sha256": "2d377bdac57ecd86f8f6a8d9d777a1186789f27d8cbf5d5825c8f65357d80891"
 }
