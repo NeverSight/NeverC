@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-03T01:02:00Z
+
+- [Dev comparison](https://github.com/NeverSight/NeverC/compare/00e3618c...4b74ceb2): three commits ahead, 12 changed paths (including the prior progress document). Read integer `valarray` expression-observer admission and lowering in [4b74ceb2](https://github.com/NeverSight/NeverC/commit/4b74ceb248b954e5e8ecbfcefbbd801c938006db), including const and return-type checks, full-expression temporary validation, source-graph ownership, and the registered regression cases. No newly proven source defect or code fix. Other compiler subsystems and runtime behavior were not audited.
+- GitHub snapshot since 2026-12-02T00:59:18Z: ten open issues, no open product PR or requested review, no indexed issue openings or closures, and no indexed product PR openings, merges or unmerged closures after excluding documentation PR #42. The product change reached dev through an integration commit; indexed PR counts alone do not track all commits.
+- No exact-dev check runs were listed at sampling. No compiler build, test, benchmark, repository script execution, or CI dispatch in this static review.
+- Suggested priorities: (1) Run the existing admitted and rejected observer cases at O0 and O2 with a pinned SDK. (2) Qualify all four observer results against direct C++ behavior on nonempty and nested integer expressions. (3) Verify the registered test inventory and exact-head platform receipts before claiming release qualification.
+
 ## Current snapshot — 2026-12-02T00:59:18Z
 
 - Sampled the [dev comparison](https://github.com/NeverSight/NeverC/compare/9b40f32c91b0dfdb784200a3fb42536edff9c441...00e3618c05b4059a6d3e088fa2c3195ebd1c7450) (27 commits ahead, 67 changed paths). Read the analyzer's x64 narrow builtin exception, feature advertisement and existing positive and negative tests in [fc458879](https://github.com/NeverSight/NeverC/commit/fc458879) and [05d689ee](https://github.com/NeverSight/NeverC/commit/05d689ee). Read the nested integer `valarray` operand admission and traversal in [00e3618c](https://github.com/NeverSight/NeverC/commit/00e3618c): scalar checks, bounded recursion and full-expression temporary checks precede admission. Did not audit all lowering/runtime variants or the full compiler. No newly confirmed source defect or source change.
@@ -1759,3 +1766,7 @@ Bounded static review of unordered multiset modifier lowering and documented sup
 ## 2026-12-02 — static review
 
 - 2026-12-02T00:59:18Z: Sampled the x64 builtin contract and nested integer valarray admission. Ten open issues, no open product PRs. Prioritize exact-head expression, target and fuzz evidence. No product code or execution in this snapshot.
+
+## 2026-12-03 — static review
+
+Reviewed integer valarray expression observers and registered cases. No product code changes or local execution.
