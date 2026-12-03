@@ -313,12 +313,32 @@
     "TranslateTest.CoreV2ValarrayBinaryCompoundRejectsASavedExpressionRejected",
     "TranslateTest.CoreV2ValarrayBinaryCompoundRejectsSourceSpelledOperandStorageRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10116,
   "current_python_registry_tests": 476,
   "registered_source_sha256": "7dfa9a84008b2d526ae7d4c07214668e862c1e4eace576db2649ea8c833dec31",
   "maintained_original_sha256": "5302bbe7aadacdc270be42a3d449fc77fa26065b2a78ac1ab77a2ff7afb3e73e",
   "previous_registered_source_sha256": "849f3a5e1d647a6d869151b8b159fa938a4ddffa9261bd49c4f159143fea9193",
   "restorer_sha256": "af9fd7d9e39e34d524f0a0eeb1e47e178bbd20defea838ac4e747e7250c5c54f",
-  "extractor_sha256": "bd2b6ffa3bfb29a6fe14ab88e357b71ea074d921776bb745739d95b67629237b"
+  "extractor_sha256": "bd2b6ffa3bfb29a6fe14ab88e357b71ea074d921776bb745739d95b67629237b",
+  "source_proof_sha256": "4fa183e1e7889333b99c23b3388ec36479dd84d2aeba69244294ab0de8fcb7f0",
+  "original750_proof_sha256": "147e99a7d9a8a93763f0eeb6df69bccfb30cb72d497ead0046fc2114bcef1cff",
+  "native_reference_proofs": {
+    "valarray-composed-expressions": "9e903809341bd456d7ae294494f6a75330ffe8a544b5b039ef12125eafe9f851"
+  },
+  "native_reference_sources": {
+    "valarray-bool-binary-materialization-promotes-then-converts": "f31f40fbfbc2087ed68b6647762724c1befa68c9e5a19783b94cbb6210854908",
+    "valarray-bool-binary-assignment-promotes-width-and-keeps-owner-size": "11c191769f86e8a48f3d3c9e67f5b2c5f431a801e21022422199065dbb5862cf",
+    "valarray-bool-owner-combines-independent-int-and-float-predicates": "96e5e029ef33233fb1768b1d1f45c21863d9eb7f02c791586ba6ae5f2f72f308",
+    "valarray-bool-binary-observers-use-live-boolean-storage": "655031c00e1da67a9403abf74c6cd3abd01f2d00d93e6206e857df6f8625f7d3",
+    "valarray-float-abs-materializes-with-binary32-storage": "1cf1ccbc5a8b836aab45f08afc295e7b4435c66cb501c614d526c73240310bad",
+    "valarray-double-abs-assignment-reads-the-aliased-storage": "1a26aad453d60daf835ff1c733081d8418c65d4aa9deba75eaf80526d934bedc",
+    "valarray-float-abs-index-observes-storage-after-index-evaluation": "5b6b5dc3a2c3466017df9bb2c935eb9eb9be07e44668b0a3200aed405c70485b",
+    "valarray-double-abs-reduces-a-checked-binary-expression": "82bc7aeda9826af8cb472c8e8ff1741a773c5d71e7abbb3e5cb406944d7693c1",
+    "valarray-binary-compound-keeps-an-aliased-scalar-live": "936e27afab00b64dc2fcca75bb0116b49ca971f62565b669add229c836c0a94e",
+    "valarray-wide-binary-compound-sequences-native-receiver-and-operands": "e712582666d289892b8f057682bad2e94bf646f21599448c5f678c225bfe70bc",
+    "valarray-double-binary-compound-evaluates-a-nested-expression-in-place": "aeeece18d16bbff22518167664c80271ff1b9d40398c9de80f14f857fbbf6465",
+    "valarray-bool-binary-compound-promotes-and-compares-typed-operands": "ada154a9fee56909cc706ed9fc0c059828140cd6facc4175cefe0b42a3a8fb1c"
+  },
+  "native_reference_authentication_sha256": "5b3fd684de4c76c1f446a36da4eec8588825558f0e3bc861f473c73407cc7038"
 }
