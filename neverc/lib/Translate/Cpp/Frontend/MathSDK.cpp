@@ -55364,6 +55364,63 @@ const ClassTemplateSpecializationDecl *valarrayGSliceMutableProxy(
   return Proxy;
 }
 
+bool valarrayDiscardedGSliceProxyResult(const Expr *Use, ASTContext &Context) {
+  for (unsigned Depth = 0; Depth != 64; ++Depth) {
+    const auto Parents = Context.getParents(*Use);
+    if (Parents.size() != 1) return false;
+    const auto &Parent = Parents[0];
+    if (Parent.get<CompoundStmt>()) return true;
+    if (const auto *Statement = Parent.get<IfStmt>())
+      return Statement->getThen() == Use || Statement->getElse() == Use;
+    if (const auto *Statement = Parent.get<ForStmt>())
+      return Statement->getInit() == Use || Statement->getInc() == Use || Statement->getBody() == Use;
+    if (const auto *Statement = Parent.get<WhileStmt>()) return Statement->getBody() == Use;
+    if (const auto *Statement = Parent.get<DoStmt>()) return Statement->getBody() == Use;
+    const auto *Wrapper = Parent.get<Expr>();
+    if (!Wrapper) return false;
+    if (const auto *Cast = dyn_cast<CastExpr>(Wrapper); Cast && Cast->getCastKind() == CK_ToVoid) return true;
+    if (!isa<ParenExpr, ExprWithCleanups>(Wrapper)) return false;
+    Use = Wrapper;
+  }
+  return false;
+}
+
+std::optional<UtilityValarrayCall> valarrayGSliceProxyAssignment(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const unsigned Offset = Operator ? 1 : 0;
+  if (!Method || (!Operator && !Member) || (Operator && Operator->getOperator() != OO_Equal) ||
+      Method->getOverloadedOperator() != OO_Equal || !Method->isCopyAssignmentOperator() ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() || Method->getPrimaryTemplate() ||
+      Method->getNumParams() != 1 || Call->getNumArgs() != Offset + 1 || !Call->isLValue() ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+
+  const auto *Object = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
+  const auto Destination = valarrayGSliceSubscript(S, SM, Object, false, Context, true);
+  const auto Origin = valarrayGSliceSubscript(S, SM, Call->getArg(Offset), false, Context, true);
+  const auto *Proxy = valarrayGSliceMutableProxy(S, SM, Destination ? &*Destination : nullptr, Context);
+  const auto *SourceProxy = valarrayGSliceMutableProxy(S, SM, Origin ? &*Origin : nullptr, Context);
+  if (!Proxy || !SourceProxy || Proxy->getCanonicalDecl() != SourceProxy->getCanonicalDecl() ||
+      Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
+    return std::nullopt;
+  const auto Type = Context.getRecordType(Proxy).withConst();
+  const auto Reference = Context.getLValueReferenceType(Type);
+  if (!Context.hasSameType(Method->getReturnType(), Reference) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Reference) ||
+      !Context.hasSameType(Call->getType(), Type) ||
+      !valarrayDiscardedGSliceProxyResult(Call, Method->getASTContext()) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceProxyAssignment, Destination->Owner, Method, Offset};
+  Proof.GSlice = Destination->Construction;
+  Proof.StoredGSlice = Destination->Stored;
+  Proof.GSliceSource = UtilityValarrayGSliceOperand{Origin->Owner, Origin->Construction, Origin->Stored};
+  return Proof;
+}
+
 std::optional<UtilityValarrayCall> valarrayGSliceWrite(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
@@ -56102,6 +56159,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     return Magnitude;
   if (const auto Generalized = valarrayGSliceMaterialization(S, SM, Call, Context)) return Generalized;
   if (const auto Generalized = valarrayGSliceReduction(S, SM, Call, Context)) return Generalized;
+  if (const auto Copy = valarrayGSliceProxyAssignment(S, SM, Call, Context)) return Copy;
   if (const auto Generalized = valarrayGSliceWrite(S, SM, Call, Context)) return Generalized;
   if (const auto Slice = valarraySliceMaterialization(S, SM, Call, Context))
     return Slice;

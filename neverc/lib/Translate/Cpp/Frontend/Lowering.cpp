@@ -33106,6 +33106,23 @@ class FunctionLowering {
     return Result;
   }
 
+  Expression utilityValarrayGSliceProxyAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    const auto Element = valarrayExpressionElement(Proof.Receiver, L);
+    const auto &Source = *Proof.GSliceSource;
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    CapturedValarrayIndexed Destination;
+    if (!OperatorSyntax)
+      Destination = captureValarrayGSliceSelection(Proof.Receiver, Proof.GSlice, Proof.StoredGSlice, Element, false, L);
+    const auto Origin = captureValarrayGSliceSelection(Source.Owner, Source.Construction, Source.Stored, Element, false, L);
+    if (OperatorSyntax)
+      Destination = captureValarrayGSliceSelection(Proof.Receiver, Proof.GSlice, Proof.StoredGSlice, Element, false, L);
+    visitValarrayIndexed(Destination, [&](Expression Target, Expression Offset) {
+      assign(Target, valarrayIndexedElement(Origin, Offset, L), L);
+    }, L);
+    return Expression{};
+  }
+
   Expression utilityValarrayGSliceWrite(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     const auto Element = valarrayExpressionElement(Proof.Receiver, L);
@@ -33254,6 +33271,8 @@ class FunctionLowering {
       copyValarrayIndexed(Output, *Selection, Pointer, L);
       return Place;
     }
+    if (Proof->Operation == UtilityValarrayScalarOperation::GSliceProxyAssignment)
+      return utilityValarrayGSliceProxyAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::GSliceWrite) {
       if (Proof->GSlice || Proof->StoredGSlice) return utilityValarrayGSliceWrite(Call, *Proof);
       const auto *Argument = Call->getArg(Proof->ArgumentOffset);

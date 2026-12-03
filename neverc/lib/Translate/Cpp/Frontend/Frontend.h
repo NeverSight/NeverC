@@ -4176,7 +4176,13 @@ struct UtilityValarrayIndexedOperand {
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed, MutableGSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization, StoredGSliceObserver, GSliceDescriptorAssignment
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceProxyAssignment, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization, StoredGSliceObserver, GSliceDescriptorAssignment
+};
+
+struct UtilityValarrayGSliceOperand {
+  const clang::Expr *Owner;
+  const clang::CXXConstructExpr *Construction;
+  const clang::Expr *Stored;
 };
 
 struct UtilityValarrayCall {
@@ -4195,6 +4201,7 @@ struct UtilityValarrayCall {
   const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
   const clang::CXXConstructExpr *GSlice = nullptr;
   const clang::Expr *StoredGSlice = nullptr;
+  std::optional<UtilityValarrayGSliceOperand> GSliceSource;
 };
 llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
 
