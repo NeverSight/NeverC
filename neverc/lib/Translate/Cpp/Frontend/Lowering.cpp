@@ -32756,6 +32756,58 @@ class FunctionLowering {
     return Result;
   }
 
+  Expression utilityValarraySelectionExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    const auto Element = valarrayExpressionElement(Proof.Receiver, L);
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    std::optional<CapturedValarrayIndexed> Indexed;
+    Expression Data, Start, Count, Stride;
+    auto CaptureSelection = [&] {
+      if (Proof.IndexedOperand) {
+        Indexed = captureValarrayIndexed(*Proof.IndexedOperand, L);
+      } else if (Proof.GSlice || Proof.StoredGSlice) {
+        Indexed = captureValarrayGSliceSelection(Proof.Receiver, Proof.GSlice, Proof.StoredGSlice, Element, false, L);
+      } else if (Proof.Slice) {
+        auto Owner = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
+        std::tie(Start, Count, Stride) = captureValarraySlice(Proof.Slice, L);
+        Data = snapshot(valarrayMember(dereference(Owner, L), "nct_valarray_begin", L, Pointer), L);
+      } else {
+        discard(Proof.Receiver);
+      }
+    };
+    if (!OperatorSyntax) CaptureSelection();
+    std::vector<CapturedValarrayOperand> Inputs;
+    const auto *Binary = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const auto Root = captureValarrayOperands(Proof, Binary, Inputs, L);
+    if (OperatorSyntax) CaptureSelection();
+    if (!Indexed && !Proof.Slice) return Expression{};
+    prepareValarrayOperandReads(Inputs, L);
+
+    const auto Kind = Proof.Method->getOverloadedOperator();
+    auto Write = [&](Expression Target, Expression Index) {
+      auto Value = lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
+      if (Kind == OO_Equal)
+        assign(Target, std::move(Value), L);
+      else
+        assignValarrayCompound(Target, std::move(Value), Kind, Element, L);
+    };
+    if (Indexed) {
+      visitValarrayIndexed(*Indexed, Write, L);
+    } else {
+      const auto One = quantity(1, "u64", L);
+      auto Index = temporary("u64", L);
+      assign(Index, quantity(0, "u64", L), L);
+      visitValarraySlice(Count, Start, Stride, [&](Expression Offset) {
+        auto Address = binary("+", Data, cast(std::move(Offset), Difference, L), Pointer, L);
+        Write(dereference(Address, L), Index);
+        assign(Index, binary("+", Index, One, "u64", L), L);
+      }, L);
+    }
+    return Expression{};
+  }
+
   Expression utilityValarrayBinary(const CallExpr *Call, const UtilityValarrayCall &Proof,
                                   std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
@@ -33311,6 +33363,8 @@ class FunctionLowering {
       return utilityValarraySliceDescriptorAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::SelectionExpressionAssignment)
+      return utilityValarraySelectionExpressionAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedProxyAssignment)
       return utilityValarrayIndexedProxyAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);

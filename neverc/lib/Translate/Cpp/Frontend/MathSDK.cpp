@@ -55907,6 +55907,74 @@ std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
   return Proof;
 }
 
+std::optional<UtilityValarrayCall> valarraySelectionExpressionAssignment(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const unsigned Offset = Operator ? 1 : 0;
+  if (!Method || (!Operator && !Member) || Call->getNumArgs() != Offset + 1 ||
+      !Call->getType()->isVoidType() || !S.owns(SM, Call->getExprLoc()) ||
+      Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
+      Method->getNumParams() != 1 || !Method->getPrimaryTemplate() ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto Kind = Method->getOverloadedOperator();
+  if ((Operator && Operator->getOperator() != Kind) || (Kind != OO_Equal && !valarrayCompoundKind(Kind)))
+    return std::nullopt;
+  const auto *Parent = Method->getParent();
+  if (!Parent->getIdentifier()) return std::nullopt;
+  const auto *Object = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
+  const Expr *Receiver = nullptr;
+  const CXXConstructExpr *Slice = nullptr;
+  const CXXConstructExpr *GSlice = nullptr;
+  const Expr *StoredGSlice = nullptr;
+  std::optional<UtilityValarrayIndexedOperand> Indexed;
+  if (Parent->getName() == "slice_array") {
+    const auto Selected = valarraySliceOperand(S, SM, Object, false, Context);
+    if (!Selected) return std::nullopt;
+    const auto Owner = approvedUtilityValarrayStorage(S, SM, Selected->Source->getType()->getAsCXXRecordDecl(), Context);
+    if (!Owner) return std::nullopt;
+    const auto *Proxy = valarrayMutableSliceProxy(S, SM, Selected->Subscript->getType(), Owner->ElementType, Context);
+    if (!Proxy || Proxy->getCanonicalDecl() != Parent->getCanonicalDecl()) return std::nullopt;
+    Receiver = Selected->Source;
+    Slice = Selected->Slice;
+  } else if (Parent->getName() == "gslice_array") {
+    auto Selected = valarrayGSliceSubscript(S, SM, Object, false, Context);
+    if (!Selected) Selected = valarrayGSliceSubscript(S, SM, Object, false, Context, true);
+    const auto *Proxy = valarrayGSliceMutableProxy(S, SM, Selected ? &*Selected : nullptr, Context);
+    if (!Proxy || Proxy->getCanonicalDecl() != Parent->getCanonicalDecl()) return std::nullopt;
+    Receiver = Selected->Owner;
+    GSlice = Selected->Construction;
+    StoredGSlice = Selected->Stored;
+  } else if (Parent->getName() == "mask_array" || Parent->getName() == "indirect_array") {
+    const auto Selected = valarrayIndexedOperand(S, SM, Object, false, Context);
+    if (!Selected || Selected->Proxy->getCanonicalDecl() != Parent->getCanonicalDecl()) return std::nullopt;
+    Receiver = Selected->Inputs.Source;
+    Indexed = Selected->Inputs;
+  } else {
+    return std::nullopt;
+  }
+  const auto Storage = approvedUtilityValarrayStorage(S, SM, Receiver->getType()->getAsCXXRecordDecl(), Context);
+  if (!Storage) return std::nullopt;
+  const auto *Input = Call->getArg(Offset);
+  auto Binary = valarrayBinaryResultOperand(S, SM, valarrayObserverTemporary(Input, Context), *Storage, Context);
+  if (!Binary) return std::nullopt;
+  const auto Type = Context.getRecordType(Binary->Proxy);
+  if (!Context.hasSameType(Input->getType(), Type.withConst()) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Type.withConst())) ||
+      !valarrayCompoundSpecialization(S, SM, Method, Type, Context) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::SelectionExpressionAssignment,
+                            Receiver, Method, Offset, Binary->Call->getDirectCallee(),
+                            Binary->Call, Slice, std::move(Binary->NestedOperands)};
+  Proof.IndexedOperand = std::move(Indexed);
+  Proof.GSlice = GSlice;
+  Proof.StoredGSlice = StoredGSlice;
+  return Proof;
+}
+
 std::optional<UtilityValarrayCall> valarrayConstIndexedMaterialization(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
@@ -56302,6 +56370,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
   if (const auto Indexed = valarrayConstIndexedMaterialization(S, SM, Call, Context))
     return Indexed;
   if (const auto Copy = valarraySliceProxyAssignment(S, SM, Call, Context)) return Copy;
+  if (const auto Write = valarraySelectionExpressionAssignment(S, SM, Call, Context)) return Write;
   if (const auto Fill = valarraySliceAssignment(S, SM, Call, Context))
     return Fill;
   if (const auto Copy = valarrayIndexedProxyAssignment(S, SM, Call, Context)) return Copy;

@@ -28795,7 +28795,8 @@ public:
     });
   }
   bool traverseValarrayExpressionInput(const UtilityValarrayCall &Proof) {
-    if (Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
+    if (Proof.Operation == UtilityValarrayScalarOperation::SelectionExpressionAssignment ||
+        Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
@@ -28838,6 +28839,17 @@ public:
     return traverseValarrayGSliceArguments(Proof.GSlice, Proof.StoredGSlice);
   }
 
+  bool traverseValarraySelectionExpressionAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    if (Proof.IndexedOperand) {
+      if (!traverseValarrayIndexedInput(*Proof.IndexedOperand, Call->getExprLoc())) return false;
+    } else if (!TraverseStmt(const_cast<Expr *>(Proof.Receiver)) ||
+               !traverseValarrayGSliceArguments(Proof.Slice, nullptr) ||
+               !traverseValarrayGSliceArguments(Proof)) {
+      return false;
+    }
+    return traverseValarrayExpressionInput(Proof);
+  }
+
   bool traverseValarraySliceProxyAssignment(const UtilityValarrayCall &Proof) {
     return TraverseStmt(const_cast<Expr *>(Proof.Receiver)) && traverseValarrayGSliceArguments(Proof.Slice, nullptr) &&
            TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
@@ -28867,6 +28879,8 @@ public:
                traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::GSliceProxyAssignment)
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayGSliceProxyAssignment(*Proof);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SelectionExpressionAssignment)
+        return WalkUpFromCXXMemberCallExpr(Call) && traverseValarraySelectionExpressionAssignment(Call, *Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceProxyAssignment)
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarraySliceProxyAssignment(*Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::IndexedProxyAssignment)
@@ -28977,6 +28991,8 @@ public:
                traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::GSliceProxyAssignment)
         return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarrayGSliceProxyAssignment(*Proof);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SelectionExpressionAssignment)
+        return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarraySelectionExpressionAssignment(Call, *Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceProxyAssignment)
         return WalkUpFromCXXOperatorCallExpr(Call) && traverseValarraySliceProxyAssignment(*Proof);
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::IndexedProxyAssignment)
