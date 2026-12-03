@@ -54271,6 +54271,8 @@ bool valarrayExpressionFields(const State &S, const SourceManager &SM,
     const CXXRecordDecl *Definition, ArrayRef<llvm::StringRef> Names, ArrayRef<QualType> Types,
     const ASTContext &Context);
 
+bool valarrayBorrowedOperand(const Expr *Input, const ASTContext &Context);
+
 struct ValarrayUnaryOperand {
   const Expr *Input;
   const CXXMethodDecl *Method;
@@ -54299,7 +54301,13 @@ std::optional<ValarrayUnaryOperand> valarrayUnaryOperand(
   const auto Expected = Kind == OO_Exclaim ? Context.BoolTy : Storage->ElementType;
   const auto Owner = Context.getRecordType(Storage->Record);
   const auto *Input = Operator->getArg(0);
-  if (!Input->isLValue() || Input->getType().isVolatileQualified() ||
+  const auto *Borrowed = Input->IgnoreParens();
+  // The implicit object argument can add const outside the materialization.
+  if (const auto *Qualification = dyn_cast<ImplicitCastExpr>(Borrowed);
+      Qualification && Qualification->getCastKind() == CK_NoOp &&
+      Context.hasSameUnqualifiedType(Qualification->getSubExpr()->getType(), Owner))
+    Borrowed = Qualification->getSubExpr()->IgnoreParens();
+  if (!valarrayBorrowedOperand(Borrowed, Context) || Input->getType().isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(Input->getType(), Owner))
     return std::nullopt;
 
