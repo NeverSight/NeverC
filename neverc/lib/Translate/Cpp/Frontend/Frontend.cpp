@@ -28797,10 +28797,10 @@ public:
   bool traverseValarrayExpressionInput(const UtilityValarrayCall &Proof) {
     if (Proof.Operation == UtilityValarrayScalarOperation::SelectionExpressionAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
-        Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization ||
+        Proof.Operation == UtilityValarrayScalarOperation::MathBinaryMaterialization ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
-        Proof.Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
+        Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CXXOperatorCallExpr *Binary) -> bool {
         for (const auto *Operand : Binary->arguments()) {
@@ -28944,17 +28944,17 @@ public:
                traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc());
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsMaterialization)) {
+                    Proof->Operation == UtilityValarrayScalarOperation::MathMaterialization)) {
         // The SDK proxy is consumed by the checked conversion. Its original
         // receiver is still evaluated and checked as an ordinary source expression.
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver));
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryMaterialization))
+                    Proof->Operation == UtilityValarrayScalarOperation::MathBinaryMaterialization))
         return WalkUpFromCXXMemberCallExpr(Call) && traverseValarrayExpressionInput(*Proof);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MathObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::UnaryObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::SliceObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
@@ -28967,10 +28967,10 @@ public:
         return true;
       }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MathAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::GSliceOwnerAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
@@ -28986,7 +28986,7 @@ public:
     if (A.S.coreV2() && Call->getOperator() == OO_Subscript) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::BinaryObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MathObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::UnaryObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::SliceObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::IndexedObserver))
@@ -29010,10 +29010,10 @@ public:
                traverseValarrayIndexedInput(*Proof->IndexedOperand, Call->getExprLoc()) &&
                traverseValarrayIndexedInput(*Proof->IndexedSource, Call->getExprLoc());
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MathAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::GSliceOwnerAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
