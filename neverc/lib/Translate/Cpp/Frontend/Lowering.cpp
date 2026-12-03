@@ -32117,8 +32117,15 @@ class FunctionLowering {
   Expression valarrayMathElement(Expression Input, StringRef Operation, SourceLocation L) {
     if (Operation != "abs") {
       const auto Scalar = Input.getString("type")->str();
-      return json::Object{{"kind", "unary"}, {"type", Scalar}, {"operator", Operation},
-                          {"args", json::Array{std::move(Input)}}, {"loc", A.loc(L)}};
+      const bool Promote = Scalar != "float" && Scalar != "double";
+      if (Promote)
+        Input = cast(std::move(Input), "double", L);
+      Expression Result = json::Object{{"kind", "unary"}, {"type", Promote ? "double" : Scalar},
+                                       {"operator", Operation}, {"args", json::Array{std::move(Input)}},
+                                       {"loc", A.loc(L)}};
+      if (Promote)
+        return cast(std::move(Result), Scalar, L);
+      return Result;
     }
     auto Value = snapshot(std::move(Input), L);
     const auto Negative = labelName(), Ready = labelName();
