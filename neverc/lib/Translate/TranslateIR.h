@@ -53,7 +53,11 @@ enum class ExprKind {
   Literal, Var, Unary, Binary, Cast, BitCast, Member, Aggregate, Null, Address,
   Dereference, ArrayDecay, Index, FunctionAddress
 };
-enum class UnaryOperator { Plus, Minus, BitNot, LogicalNot, Sqrt, Log, Exp, Tan, Trunc, LogGamma };
+enum class UnaryOperator {
+  Plus, Minus, BitNot, LogicalNot, Sqrt, Log, Exp, Tan, Trunc, LogGamma,
+  ACos, ASin, ATan, Cos, Cosh, Log10, Sin, Sinh, Tanh
+};
+llvm::StringRef unaryMathBuiltinName(UnaryOperator Op);
 enum class BinaryOperator {
   Add,
   Subtract,
