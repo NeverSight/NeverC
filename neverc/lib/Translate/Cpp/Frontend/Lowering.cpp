@@ -32448,6 +32448,21 @@ class FunctionLowering {
     }, L);
   }
 
+  Expression utilityValarrayIndexedProxyAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    CapturedValarrayIndexed Destination;
+    if (!OperatorSyntax) Destination = captureValarrayIndexed(*Proof.IndexedOperand, L);
+    auto Origin = captureValarrayIndexed(*Proof.IndexedSource, L);
+    if (OperatorSyntax) Destination = captureValarrayIndexed(*Proof.IndexedOperand, L);
+    // The pinned mask proxy uses the destination's table to index both owners.
+    if (Proof.IndexedOperand->Mask) Origin.Indices = Destination.Indices;
+    visitValarrayIndexed(Destination, [&](Expression Target, Expression Offset) {
+      assign(Target, valarrayIndexedElement(Origin, Offset, L), L);
+    }, L);
+    return Expression{};
+  }
+
   Expression utilityValarrayIndexedAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset), Proof.Method->getParamDecl(0)->getType()), L);
@@ -32455,6 +32470,37 @@ class FunctionLowering {
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::IndexedArrayAssignment;
     writeValarrayIndexed(Selection, std::move(Value), Array, Proof.Method->getOverloadedOperator(),
                          Proof.IndexedOperand->ElementType, L);
+    return Expression{};
+  }
+
+  Expression utilityValarraySliceProxyAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+    const auto L = Call->getExprLoc();
+    const auto Element = valarrayExpressionElement(Proof.Receiver, L);
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    struct Selection {
+      Expression Data, Start, Count, Stride;
+    };
+    auto Capture = [&](const Expr *Owner, const CXXConstructExpr *Slice) {
+      auto Receiver = snapshot(address(lvalue(Owner), Owner->getType(), L), L);
+      auto [Start, Count, Stride] = captureValarraySlice(Slice, L);
+      auto Data = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
+      return Selection{Data, Start, Count, Stride};
+    };
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    Selection Destination;
+    if (!OperatorSyntax) Destination = Capture(Proof.Receiver, Proof.Slice);
+    const auto Origin = Capture(Proof.ExpressionInput, Proof.SliceSource);
+    if (OperatorSyntax) Destination = Capture(Proof.Receiver, Proof.Slice);
+    auto Current = temporary("u64", L);
+    assign(Current, Origin.Start, L);
+    auto ElementAt = [&](Expression Data, Expression Offset) {
+      return dereference(binary("+", Data, cast(Offset, Difference, L), Pointer, L), L);
+    };
+    visitValarraySlice(Destination.Count, Destination.Start, Destination.Stride, [&](Expression Offset) {
+      assign(ElementAt(Destination.Data, Offset), ElementAt(Origin.Data, Current), L);
+      assign(Current, binary("+", Current, Origin.Stride, "u64", L), L);
+    }, L);
     return Expression{};
   }
 
@@ -33254,6 +33300,8 @@ class FunctionLowering {
       return utilityValarraySliceDescriptorAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::IndexedProxyAssignment)
+      return utilityValarrayIndexedProxyAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::ShapedGSliceMaterialization)
       return utilityValarrayGSliceMaterialize(Call, *Proof, std::move(Destination));
@@ -33335,6 +33383,8 @@ class FunctionLowering {
       if (Proof->Method->getName() == "size") return Size;
       return Stride;
     }
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceProxyAssignment)
+      return utilityValarraySliceProxyAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceFill ||
         Proof->Operation == UtilityValarrayScalarOperation::SliceArrayAssignment)
       return utilityValarraySliceAssignment(Call, *Proof);

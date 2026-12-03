@@ -55357,7 +55357,7 @@ const ClassTemplateSpecializationDecl *valarrayGSliceMutableProxy(
   return Proxy;
 }
 
-bool valarrayDiscardedGSliceProxyResult(const Expr *Use, ASTContext &Context) {
+bool valarrayDiscardedSliceProxyResult(const Expr *Use, ASTContext &Context) {
   for (unsigned Depth = 0; Depth != 64; ++Depth) {
     const auto Parents = Context.getParents(*Use);
     if (Parents.size() != 1) return false;
@@ -55378,7 +55378,13 @@ bool valarrayDiscardedGSliceProxyResult(const Expr *Use, ASTContext &Context) {
   return false;
 }
 
-std::optional<UtilityValarrayCall> valarrayGSliceProxyAssignment(
+struct ValarrayImmediateProxyAssignment {
+  const CXXMethodDecl *Method;
+  const Expr *Destination, *Origin;
+  unsigned Offset;
+};
+
+std::optional<ValarrayImmediateProxyAssignment> valarrayImmediateProxyAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
   const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
@@ -55390,21 +55396,29 @@ std::optional<UtilityValarrayCall> valarrayGSliceProxyAssignment(
       Method->getNumParams() != 1 || Call->getNumArgs() != Offset + 1 || !Call->isLValue() ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
+  const auto Type = Context.getRecordType(Method->getParent()).withConst();
+  const auto Reference = Context.getLValueReferenceType(Type);
+  if (!Context.hasSameType(Method->getReturnType(), Reference) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Reference) ||
+      !Context.hasSameType(Call->getType(), Type))
+    return std::nullopt;
+  const auto *Receiver = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
+  return ValarrayImmediateProxyAssignment{Method, Receiver, Call->getArg(Offset), Offset};
+}
 
-  const auto *Object = Operator ? Operator->getArg(0) : Member->getImplicitObjectArgument();
+std::optional<UtilityValarrayCall> valarrayGSliceProxyAssignment(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto Assignment = valarrayImmediateProxyAssignment(S, SM, Call, Context);
+  if (!Assignment) return std::nullopt;
+  const auto &[Method, Object, Input, Offset] = *Assignment;
   const auto Destination = valarrayGSliceSubscript(S, SM, Object, false, Context, true);
-  const auto Origin = valarrayGSliceSubscript(S, SM, Call->getArg(Offset), false, Context, true);
+  const auto Origin = valarrayGSliceSubscript(S, SM, Input, false, Context, true);
   const auto *Proxy = valarrayGSliceMutableProxy(S, SM, Destination ? &*Destination : nullptr, Context);
   const auto *SourceProxy = valarrayGSliceMutableProxy(S, SM, Origin ? &*Origin : nullptr, Context);
   if (!Proxy || !SourceProxy || Proxy->getCanonicalDecl() != SourceProxy->getCanonicalDecl() ||
       Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
     return std::nullopt;
-  const auto Type = Context.getRecordType(Proxy).withConst();
-  const auto Reference = Context.getLValueReferenceType(Type);
-  if (!Context.hasSameType(Method->getReturnType(), Reference) ||
-      !Context.hasSameType(Method->getParamDecl(0)->getType(), Reference) ||
-      !Context.hasSameType(Call->getType(), Type) ||
-      !valarrayDiscardedGSliceProxyResult(Call, Method->getASTContext()) ||
+  if (!valarrayDiscardedSliceProxyResult(Call, Method->getASTContext()) ||
       !valarraySourceGraph(S, SM, Method, Context))
     return std::nullopt;
   UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceProxyAssignment, Destination->Owner, Method, Offset};
@@ -55626,6 +55640,29 @@ std::optional<UtilityValarrayCall> valarraySliceMaterialization(
                             Operand->Method, 0, nullptr, nullptr, Operand->Slice};
 }
 
+std::optional<UtilityValarrayCall> valarraySliceProxyAssignment(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto Assignment = valarrayImmediateProxyAssignment(S, SM, Call, Context);
+  if (!Assignment) return std::nullopt;
+  const auto &[Method, Object, Input, Offset] = *Assignment;
+  const auto Destination = valarraySliceOperand(S, SM, Object, false, Context);
+  const auto Origin = valarraySliceOperand(S, SM, Input, false, Context);
+  if (!Destination || !Origin) return std::nullopt;
+  const auto Info = approvedUtilityValarrayStorage(S, SM, Destination->Method->getParent(), Context);
+  if (!Info) return std::nullopt;
+  const auto *Proxy = valarrayMutableSliceProxy(S, SM, Destination->Subscript->getType(), Info->ElementType, Context);
+  const auto *SourceProxy = valarrayMutableSliceProxy(S, SM, Origin->Subscript->getType(), Info->ElementType, Context);
+  if (!Proxy || !SourceProxy || Proxy->getCanonicalDecl() != SourceProxy->getCanonicalDecl() ||
+      Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl()) return std::nullopt;
+  if (!valarrayDiscardedSliceProxyResult(Call, Method->getASTContext()) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::SliceProxyAssignment, Destination->Source,
+                            Method, Offset, nullptr, Origin->Source, Destination->Slice};
+  Proof.SliceSource = Origin->Slice;
+  return Proof;
+}
+
 std::optional<UtilityValarrayCall> valarraySliceAssignment(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
   const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
@@ -55799,6 +55836,33 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableIndexedConstructi
       !valarraySourceGraph(S, SM, C, Context))
     return std::nullopt;
   return UtilityValarrayConstructionProof{UtilityValarrayConstruction::MutableIndexed, nullptr, nullptr, Selected->Inputs};
+}
+
+std::optional<UtilityValarrayCall> valarrayIndexedProxyAssignment(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto Assignment = valarrayImmediateProxyAssignment(S, SM, Call, Context);
+  if (!Assignment) return std::nullopt;
+  const auto &[Method, Left, Right, Offset] = *Assignment;
+  const auto Destination = valarrayIndexedOperand(S, SM, Left, false, Context);
+  const auto Origin = valarrayIndexedOperand(S, SM, Right, false, Context);
+  if (!Destination || !Origin ||
+      Destination->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      Origin->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
+    return std::nullopt;
+  if (Destination->Inputs.Mask) {
+    const auto *LeftMask = dyn_cast<DeclRefExpr>(Destination->Inputs.Indices->IgnoreParenImpCasts());
+    const auto *RightMask = dyn_cast<DeclRefExpr>(Origin->Inputs.Indices->IgnoreParenImpCasts());
+    if (!LeftMask || !RightMask || LeftMask->getDecl()->getCanonicalDecl() != RightMask->getDecl()->getCanonicalDecl())
+      return std::nullopt;
+  }
+  if (!valarrayDiscardedSliceProxyResult(Call, Method->getASTContext()) ||
+      !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  UtilityValarrayCall Proof{UtilityValarrayScalarOperation::IndexedProxyAssignment,
+                            Destination->Inputs.Source, Method, Offset};
+  Proof.IndexedOperand = Destination->Inputs;
+  Proof.IndexedSource = Origin->Inputs;
+  return Proof;
 }
 
 std::optional<UtilityValarrayCall> valarrayIndexedAssignment(
@@ -56230,8 +56294,10 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     return Slice;
   if (const auto Indexed = valarrayConstIndexedMaterialization(S, SM, Call, Context))
     return Indexed;
+  if (const auto Copy = valarraySliceProxyAssignment(S, SM, Call, Context)) return Copy;
   if (const auto Fill = valarraySliceAssignment(S, SM, Call, Context))
     return Fill;
+  if (const auto Copy = valarrayIndexedProxyAssignment(S, SM, Call, Context)) return Copy;
   if (const auto Assignment = valarrayIndexedAssignment(S, SM, Call, Context))
     return Assignment;
   if (const auto Assignment = valarrayExpressionAssignment(S, SM, Call, Context))
