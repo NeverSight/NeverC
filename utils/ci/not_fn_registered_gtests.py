@@ -5108,6 +5108,66 @@ def restore_valarray_typed_slices_history(source, additions):
     return restored
 
 
+R19_VALARRAY_SLICE_OPERATIONS_REGISTERED_SHA256 = '410965f57a1ba91a7d03c7e686d3a8b4ef72ff75f7d83e9f0cb6edc0d8753b24'
+R19_VALARRAY_SLICE_OPERATIONS_MAINTAINED_SHA256 = 'e461e6e39bf713a8e21ee7045f72e3295d316f463fe8c022c20de4323c08aa7b'
+
+
+def restore_valarray_slice_operations_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SLICE_OPERATIONS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 21667
+    assert sha(source[start:stop]) == '5d00817bc57ef9c89bade3ca81ee6a64fa44122f2accc1b59394f3effebec7a0'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '04c0b8efdf7969ee0c9be8629c4da849ce7ec353e51c0db0242a0e11f5a679ba'
+    return restored
+
+
+R19_VALARRAY_TYPED_OWNER_OPERATIONS_REGISTERED_SHA256 = '700f451232750ae8613fbd4638587decc044fdcc7c1dbf8371874744a52a19bc'
+R19_VALARRAY_TYPED_OWNER_OPERATIONS_MAINTAINED_SHA256 = '8d3a5eee875f286eccf5f477acc1d29c0c7efd84a73d1ae5ba3b8269a045a360'
+
+
+def restore_valarray_typed_owner_operations_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_TYPED_OWNER_OPERATIONS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 20179
+    assert sha(source[start:stop]) == '3ceaa623d2d7c64e65b70b19a95b9368a8c0b0692fed94f1df3bf0e3385a7257'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '410965f57a1ba91a7d03c7e686d3a8b4ef72ff75f7d83e9f0cb6edc0d8753b24'
+    return restored
+
+
+R19_VALARRAY_TYPED_EXPRESSIONS_REGISTERED_SHA256 = '839b82eddf3134de479b2e29337bf14e4ec30074fd86a5ecd7a86eac7c74eaf0'
+R19_VALARRAY_TYPED_EXPRESSIONS_MAINTAINED_SHA256 = '53e948a912b1e3759183128bc805ee3a8a842545ba00373ead71291f1170b498'
+
+
+def restore_valarray_typed_expressions_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_TYPED_EXPRESSIONS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 25937
+    assert sha(source[start:stop]) == '092d0727378029ac37910f68263eedf2264d6ec7a57e0d512ecb9673174ed5d7'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '700f451232750ae8613fbd4638587decc044fdcc7c1dbf8371874744a52a19bc'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5150,6 +5210,27 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_TYPED_EXPRESSIONS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_TYPED_EXPRESSIONS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_TYPED_EXPRESSIONS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_TYPED_OWNER_OPERATIONS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_TYPED_OWNER_OPERATIONS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_TYPED_OWNER_OPERATIONS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_SLICE_OPERATIONS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SLICE_OPERATIONS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SLICE_OPERATIONS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_TYPED_SLICES_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_TYPED_SLICES_REGISTERED_SHA256:
