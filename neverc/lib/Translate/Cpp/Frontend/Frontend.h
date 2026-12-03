@@ -4174,9 +4174,9 @@ struct UtilityValarrayIndexedOperand {
   bool RvalueIndices;
 };
 
-enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed, MutableDefaultGSlice };
+enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed, MutableGSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, DefaultGSliceReduction, DefaultGSliceWrite, DefaultGSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization
 };
 
 struct UtilityValarrayCall {

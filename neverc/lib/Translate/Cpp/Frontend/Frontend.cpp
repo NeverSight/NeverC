@@ -28696,7 +28696,7 @@ public:
       return Walk() && TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Source)) &&
              TraverseStmt(const_cast<Expr *>(Proof->IndexedOperand->Indices));
     }
-    if (Proof->Kind == UtilityValarrayConstruction::MutableDefaultGSlice)
+    if (Proof->Kind == UtilityValarrayConstruction::MutableGSlice && !Proof->Slice)
       return Walk() && TraverseStmt(const_cast<Expr *>(Proof->SliceInput));
     if (!Proof->Slice) return std::nullopt;
     if (!Walk() || !TraverseStmt(const_cast<Expr *>(Proof->SliceInput))) return false;
@@ -28767,7 +28767,7 @@ public:
     if (Proof.Slice)
       for (const auto *Argument : Proof.Slice->arguments())
         if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
-    return true;
+    return traverseValarrayGSliceArguments(Proof);
   }
   bool traverseValarrayObserver(CallExpr *Call, const UtilityValarrayCall &Proof) {
     if (const auto &Selected = Proof.IndexedOperand) {
@@ -28777,6 +28777,13 @@ public:
     return Proof.Method->getOverloadedOperator() != OO_Subscript ||
            TraverseStmt(Call->getArg(Proof.ArgumentOffset));
   }
+  bool traverseValarrayGSliceArguments(const UtilityValarrayCall &Proof) {
+    if (Proof.GSlice)
+      for (const auto *Argument : Proof.GSlice->arguments())
+        if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+    return true;
+  }
+
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
@@ -28786,21 +28793,21 @@ public:
           (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice" ||
            Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
-      if (Proof && Proof->GSlice) {
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::GSliceWrite)
+        return WalkUpFromCXXMemberCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
+               traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
+      if (Proof && Proof->GSlice && Proof->Operation != UtilityValarrayScalarOperation::GSliceOwnerAssignment) {
         if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
-        if (Proof->Operation == UtilityValarrayScalarOperation::ShapedGSliceMaterialization &&
+        if ((Proof->Operation == UtilityValarrayScalarOperation::ShapedGSliceMaterialization ||
+             Proof->Operation == UtilityValarrayScalarOperation::GSliceReduction) &&
             !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
-        for (const auto *Argument : Proof->GSlice->arguments())
-          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        if (!traverseValarrayGSliceArguments(*Proof)) return false;
         return !Call->getType()->isRecordType() ||
             A.requireUtilityValarray(Call->getType()->getAsCXXRecordDecl(), Call->getExprLoc(), 0);
       }
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite)
-        return WalkUpFromCXXMemberCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
-               TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization ||
-                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction)) {
+                    Proof->Operation == UtilityValarrayScalarOperation::GSliceReduction)) {
         if (Proof->Operation != UtilityValarrayScalarOperation::DefaultGSliceObserver &&
             !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
         if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
@@ -28850,7 +28857,7 @@ public:
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceOwnerAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::GSliceOwnerAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) &&
                TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
@@ -28872,16 +28879,16 @@ public:
     }
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
-      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite)
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::GSliceWrite)
         return WalkUpFromCXXOperatorCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
-               TraverseStmt(Call->getArg(Proof->ArgumentOffset));
+               traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsBinaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::ConstSliceAssignment ||
-                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceOwnerAssignment ||
+                    Proof->Operation == UtilityValarrayScalarOperation::GSliceOwnerAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) &&
                traverseValarrayExpressionInput(*Proof) &&
