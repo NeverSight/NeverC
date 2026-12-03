@@ -18965,3 +18965,7 @@ Checked unary valarray expressions support materialization, assignment, subscrip
 Checked temporary `std::slice` observers expose start, size, and stride. A default `std::gslice` reports empty extents. Immediate const selections can materialize empty owners and evaluate size, sum, minimum, and maximum.
 
 Checked generalized slices accept empty and counted dimension owners. Shaped selections expose start, size, and stride and can gather from const valarray owners. Checked selections support filling, assignment, reductions, and valarray initialization.
+
+## Named valarray selectors and proxy assignments
+
+Named slice and generalized slice descriptors preserve their checked fields and ownership. Immediate strided, indirect and shared-mask proxies support copy assignment.

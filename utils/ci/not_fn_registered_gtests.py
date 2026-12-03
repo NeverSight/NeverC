@@ -5268,6 +5268,26 @@ def restore_valarray_gslice_operations_and_dimensions_history(source, additions)
     return restored
 
 
+R19_VALARRAY_NAMED_SLICE_REGISTERED_SHA256 = 'e9559a86b5a466019198ef523aa33292be0216fd1ecc8d10901bff1867167b8c'
+R19_VALARRAY_NAMED_SLICE_MAINTAINED_SHA256 = '99b49f50270ec219eebfb6f55de4a062c0ab3e3e7b139ab23f636e64413558d2'
+
+
+def restore_valarray_named_selectors_and_proxies_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_NAMED_SLICE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 74735
+    assert sha(source[start:stop]) == '987faa288e676a316c3946e96708bec98bed417ae7551aff0e347bb1deb693ee'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'// The accepted selection case replaces CoreV2ValarrayShapedGsliceDescriptorRejectsNamedDescriptorStorageRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayShapedGsliceDescriptorRejectsNamedDescriptorStorageRejected) {\n  const auto Source = tmpFile("valarray-shaped-gslice-descriptor-rejects-named-descriptor-storage.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::gslice held{11, std::valarray<std::size_t>{2}, std::valarray<std::size_t>{4}};\n  return held.size()[0] != 2;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarrayDefaultGsliceRejectsNamedStorageRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayDefaultGsliceRejectsNamedStorageRejected) {\n  const auto Source = tmpFile("valarray-default-gslice-rejects-named-storage.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::gslice saved;\n  return saved.start() != 0;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarraySliceObserverRejectsNamedDescriptorStorageRejected.', b'TEST_F(TranslateTest, CoreV2ValarraySliceObserverRejectsNamedDescriptorStorageRejected) {\n  const auto Source = tmpFile("valarray-slice-observer-rejects-named-descriptor-storage.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::slice saved(1, 3, 5);\n  return saved.size() != 3;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarrayBoolSliceMaterializationRejectsStoredSelectorRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayBoolSliceMaterializationRejectsStoredSelectorRejected) {\n  const auto Source = tmpFile("valarray-bool-slice-materialization-rejects-stored-selector.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  std::valarray<bool> source{true, false};\n  const std::slice selection(0, 1, 1);\n  std::valarray<bool> result(source[selection]);\n  return !result[0];\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarrayWideSliceOwnerAssignmentRejectsAStoredSelectorRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayWideSliceOwnerAssignmentRejectsAStoredSelectorRejected) {\n  const auto Source = tmpFile("valarray-wide-slice-owner-assignment-rejects-a-stored-selector.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<std::size_t> source{0x100000009ULL, 2};\n  std::valarray<std::size_t> target{0};\n  const std::slice selected(0, 1, 1);\n  target = source[selected];\n  return target[0] != 0x100000009ULL;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'// The accepted selection case replaces CoreV2ValarrayWideSliceCompoundRejectsASavedSelectorRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayWideSliceCompoundRejectsASavedSelectorRejected) {\n  const auto Source = tmpFile("valarray-wide-slice-compound-rejects-a-saved-selector.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  std::valarray<std::size_t> target{4, 5};\n  const std::valarray<std::size_t> input{1};\n  const std::slice selection(0, 1, 1);\n  target[selection] += input;\n  return target[0] != 5;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '1ffd405d60c1962d548066e9a16041fb5cec2bd5ba879878e9075f166a5dece9'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5310,6 +5330,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_NAMED_SLICE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_NAMED_SLICE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_NAMED_SLICE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_GSLICE_OPERATIONS_AND_DIMENSIONS_REGISTERED_SHA256:
