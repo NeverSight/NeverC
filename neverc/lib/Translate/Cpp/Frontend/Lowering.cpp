@@ -32465,8 +32465,14 @@ class FunctionLowering {
 
   Expression utilityValarrayIndexedAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
-    auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset), Proof.Method->getParamDecl(0)->getType()), L);
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    auto Read = [&] {
+      return snapshot(argument(Call->getArg(Proof.ArgumentOffset), Proof.Method->getParamDecl(0)->getType()), L);
+    };
+    Expression Value;
+    if (OperatorSyntax) Value = Read();
     const auto Selection = captureValarrayIndexed(*Proof.IndexedOperand, L);
+    if (!OperatorSyntax) Value = Read();
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::IndexedArrayAssignment;
     writeValarrayIndexed(Selection, std::move(Value), Array, Proof.Method->getOverloadedOperator(),
                          Proof.IndexedOperand->ElementType, L);
@@ -32506,8 +32512,12 @@ class FunctionLowering {
 
   Expression utilityValarraySliceAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
-    auto Value = snapshot(argument(Call->getArg(Proof.ArgumentOffset),
-                                   Proof.Method->getParamDecl(0)->getType()), L);
+    const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+    auto Read = [&] {
+      return snapshot(argument(Call->getArg(Proof.ArgumentOffset), Proof.Method->getParamDecl(0)->getType()), L);
+    };
+    Expression Value;
+    if (OperatorSyntax) Value = Read();
     auto Receiver = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
     auto [Start, Count, Stride] = captureValarraySlice(Proof.Slice, L);
     const bool Array = Proof.Operation == UtilityValarrayScalarOperation::SliceArrayAssignment;
@@ -32519,13 +32529,14 @@ class FunctionLowering {
     const auto Element = Storage->ElementType;
     const auto Pointer = type(Storage->Begin->getType(), L);
     const auto ReadPointer = type(A.Context.getPointerType(Element.withConst()), L);
+    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
+    if (!OperatorSyntax) Value = Read();
     auto Input = Value;
     if (Array) {
       auto Source = dereference(Value, L);
       if (!Compound) Count = snapshot(valarraySize(Source, L, Pointer), L);
       Input = snapshotValarrayReadPointer(Source, Element, L);
     }
-    auto Begin = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     visitValarraySlice(Count, Start, Stride, [&](Expression Index) {
       auto Output = binary("+", Begin, cast(Index, Difference, L), Pointer, L);
