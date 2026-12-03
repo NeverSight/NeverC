@@ -32214,6 +32214,19 @@ class FunctionLowering {
   std::tuple<Expression, Expression, Expression>
   captureValarraySlice(const CXXConstructExpr *Construction, SourceLocation L) {
     const auto *Constructor = Construction->getConstructor();
+    if (!Construction->getNumArgs()) {
+      auto Zero = quantity(0, type(A.Context.getSizeType(), L), L);
+      return {Zero, Zero, Zero};
+    }
+    if (Construction->getNumArgs() == 1) {
+      const auto Info = approvedUtilitySliceRecord(A.S, A.Sources, Constructor->getParent(), A.Context);
+      if (!Info) reject(L, "stored slice", "The checked three-scalar layout is required.");
+      auto Address = snapshot(argument(Construction->getArg(0), Constructor->getParamDecl(0)->getType()), L);
+      const auto Input = dereference(Address, L);
+      return {snapshot(fieldStorage(Input, Info->Start, L), L),
+              snapshot(fieldStorage(Input, Info->Size, L), L),
+              snapshot(fieldStorage(Input, Info->Stride, L), L)};
+    }
     auto Start = snapshot(argument(Construction->getArg(0), Constructor->getParamDecl(0)->getType()), L);
     auto Count = snapshot(argument(Construction->getArg(1), Constructor->getParamDecl(1)->getType()), L);
     auto Stride = snapshot(argument(Construction->getArg(2), Constructor->getParamDecl(2)->getType()), L);
@@ -33175,10 +33188,11 @@ class FunctionLowering {
     return Result;
   }
 
-  Expression utilityValarrayGSliceDescriptorAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
+  Expression utilityValarraySliceDescriptorAssignment(const CallExpr *Call, const UtilityValarrayCall &Proof) {
     const auto L = Call->getExprLoc();
     const auto Layout = approvedUtilityGSliceRecord(A.S, A.Sources, Proof.Method->getParent(), A.Context);
-    if (!Layout) reject(L, "generalized slice assignment", "The checked descriptor layout is required.");
+    const bool Simple = Proof.Operation == UtilityValarrayScalarOperation::SliceDescriptorAssignment;
+    if (!Simple && !Layout) reject(L, "generalized slice assignment", "The checked descriptor layout is required.");
     auto CaptureTarget = [&] {
       return snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
     };
@@ -33188,6 +33202,10 @@ class FunctionLowering {
     auto Input = snapshot(argument(Call->getArg(Proof.ArgumentOffset), Proof.Method->getParamDecl(0)->getType()), L);
     if (OperatorSyntax) Target = CaptureTarget();
     auto Place = dereference(Target, L);
+    if (Simple) {
+      assign(Place, dereference(Input, L), L);
+      return Place;
+    }
     const auto Dst = valarrayGSliceFields(Place, *Layout, L);
     const auto Src = valarrayGSliceFields(dereference(Input, L), *Layout, L);
     const auto Index = A.Context.getSizeType();
@@ -33231,8 +33249,9 @@ class FunctionLowering {
       return utilityValarrayExpressionObserver(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization)
       return utilityValarrayConstIndexedMaterialization(Call, *Proof, std::move(Destination));
-    if (Proof->Operation == UtilityValarrayScalarOperation::GSliceDescriptorAssignment)
-      return utilityValarrayGSliceDescriptorAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorAssignment ||
+        Proof->Operation == UtilityValarrayScalarOperation::GSliceDescriptorAssignment)
+      return utilityValarraySliceDescriptorAssignment(Call, *Proof);
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
@@ -33303,6 +33322,13 @@ class FunctionLowering {
       return Result;
     }
     if (Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
+      if (!Proof->Slice) {
+        const auto Layout = approvedUtilitySliceRecord(A.S, A.Sources, Proof->Method->getParent(), A.Context);
+        const auto Name = Proof->Method->getName();
+        const auto *Field = Name == "start" ? Layout->Start : Name == "size" ? Layout->Size : Layout->Stride;
+        auto Object = snapshot(address(lvalue(Proof->Receiver), Proof->Receiver->getType(), L), L);
+        return fieldStorage(dereference(Object, L), Field, L);
+      }
       if (!Proof->Slice->getNumArgs()) return quantity(0, type(Call->getType(), L), L);
       auto [Start, Size, Stride] = captureValarraySlice(Proof->Slice, L);
       if (Proof->Method->getName() == "start") return Start;
@@ -44169,6 +44195,25 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       return;
     }
 
+    if (approvedUtilitySliceConstruction(A.S, A.Sources, C, A.Context)) {
+      const auto Layout = approvedUtilitySliceRecord(A.S, A.Sources, C->getConstructor()->getParent(), A.Context);
+      if (C->getNumArgs() == 1) {
+        auto Source = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
+        assign(Place, dereference(Source, L), L);
+      } else {
+        const FieldDecl *Fields[] = {Layout->Start, Layout->Size, Layout->Stride};
+        if (!C->getNumArgs()) {
+          for (const auto *Field : Fields)
+            assign(fieldStorage(Place, Field, L), A.zero(Field->getType(), L), L);
+        } else {
+          auto [Start, Size, Stride] = captureValarraySlice(C, L);
+          assign(fieldStorage(Place, Layout->Start, L), Start, L);
+          assign(fieldStorage(Place, Layout->Size, L), Size, L);
+          assign(fieldStorage(Place, Layout->Stride, L), Stride, L);
+        }
+      }
+      return;
+    }
     if (approvedUtilityGSliceConstruction(A.S, A.Sources, C, A.Context)) {
       const auto Info = approvedUtilityGSliceRecord(A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
       if (!Info) reject(L, "generalized slice", "The checked stored descriptor layout is required.");

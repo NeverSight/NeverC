@@ -4176,7 +4176,7 @@ struct UtilityValarrayIndexedOperand {
 
 enum class UtilityValarrayConstruction { Default, Count, Fill, PointerCount, InitializerList, Copy, Move, MutableSlice, MutableIndexed, MutableGSlice };
 enum class UtilityValarrayScalarOperation {
-  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceProxyAssignment, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization, StoredGSliceObserver, GSliceDescriptorAssignment
+  Size, Subscript, CompoundAssign, ArrayCompoundAssign, Sum, Minimum, Maximum, CopyAssign, MoveAssign, FillAssign, ListAssign, Resize, Swap, Begin, End, Shift, CircularShift, Apply, UnaryMaterialization, UnaryAssignment, SliceMaterialization, SliceFill, SliceArrayAssignment, ConstSliceAssignment, MutableSliceOwnerAssignment, BinaryMaterialization, BinaryAssignment, AbsMaterialization, AbsAssignment, AbsBinaryMaterialization, AbsBinaryAssignment, BinaryObserver, AbsObserver, SliceObserver, IndexedFill, IndexedArrayAssignment, ConstIndexedMaterialization, IndexedObserver, IndexedOwnerAssignment, UnaryObserver, BinaryCompoundAssignment, SliceDescriptorObserver, SliceDescriptorAssignment, DefaultGSliceObserver, DefaultGSliceMaterialization, GSliceReduction, GSliceWrite, GSliceProxyAssignment, GSliceOwnerAssignment, ShapedGSliceObserver, ShapedGSliceMaterialization, StoredGSliceObserver, GSliceDescriptorAssignment
 };
 
 struct UtilityValarrayGSliceOperand {
@@ -4220,6 +4220,16 @@ bool approvedUtilityValarrayDestructor(const State &S, const clang::SourceManage
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
     const State &S, const clang::SourceManager &SM,
     const clang::CallExpr *Call, const clang::ASTContext &Context);
+
+struct UtilitySliceRecord {
+  const clang::CXXRecordDecl *Record;
+  const clang::FieldDecl *Start, *Size, *Stride;
+};
+std::optional<UtilitySliceRecord> approvedUtilitySliceRecord(
+    const State &S, const clang::SourceManager &SM, const clang::CXXRecordDecl *Record,
+    const clang::ASTContext &Context);
+bool approvedUtilitySliceConstruction(const State &S, const clang::SourceManager &SM,
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 
 struct UtilityGSliceRecord {
   const clang::CXXRecordDecl *Record, *IndexOwner;
@@ -5231,6 +5241,7 @@ public:
   bool requireUtilityPriorityQueue(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityDeque(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityValarray(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
+  bool requireUtilitySlice(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityGSlice(const clang::CXXRecordDecl *Record, clang::SourceLocation Location, unsigned Depth);
   bool requireUtilityVector(const clang::CXXRecordDecl *Record,
                             clang::SourceLocation Location,

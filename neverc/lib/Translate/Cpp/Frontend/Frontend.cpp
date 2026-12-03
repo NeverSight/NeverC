@@ -13955,6 +13955,9 @@ std::string Adapter::type(QualType T, SourceLocation L, bool AllowVoid,
                   approvedUtilityDequeIteratorRecord(S, Sources, D, Context)) &&
                  !requireUtilityDeque(D, L, Depth + 1)) {
         return {};
+      } else if (approvedUtilitySliceRecord(S, Sources, D, Context) &&
+                 !requireUtilitySlice(D, L, Depth + 1)) {
+        return {};
       } else if (approvedUtilityGSliceRecord(S, Sources, D, Context) &&
                  !requireUtilityGSlice(D, L, Depth + 1)) {
         return {};
@@ -14470,6 +14473,17 @@ bool Adapter::requireUtilityDeque(const CXXRecordDecl *Record,
       type(Context.getPointerType(Context.IntTy), L, false, Depth + 1).empty() ||
       type(Context.getPointerType(Context.VoidPtrTy), L, false, Depth + 1).empty()) return false;
   Records.push_back(const_cast<CXXRecordDecl *>(R));
+  return true;
+}
+
+bool Adapter::requireUtilitySlice(const CXXRecordDecl *Record, SourceLocation L, unsigned Depth) {
+  const auto Info = approvedUtilitySliceRecord(S, Sources, Record, Context);
+  if (!Info || Depth > 64) {
+    reject(L, "slice layout", "The pinned three-scalar layout is required.", "TR0203");
+    return false;
+  }
+  if (RequiredUtilityValarrays.insert(Info->Record->getCanonicalDecl()).second)
+    Records.push_back(const_cast<CXXRecordDecl *>(Info->Record));
   return true;
 }
 
@@ -18854,6 +18868,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
          approvedOrderedContainerEmptyConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityListConstruction(A.S, A.Sources, C, A.Context) ||
          (approvedUtilityPriorityQueueConstruction(A.S, A.Sources, C, A.Context) || approvedUtilityDequeConstruction(A.S, A.Sources, C, A.Context)) ||
+         approvedUtilitySliceConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityGSliceConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityValarrayConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityVectorConstruction(A.S, A.Sources, C, A.Context) ||
@@ -21574,6 +21589,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
             approvedOrderedContainerEmptyConstruction(A.S, A.Sources, Construction, A.Context) ||
             approvedUtilityListConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             (approvedUtilityPriorityQueueConstruction(A.S, A.Sources, Construction, A.Context) || approvedUtilityDequeConstruction(A.S, A.Sources, Construction, A.Context).has_value()) ||
+            approvedUtilitySliceConstruction(A.S, A.Sources, Construction, A.Context) ||
             approvedUtilityGSliceConstruction(A.S, A.Sources, Construction, A.Context) ||
             approvedUtilityValarrayConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             UniqueSourceConstruction || VectorConstruction.has_value();
@@ -24385,6 +24401,7 @@ public:
            approvedUtilityListConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityPriorityQueueConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityDequeConstruction(A.S, A.Sources, Construction, A.Context) ||
+           approvedUtilitySliceConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityGSliceConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityValarrayConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityVectorConstruction(A.S, A.Sources, Construction,
@@ -28832,6 +28849,7 @@ public:
            Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::GSliceWrite ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::GSliceDescriptorAssignment))
         return WalkUpFromCXXMemberCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
                traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
@@ -28863,6 +28881,7 @@ public:
       }
       if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
         if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
+        if (!Proof->Slice) return TraverseStmt(const_cast<Expr *>(Proof->Receiver));
         for (const auto *Argument : Proof->Slice->arguments())
           if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
         return true;
@@ -28927,6 +28946,7 @@ public:
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::GSliceWrite ||
+                    Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::GSliceDescriptorAssignment))
         return WalkUpFromCXXOperatorCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
                traverseValarrayGSliceArguments(*Proof) && TraverseStmt(Call->getArg(Proof->ArgumentOffset));
@@ -31866,6 +31886,7 @@ public:
                    approvedOrderedContainerEmptyConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityListConstruction(A.S, A.Sources, C, A.Context) ||
                    (approvedUtilityPriorityQueueConstruction(A.S, A.Sources, C, A.Context) || approvedUtilityDequeConstruction(A.S, A.Sources, C, A.Context)) ||
+                   approvedUtilitySliceConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityGSliceConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityValarrayConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityVectorConstruction(A.S, A.Sources, C,
@@ -32101,6 +32122,7 @@ static void orderCoreV2Records(Adapter &A) {
         approvedUtilityVectorRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityBitset = approvedUtilityBitsetRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityValarray = approvedUtilityValarrayStorage(A.S, A.Sources, R, A.Context);
+    const auto UtilitySlice = approvedUtilitySliceRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityGSlice = approvedUtilityGSliceRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityDeque = approvedUtilityDequeRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityPriorityQueue = approvedUtilityPriorityQueueRecord(A.S, A.Sources, R, A.Context);
@@ -32158,7 +32180,7 @@ static void orderCoreV2Records(Adapter &A) {
                                    UtilityArray ||
                                    UtilityOptional || UtilityUniquePtr ||
                                    UtilityString || UtilityOrderedContainer || UtilityOrderedSetIterator || UtilityEmptyHashSet ||
-                                   UtilityForwardList || UtilityForwardIterator || UtilityList || UtilityListIterator || UtilityPriorityQueue || UtilityDeque || UtilityDequeIterator || UtilityValarray || UtilityGSlice || UtilityBitset || UtilityVector || UtilityUnorderedMap || UtilityUnorderedIterator ||
+                                   UtilityForwardList || UtilityForwardIterator || UtilityList || UtilityListIterator || UtilityPriorityQueue || UtilityDeque || UtilityDequeIterator || UtilityValarray || UtilityGSlice || UtilitySlice || UtilityBitset || UtilityVector || UtilityUnorderedMap || UtilityUnorderedIterator ||
                                    UnorderedNode || UnorderedResult ||
                                    UtilityDefaultDelete || UtilityAllocator
                                ? nullptr
@@ -32532,6 +32554,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
                    : std::optional<UtilityVectorRecord>();
     const auto UtilityBitset = approvedUtilityBitsetRecord(S, Sources, R, Context);
     const auto UtilityValarray = approvedUtilityValarrayStorage(S, Sources, R, Context);
+    const auto UtilitySlice = approvedUtilitySliceRecord(S, Sources, R, Context);
     const auto UtilityGSlice = approvedUtilityGSliceRecord(S, Sources, R, Context);
     const auto UtilityDeque = approvedUtilityDequeRecord(S, Sources, R, Context);
     const auto UtilityPriorityQueue = approvedUtilityPriorityQueueRecord(S, Sources, R, Context);
@@ -32591,7 +32614,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
                                !UtilityTuple &&
                                !UtilityArray && !UtilityOptional &&
                                !UtilityUniquePtr && !UtilityString && !UtilityOrderedContainer && !UtilityOrderedSetIterator && !UtilityEmptyHashSet &&
-                               !UtilityForwardList && !UtilityForwardIterator && !UtilityList && !UtilityListIterator && !UtilityPriorityQueue && !UtilityDeque && !UtilityDequeIterator && !UtilityValarray && !UtilityGSlice && !UtilityBitset && !UtilityVector && !UtilityUnorderedMap && !UtilityUnorderedIterator &&
+                               !UtilityForwardList && !UtilityForwardIterator && !UtilityList && !UtilityListIterator && !UtilityPriorityQueue && !UtilityDeque && !UtilityDequeIterator && !UtilityValarray && !UtilityGSlice && !UtilitySlice && !UtilityBitset && !UtilityVector && !UtilityUnorderedMap && !UtilityUnorderedIterator &&
                                !UnorderedNode && !UnorderedResult &&
                                !UtilityDefaultDelete &&
                                !UtilityAllocator
@@ -32673,6 +32696,9 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
       for (const char *Name : {"nct_deque_map", "nct_deque_pointer"})
         Fields.push_back(json::Object{{"name", Name}, {"type", type(Context.VoidPtrTy, R->getLocation())}});
 
+    } else if (UtilitySlice) {
+      for (const auto *Field : {UtilitySlice->Start, UtilitySlice->Size, UtilitySlice->Stride})
+        Fields.push_back(json::Object{{"name", name(Field)}, {"type", type(Field->getType(), R->getLocation())}});
     } else if (UtilityGSlice) {
       for (const auto *Field : {UtilityGSlice->Extents, UtilityGSlice->Strides, UtilityGSlice->Indices})
         Fields.push_back(json::Object{{"name", name(Field)},
@@ -32809,6 +32835,8 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
       } else if (UtilityDequeIterator) {
         Offsets.push_back(uint64_t(0)); Offsets.push_back(uint64_t(64));
 
+      } else if (UtilitySlice) {
+        for (unsigned I = 0; I != 3; ++I) Offsets.push_back(uint64_t(64 * I));
       } else if (UtilityGSlice) {
         for (unsigned I = 0; I != 3; ++I) Offsets.push_back(uint64_t(128 * I));
       } else if (UtilityValarray) {
