@@ -56055,8 +56055,16 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     const auto *Expression = valarrayObserverTemporary(Input, Context);
     const auto Binary = valarrayBinaryResultOperand(S, SM, Expression, *Info, Context);
     const auto Slice = Binary ? std::nullopt : valarraySliceOperand(S, SM, Expression, true, Context);
-    const auto *Wrapper = Binary ? Binary->Proxy
-        : Slice ? valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context) : nullptr;
+    const auto Indexed = Binary || Slice ? std::nullopt : valarrayIndexedOperand(S, SM, Input, true, Context);
+    auto Generalized = Binary || Slice || Indexed ? std::nullopt : valarrayGSliceSelection(S, SM, Input, Context);
+    if (!Binary && !Slice && !Indexed && !Generalized)
+      Generalized = valarrayGSliceSelection(S, SM, Input, Context, true);
+    if ((Indexed && !Context.hasSameType(Indexed->Inputs.ElementType, Info->ElementType)) ||
+        (Generalized && !Context.hasSameType(Generalized->Element, Info->ElementType)))
+      return std::nullopt;
+    const auto *Wrapper = Binary ? Binary->Proxy :
+        Slice ? valarrayConstSliceProxy(S, SM, *Slice, Info->Record, Context) :
+        Indexed ? Indexed->Proxy : Generalized ? Generalized->Wrapper : nullptr;
     if (!Wrapper) return std::nullopt;
     const auto Proxy = Context.getRecordType(Wrapper);
     if (!Context.hasSameType(Input->getType(), Proxy.withConst()) ||
@@ -56068,6 +56076,18 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     if (Slice)
       return UtilityValarrayCall{UtilityValarrayScalarOperation::ConstSliceAssignment,
                                   Receiver, Method, Offset, nullptr, Slice->Source, Slice->Slice};
+    if (Indexed) {
+      UtilityValarrayCall Proof{UtilityValarrayScalarOperation::IndexedOwnerAssignment, Receiver, Method, Offset};
+      Proof.IndexedOperand = Indexed->Inputs;
+      return Proof;
+    }
+    if (Generalized) {
+      UtilityValarrayCall Proof{UtilityValarrayScalarOperation::GSliceOwnerAssignment,
+                                Receiver, Method, Offset, nullptr, Generalized->Owner};
+      Proof.GSlice = Generalized->Construction;
+      Proof.StoredGSlice = Generalized->Stored;
+      return Proof;
+    }
     return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryCompoundAssignment,
                               Receiver, Method, Offset, Binary->Call->getDirectCallee(),
                               Binary->Call, nullptr, Binary->NestedOperands};

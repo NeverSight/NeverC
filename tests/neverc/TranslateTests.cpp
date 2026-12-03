@@ -438846,6 +438846,205 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayOwnerCompoundsAConstFloatingMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-owner-compounds-a-const-floating-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{0.25, 8.0, 1.5, 16.0};
+  const std::valarray<bool> from{true, false, true, false};
+  std::valarray<double> target{1.0, 2.0};
+  const auto* first = &target[0];
+  auto& result = (target += source[from]);
+  return &result != &target || &target[0] != first || target.size() != 2 ||
+         target[0] != 1.25 || target[1] != 3.5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-owner-compounds-a-const-floating-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-owner-compounds-a-const-floating-mask" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayOwnerCompoundReadsALiveAliasedIndirectSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-owner-compound-reads-a-live-aliased-indirect-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<int> values{2, 3, 5};
+  const auto& source = values;
+  const std::valarray<std::size_t> from{0, 0, 1};
+  values += source[from];
+  return values[0] != 4 || values[1] != 7 || values[2] != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-owner-compound-reads-a-live-aliased-indirect-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-owner-compound-reads-a-live-aliased-indirect-selection" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayOwnerCompoundsAConstWideNamedGsliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-owner-compounds-a-const-wide-named-gslice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::size_t high = std::size_t{1} << 42;
+  const std::valarray<std::size_t> source{9, high, 13, high + 3};
+  const std::gslice from{1, std::valarray<std::size_t>{2}, std::valarray<std::size_t>{2}};
+  std::valarray<std::size_t> target{high + 1, 7};
+  auto* first = &target[0];
+  auto& result = target.operator^=(source[from]);
+  return &result != &target || &result[0] != first || target.size() != 2 ||
+         target[0] != 1 || target[1] != high + 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-owner-compounds-a-const-wide-named-gslice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-owner-compounds-a-const-wide-named-gslice" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayOwnerCompoundsAConstTemporaryGsliceInTableOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-owner-compounds-a-const-temporary-gslice-in-table-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{0.25, 1.5, 2.5, 4.25, 8.0};
+  std::valarray<double> target{8.0, 6.0, 7.0, 10.0};
+  target -= source[std::gslice{0, std::valarray<std::size_t>{2, 2}, std::valarray<std::size_t>{3, 1}}];
+  return target[0] != 7.75 || target[1] != 4.5 || target[2] != 2.75 || target[3] != 2.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-owner-compounds-a-const-temporary-gslice-in-table-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-owner-compounds-a-const-temporary-gslice-in-table-order" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayOwnerConstIndexCompoundKeepsCppOperandEvaluationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-owner-const-index-compound-keeps-cpp-operand-evaluation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+using Owner = std::valarray<int>;
+using Indices = std::valarray<std::size_t>;
+Owner& destination(Owner& value, Indices& from) {
+  trace = 10 * trace + 1;
+  from[0] = 2;
+  return value;
+}
+const Owner& input(const Owner& value) { trace = 10 * trace + 2; return value; }
+int main() {
+  const Owner source{11, 13, 17};
+  Owner target{2, 3};
+  Indices from{0, 1};
+  destination(target, from) += input(source)[from];
+  if (trace != 21 || target[0] != 13 || target[1] != 16) return 1;
+  trace = 0;
+  from[0] = 0;
+  destination(target, from).operator-=(input(source)[from]);
+  return trace != 12 || target[0] != -4 || target[1] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-owner-const-index-compound-keeps-cpp-operand-evaluation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-owner-const-index-compound-keeps-cpp-operand-evaluation" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayEmptyOwnerCompoundEvaluatesTheConstDefaultGsliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-empty-owner-compound-evaluates-the-const-default-gslice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+const std::valarray<int>& input(const std::valarray<int>& value) { ++calls; return value; }
+int main() {
+  std::valarray<int> target;
+  const std::valarray<int> source{11, 13};
+  auto& result = (target += input(source)[std::gslice{}]);
+  return &result != &target || target.size() != 0 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-empty-owner-compound-evaluates-the-const-default-gslice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-empty-owner-compound-evaluates-the-const-default-gslice" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayOwnerCompoundRejectsASavedConstIndexExpressionRejected) {
+  const auto Source = tmpFile("valarray-owner-compound-rejects-a-saved-const-index-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{13, 17};
+  const std::valarray<std::size_t> from{1, 0};
+  const auto saved = source[from];
+  std::valarray<int> target{2, 3};
+  target += saved;
+  return target[1] != 16;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayOwnerCompoundRejectsSourceSpelledConstIndexStorageRejected) {
+  const auto Source = tmpFile("valarray-owner-compound-rejects-source-spelled-const-index-storage.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> source{13, 17};
+  const std::valarray<std::size_t> from{1, 0};
+  std::valarray<int> target{2, 3};
+  target += source[from];
+  return target[1] != 16;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
