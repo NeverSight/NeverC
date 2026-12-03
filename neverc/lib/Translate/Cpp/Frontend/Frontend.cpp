@@ -28784,6 +28784,9 @@ public:
           (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice" ||
            Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite)
+        return WalkUpFromCXXMemberCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
+               TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver ||
                     Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization ||
                     Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction)) {
@@ -28857,6 +28860,9 @@ public:
     }
     if (A.S.coreV2() && Call->isAssignmentOp()) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite)
+        return WalkUpFromCXXOperatorCallExpr(Call) && TraverseStmt(const_cast<Expr *>(Proof->Receiver)) &&
+               TraverseStmt(Call->getArg(Proof->ArgumentOffset));
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::UnaryAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::AbsAssignment ||
                     Proof->Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
