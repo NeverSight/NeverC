@@ -231,12 +231,30 @@
     "TranslateTest.CoreV2ValarrayUnaryProxyAssignmentRejectsSourceSpelledUnaryStorageRejected",
     "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsAStoredConstSliceRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10278,
   "current_python_registry_tests": 490,
   "registered_source_sha256": "3b4f37809d6219641d60768580e9ccfd718ea3ae8e8fd4e785f11261c44c65de",
   "maintained_original_sha256": "9f6c1b76491e9367a7bd7d4ad955448be6b31f08dcf655dd15211682462284fb",
   "previous_registered_source_sha256": "e21f10eefdc8878882bc5756ba819e34ce9b50cc241bb13f4fb4762f91715f3c",
   "restorer_sha256": "b8dd7eff7f83a69ef4eb9399b1410fa75e1cec3467effd9a0b7f96e61196fc48",
-  "extractor_sha256": "9bd4ff2364bd1ad0215c1e47665101a11da0e75c0db8315120bbc2c08cc80d6a"
+  "extractor_sha256": "9bd4ff2364bd1ad0215c1e47665101a11da0e75c0db8315120bbc2c08cc80d6a",
+  "source_proof_sha256": "bb5ee8ff49c306e3e9ecaca1caedff82772870c70c18c4453ce1afec06baed9a",
+  "original750_proof_sha256": "00a0488c003913372ffeee119efcae5f1841cd4b8e7adeafdf0e99ad7111c4dc",
+  "native_reference_proofs": {
+    "valarray-unary-and-const-slice-compound": "606c1fc59864eb8a875941594b3f89b6c32f3702252a0e751ee1d1baeb868892"
+  },
+  "native_reference_sources": {
+    "valarray-slice-assigns-an-immediate-unary-expression": "ee77476e95a77eb7d30622d4361a2e72e74ada3dfa5bc4b6511afc1b643634ef",
+    "valarray-slice-compound-uses-an-immediate-unary-expression": "49077a3afa9cf43df6eda532b140c8d6abb6e6760ac1ec031821d271999a9a62",
+    "valarray-wide-indirect-assignment-preserves-unary-complement": "3a956be4c52894f69cc063a9b77bb95761a202b383e7f2a36aa6f6fd4cbcafd2",
+    "valarray-mask-assignment-uses-the-boolean-result-of-floating-not": "3e460c6d50ee2dc4d04267b28c9c06a2b935ce06e489976196b0573e6a82316e",
+    "valarray-explicit-gslice-unary-compound-evaluates-the-receiver-first": "148f9e49156b73e602728ba50bda8275441c75a841b4e7fb82cad54b7af3c8b8",
+    "valarray-empty-gslice-evaluates-the-unary-operand-before-the-receiver": "55b68026f9089d1686d05a90b671eb3a0365e8d588086f9679728486e245d826",
+    "valarray-owner-compounds-an-immediate-const-slice": "eb6d20995ba2aa0dc8298b15be7b9d90cd3dbc5dfaa5ad556d06e7fb725064fe",
+    "valarray-wide-slice-compound-keeps-the-owner-address": "767bc21c5f4f07305ef6175c0671be17c7d82842ab08c1655d3f675ea2b8ca91",
+    "valarray-owner-compound-reads-a-live-aliased-slice": "c93da03c10d48c0cc701aea2262dcd1a4681085a60bd571875a1aa562404fe94",
+    "valarray-const-slice-compound-preserves-explicit-call-order": "95da0395f8beafeba746ad09692c9e1742fec4b3e076a34d784b255a69c0e5b4"
+  },
+  "native_reference_authentication_sha256": "ebdb0dac9391e4a0d04fef9944a05694e555177c88c13d1adb30c9155c1c06e0"
 }
