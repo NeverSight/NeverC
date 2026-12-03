@@ -109,12 +109,24 @@
     "TranslateTest.CoreV2ValarraySliceExplicitWriteRejectsASavedProxyRejected",
     "TranslateTest.CoreV2ValarrayIndexedExplicitWriteRejectsASavedProxyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10258,
   "current_python_registry_tests": 486,
   "registered_source_sha256": "d9e384af93395dfe4d34f0f404830923a4b3a44674ccf6c1ab587479d02ec0e1",
   "maintained_original_sha256": "12652bc97dddce10b20da731c81c283711cc8841606d844dfcbd6b55f6637feb",
   "previous_registered_source_sha256": "e9559a86b5a466019198ef523aa33292be0216fd1ecc8d10901bff1867167b8c",
   "restorer_sha256": "80177d5081b4295e10e9fa38b137cb2101b99e53d3fb0a35b333724c78d51de9",
-  "extractor_sha256": "3bfb790a19ced0ed0319f1e85349bc78ea3219748bcff3b23f07ca00c0a15633"
+  "extractor_sha256": "3bfb790a19ced0ed0319f1e85349bc78ea3219748bcff3b23f07ca00c0a15633",
+  "source_proof_sha256": "74ec0f762015472dbb59617037f0ba4324b2448565d9d721f400f3fb33fecd90",
+  "original750_proof_sha256": "abf082ac7751db6b41d5e3dc54f3b6e9707d302342016092662dd16b46c69c02",
+  "native_reference_proofs": {
+    "valarray-explicit-proxy-write": "049138c1c7c5907a3364f7fdc544e34ab4849add186b85d02ceea0b127a561b6"
+  },
+  "native_reference_sources": {
+    "valarray-slice-explicit-fill-evaluates-the-receiver-first": "104b0ee050783c0c9059f5a53d1af911c9dd8f4b3e7582f6049def8a55e82f8b",
+    "valarray-slice-explicit-compound-preserves-wide-elements": "0458d27b96cfd75b74d1d41461ea82cf3b605b77efd79bc216d0d1951a073e34",
+    "valarray-mask-explicit-assignment-captures-the-selection-first": "d8537bc09735075663cc88bb8c4adce444666618ade8f12276a3663fd516f8e1",
+    "valarray-indirect-explicit-compound-keeps-moved-index-order": "ebe7bc4f27a2171e653d4671b6f4b39e6461f938005d280f765150b664cf0e84"
+  },
+  "native_reference_authentication_sha256": "6199f433ff945b6dfed6acdf2ccdc9113753ec8a47643cbb10bf4c83995ee72d"
 }
