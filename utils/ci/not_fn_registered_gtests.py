@@ -5520,6 +5520,26 @@ def restore_valarray_explicit_proxy_write_history(source, additions):
     return restored
 
 
+R19_VALARRAY_SELECTION_BINARY_RHS_REGISTERED_SHA256 = 'e21f10eefdc8878882bc5756ba819e34ce9b50cc241bb13f4fb4762f91715f3c'
+R19_VALARRAY_SELECTION_BINARY_RHS_MAINTAINED_SHA256 = '575f9407ff40f669e4a93802fa3e8ff11d94723cecb30f5c916598a5ff817919'
+
+
+def restore_valarray_selection_binary_rhs_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SELECTION_BINARY_RHS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 12798
+    assert sha(source[start:stop]) == '6c1865464c5961878e625d4cf03ffb365621dcf7ba48e448de161675d7389af0'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'// The accepted selection case replaces CoreV2ValarrayIndexedCompoundRejectsALazyRightOperandRejected.', b'TEST_F(TranslateTest, CoreV2ValarrayIndexedCompoundRejectsALazyRightOperandRejected) {\n  const auto Source = tmpFile("valarray-indexed-compound-rejects-a-lazy-right-operand.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  std::valarray<int> values{3, 6, 9};\n  const std::valarray<int> input{2, 4};\n  const std::valarray<std::size_t> indices{2, 0};\n  values[indices] += input + input;\n  return values[2] != 13;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd9e384af93395dfe4d34f0f404830923a4b3a44674ccf6c1ab587479d02ec0e1'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5562,6 +5582,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_SELECTION_BINARY_RHS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SELECTION_BINARY_RHS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SELECTION_BINARY_RHS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_EXPLICIT_PROXY_WRITE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_EXPLICIT_PROXY_WRITE_REGISTERED_SHA256:

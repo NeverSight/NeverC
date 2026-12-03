@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_selection_binary_rhs_registered = cls.registered
+        cls.valarray_selection_binary_rhs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_selection_binary_rhs_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_selection_binary_rhs_suffix)
+        cls.valarray_selection_binary_rhs_predecessor = cls.adapter.restore_valarray_selection_binary_rhs_history(
+            cls.registered, cls.valarray_selection_binary_rhs_suffix)
+        cls.registered = cls.valarray_selection_binary_rhs_predecessor
         cls.valarray_explicit_proxy_write_registered = cls.registered
         cls.valarray_explicit_proxy_write_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_explicit_proxy_write_maintained = cls.adapter.restore_original_gtests(
@@ -5948,6 +5955,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_explicit_proxy_write_maintained, selected)
         self.assertEqual(report['selected_count'], 6)
         self.assertEqual(report['original_test_names'], 10258)
+
+
+    def test_valarray_selection_binary_rhs_preserves_previous_source(self):
+        self.assertEqual(self.valarray_selection_binary_rhs_maintained + self.valarray_selection_binary_rhs_suffix,
+                         self.valarray_selection_binary_rhs_registered)
+        self.assertEqual(self.adapter.restore_valarray_selection_binary_rhs_history(
+            self.valarray_selection_binary_rhs_registered, self.valarray_selection_binary_rhs_suffix),
+            self.valarray_selection_binary_rhs_predecessor)
+
+    def test_valarray_selection_binary_rhs_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySliceAssignsAnImmediateWideExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskCompoundsAnImmediateExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndirectExpressionAssignmentPreservesEvaluationOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceWritesAnImmediateFloatingExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayGsliceWritesANestedExpressionInIndexOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayGsliceCompoundsAnExpressionInExplicitCallOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptyGsliceEvaluatesExpressionAndReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexedCompoundAppliesAnImmediateBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceExpressionWriteRejectsAStoredInputRejected', 'TranslateTest.CoreV2ValarrayIndexedExpressionWriteRejectsAStoredProxyRejected', 'TranslateTest.CoreV2ValarrayGsliceExpressionWriteRejectsAStoredInputRejected']
+        extractor = module('extract_valarray_selection_binary_rhs_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_selection_binary_rhs_maintained, selected)
+        self.assertEqual(report['selected_count'], 11)
+        self.assertEqual(report['original_test_names'], 10268)
 
 
 if __name__ == '__main__':
