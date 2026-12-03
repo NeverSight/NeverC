@@ -32602,7 +32602,7 @@ class FunctionLowering {
   }
 
   struct CapturedValarrayOperand {
-    const CXXOperatorCallExpr *Call = nullptr;
+    const CallExpr *Call = nullptr;
     size_t Left = 0;
     size_t Right = 0;
     bool Scalar = false;
@@ -32645,6 +32645,17 @@ class FunctionLowering {
     return binary(Spelling, std::move(First), std::move(Second), Scalar, L);
   }
 
+  Expression valarrayBinaryValue(const CallExpr *Call, Expression First,
+                                 Expression Second, SourceLocation L) {
+    if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call))
+      return valarrayBinaryValue(Operator->getOperator(), std::move(First), std::move(Second), L);
+    const auto Name = Call->getDirectCallee()->getName();
+    if (Name != "pow" && Name != "atan2")
+      reject(L, "valarray binary math", "A checked pow or atan2 expression is required.");
+    const auto Scalar = First.getString("type")->str();
+    return binary(Name, std::move(First), std::move(Second), Scalar, L);
+  }
+
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
                                size_t Index, SourceLocation L) {
     const auto &Part = Operands[Index];
@@ -32656,7 +32667,7 @@ class FunctionLowering {
     return valarrayOperandSize(Operands, Part.Left, L);
   }
 
-  size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CXXOperatorCallExpr *Node,
+  size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
     auto Capture = [&](unsigned Index) {
       const auto *Input = Node->getArg(Index);
@@ -32694,7 +32705,7 @@ class FunctionLowering {
       return dereference(binary("+", Part.Data, Index, *Part.Data.getString("type"), L), L);
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
     auto Second = lowerValarrayOperand(Operands, Part.Right, Index, L);
-    return valarrayBinaryValue(Part.Call->getOperator(), std::move(First), std::move(Second), L);
+    return valarrayBinaryValue(Part.Call, std::move(First), std::move(Second), L);
   }
 
   Expression utilityValarrayExpressionObserver(const CallExpr *Call, const UtilityValarrayCall &Proof) {
@@ -32724,7 +32735,7 @@ class FunctionLowering {
           : argument(Input, Proof.Function->getParamDecl(0)->getType());
       Operands.push_back(std::move(Owner));
     } else {
-      const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+      const auto *Operator = llvm::cast<CallExpr>(Proof.ExpressionInput);
       Root = captureValarrayOperands(Proof, Operator, Operands, L);
     }
     auto PrepareReads = [&] {
@@ -32823,9 +32834,9 @@ class FunctionLowering {
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
     const bool Math = !Proof.ElementMath.empty();
-    const bool DirectMath = Math && !Proof.Function->isOverloadedOperator();
+    const bool DirectMath = Math && Proof.Function->getNumParams() == 1;
     const auto *Rhs = DirectMath || Proof.SliceSource || Proof.IndexedSource || Proof.GSliceSource
-        ? nullptr : llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+        ? nullptr : llvm::cast<CallExpr>(Proof.ExpressionInput);
     std::optional<CapturedValarrayIndexed> SourceIndexed;
     const bool Unary = Rhs && Rhs->getNumArgs() == 1;
     size_t Root = 0;
@@ -32867,7 +32878,7 @@ class FunctionLowering {
       }
       auto Value = SourceIndexed ? valarrayIndexedElement(*SourceIndexed, std::move(Index), L)
           : lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
-      if (Unary) Value = valarrayUnaryValue(std::move(Value), Rhs->getOperator(), L);
+      if (Unary) Value = valarrayUnaryValue(std::move(Value), llvm::cast<CXXOperatorCallExpr>(Rhs)->getOperator(), L);
       if (Math) Value = valarrayMathElement(std::move(Value), Proof.ElementMath, L);
       if (Kind == OO_Equal)
         assign(Target, std::move(Value), L);
@@ -32897,7 +32908,7 @@ class FunctionLowering {
     if (!Storage) reject(L, "valarray result", "The checked scalar result is required.");
     const auto Element = Storage->ElementType;
     const auto Pointer = type(Storage->Begin->getType(), L);
-    const auto *Operator = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const auto *Operator = llvm::cast<CallExpr>(Proof.ExpressionInput);
     const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
     const bool ScalarFirst = LeftInput->getType()->isArithmeticType();
     const bool ScalarSecond = RightInput->getType()->isArithmeticType();
@@ -32982,14 +32993,13 @@ class FunctionLowering {
       auto Other = Scalar ? (ScalarFirst ? Left : Right)
           : snapshotValarrayReadPointer(dereference(Right, L), InputElement, L);
       const auto Difference = type(A.Context.getPointerDiffType(), L);
-      const auto Operation = Operator->getOperator();
       transformValarrayElements(Source, Count, Output, InputElement, [&](Expression Input) {
         auto First = dereference(Input, L);
         auto Second = snapshot(dereference(Other, L), L);
         if (!Scalar)
           assign(Other, binary("+", Other, quantity(1, Difference, L), ReadPointer, L), L);
         if (ScalarFirst) std::swap(First, Second);
-        auto Element = valarrayBinaryValue(Operation, std::move(First), std::move(Second), L);
+        auto Element = valarrayBinaryValue(Operator, std::move(First), std::move(Second), L);
         if (Absolute) return valarrayMathElement(std::move(Element), Proof.ElementMath, L);
         return Element;
       }, L);

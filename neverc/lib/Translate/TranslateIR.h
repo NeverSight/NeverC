@@ -75,7 +75,8 @@ enum class BinaryOperator {
   LessEqual,
   Greater,
   GreaterEqual,
-  Power
+  Power,
+  Atan2
 };
 struct Expr {
   ExprKind Kind = ExprKind::Literal;

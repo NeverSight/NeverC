@@ -412,7 +412,8 @@ public:
           {"<=", BinaryOperator::LessEqual},
           {">", BinaryOperator::Greater},
           {">=", BinaryOperator::GreaterEqual},
-          {"pow", BinaryOperator::Power}};
+          {"pow", BinaryOperator::Power},
+          {"atan2", BinaryOperator::Atan2}};
       auto I = std::find_if(std::begin(Operators), std::end(Operators),
                             [&](const auto &P) { return Op == P.first; });
       if (I == std::end(Operators))
@@ -420,6 +421,8 @@ public:
       E.BinaryOp = I->second;
       if (E.BinaryOp == BinaryOperator::Power && (!CoreV2 || O.size() != 5))
         return error("Power requires core v2 and only kind, type, operator, args and location.");
+      if (E.BinaryOp == BinaryOperator::Atan2 && (!CoreV2 || O.size() != 5))
+        return error("Atan2 requires core v2 and only kind, type, operator, args and location.");
     } else if (K == "cast")
       E.Kind = ExprKind::Cast;
     else if (K == "bit_cast")
@@ -1111,6 +1114,9 @@ class Verifier {
       if (E.BinaryOp == BinaryOperator::Power)
         return (M.Profile == "cpp-core-v2" && E.ValueType.isFloating() && A == E.ValueType && B == E.ValueType) ||
                error(E.Loc, "Power requires matching core v2 float/double operands and result type.");
+      if (E.BinaryOp == BinaryOperator::Atan2)
+        return (M.Profile == "cpp-core-v2" && E.ValueType.isFloating() && A == E.ValueType && B == E.ValueType) ||
+               error(E.Loc, "Atan2 requires matching core v2 float/double operands and result type.");
       if (A.Kind == TypeKind::NullPtr || B.Kind == TypeKind::NullPtr)
         return ((E.BinaryOp == BinaryOperator::Equal ||
                  E.BinaryOp == BinaryOperator::NotEqual) &&

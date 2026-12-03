@@ -149,6 +149,7 @@ const char *binarySpelling(BinaryOperator Op) {
   case BinaryOperator::GreaterEqual:
     return ">=";
   case BinaryOperator::Power:
+  case BinaryOperator::Atan2:
     return "";
   }
   return "";
@@ -351,9 +352,11 @@ class Emitter {
                                                     : Text;
     }
     case ExprKind::Binary: {
-      if (E.BinaryOp == BinaryOperator::Power)
-        return std::string(E.ValueType.Kind == TypeKind::Float ? "__builtin_powf(" : "__builtin_pow(") +
+      if (E.BinaryOp == BinaryOperator::Power || E.BinaryOp == BinaryOperator::Atan2) {
+        const auto Name = E.BinaryOp == BinaryOperator::Power ? "pow" : "atan2";
+        return std::string("__builtin_") + Name + (E.ValueType.Kind == TypeKind::Float ? "f(" : "(") +
                expression(E.Args[0]) + ", " + expression(E.Args[1]) + ")";
+      }
       if ((E.BinaryOp == BinaryOperator::Add ||
            E.BinaryOp == BinaryOperator::Subtract) &&
           (E.Args[0].ValueType.Kind == TypeKind::Pointer ||
