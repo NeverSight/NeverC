@@ -54120,10 +54120,15 @@ std::optional<UtilityValarrayConstructionProof> approvedUtilityValarrayConstruct
       return Generalized;
     return valarrayMutableIndexedConstruction(S, SM, Construction, Context);
   }
+  // libc++ explicitly instantiates valarray<size_t>::resize. Its pinned
+  // fill constructor delegates to that same authenticated out-of-line leaf.
+  const auto *ResizeOwner = *Kind == UtilityValarrayConstruction::Fill &&
+      Context.hasSameType(Storage->ElementType, Context.getSizeType()) ? Storage->Record : nullptr;
   if (Construction->getNumArgs() != C->getNumParams() ||
       !Context.hasSameUnqualifiedType(Construction->getType(),
           Context.getRecordType(C->getParent())) ||
-      !valarraySourceGraph(S, SM, C, Context)) return std::nullopt;
+      !valarraySourceGraph(S, SM, C, Context, false, nullptr, nullptr, nullptr, ResizeOwner))
+    return std::nullopt;
   if (*Kind == UtilityValarrayConstruction::Count || *Kind == UtilityValarrayConstruction::Fill ||
       *Kind == UtilityValarrayConstruction::PointerCount) {
     const unsigned CountIndex = *Kind == UtilityValarrayConstruction::Count ? 0 : 1;
@@ -54982,16 +54987,64 @@ std::optional<UtilityValarrayCall> valarrayDefaultGSliceObserver(
   return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceObserver, Object, Method, 0};
 }
 
-const InitListExpr *valarrayGSliceDimensions(const State &S, const SourceManager &SM,
-    const Expr *Input, const ASTContext &Context) {
-  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(valarrayObserverTemporary(Input, Context));
+std::optional<uint64_t> valarrayGSliceRank(const State &S, const SourceManager &SM, const Expr *Input,
+                                          const ASTContext &Context, bool Extents) {
+  const auto *Temporary = valarrayObserverTemporary(Input, Context);
+  if (const auto *Cast = dyn_cast_or_null<CXXFunctionalCastExpr>(Temporary)) {
+    if (Cast->getCastKind() != CK_ConstructorConversion || !S.owns(SM, Cast->getExprLoc()) ||
+        !Context.hasSameUnqualifiedType(Cast->getType(), Cast->getSubExpr()->getType()))
+      return std::nullopt;
+    Temporary = Cast->getSubExpr()->IgnoreParens();
+  }
+  const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary);
   const auto *C = Bound ? dyn_cast<CXXConstructExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
   const auto Proof = approvedUtilityValarrayConstruction(S, SM, C, Context);
-  if (!Proof || Proof->Kind != UtilityValarrayConstruction::InitializerList) return nullptr;
+  if (!Proof) return std::nullopt;
+  if (Proof->Kind == UtilityValarrayConstruction::Default) return 0;
+
+  const uint64_t Max = std::numeric_limits<uint64_t>::max() /
+      Context.getTypeSizeInChars(Context.getSizeType()).getQuantity();
+  auto Constant = [&](const Expr *Expression) -> std::optional<uint64_t> {
+    Expr::EvalResult Value;
+    if (!Expression->IgnoreParenImpCasts()->EvaluateAsInt(Value, Context) ||
+        Value.HasSideEffects || Value.HasUndefinedBehavior ||
+        Value.Val.getInt().isNegative()) return std::nullopt;
+    return Value.Val.getInt().getLimitedValue();
+  };
+
+  if (Proof->Kind == UtilityValarrayConstruction::Count || Proof->Kind == UtilityValarrayConstruction::Fill) {
+    const bool Fill = Proof->Kind == UtilityValarrayConstruction::Fill;
+    const auto Rank = Constant(C->getArg(Fill ? 1 : 0));
+    if (!Rank || *Rank > Max) return std::nullopt;
+    if (Extents && Fill && *Rank) {
+      const auto Extent = Constant(C->getArg(0));
+      if (!Extent) return std::nullopt;
+      if (*Extent > 1) {
+        uint64_t Count = 1;
+        for (uint64_t I = 0; I != *Rank; ++I) {
+          if (Count > Max / *Extent) return std::nullopt;
+          Count *= *Extent;
+        }
+      }
+    }
+    return Rank;
+  }
+
+  if (Proof->Kind != UtilityValarrayConstruction::InitializerList) return std::nullopt;
   const auto *List = dyn_cast<CXXStdInitializerListExpr>(C->getArg(0)->IgnoreParenImpCasts());
   const auto *Backing = List ? dyn_cast<MaterializeTemporaryExpr>(List->getSubExpr()->IgnoreParens()) : nullptr;
-  if (!Backing || !fullExpressionTemporary(Backing, Context)) return nullptr;
-  return dyn_cast<InitListExpr>(Backing->getSubExpr()->IgnoreParenImpCasts());
+  if (!Backing || !fullExpressionTemporary(Backing, Context)) return std::nullopt;
+  const auto *Values = dyn_cast<InitListExpr>(Backing->getSubExpr()->IgnoreParenImpCasts());
+  if (!Values) return std::nullopt;
+  if (Extents) {
+    uint64_t Count = 1;
+    for (const auto *Value : Values->inits()) {
+      const auto Extent = Constant(Value);
+      if (!Extent || (*Extent && Count > Max / *Extent)) return std::nullopt;
+      Count *= *Extent;
+    }
+  }
+  return Values->getNumInits();
 }
 
 const CXXConstructExpr *valarrayShapedGSliceTemporary(const State &S, const SourceManager &SM,
@@ -55067,20 +55120,9 @@ const CXXConstructExpr *valarrayShapedGSliceTemporary(const State &S, const Sour
       return nullptr;
   }
 
-  const auto *Shape = valarrayGSliceDimensions(S, SM, C->getArg(1), Context);
-  const auto *Strides = valarrayGSliceDimensions(S, SM, C->getArg(2), Context);
-  if (!Shape || !Strides || Shape->getNumInits() != Strides->getNumInits()) return nullptr;
-  const uint64_t Max = std::numeric_limits<uint64_t>::max() /
-      Context.getTypeSizeInChars(Index).getQuantity();
-  uint64_t Count = 1;
-  for (const auto *Extent : Shape->inits()) {
-    Expr::EvalResult Value;
-    if (!Extent->EvaluateAsInt(Value, Context) || Value.HasSideEffects || Value.HasUndefinedBehavior || Value.Val.getInt().isNegative())
-      return nullptr;
-    const auto N = Value.Val.getInt().getLimitedValue();
-    if (N && Count > Max / N) return nullptr;
-    Count *= N;
-  }
+  const auto ShapeRank = valarrayGSliceRank(S, SM, C->getArg(1), Context, true);
+  const auto StrideRank = valarrayGSliceRank(S, SM, C->getArg(2), Context, false);
+  if (!ShapeRank || ShapeRank != StrideRank) return nullptr;
   if (!approvedUtilityValarrayDestructor(S, SM, Storage->Record->getDestructor(), Context) ||
       !valarraySourceGraph(S, SM, Ctor, Context, false, nullptr, nullptr, Storage->Record, nullptr, nullptr, Init))
     return nullptr;
