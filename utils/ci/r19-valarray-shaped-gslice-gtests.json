@@ -1,0 +1,528 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-default-gslice-fill-keeps-wide-and-boolean-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceFillKeepsWideAndBooleanStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "014015c306cf0d8f82709e37d1809a231094ff9d2fad3c08d4ef45f1ddeb9b8c",
+      "original_case_source_sha256": "014015c306cf0d8f82709e37d1809a231094ff9d2fad3c08d4ef45f1ddeb9b8c",
+      "gtest_body_sha256": "749078f03b65c390d6c974c13de15a6b5c66acee2d9ed754d356488d1d7d32a0"
+    },
+    {
+      "name": "valarray-default-gslice-writes-sequence-explicit-and-operator-calls",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceWritesSequenceExplicitAndOperatorCallsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "195fdbd9b0307a76870d7795b3310c49e6318d8a878f604df9a248a7a47d9e5d",
+      "original_case_source_sha256": "195fdbd9b0307a76870d7795b3310c49e6318d8a878f604df9a248a7a47d9e5d",
+      "gtest_body_sha256": "b8cd99085cd51c164702a2538a5de57169c3e96da91b23e97f0271540db8d439"
+    },
+    {
+      "name": "valarray-default-gslice-array-assignment-and-compound-evaluate-the-source",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceArrayAssignmentAndCompoundEvaluateTheSourceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "812727df54ca14da2d539548996ee36e2d2d2565c90301e3bf6b422b82b5681d",
+      "original_case_source_sha256": "812727df54ca14da2d539548996ee36e2d2d2565c90301e3bf6b422b82b5681d",
+      "gtest_body_sha256": "d5b188aad0adf1cba222b3d1e8479fa4e809364e5189031597c132a70d8738a0"
+    },
+    {
+      "name": "valarray-default-gslice-writes-do-not-allocate-or-release-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceWritesDoNotAllocateOrReleaseStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d25b6d88234ed4ab0b75355a946b6f400e9dd48ed50fd576acb5e1ccac2d6a1b",
+      "original_case_source_sha256": "d25b6d88234ed4ab0b75355a946b6f400e9dd48ed50fd576acb5e1ccac2d6a1b",
+      "gtest_body_sha256": "50b3f24a1c74a08a3755a20b193625ae161cba875349f752aed95d67eab519af"
+    },
+    {
+      "name": "valarray-default-gslice-mutable-selection-directly-constructs-an-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceMutableSelectionDirectlyConstructsAnOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "59f9024f9dfa96c349c557b65ea36dd5deffe5141cfcd0bf8e79076e56448261",
+      "original_case_source_sha256": "59f9024f9dfa96c349c557b65ea36dd5deffe5141cfcd0bf8e79076e56448261",
+      "gtest_body_sha256": "5dda142c3b49b96397ef30d23298dea6c62485e3af78e58da64bda3467fd36ac"
+    },
+    {
+      "name": "valarray-default-gslice-mutable-owner-assignment-returns-the-destination",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceMutableOwnerAssignmentReturnsTheDestinationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d520514e9c40bc7e5f4c7dcac1c08ea9f31e7c07dd12473ce68a783de9051127",
+      "original_case_source_sha256": "d520514e9c40bc7e5f4c7dcac1c08ea9f31e7c07dd12473ce68a783de9051127",
+      "gtest_body_sha256": "4e3b75a1a4518a8d4d5230ac977d6622cc899b3d4e2fe960bd8d2e4ee76bd55c"
+    },
+    {
+      "name": "valarray-default-gslice-const-owner-assignment-clears-the-original-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceConstOwnerAssignmentClearsTheOriginalStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "831c9bd38a0a4fa20914fb4d34b5bcec6b5270d4e069193cc2aee38c27b149f3",
+      "original_case_source_sha256": "831c9bd38a0a4fa20914fb4d34b5bcec6b5270d4e069193cc2aee38c27b149f3",
+      "gtest_body_sha256": "25d3214bd7e3434237cd059371d131ac429da318e51004181a1b8a98f01ff58e"
+    },
+    {
+      "name": "valarray-default-gslice-aliased-const-assignment-releases-storage-once",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceAliasedConstAssignmentReleasesStorageOnceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a5e47cfea87d9ca22e81c59644ef7a7ae73f5741d9edf6f1d40935af03396d44",
+      "original_case_source_sha256": "a5e47cfea87d9ca22e81c59644ef7a7ae73f5741d9edf6f1d40935af03396d44",
+      "gtest_body_sha256": "5250a39fa6e1caa8fd780557434eeff6d0d35e25e64698d68ec9259f7f9e65c4"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-observes-a-two-dimensional-index-table",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStartObservesATwoDimensionalIndexTableRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d68ca87d6c50b32421fba72de3329fbc18665655b2ab37074c9142b93fe4b697",
+      "original_case_source_sha256": "d68ca87d6c50b32421fba72de3329fbc18665655b2ab37074c9142b93fe4b697",
+      "gtest_body_sha256": "4e6ede0d1980838caa4e8a22832cb7c25fa9a70dc202041df24ae3591693d6e7"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-is-zero-when-an-extent-is-zero",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStartIsZeroWhenAnExtentIsZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e6e4704855aa4ee1717d755e9f0461505fcae5d84703a2ac370835a07b783d92",
+      "original_case_source_sha256": "e6e4704855aa4ee1717d755e9f0461505fcae5d84703a2ac370835a07b783d92",
+      "gtest_body_sha256": "3d085f38e2a83b8c506e0878f8642ddf596ea1623d2eb304df7ae057127fbf14"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-preserves-the-full-width-and-source-effects",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStartPreservesTheFullWidthAndSourceEffectsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "466a41b07f3af825c82701fec8b441fac20226c8acfb05f44b8dc1f540fe8f5e",
+      "original_case_source_sha256": "466a41b07f3af825c82701fec8b441fac20226c8acfb05f44b8dc1f540fe8f5e",
+      "gtest_body_sha256": "0ed7e55afd5641f6984e85523d5f39a5974270b23c69b285bf95671c1529c8c4"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-builds-and-destroys-the-index-owners-in-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStartBuildsAndDestroysTheIndexOwnersInOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f82671bb1092d98365ee9df8cad825cd17c4cfb085d794ce8a100b045a4075de",
+      "original_case_source_sha256": "f82671bb1092d98365ee9df8cad825cd17c4cfb085d794ce8a100b045a4075de",
+      "gtest_body_sha256": "6f952a8f0e8106d96de24128e8c35da9d56c6d41010f7907cfb6f1de7e7b4526"
+    },
+    {
+      "name": "valarray-shaped-gslice-size-copies-the-original-dimensions",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceSizeCopiesTheOriginalDimensionsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "903bb186452a041a86a09e14814a4eca88dc68decd0b6c9f2ded019a9ff2424d",
+      "original_case_source_sha256": "903bb186452a041a86a09e14814a4eca88dc68decd0b6c9f2ded019a9ff2424d",
+      "gtest_body_sha256": "fcd36e981311e442ec2ea2529c36c912cebe1def1331dbc02bab69ff4c20f2a2"
+    },
+    {
+      "name": "valarray-shaped-gslice-stride-preserves-wide-values",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStridePreservesWideValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "455cb541aee000fee8d6616e7b681c689ae238a07d0c0762ab5de44da62ae531",
+      "original_case_source_sha256": "455cb541aee000fee8d6616e7b681c689ae238a07d0c0762ab5de44da62ae531",
+      "gtest_body_sha256": "3921e3c45c272e13b8653d68c441387b6dfe3320bafab212b383557f01723bef"
+    },
+    {
+      "name": "valarray-shaped-gslice-zero-extent-retains-the-descriptor-shape",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceZeroExtentRetainsTheDescriptorShapeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6618a167b792a800ea26f40c8edd6fb7851ee982db0443e330030a0e84bdb1b8",
+      "original_case_source_sha256": "6618a167b792a800ea26f40c8edd6fb7851ee982db0443e330030a0e84bdb1b8",
+      "gtest_body_sha256": "119b14f51be444a28a5be3e933c3a68a57425687f61aafdca82f7478fc46dd36"
+    },
+    {
+      "name": "valarray-shaped-gslice-descriptor-retains-one-result-allocation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRetainsOneResultAllocationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cae266b2e8dd0bb227c0b800b3a77c2ab7cc91d3a64abed43d1f001ea1898f7a",
+      "original_case_source_sha256": "cae266b2e8dd0bb227c0b800b3a77c2ab7cc91d3a64abed43d1f001ea1898f7a",
+      "gtest_body_sha256": "8a9d78f99761d50c2e18fa5103caa02c8526379539262314c1c9343046f9b01a"
+    },
+    {
+      "name": "valarray-shaped-gslice-gathers-multidimensional-indices-in-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceGathersMultidimensionalIndicesInOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e040586def7d6fd565e6377d028c11bb0e6ed19587ec837ee3b115ce3a61bcdc",
+      "original_case_source_sha256": "e040586def7d6fd565e6377d028c11bb0e6ed19587ec837ee3b115ce3a61bcdc",
+      "gtest_body_sha256": "a2211f777f8e20812ca906ede5b18bd8189d4ef1e79bc6a08e2da280c0f91cda"
+    },
+    {
+      "name": "valarray-shaped-gslice-with-a-zero-extent-still-evaluates-the-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceWithAZeroExtentStillEvaluatesTheOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cd3ee442fc60ec84db91906367e551af8a31416ce247ace445bb584bb6bb6574",
+      "original_case_source_sha256": "cd3ee442fc60ec84db91906367e551af8a31416ce247ace445bb584bb6bb6574",
+      "gtest_body_sha256": "819072cfa88718a9e0a7b13cf50a7a81b4bbb0335f3a169698f0a0f6c8a68ee4"
+    },
+    {
+      "name": "valarray-shaped-gslice-materializes-repeated-boolean-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceMaterializesRepeatedBooleanElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "beb5b7cb2e5d669245a85c0751366936151a4cd1a447089b2443dec9e51ba1d1",
+      "original_case_source_sha256": "beb5b7cb2e5d669245a85c0751366936151a4cd1a447089b2443dec9e51ba1d1",
+      "gtest_body_sha256": "0d3dd8c386ebe367c91796681882be1e17b153e3424f27071a7b25a2f99030f9"
+    },
+    {
+      "name": "valarray-shaped-gslice-copies-the-index-table-before-allocating-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceCopiesTheIndexTableBeforeAllocatingElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "79847dbb841ff273a22f71c37ab8c195c991a27febacb4c20f866357d3cb355e",
+      "original_case_source_sha256": "79847dbb841ff273a22f71c37ab8c195c991a27febacb4c20f866357d3cb355e",
+      "gtest_body_sha256": "05c9adfa059f7f9b9766720a34cebb05b034ef5db4ba888927bda583d9f5dd30"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-default-gslice-write-rejects-an-escaped-mutable-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceWriteRejectsAnEscapedMutableProxyRejected",
+      "expected": "reject",
+      "source_sha256": "ece0458ae67ece6b526986fe8be840eea092a1b6822df3cbf18de3d6721e5f29",
+      "original_case_source_sha256": "ece0458ae67ece6b526986fe8be840eea092a1b6822df3cbf18de3d6721e5f29",
+      "gtest_body_sha256": "3b178d0b2a1d9fdf56c442f901405c4a77dd256053ad94d61a4c2c43f694ba88"
+    },
+    {
+      "name": "valarray-default-gslice-write-rejects-a-source-spelled-proxy-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceWriteRejectsASourceSpelledProxyFieldRejected",
+      "expected": "reject",
+      "source_sha256": "d8529de68b01d8e500ee088b1c593b430c9310a7d836483af6ce7e85708df47c",
+      "original_case_source_sha256": "d8529de68b01d8e500ee088b1c593b430c9310a7d836483af6ce7e85708df47c",
+      "gtest_body_sha256": "5d94154420b40ad47f18d2f0c39b820f797acee9cdd56483e14da61fe4138170"
+    },
+    {
+      "name": "valarray-default-gslice-owner-construction-rejects-a-stored-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceOwnerConstructionRejectsAStoredProxyRejected",
+      "expected": "reject",
+      "source_sha256": "7fdb58c1756a898fe89513659148ea3542cc98392b68f2a86d38689920ec6884",
+      "original_case_source_sha256": "7fdb58c1756a898fe89513659148ea3542cc98392b68f2a86d38689920ec6884",
+      "gtest_body_sha256": "2ffeed819ec4f3b8bfea140e60cc00b359e44037370460f2c0d678a75031067e"
+    },
+    {
+      "name": "valarray-default-gslice-owner-assignment-rejects-a-source-spelled-proxy-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayDefaultGsliceOwnerAssignmentRejectsASourceSpelledProxyFieldRejected",
+      "expected": "reject",
+      "source_sha256": "78c23625b4206c48114275d0fd603d83de5a89c57e530c330be1bc5e2b7a6889",
+      "original_case_source_sha256": "78c23625b4206c48114275d0fd603d83de5a89c57e530c330be1bc5e2b7a6889",
+      "gtest_body_sha256": "64a98d09335edd1b44b6bc113415c69e9b0b91af5b7c31b0be34ea80ed8131f0"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-rejects-an-unproved-extent",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStartRejectsAnUnprovedExtentRejected",
+      "expected": "reject",
+      "source_sha256": "e4658d2d01253dc2661d445e9c1afaa96fd379f57c5df9770959f0543cea9ebd",
+      "original_case_source_sha256": "e4658d2d01253dc2661d445e9c1afaa96fd379f57c5df9770959f0543cea9ebd",
+      "gtest_body_sha256": "249887a083dec5776570b919e0584f5a7843186d1ab99933b96fc4b5958f1a00"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-rejects-a-source-spelled-initializer",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceStartRejectsASourceSpelledInitializerRejected",
+      "expected": "reject",
+      "source_sha256": "eee566c90514cd6c7f852a634a7af1df8e30a9007b715b1ab10a04c43cd6d3bf",
+      "original_case_source_sha256": "eee566c90514cd6c7f852a634a7af1df8e30a9007b715b1ab10a04c43cd6d3bf",
+      "gtest_body_sha256": "014dad3e198bad0d2f26614148147ed12808335533cc4021432a8b968001dba7"
+    },
+    {
+      "name": "valarray-shaped-gslice-descriptor-rejects-named-descriptor-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRejectsNamedDescriptorStorageRejected",
+      "expected": "reject",
+      "source_sha256": "548dbbda2816279b73c5b20abf2fb88fb1dfd4200ae9c8982321880654a9538e",
+      "original_case_source_sha256": "548dbbda2816279b73c5b20abf2fb88fb1dfd4200ae9c8982321880654a9538e",
+      "gtest_body_sha256": "00400a870e92f4a0eb5277d1de55300d57333e5f159ecc3521d5db835ceecf9a"
+    },
+    {
+      "name": "valarray-shaped-gslice-descriptor-rejects-a-source-spelled-stride-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRejectsASourceSpelledStrideFieldRejected",
+      "expected": "reject",
+      "source_sha256": "0dba61e00101aee3e57dff5592cbc8ad74c9b016b2432ff7deed0f36c7eabcf3",
+      "original_case_source_sha256": "0dba61e00101aee3e57dff5592cbc8ad74c9b016b2432ff7deed0f36c7eabcf3",
+      "gtest_body_sha256": "24faba8b3d6ed9dfe7a6581bceb9bdcac9bab555ce8185396f123e56e2eb52fe"
+    },
+    {
+      "name": "valarray-shaped-gslice-materialization-rejects-an-escaped-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceMaterializationRejectsAnEscapedSelectionRejected",
+      "expected": "reject",
+      "source_sha256": "cef0f04f39758deb72c895e38dd243e82aee7a5064d0a5c5b5f216fb80e21af0",
+      "original_case_source_sha256": "cef0f04f39758deb72c895e38dd243e82aee7a5064d0a5c5b5f216fb80e21af0",
+      "gtest_body_sha256": "00b7f857153787443b67580afd161c74dad523f2a766773ed3a7e2d30dbff3ec"
+    },
+    {
+      "name": "valarray-shaped-gslice-materialization-rejects-a-source-spelled-proxy-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShapedGsliceMaterializationRejectsASourceSpelledProxyFieldRejected",
+      "expected": "reject",
+      "source_sha256": "3f33ca7fe0e8a620a28f4879fb954a96de96de6f6516f726269018b63a9d7c0e",
+      "original_case_source_sha256": "3f33ca7fe0e8a620a28f4879fb954a96de96de6f6516f726269018b63a9d7c0e",
+      "gtest_body_sha256": "ce5c6207f4a5fc5f5f2d5373c29c65e7c31635dac897754fd1856e9ee22c85e2"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-default-gslice-fill-keeps-wide-and-boolean-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::size_t high = std::size_t{1} << 48;\n  std::valarray<std::size_t> wide{high, high + 2};\n  std::valarray<bool> flags{true, false};\n  wide[std::gslice{}] = high + 7;\n  flags[std::gslice()].operator=(false);\n  return wide[0] != high || wide[1] != high + 2 || !flags[0] || flags[1];\n}\n",
+      "source_sha256": "014015c306cf0d8f82709e37d1809a231094ff9d2fad3c08d4ef45f1ddeb9b8c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-writes-sequence-explicit-and-operator-calls",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::valarray<int>& owner(std::valarray<int>& a, int& order) {\n  order = order * 10 + 1;\n  return a;\n}\nint value(int& order) {\n  order = order * 10 + 2;\n  return 40;\n}\nint main() {\n  std::valarray<int> a{8, 9};\n  int order = 0;\n  owner(a, order)[std::gslice{}] = value(order);\n  if (order != 21) return 1;\n  order = 0;\n  owner(a, order)[std::gslice{}].operator=(value(order));\n  return order != 12 || a[0] != 8 || a[1] != 9;\n}\n",
+      "source_sha256": "195fdbd9b0307a76870d7795b3310c49e6318d8a878f604df9a248a7a47d9e5d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-array-assignment-and-compound-evaluate-the-source",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nconst std::valarray<int>& input(const std::valarray<int>& a, int& calls) {\n  ++calls;\n  return a;\n}\nint main() {\n  std::valarray<int> values{-3, 4};\n  const std::valarray<int> empty;\n  int calls = 0;\n  values[std::gslice{}] = input(empty, calls);\n  values[std::gslice()] += input(empty, calls);\n  values[std::gslice()].operator^=(input(empty, calls));\n  return calls != 3 || values[0] != -3 || values[1] != 4;\n}\n",
+      "source_sha256": "812727df54ca14da2d539548996ee36e2d2d2565c90301e3bf6b422b82b5681d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-writes-do-not-allocate-or-release-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nbool counting;\nint allocations, releases;\nvoid* operator new(std::size_t size) {\n  if (counting) ++allocations;\n  return std::malloc(size);\n}\nvoid operator delete(void* pointer) noexcept {\n  if (counting) ++releases;\n  std::free(pointer);\n}\nvoid operator delete(void* pointer, std::size_t) noexcept {\n  if (counting) ++releases;\n  std::free(pointer);\n}\nint main() {\n  std::valarray<double> values{1.25, -3.5};\n  counting = true;\n  values[std::gslice{}] = 4.5;\n  values[std::gslice{}] -= std::valarray<double>{};\n  counting = false;\n  return allocations || releases || values[0] != 1.25 || values[1] != -3.5;\n}\n",
+      "source_sha256": "d25b6d88234ed4ab0b75355a946b6f400e9dd48ed50fd576acb5e1ccac2d6a1b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-write-rejects-an-escaped-mutable-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> values{8, 9};\n  const auto saved = values[std::gslice{}];\n  saved = 44;\n  return values[0] != 8;\n}\n",
+      "source_sha256": "ece0458ae67ece6b526986fe8be840eea092a1b6822df3cbf18de3d6721e5f29",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-default-gslice-write-rejects-a-source-spelled-proxy-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __vp_ __vp_\n#include <valarray>\n#undef __vp_\nint main() {\n  std::valarray<int> values{8, 9};\n  values[std::gslice{}] = 44;\n  return values[0] != 8;\n}\n",
+      "source_sha256": "d8529de68b01d8e500ee088b1c593b430c9310a7d836483af6ce7e85708df47c",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-default-gslice-mutable-selection-directly-constructs-an-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::valarray<int>& selected(std::valarray<int>& a, int& calls) {\n  ++calls;\n  return a;\n}\nint main() {\n  std::valarray<int> source{5, 6};\n  int calls = 0;\n  std::valarray<int> result(selected(source, calls)[std::gslice{}]);\n  return calls != 1 || result.size() || result.sum() || source[0] != 5;\n}\n",
+      "source_sha256": "59f9024f9dfa96c349c557b65ea36dd5deffe5141cfcd0bf8e79076e56448261",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-mutable-owner-assignment-returns-the-destination",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::valarray<bool>& source(std::valarray<bool>& a, int& order) {\n  order = order * 10 + 1;\n  return a;\n}\nstd::valarray<bool>& target(std::valarray<bool>& a, int& order) {\n  order = order * 10 + 2;\n  return a;\n}\nint main() {\n  std::valarray<bool> flags{true, true};\n  std::valarray<bool> out;\n  int order = 0;\n  auto& result = (target(out, order) = source(flags, order)[std::gslice()]);\n  if (order != 12 || &result != &out || result.size()) return 1;\n  order = 0;\n  auto& named = target(out, order).operator=(source(flags, order)[std::gslice{}]);\n  return order != 21 || &named != &out || !flags[0];\n}\n",
+      "source_sha256": "d520514e9c40bc7e5f4c7dcac1c08ea9f31e7c07dd12473ce68a783de9051127",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-const-owner-assignment-clears-the-original-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::size_t high = std::size_t{1} << 47;\n  const std::valarray<std::size_t> source{high, high + 1};\n  std::valarray<std::size_t> out{high + 9, high + 10};\n  auto& result = (out = source[std::gslice{}]);\n  return &result != &out || result.size() || out.sum() || source[1] != high + 1;\n}\n",
+      "source_sha256": "831c9bd38a0a4fa20914fb4d34b5bcec6b5270d4e069193cc2aee38c27b149f3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-aliased-const-assignment-releases-storage-once",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nbool counting;\nint allocations, releases;\nvoid* operator new(std::size_t size) {\n  if (counting) ++allocations;\n  return std::malloc(size);\n}\nvoid operator delete(void* pointer) noexcept {\n  if (counting) ++releases;\n  std::free(pointer);\n}\nvoid operator delete(void* pointer, std::size_t) noexcept {\n  if (counting) ++releases;\n  std::free(pointer);\n}\nint main() {\n  std::valarray<double> values{1.25, -2.5};\n  const auto& same = values;\n  counting = true;\n  values = same[std::gslice{}];\n  counting = false;\n  return allocations || releases != 1 || values.size() || values.sum() != 0.0;\n}\n",
+      "source_sha256": "a5e47cfea87d9ca22e81c59644ef7a7ae73f5741d9edf6f1d40935af03396d44",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-default-gslice-owner-construction-rejects-a-stored-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> values{3, 8};\n  const auto saved = values[std::gslice{}];\n  std::valarray<int> result(saved);\n  return result.size();\n}\n",
+      "source_sha256": "7fdb58c1756a898fe89513659148ea3542cc98392b68f2a86d38689920ec6884",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-default-gslice-owner-assignment-rejects-a-source-spelled-proxy-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __vp_ __vp_\n#include <valarray>\n#undef __vp_\nint main() {\n  std::valarray<int> values{3, 8};\n  std::valarray<int> result;\n  result = values[std::gslice{}];\n  return result.size();\n}\n",
+      "source_sha256": "78c23625b4206c48114275d0fd603d83de5a89c57e530c330be1bc5e2b7a6889",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-observes-a-two-dimensional-index-table",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const auto first = std::gslice{19, std::valarray<std::size_t>{2, 3},\n      std::valarray<std::size_t>{8, 1}}.start();\n  return first != 19;\n}\n",
+      "source_sha256": "d68ca87d6c50b32421fba72de3329fbc18665655b2ab37074c9142b93fe4b697",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-is-zero-when-an-extent-is-zero",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const auto first = std::gslice{99, std::valarray<std::size_t>{0, 2},\n      std::valarray<std::size_t>{8, 1}}.start();\n  return first != 0;\n}\n",
+      "source_sha256": "e6e4704855aa4ee1717d755e9f0461505fcae5d84703a2ac370835a07b783d92",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-preserves-the-full-width-and-source-effects",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nstd::size_t start(int& calls) {\n  ++calls;\n  return (std::size_t{1} << 49) + 7;\n}\nint main() {\n  int calls = 0;\n  const auto first = std::gslice(start(calls), std::valarray<std::size_t>{2, 2, 2},\n      std::valarray<std::size_t>{8, 3, 1}).start();\n  return calls != 1 || first != (std::size_t{1} << 49) + 7;\n}\n",
+      "source_sha256": "466a41b07f3af825c82701fec8b441fac20226c8acfb05f44b8dc1f540fe8f5e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-builds-and-destroys-the-index-owners-in-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nbool counting;\nint allocations, releases;\nstd::size_t bytes[4];\nvoid* address[4];\nint released[4];\nvoid* operator new(std::size_t size) {\n  void* result = std::malloc(size);\n  if (counting) {\n    const int next = allocations++;\n    if (next < 4) {\n      bytes[next] = size;\n      address[next] = result;\n    }\n  }\n  return result;\n}\nvoid operator delete(void* pointer) noexcept {\n  if (counting) {\n    const int event = releases++;\n    if (event < 4) {\n      for (int i = 3; i >= 0; --i) {\n        if (address[i] != pointer) continue;\n        released[event] = i;\n        address[i] = nullptr;\n        break;\n      }\n    }\n  }\n  std::free(pointer);\n}\nvoid operator delete(void* pointer, std::size_t) noexcept {\n  operator delete(pointer);\n}\nstd::size_t amount_released() { return releases; }\nint main() {\n  counting = true;\n  std::size_t first;\n  const auto check = (first = std::gslice{5, std::valarray<std::size_t>{2, 3},\n      std::valarray<std::size_t>{9, 1}}.start(), first + amount_released());\n  counting = false;\n  return check != 6 || allocations != 4 || releases != 4 ||\n      bytes[0] != 2 * sizeof(std::size_t) || bytes[1] != 2 * sizeof(std::size_t) ||\n      bytes[2] != 2 * sizeof(std::size_t) || bytes[3] != 6 * sizeof(std::size_t) ||\n      released[0] != 2 || released[1] != 3 || released[2] != 1 || released[3] != 0;\n}\n",
+      "source_sha256": "f82671bb1092d98365ee9df8cad825cd17c4cfb085d794ce8a100b045a4075de",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-rejects-an-unproved-extent",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main(int argc, char**) {\n  const std::size_t extent = argc == 1 ? 2 : 3;\n  return std::gslice{7, std::valarray<std::size_t>{extent},\n      std::valarray<std::size_t>{1}}.start() != 7;\n}\n",
+      "source_sha256": "e4658d2d01253dc2661d445e9c1afaa96fd379f57c5df9770959f0543cea9ebd",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-shaped-gslice-start-rejects-a-source-spelled-initializer",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __init __init\n#include <valarray>\n#undef __init\nint main() {\n  return std::gslice{7, std::valarray<std::size_t>{2},\n      std::valarray<std::size_t>{1}}.start() != 7;\n}\n",
+      "source_sha256": "eee566c90514cd6c7f852a634a7af1df8e30a9007b715b1ab10a04c43cd6d3bf",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-shaped-gslice-size-copies-the-original-dimensions",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<std::size_t> shape = std::gslice{1, std::valarray<std::size_t>{2, 3},\n      std::valarray<std::size_t>{16, 1}}.size();\n  if (shape.size() != 2 || shape[0] != 2 || shape[1] != 3) return 1;\n  shape.resize(1, 7);\n  const auto second = std::gslice{1, std::valarray<std::size_t>{2, 3},\n      std::valarray<std::size_t>{16, 1}}.size();\n  return shape[0] != 7 || second[0] != 2 || second[1] != 3;\n}\n",
+      "source_sha256": "903bb186452a041a86a09e14814a4eca88dc68decd0b6c9f2ded019a9ff2424d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-stride-preserves-wide-values",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::size_t high = std::size_t{1} << 48;\n  const auto strides = std::gslice{7, std::valarray<std::size_t>{2, 3, 2},\n      std::valarray<std::size_t>{high, high + 5, 1}}.stride();\n  return strides.size() != 3 || strides[0] != high || strides[1] != high + 5 || strides[2] != 1;\n}\n",
+      "source_sha256": "455cb541aee000fee8d6616e7b681c689ae238a07d0c0762ab5de44da62ae531",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-zero-extent-retains-the-descriptor-shape",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const auto shape = std::gslice{42, std::valarray<std::size_t>{3, 0, 2},\n      std::valarray<std::size_t>{8, 4, 1}}.size();\n  const auto strides = std::gslice{42, std::valarray<std::size_t>{3, 0, 2},\n      std::valarray<std::size_t>{8, 4, 1}}.stride();\n  return shape.size() != 3 || strides.size() != 3 || shape[0] != 3 || shape[1] ||\n      shape[2] != 2 || strides[0] != 8 || strides[1] != 4 || strides[2] != 1;\n}\n",
+      "source_sha256": "6618a167b792a800ea26f40c8edd6fb7851ee982db0443e330030a0e84bdb1b8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-descriptor-retains-one-result-allocation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nint allocations, releases;\nbool counting;\nvoid* operator new(std::size_t size) {\n  if (counting) ++allocations;\n  return std::malloc(size);\n}\nvoid operator delete(void* pointer) noexcept {\n  if (counting) ++releases;\n  std::free(pointer);\n}\nvoid operator delete(void* pointer, std::size_t) noexcept { operator delete(pointer); }\nint main() {\n  counting = true;\n  {\n    const auto shape = std::gslice{0, std::valarray<std::size_t>{2, 3},\n        std::valarray<std::size_t>{9, 1}}.size();\n    if (allocations != 5 || releases != 4 || shape[0] != 2 || shape[1] != 3) return 1;\n  }\n  counting = false;\n  return releases != 5;\n}\n",
+      "source_sha256": "cae266b2e8dd0bb227c0b800b3a77c2ab7cc91d3a64abed43d1f001ea1898f7a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-descriptor-rejects-named-descriptor-storage",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::gslice held{11, std::valarray<std::size_t>{2}, std::valarray<std::size_t>{4}};\n  return held.size()[0] != 2;\n}\n",
+      "source_sha256": "548dbbda2816279b73c5b20abf2fb88fb1dfd4200ae9c8982321880654a9538e",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-shaped-gslice-descriptor-rejects-a-source-spelled-stride-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __stride_ __stride_\n#include <valarray>\n#undef __stride_\nint main() {\n  const auto steps = std::gslice{7, std::valarray<std::size_t>{2},\n      std::valarray<std::size_t>{4}}.stride();\n  return steps[0] != 4;\n}\n",
+      "source_sha256": "0dba61e00101aee3e57dff5592cbc8ad74c9b016b2432ff7deed0f36c7eabcf3",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-shaped-gslice-gathers-multidimensional-indices-in-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{10, 11, 12, 13, 14, 15, 16, 17};\n  const std::valarray<int> result = input[std::gslice{1, std::valarray<std::size_t>{2, 3},\n      std::valarray<std::size_t>{4, 1}}];\n  return result.size() != 6 || result[0] != 11 || result[1] != 12 ||\n      result[2] != 13 || result[3] != 15 || result[4] != 16 || result[5] != 17;\n}\n",
+      "source_sha256": "e040586def7d6fd565e6377d028c11bb0e6ed19587ec837ee3b115ce3a61bcdc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-with-a-zero-extent-still-evaluates-the-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nconst std::valarray<double>& input(const std::valarray<double>& a, int& calls) {\n  ++calls;\n  return a;\n}\nint main() {\n  const std::valarray<double> values{1.25, 2.5};\n  int calls = 0;\n  const std::valarray<double> result = input(values, calls)[std::gslice{17,\n      std::valarray<std::size_t>{2, 0}, std::valarray<std::size_t>{4, 1}}];\n  return calls != 1 || result.size() || result.sum() != 0.0 || values[0] != 1.25;\n}\n",
+      "source_sha256": "cd3ee442fc60ec84db91906367e551af8a31416ce247ace445bb584bb6bb6574",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-materializes-repeated-boolean-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> flags{false, true, false};\n  std::valarray<bool> result = flags[std::gslice{1, std::valarray<std::size_t>{2, 2},\n      std::valarray<std::size_t>{0, 0}}];\n  if (result.size() != 4 || !result[0] || !result[1] || !result[2] || !result[3]) return 1;\n  result[0] = false;\n  return !flags[1] || !result[1];\n}\n",
+      "source_sha256": "beb5b7cb2e5d669245a85c0751366936151a4cd1a447089b2443dec9e51ba1d1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-copies-the-index-table-before-allocating-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\n#include <new>\n#include <cstdlib>\nbool counting;\nint requests, releases;\nstd::size_t bytes[6];\nint events[12];\nvoid* addresses[6];\nvoid* operator new(std::size_t size) {\n  void* pointer = std::malloc(size);\n  if (counting) {\n    const int id = requests++;\n    if (id < 6) {\n      bytes[id] = size;\n      addresses[id] = pointer;\n      const int n = id + releases;\n      if (n < 12) events[n] = id + 1;\n    }\n  }\n  return pointer;\n}\nvoid operator delete(void* pointer) noexcept {\n  if (counting) {\n    const int n = requests + releases++;\n    for (int i = 5; i >= 0; --i) {\n      if (addresses[i] != pointer) continue;\n      if (n < 12) events[n] = -(i + 1);\n      addresses[i] = nullptr;\n      break;\n    }\n  }\n  std::free(pointer);\n}\nvoid operator delete(void* pointer, std::size_t) noexcept { operator delete(pointer); }\nint main() {\n  const std::valarray<int> input{10, 11, 12, 13, 14, 15, 16, 17};\n  counting = true;\n  {\n    const std::valarray<int> result = input[std::gslice{1, std::valarray<std::size_t>{2, 2},\n        std::valarray<std::size_t>{4, 1}}];\n    if (requests != 6 || releases != 5 || result[2] != 15) return 1;\n  }\n  counting = false;\n  return releases != 6 || bytes[2] != 2 * sizeof(std::size_t) ||\n      bytes[3] != 4 * sizeof(std::size_t) || bytes[4] != 4 * sizeof(std::size_t) ||\n      bytes[5] != 4 * sizeof(int) ||\n      events[4] != -3 || events[5] != 5 || events[6] != -4 || events[7] != 6 ||\n      events[8] != -5 || events[9] != -2 || events[10] != -1 || events[11] != -6;\n}\n",
+      "source_sha256": "79847dbb841ff273a22f71c37ab8c195c991a27febacb4c20f866357d3cb355e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-shaped-gslice-materialization-rejects-an-escaped-selection",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{3, 4, 5};\n  const auto proxy = values[std::gslice{1, std::valarray<std::size_t>{2},\n      std::valarray<std::size_t>{1}}];\n  const std::valarray<int> result = proxy;\n  return result[0] != 4;\n}\n",
+      "source_sha256": "cef0f04f39758deb72c895e38dd243e82aee7a5064d0a5c5b5f216fb80e21af0",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-shaped-gslice-materialization-rejects-a-source-spelled-proxy-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __expr_ __expr_\n#include <valarray>\n#undef __expr_\nint main() {\n  const std::valarray<int> values{3, 4, 5};\n  const std::valarray<int> result = values[std::gslice{1, std::valarray<std::size_t>{2},\n      std::valarray<std::size_t>{1}}];\n  return result[0] != 4;\n}\n",
+      "source_sha256": "3f33ca7fe0e8a620a28f4879fb954a96de96de6f6516f726269018b63a9d7c0e",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayDefaultGsliceFillKeepsWideAndBooleanStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceWritesSequenceExplicitAndOperatorCallsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceArrayAssignmentAndCompoundEvaluateTheSourceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceWritesDoNotAllocateOrReleaseStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceMutableSelectionDirectlyConstructsAnOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceMutableOwnerAssignmentReturnsTheDestinationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceConstOwnerAssignmentClearsTheOriginalStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceAliasedConstAssignmentReleasesStorageOnceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStartObservesATwoDimensionalIndexTableRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStartIsZeroWhenAnExtentIsZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStartPreservesTheFullWidthAndSourceEffectsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStartBuildsAndDestroysTheIndexOwnersInOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceSizeCopiesTheOriginalDimensionsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStridePreservesWideValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceZeroExtentRetainsTheDescriptorShapeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRetainsOneResultAllocationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceGathersMultidimensionalIndicesInOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceWithAZeroExtentStillEvaluatesTheOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceMaterializesRepeatedBooleanElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShapedGsliceCopiesTheIndexTableBeforeAllocatingElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceWriteRejectsAnEscapedMutableProxyRejected",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceWriteRejectsASourceSpelledProxyFieldRejected",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceOwnerConstructionRejectsAStoredProxyRejected",
+    "TranslateTest.CoreV2ValarrayDefaultGsliceOwnerAssignmentRejectsASourceSpelledProxyFieldRejected",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStartRejectsAnUnprovedExtentRejected",
+    "TranslateTest.CoreV2ValarrayShapedGsliceStartRejectsASourceSpelledInitializerRejected",
+    "TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRejectsNamedDescriptorStorageRejected",
+    "TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRejectsASourceSpelledStrideFieldRejected",
+    "TranslateTest.CoreV2ValarrayShapedGsliceMaterializationRejectsAnEscapedSelectionRejected",
+    "TranslateTest.CoreV2ValarrayShapedGsliceMaterializationRejectsASourceSpelledProxyFieldRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 10170,
+  "current_python_registry_tests": 480,
+  "registered_source_sha256": "f19687ad36d85fd747b475aa1e872bf3e98f7fc9ea87edb260863fc9521bc4eb",
+  "maintained_original_sha256": "5b5b4ec91a1fe0f657d2df5fe1ef225b999f413a6160425bb44203cd23c7e8ba",
+  "previous_registered_source_sha256": "fad16d9b77111ad112b5a9468f6cbd959d7708a08391b89e871aa700480aa63f",
+  "restorer_sha256": "d87f174e4f65e2088061336e487653b74f5aa3170a8835b89cb38d1f8ae7f85c",
+  "extractor_sha256": "8f20149f27a831a2de6864f66e780cca537c4bff6a072791ed67fc757344b3a9"
+}

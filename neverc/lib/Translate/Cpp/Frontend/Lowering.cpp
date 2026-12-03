@@ -32880,6 +32880,153 @@ class FunctionLowering {
     return Result;
   }
 
+  void buildValarrayGSliceTable(Expression Table, Expression Shape, Expression Strides,
+                               Expression Start, QualType Owner, SourceLocation L) {
+    const auto Element = A.Context.getSizeType();
+    const auto Index = type(Element, L);
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const auto Zero = quantity(0, Index, L), One = quantity(1, Index, L);
+    auto At = [&](Expression Storage, Expression Offset) {
+      auto Base = valarrayMember(Storage, "nct_valarray_begin", L, Pointer);
+      return dereference(binary("+", Base, cast(Offset, Difference, L), Pointer, L), L);
+    };
+    const auto Dimensions = snapshot(valarraySize(Shape, L, Pointer), L);
+    auto Digits = objectTemporary(Owner, L);
+    initializeValarrayStorage(Digits, Element, L);
+    resizeValarrayStorage(Digits, Dimensions, Zero, Element, L);
+    auto Count = temporary(Index, L);
+    assign(Count, cast(binary("!=", Dimensions, Zero, "bool", L), Index, L), L);
+    visitValarraySlice(Dimensions, Zero, One, [&](Expression Axis) {
+      assign(Count, binary("*", Count, At(Shape, Axis), Index, L), L);
+    }, L);
+    resizeValarrayStorage(Table, Count, Zero, Element, L);
+
+    auto Position = temporary(Index, L);
+    auto Axis = temporary(Index, L);
+    const auto Ready = labelName(), Next = labelName(), Increment = labelName();
+    const auto Add = labelName(), Carry = labelName(), Reset = labelName(), Done = labelName();
+    branch(binary("!=", Count, Zero, "bool", L), Ready, Done, L);
+    label(Ready, L);
+    assign(Position, Zero, L);
+    assign(At(Table, Position), Start, L);
+    jump(Next, L);
+    label(Next, L);
+    assign(Axis, binary("-", Dimensions, One, Index, L), L);
+    jump(Increment, L);
+    label(Increment, L);
+    auto Digit = At(Digits, Axis);
+    assign(Digit, binary("+", Digit, One, Index, L), L);
+    branch(binary("<", Digit, At(Shape, Axis), "bool", L), Add, Carry, L);
+    label(Carry, L);
+    branch(binary("==", Axis, Zero, "bool", L), Done, Reset, L);
+    label(Reset, L);
+    assign(Digit, Zero, L);
+    assign(Axis, binary("-", Axis, One, Index, L), L);
+    jump(Increment, L);
+    label(Add, L);
+    auto Value = snapshot(binary("+", At(Table, Position), At(Strides, Axis), Index, L), L);
+    assign(Position, binary("+", Position, One, Index, L), L);
+    auto AfterAxis = snapshot(binary("+", Axis, One, Index, L), L);
+    visitValarraySlice(binary("-", Dimensions, AfterAxis, Index, L), AfterAxis, One, [&](Expression Inner) {
+      auto ResetDistance = binary("*", At(Strides, Inner),
+          binary("-", At(Shape, Inner), One, Index, L), Index, L);
+      assign(Value, binary("-", Value, ResetDistance, Index, L), L);
+    }, L);
+    assign(At(Table, Position), Value, L);
+    jump(Next, L);
+    label(Done, L);
+    destroyValarrayStorage(Digits, Element, L);
+  }
+
+  struct CapturedValarrayGSlice {
+    Expression Shape, Strides, Indices;
+  };
+
+  CapturedValarrayGSlice captureValarrayGSlice(const CXXConstructExpr *C, SourceLocation L) {
+    const auto Element = A.Context.getSizeType();
+    const auto Owner = C->getArg(1)->getType().getUnqualifiedType();
+    const auto *Ctor = C->getConstructor();
+    auto Start = snapshot(argument(C->getArg(0), Ctor->getParamDecl(0)->getType()), L);
+    auto ShapeValue = snapshot(argument(C->getArg(1), Ctor->getParamDecl(1)->getType()), L);
+    auto StrideValue = snapshot(argument(C->getArg(2), Ctor->getParamDecl(2)->getType()), L);
+    auto Shape = objectTemporary(Owner, L);
+    auto Strides = objectTemporary(Owner, L);
+    auto Table = objectTemporary(Owner, L);
+    transferValarrayStorage(Shape, dereference(ShapeValue, L), Element, L);
+    transferValarrayStorage(Strides, dereference(StrideValue, L), Element, L);
+    initializeValarrayStorage(Table, Element, L);
+    if (FullExpressions.empty())
+      reject(L, "generalized slice", "The checked descriptor needs an enclosing full-expression.");
+    auto &Lifetime = FullExpressions.back();
+    own(Shape, Owner, L, Lifetime);
+    own(Strides, Owner, L, Lifetime);
+    own(Table, Owner, L, Lifetime);
+    buildValarrayGSliceTable(Table, Shape, Strides, Start, Owner, L);
+    return {Shape, Strides, Table};
+  }
+
+  Expression utilityValarrayGSliceObserver(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                           std::optional<Expression> Destination) {
+    const auto L = Call->getExprLoc();
+    const auto Element = A.Context.getSizeType();
+    const auto Owner = Proof.GSlice->getArg(1)->getType().getUnqualifiedType();
+    auto [Shape, Strides, Table] = captureValarrayGSlice(Proof.GSlice, L);
+    const auto Name = Proof.Method->getName();
+    if (Name != "start") {
+      auto Result = Destination ? std::move(*Destination) : temporary(type(Owner, L), L);
+      initializeValarrayStorage(Result, Element, L);
+      constructValarrayCopy(Result, Name == "size" ? Shape : Strides, Element, L);
+      return Result;
+    }
+    const auto Index = type(Element, L);
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    auto Result = temporary(Index, L);
+    assign(Result, quantity(0, Index, L), L);
+    auto First = valarrayMember(Table, "nct_valarray_begin", L, Pointer);
+    auto End = valarrayMember(Table, "nct_valarray_end", L, Pointer);
+    const auto Nonempty = labelName(), Done = labelName();
+    branch(binary("!=", First, End, "bool", L), Nonempty, Done, L);
+    label(Nonempty, L);
+    assign(Result, dereference(First, L), L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
+  Expression utilityValarrayGSliceMaterialize(const CallExpr *Call, const UtilityValarrayCall &Proof,
+                                              std::optional<Expression> Destination) {
+    const auto L = Call->getExprLoc();
+    const auto Element = valarrayExpressionElement(Call, L);
+    const auto Index = A.Context.getSizeType();
+    const auto IndexOwner = Proof.GSlice->getArg(1)->getType().getUnqualifiedType();
+    auto Receiver = snapshot(address(lvalue(Proof.Receiver), Proof.Receiver->getType(), L), L);
+    auto Descriptor = captureValarrayGSlice(Proof.GSlice, L);
+    auto Table = objectTemporary(IndexOwner, L);
+    initializeValarrayStorage(Table, Index, L);
+    // The indirect node moves the descriptor's table, and its wrapper copies
+    // that table before the node argument is destroyed.
+    constructValarrayCopy(Table, Descriptor.Indices, Index, L);
+    destroyValarrayStorage(Descriptor.Indices, Index, L);
+    own(Table, IndexOwner, L, FullExpressions.back());
+    const auto IndexPointer = type(A.Context.getPointerType(Index), L);
+    auto Count = snapshot(valarraySize(Table, L, IndexPointer), L);
+    auto Indices = snapshot(valarrayMember(Table, "nct_valarray_begin", L, IndexPointer), L);
+    auto Result = Destination ? std::move(*Destination) : temporary(type(Call->getType(), L), L);
+    initializeValarrayStorage(Result, Element, L);
+    const auto Allocate = labelName(), Done = labelName();
+    branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+    label(Allocate, L);
+    allocateValarrayTransformStorage(Result, Count, Element, L);
+    auto Source = snapshotValarrayReadPointer(dereference(Receiver, L), Element, L);
+    const auto Pointer = type(A.Context.getPointerType(Element), L);
+    copyValarrayIndexed(valarrayMember(Result, "nct_valarray_end", L, Pointer),
+                        CapturedValarrayIndexed{Source, Indices, Count, Receiver}, Pointer, L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
   Expression utilityValarrayScalarOperation(const CallExpr *Call,
                                            std::optional<Expression> Destination) {
     const auto L = Call->getExprLoc();
@@ -32897,6 +33044,36 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::ShapedGSliceMaterialization)
+      return utilityValarrayGSliceMaterialize(Call, *Proof, std::move(Destination));
+    if (Proof->GSlice) return utilityValarrayGSliceObserver(Call, *Proof, std::move(Destination));
+    if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceOwnerAssignment) {
+      const auto *Object = Proof->Receiver;
+      auto Capture = [&] {
+        return snapshot(Object->getType()->isPointerType() ? expression(Object)
+            : address(lvalue(Object), Object->getType(), L), L);
+      };
+      const bool OperatorSyntax = isa<CXXOperatorCallExpr>(Call);
+      Expression Target;
+      if (!OperatorSyntax) Target = Capture();
+      discard(Proof->ExpressionInput);
+      if (OperatorSyntax) Target = Capture();
+      auto Place = dereference(Target, L);
+      if (Proof->Method->getPrimaryTemplate())
+        prepareValarrayAssignmentOutput(Place, quantity(0, "u64", L), valarrayExpressionElement(Call, L), L);
+      return Place;
+    }
+    if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceWrite) {
+      const auto *Argument = Call->getArg(Proof->ArgumentOffset);
+      if (isa<CXXOperatorCallExpr>(Call)) {
+        discard(Argument);
+        discard(Proof->Receiver);
+      } else {
+        discard(Proof->Receiver);
+        discard(Argument);
+      }
+      return Expression{};
+    }
     if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction) {
       discard(Proof->Receiver);
       return A.zero(Call->getType(), L);
@@ -43789,6 +43966,11 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (!Info) reject(L, "valarray construction", "The authenticated two-pointer layout is required.");
       const auto Element = Info->ElementType;
       const auto Pointer = type(Info->Begin->getType(), L);
+      if (Kind == UtilityValarrayConstruction::MutableDefaultGSlice) {
+        discard(Proof->SliceInput);
+        initializeValarrayStorage(Place, Element, L);
+        return;
+      }
       if (Kind == UtilityValarrayConstruction::Copy || Kind == UtilityValarrayConstruction::Move) {
         auto SourceAddress = snapshot(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
         initializeValarrayStorage(Place, Element, L);

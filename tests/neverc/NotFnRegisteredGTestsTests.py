@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_shaped_gslice_registered = cls.registered
+        cls.valarray_shaped_gslice_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_shaped_gslice_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_shaped_gslice_suffix)
+        cls.valarray_shaped_gslice_predecessor = cls.adapter.restore_valarray_shaped_gslice_history(
+            cls.registered, cls.valarray_shaped_gslice_suffix)
+        cls.registered = cls.valarray_shaped_gslice_predecessor
         cls.valarray_gslice_observers_registered = cls.registered
         cls.valarray_gslice_observers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_gslice_observers_maintained = cls.adapter.restore_original_gtests(
@@ -5860,6 +5867,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_gslice_observers_maintained, selected)
         self.assertEqual(report['selected_count'], 24)
         self.assertEqual(report['original_test_names'], 10140)
+
+
+    def test_valarray_shaped_gslice_preserves_previous_source(self):
+        self.assertEqual(self.valarray_shaped_gslice_maintained + self.valarray_shaped_gslice_suffix,
+                         self.valarray_shaped_gslice_registered)
+        self.assertEqual(self.adapter.restore_valarray_shaped_gslice_history(
+            self.valarray_shaped_gslice_registered, self.valarray_shaped_gslice_suffix),
+            self.valarray_shaped_gslice_predecessor)
+
+    def test_valarray_shaped_gslice_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayDefaultGsliceFillKeepsWideAndBooleanStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceWritesSequenceExplicitAndOperatorCallsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceArrayAssignmentAndCompoundEvaluateTheSourceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceWritesDoNotAllocateOrReleaseStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceMutableSelectionDirectlyConstructsAnOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceMutableOwnerAssignmentReturnsTheDestinationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceConstOwnerAssignmentClearsTheOriginalStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceAliasedConstAssignmentReleasesStorageOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceStartObservesATwoDimensionalIndexTableRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceStartIsZeroWhenAnExtentIsZeroRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceStartPreservesTheFullWidthAndSourceEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceStartBuildsAndDestroysTheIndexOwnersInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceSizeCopiesTheOriginalDimensionsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceStridePreservesWideValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceZeroExtentRetainsTheDescriptorShapeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRetainsOneResultAllocationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceGathersMultidimensionalIndicesInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceWithAZeroExtentStillEvaluatesTheOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceMaterializesRepeatedBooleanElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShapedGsliceCopiesTheIndexTableBeforeAllocatingElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceWriteRejectsAnEscapedMutableProxyRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceWriteRejectsASourceSpelledProxyFieldRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceOwnerConstructionRejectsAStoredProxyRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceOwnerAssignmentRejectsASourceSpelledProxyFieldRejected', 'TranslateTest.CoreV2ValarrayShapedGsliceStartRejectsAnUnprovedExtentRejected', 'TranslateTest.CoreV2ValarrayShapedGsliceStartRejectsASourceSpelledInitializerRejected', 'TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRejectsNamedDescriptorStorageRejected', 'TranslateTest.CoreV2ValarrayShapedGsliceDescriptorRejectsASourceSpelledStrideFieldRejected', 'TranslateTest.CoreV2ValarrayShapedGsliceMaterializationRejectsAnEscapedSelectionRejected', 'TranslateTest.CoreV2ValarrayShapedGsliceMaterializationRejectsASourceSpelledProxyFieldRejected']
+        extractor = module('extract_valarray_shaped_gslice_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_shaped_gslice_maintained, selected)
+        self.assertEqual(report['selected_count'], 30)
+        self.assertEqual(report['original_test_names'], 10170)
 
 
 if __name__ == '__main__':

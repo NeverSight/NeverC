@@ -5440,6 +5440,26 @@ def restore_valarray_gslice_observers_history(source, additions):
     return restored
 
 
+R19_VALARRAY_SHAPED_GSLICE_REGISTERED_SHA256 = 'f19687ad36d85fd747b475aa1e872bf3e98f7fc9ea87edb260863fc9521bc4eb'
+R19_VALARRAY_SHAPED_GSLICE_MAINTAINED_SHA256 = '5b5b4ec91a1fe0f657d2df5fe1ef225b999f413a6160425bb44203cd23c7e8ba'
+
+
+def restore_valarray_shaped_gslice_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SHAPED_GSLICE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 37437
+    assert sha(source[start:stop]) == '9c5f53fa8fd80e30e06bc4753930de6a74f7fa38173b4e5bd52c6fc1ea361585'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'fad16d9b77111ad112b5a9468f6cbd959d7708a08391b89e871aa700480aa63f'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5482,6 +5502,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_SHAPED_GSLICE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SHAPED_GSLICE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SHAPED_GSLICE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_GSLICE_OBSERVERS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_GSLICE_OBSERVERS_REGISTERED_SHA256:
