@@ -28785,8 +28785,9 @@ public:
            Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver ||
-                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization)) {
-        if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization &&
+                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction)) {
+        if (Proof->Operation != UtilityValarrayScalarOperation::DefaultGSliceObserver &&
             !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
         if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
         if (!Call->getType()->isRecordType()) return true;

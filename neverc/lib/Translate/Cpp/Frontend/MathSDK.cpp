@@ -54971,23 +54971,26 @@ std::optional<UtilityValarrayCall> valarrayDefaultGSliceObserver(
   return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceObserver, Object, Method, 0};
 }
 
-std::optional<UtilityValarrayCall> valarrayDefaultGSliceMaterialization(
-    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
-  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
-  if (!Conversion) return std::nullopt;
-  const auto Owner = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
-  if (!Owner) return std::nullopt;
-  const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+struct DefaultGSliceSelection {
+  const Expr *Owner;
+  const CXXMethodDecl *Subscript;
+  const ClassTemplateSpecializationDecl *Wrapper;
+  QualType Element;
+};
+
+std::optional<DefaultGSliceSelection> valarrayDefaultGSliceSelection(
+    const State &S, const SourceManager &SM, const Expr *Object, const ASTContext &Context) {
   const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(valarrayObserverTemporary(Object, Context));
   const auto *Subscript = Bound ? dyn_cast<CXXOperatorCallExpr>(Bound->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
   if (!Subscript || Subscript->getOperator() != OO_Subscript || Subscript->getNumArgs() != 2 ||
       !Subscript->isPRValue() || !S.owns(SM, Subscript->getExprLoc()))
     return std::nullopt;
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Subscript->getDirectCallee());
+  const auto Owner = Method ? approvedUtilityValarrayStorage(S, SM, Method->getParent(), Context) : std::nullopt;
+  if (!Owner) return std::nullopt;
   const auto *Array = Subscript->getArg(0);
   const auto OwnerType = Context.getRecordType(Owner->Record).withConst();
-  if (!Method || Method->getParent()->getCanonicalDecl() != Owner->Record->getCanonicalDecl() ||
-      Method->isStatic() || Method->isVolatile() || !Method->isConst() || Method->getNumParams() != 1 ||
+  if (Method->isStatic() || Method->isVolatile() || !Method->isConst() || Method->getNumParams() != 1 ||
       !Array->isLValue() || !Context.hasSameType(Array->getType(), OwnerType) ||
       !Context.hasSameType(Method->getReturnType(), Subscript->getType()) ||
       !valarrayFunctionDeclarations(S, SM, Method))
@@ -55002,7 +55005,7 @@ std::optional<UtilityValarrayCall> valarrayDefaultGSliceMaterialization(
     return std::nullopt;
 
   const auto *Wrapper = valarrayExpressionRecord(S, SM, Subscript->getType(), "__val_expr", "valarray", 1);
-  if (!Wrapper || Wrapper->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl()) return std::nullopt;
+  if (!Wrapper) return std::nullopt;
   const auto &Term = Wrapper->getTemplateArgs().get(0);
   const auto *Node = Term.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Term.getAsType(), "__indirect_expr", "valarray", 1) : nullptr;
@@ -55027,10 +55030,46 @@ std::optional<UtilityValarrayCall> valarrayDefaultGSliceMaterialization(
       !valarrayExpressionFields(S, SM, Node->getDefinition(), NodeFields,
                                {Reference, Context.getRecordType(Table->Record)}, Context) ||
       !valarrayExpressionFields(S, SM, Wrapper->getDefinition(), WrapperFields, {Term.getAsType()}, Context) ||
-      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, nullptr, Move ? Table->Record : nullptr) ||
+      !valarraySourceGraph(S, SM, Method, Context, false, nullptr, nullptr, Move ? Table->Record : nullptr))
+    return std::nullopt;
+  return DefaultGSliceSelection{Array, Method, Wrapper, Owner->ElementType};
+}
+
+std::optional<UtilityValarrayCall> valarrayDefaultGSliceMaterialization(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Conversion = valarrayOwningConversion(S, SM, Call, Context);
+  if (!Conversion) return std::nullopt;
+  const auto Owner = approvedUtilityValarrayStorage(S, SM, Call->getType()->getAsCXXRecordDecl(), Context);
+  if (!Owner) return std::nullopt;
+  const auto *Object = cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+  const auto Selection = valarrayDefaultGSliceSelection(S, SM, Object, Context);
+  if (!Selection || !Context.hasSameType(Selection->Element, Owner->ElementType) ||
+      Selection->Wrapper->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
       !valarraySourceGraph(S, SM, Conversion, Context))
     return std::nullopt;
-  return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceMaterialization, Array, Method, 0};
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceMaterialization,
+                            Selection->Owner, Selection->Subscript, 0};
+}
+
+std::optional<UtilityValarrayCall> valarrayDefaultGSliceReduction(
+    const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || !Method->getParent()->getIdentifier() ||
+      Method->getParent()->getName() != "__val_expr" || Method->isStatic() ||
+      !Method->isConst() || Method->isVolatile() || Method->getNumParams() || Call->getNumArgs() ||
+      !Call->isPRValue() || !Context.hasSameType(Method->getReturnType(), Call->getType()))
+    return std::nullopt;
+  const auto Name = Method->getName();
+  const bool Size = Name == "size";
+  if (!Size && Name != "sum" && Name != "min" && Name != "max") return std::nullopt;
+  const auto Selection = valarrayDefaultGSliceSelection(S, SM, Member->getImplicitObjectArgument(), Context);
+  if (!Selection || Selection->Wrapper->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !Context.hasSameType(Call->getType(), Size ? Context.getSizeType() : Selection->Element) ||
+      !valarrayFunctionDeclarations(S, SM, Method) || !valarraySourceGraph(S, SM, Method, Context))
+    return std::nullopt;
+  return UtilityValarrayCall{UtilityValarrayScalarOperation::DefaultGSliceReduction,
+                            Selection->Owner, Method, 0};
 }
 
 struct ValarraySliceOperand {
@@ -55561,6 +55600,7 @@ std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
   if (const auto Magnitude = valarrayAbsMaterialization(S, SM, Call, Context))
     return Magnitude;
   if (const auto Generalized = valarrayDefaultGSliceMaterialization(S, SM, Call, Context)) return Generalized;
+  if (const auto Generalized = valarrayDefaultGSliceReduction(S, SM, Call, Context)) return Generalized;
   if (const auto Slice = valarraySliceMaterialization(S, SM, Call, Context))
     return Slice;
   if (const auto Indexed = valarrayConstIndexedMaterialization(S, SM, Call, Context))

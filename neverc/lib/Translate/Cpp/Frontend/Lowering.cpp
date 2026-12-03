@@ -32897,6 +32897,10 @@ class FunctionLowering {
     if (Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)
       return utilityValarrayIndexedOwnerAssignment(Call, *Proof);
     if (Proof->IndexedOperand) return utilityValarrayIndexedAssignment(Call, *Proof);
+    if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction) {
+      discard(Proof->Receiver);
+      return A.zero(Call->getType(), L);
+    }
     if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver ||
         Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization) {
       if (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization)
