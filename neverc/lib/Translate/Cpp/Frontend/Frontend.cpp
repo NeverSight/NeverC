@@ -28800,8 +28800,25 @@ public:
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
          CXXOperatorCallExpr::isAssignmentOp(Method->getOverloadedOperator()) ||
-         (Method->getParent()->getIdentifier() && Method->getParent()->getName() == "__val_expr"))) {
+         (Method->getParent()->getIdentifier() &&
+          (Method->getParent()->getName() == "__val_expr" || Method->getParent()->getName() == "slice" ||
+           Method->getParent()->getName() == "gslice")))) {
       const auto Proof = approvedUtilityValarrayCall(A.S, A.Sources, Call, A.Context);
+      if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceObserver ||
+                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceMaterialization ||
+                    Proof->Operation == UtilityValarrayScalarOperation::DefaultGSliceReduction)) {
+        if (Proof->Operation != UtilityValarrayScalarOperation::DefaultGSliceObserver &&
+            !TraverseStmt(const_cast<Expr *>(Proof->Receiver))) return false;
+        if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
+        if (!Call->getType()->isRecordType()) return true;
+        return A.requireUtilityValarray(Call->getType()->getAsCXXRecordDecl(), Call->getExprLoc(), 0);
+      }
+      if (Proof && Proof->Operation == UtilityValarrayScalarOperation::SliceDescriptorObserver) {
+        if (!WalkUpFromCXXMemberCallExpr(Call)) return false;
+        for (const auto *Argument : Proof->Slice->arguments())
+          if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
+        return true;
+      }
       if (Proof && (Proof->Operation == UtilityValarrayScalarOperation::ConstIndexedMaterialization ||
                     Proof->Operation == UtilityValarrayScalarOperation::IndexedOwnerAssignment)) {
         return WalkUpFromCXXMemberCallExpr(Call) &&

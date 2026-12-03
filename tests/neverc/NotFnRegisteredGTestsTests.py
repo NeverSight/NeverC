@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_gslice_observers_registered = cls.registered
+        cls.valarray_gslice_observers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_gslice_observers_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_gslice_observers_suffix)
+        cls.valarray_gslice_observers_predecessor = cls.adapter.restore_valarray_gslice_observers_history(
+            cls.registered, cls.valarray_gslice_observers_suffix)
+        cls.registered = cls.valarray_gslice_observers_predecessor
         cls.valarray_composed_expressions_registered = cls.registered
         cls.valarray_composed_expressions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_composed_expressions_maintained = cls.adapter.restore_original_gtests(
@@ -5838,6 +5845,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_composed_expressions_maintained, selected)
         self.assertEqual(report['selected_count'], 18)
         self.assertEqual(report['original_test_names'], 10116)
+
+
+    def test_valarray_gslice_observers_preserves_previous_source(self):
+        self.assertEqual(self.valarray_gslice_observers_maintained + self.valarray_gslice_observers_suffix,
+                         self.valarray_gslice_observers_registered)
+        self.assertEqual(self.adapter.restore_valarray_gslice_observers_history(
+            self.valarray_gslice_observers_registered, self.valarray_gslice_observers_suffix),
+            self.valarray_gslice_observers_predecessor)
+
+    def test_valarray_gslice_observers_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySliceTemporaryDefaultObserversAreZeroRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceTemporaryObserversPreserve64BitFieldsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceTemporaryObserverEvaluatesEveryConstructorArgumentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceTemporaryKeepsZeroAndDistinctFieldValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceReportsEmptyStartAndExtentsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceReturnsIndependentEmptyOwnersRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceEmptyCopyReleasesNoAllocationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceObserversComposeWithRangeAndOwnerReturnRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceMaterializesAnEmptyConstIntegerOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceMaterializationEvaluatesTheBorrowedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceMaterializesAnIndependentWideOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceConstResultAllocatesNoElementOrTableRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceObservesEmptyIntegerAndBooleanSelectionsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceReductionRetainsFloatingResultTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceObserversEvaluateTheOwnerOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayDefaultGsliceObserversDoNotAllocateAnIndexTableRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceObserverRejectsNamedDescriptorStorageRejected', 'TranslateTest.CoreV2ValarraySliceObserverRejectsASourceSpelledMemberRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceRejectsNamedStorageRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceRejectsSourceSpelledIndexMemberRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceMaterializationRejectsAnEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceMaterializationRejectsSourceSpelledWrapperRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceObserverRejectsAnEscapedSelectionRejected', 'TranslateTest.CoreV2ValarrayDefaultGsliceObserverRejectsSourceSpelledWrapperFieldRejected']
+        extractor = module('extract_valarray_gslice_observers_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_gslice_observers_maintained, selected)
+        self.assertEqual(report['selected_count'], 24)
+        self.assertEqual(report['original_test_names'], 10140)
 
 
 if __name__ == '__main__':
