@@ -32132,8 +32132,9 @@ class FunctionLowering {
     auto Value = snapshot(std::move(Input), L);
     const auto Negative = labelName(), Ready = labelName();
     const auto Scalar = Value.getString("type")->str();
+    const bool Floating = Scalar == "float" || Scalar == "double";
     Expression Sign;
-    if (Scalar == "int") {
+    if (!Floating) {
       Sign = binary("<", Value, quantity(0, Scalar, L), "bool", L);
     } else {
       // IEEE absolute value clears the sign of zero and NaNs as well.
@@ -32145,9 +32146,9 @@ class FunctionLowering {
     }
     branch(Sign, Negative, Ready, L);
     label(Negative, L);
-    assign(Value, Scalar == "int"
-        ? binary("-", quantity(0, Scalar, L), Value, Scalar, L)
-        : valarrayUnaryValue(Value, OO_Minus, L), L);
+    assign(Value, Floating
+        ? valarrayUnaryValue(Value, OO_Minus, L)
+        : binary("-", quantity(0, Scalar, L), Value, Scalar, L), L);
     jump(Ready, L);
     label(Ready, L);
     return Value;

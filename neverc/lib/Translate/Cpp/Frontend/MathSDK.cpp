@@ -54732,7 +54732,7 @@ std::optional<UtilityValarrayCall> valarrayBinaryMaterialization(
                             Binary->Call, nullptr, Binary->NestedOperands};
 }
 
-const FunctionDecl *valarrayFloatingAbsBuiltin(const State &S, const SourceManager &SM,
+const FunctionDecl *valarrayAbsBuiltin(const State &S, const SourceManager &SM,
     const FunctionDecl *Target, QualType Element, const ASTContext &Context) {
   if (Target->isExternC()) return nullptr;
   for (const auto *D : Target->redecls()) {
@@ -54747,8 +54747,9 @@ const FunctionDecl *valarrayFloatingAbsBuiltin(const State &S, const SourceManag
   const auto *Call = Return && Return->getRetValue()
       ? dyn_cast<CallExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
   const auto *Intrinsic = Call && Call->getNumArgs() == 1 ? Call->getDirectCallee() : nullptr;
-  const auto ID = Context.hasSameType(Element, Context.FloatTy)
-      ? Builtin::BI__builtin_fabsf : Builtin::BI__builtin_fabs;
+  const auto ID = Context.hasSameType(Element, Context.LongLongTy)
+      ? Builtin::BI__builtin_llabs
+      : Context.hasSameType(Element, Context.FloatTy) ? Builtin::BI__builtin_fabsf : Builtin::BI__builtin_fabs;
   if (!Intrinsic || Intrinsic->getBuiltinID() != ID || Intrinsic->getNumParams() != 1 ||
       !Context.hasSameType(Intrinsic->getReturnType(), Element) ||
       !Context.hasSameType(Intrinsic->getParamDecl(0)->getType(), Element))
@@ -54964,8 +54965,8 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   if (!Target->getDeclContext()->getRedeclContext()->isTranslationUnit() ||
       Target->getTemplatedKind() != FunctionDecl::TK_NonTemplate)
     return nullptr;
-  if (Element->isRealFloatingType())
-    return valarrayFloatingAbsBuiltin(S, SM, Target, Element, Context);
+  if (Element->isRealFloatingType() || Context.hasSameType(Element, Context.LongLongTy))
+    return valarrayAbsBuiltin(S, SM, Target, Element, Context);
   if (!Target->isExternC() || Target->hasBody()) return nullptr;
   for (const auto *D : Target->redecls()) {
     const auto Location = D->getLocation();
@@ -55015,8 +55016,11 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   if ((!Child && !Storage) || (Child && !Child->getDefinition()->isTriviallyCopyable()))
     return std::nullopt;
   const auto ElementType = Binary ? Binary->Element : Nested ? Nested->Element : Storage->ElementType;
+  const bool AbsoluteInteger = Context.hasSameType(ElementType, Context.IntTy) ||
+      ElementType->isBooleanType() ||
+      (Context.hasSameType(ElementType, Context.LongLongTy) && valarrayStorageElement(ElementType, Context));
   if (!ElementType->isRealFloatingType() &&
-      (Name == "abs" ? !Context.hasSameType(ElementType, Context.IntTy) && !ElementType->isBooleanType()
+      (Name == "abs" ? !AbsoluteInteger
                      : !ElementType->isIntegerType() || !valarrayStorageElement(ElementType, Context)))
     return std::nullopt;
   const auto Operand = Context.getRecordType(Child ? Child : Storage->Record);
