@@ -28861,6 +28861,9 @@ public:
                !traverseValarrayGSliceArguments(Proof)) {
       return false;
     }
+    if (Proof.SliceSource)
+      return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
+             traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
     return traverseValarrayExpressionInput(Proof);
   }
 
