@@ -5408,6 +5408,26 @@ def restore_valarray_owner_const_indexed_compound_history(source, additions):
     return restored
 
 
+R19_VALARRAY_FLOATING_MATH_REGISTERED_SHA256 = '717ac6ddc4c835b518485cf814f135967aa0ca010afc05cfe5b19d6c2d0be520'
+R19_VALARRAY_FLOATING_MATH_MAINTAINED_SHA256 = '1bff309bb44909897bf6330f6595373ba51678c6fc5d7c8a6c92fe37a93f927b'
+
+
+def restore_valarray_floating_math_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_FLOATING_MATH_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8288
+    assert sha(source[start:stop]) == '92747c37d956150f8f219ca37db4e4ab8d31cbd97e31e8d790655d272648ad18'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '2a7ef79329d6d60cd9fc548530de80a04ef68da962f165bf30d421db36653c02'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5450,6 +5470,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_FLOATING_MATH_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_FLOATING_MATH_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_FLOATING_MATH_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_OWNER_CONST_INDEXED_COMPOUND_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_OWNER_CONST_INDEXED_COMPOUND_REGISTERED_SHA256:
