@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayMathWriteRejectsAStoredRightExpressionRejected",
     "TranslateTest.CoreV2ValarrayMathCompoundRejectsASourceRedeclaredScalarRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10318,
   "current_python_registry_tests": 500,
   "registered_source_sha256": "3e73564274b59832a0341a8c85635af0b0006ef07c16c21de0725110512c8ad1",
   "maintained_original_sha256": "57cc9f71328d819b5f06e5f571b7cbc302e859db2f1d8d0c7cc6f2172924637b",
   "previous_registered_source_sha256": "717ac6ddc4c835b518485cf814f135967aa0ca010afc05cfe5b19d6c2d0be520",
   "restorer_sha256": "9c8a1b6633f4e2df5532335aeaf6ecf7cac5fbab3b0a303a10ec86d6ebbe6da6",
-  "extractor_sha256": "a27ff16f655cbde22737239d8351685fd33b6974a6cf603786cec110b67b2c06"
+  "extractor_sha256": "a27ff16f655cbde22737239d8351685fd33b6974a6cf603786cec110b67b2c06",
+  "source_proof_sha256": "5c156aa8326848d21fc8d6290fc2339914e80d4603010e2342f47bfabd2a051d",
+  "original750_proof_sha256": "024c6f0fca2b9155401097d07a0f4b8e6820dc5bea2468fd65f743e2416ce01e",
+  "native_reference_proofs": {
+    "valarray-math-and-unary-writes": "04e7cb6b4e8abb1b85a51a944f22072b06bd8c44baca0bc333b1da1dfd37723e"
+  },
+  "native_reference_sources": {
+    "valarray-owner-compound-applies-built-in-unary-minus": "8ef692cd2974850c5d6a3037012be36bbc2b213a1f745847e2e6e7b3799bf522",
+    "valarray-owner-compound-applies-promoted-unary-truth-values": "fd248a68d9a73232eb122aba919a8df8e4f96d3e047068d286550ebdd3a35250",
+    "valarray-owner-compound-uses-the-checked-sqrt-and-keeps-storage": "6d332a09308908d8dadb6044767ebd748db75ff679f7671bb469f15d468c5e6f",
+    "valarray-owner-compound-applies-magnitude-to-an-immediate-binary-expression": "f23932ac95ed67bb44ac7ed2df52fafdd12afa853d341ccd6457fdc175f718a0",
+    "valarray-selection-writes-math-from-a-full-expression-owner": "5a6724d85f20148f8e9772f39d8f566c245069ddaad75d998eff9f7c9bfa3991",
+    "valarray-mask-compounds-checked-math-of-an-immediate-binary-source": "aa8f0cd703d07dcf1ff8415f04f6571a067c52c5a942df74a378392b02d60de0"
+  },
+  "native_reference_authentication_sha256": "5688446d7bd131580bcc08f6c5ba0f39201bcd8435a61dc81da26749281e75f3"
 }
