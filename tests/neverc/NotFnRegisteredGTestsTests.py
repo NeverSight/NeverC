@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_boolean_abs_registered = cls.registered
+        cls.valarray_boolean_abs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_boolean_abs_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_boolean_abs_suffix)
+        cls.valarray_boolean_abs_predecessor = cls.adapter.restore_valarray_boolean_abs_history(
+            cls.registered, cls.valarray_boolean_abs_suffix)
+        cls.registered = cls.valarray_boolean_abs_predecessor
         cls.valarray_math_operands_in_binary_registered = cls.registered
         cls.valarray_math_operands_in_binary_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_math_operands_in_binary_maintained = cls.adapter.restore_original_gtests(
@@ -6234,6 +6241,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_math_operands_in_binary_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10366)
+
+
+    def test_valarray_boolean_abs_preserves_previous_source(self):
+        self.assertEqual(self.valarray_boolean_abs_maintained + self.valarray_boolean_abs_suffix,
+                         self.valarray_boolean_abs_registered)
+        self.assertEqual(self.adapter.restore_valarray_boolean_abs_history(
+            self.valarray_boolean_abs_registered, self.valarray_boolean_abs_suffix),
+            self.valarray_boolean_abs_predecessor)
+
+    def test_valarray_boolean_abs_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBoolAbsMaterializesEachTruthValueRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsObservesCurrentInputValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsNestsUnderCheckedUnaryMathRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsAssignsAMaskSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsIsACheckedBinaryOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsAssignmentResizesToEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected', 'TranslateTest.CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected']
+        extractor = module('extract_valarray_boolean_abs_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_boolean_abs_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10374)
 
 
 if __name__ == '__main__':

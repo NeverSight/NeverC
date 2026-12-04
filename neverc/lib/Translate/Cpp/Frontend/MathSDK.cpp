@@ -54838,13 +54838,14 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   }
   const auto *Body = Invoke ? dyn_cast_or_null<CompoundStmt>(Invoke->getBody()) : nullptr;
   const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
-  const bool Promote = Name != "abs" && Element->isIntegerType() &&
-                       valarrayStorageElement(Element, Context);
-  const auto Scalar = Promote ? Context.DoubleTy : Element;
+  const bool BoolAbs = Name == "abs" && Element->isBooleanType() && valarrayStorageElement(Element, Context);
+  const bool Promote = Name != "abs" && Element->isIntegerType() && valarrayStorageElement(Element, Context);
+  const auto Scalar = BoolAbs ? Context.IntTy : Promote ? Context.DoubleTy : Element;
   const auto *Value = Return && Return->getRetValue() ? Return->getRetValue()->IgnoreParens() : nullptr;
-  if (Promote) {
+  if (Promote || BoolAbs) {
     const auto *Cast = dyn_cast_or_null<ImplicitCastExpr>(Value);
-    const auto Kind = Element->isBooleanType() ? CK_FloatingToBoolean : CK_FloatingToIntegral;
+    const auto Kind = BoolAbs ? CK_IntegralToBoolean :
+        Element->isBooleanType() ? CK_FloatingToBoolean : CK_FloatingToIntegral;
     if (!Cast || Cast->getCastKind() != Kind || !Context.hasSameType(Cast->getType(), Element) ||
         !Context.hasSameType(Cast->getSubExpr()->getType(), Scalar)) return nullptr;
     Value = Cast->getSubExpr();
@@ -54856,8 +54857,16 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
       !Context.hasSameType(Target->getReturnType(), Scalar))
     return nullptr;
   for (unsigned I = 0; I != Arity; ++I) {
-    if (!Context.hasSameType(Target->getParamDecl(I)->getType(), Element)) return nullptr;
-    const auto *Input = dyn_cast<DeclRefExpr>(Call->getArg(I)->IgnoreParenImpCasts());
+    if (!Context.hasSameType(Target->getParamDecl(I)->getType(), BoolAbs ? Scalar : Element)) return nullptr;
+    const auto *Argument = Call->getArg(I)->IgnoreParens();
+    if (BoolAbs) {
+      const auto *Cast = dyn_cast<ImplicitCastExpr>(Argument);
+      if (!Cast || Cast->getCastKind() != CK_IntegralCast || Cast->getExprLoc().isMacroID() ||
+          !Context.hasSameType(Cast->getType(), Scalar) ||
+          !Context.hasSameType(Cast->getSubExpr()->getType(), Element)) return nullptr;
+      Argument = Cast->getSubExpr();
+    }
+    const auto *Input = dyn_cast<DeclRefExpr>(Argument->IgnoreParenImpCasts());
     if (!Input || Input->getDecl() != Invoke->getParamDecl(I) ||
         (Name != "abs" && Input->getExprLoc().isMacroID()))
       return nullptr;
@@ -54915,7 +54924,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     return std::nullopt;
   const auto ElementType = Binary ? Binary->Element : Nested ? Nested->Element : Storage->ElementType;
   if (!ElementType->isRealFloatingType() &&
-      (Name == "abs" ? !Context.hasSameType(ElementType, Context.IntTy)
+      (Name == "abs" ? !Context.hasSameType(ElementType, Context.IntTy) && !ElementType->isBooleanType()
                      : !ElementType->isIntegerType() || !valarrayStorageElement(ElementType, Context)))
     return std::nullopt;
   const auto Operand = Context.getRecordType(Child ? Child : Storage->Record);

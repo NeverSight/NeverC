@@ -440449,6 +440449,174 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsMaterializesEachTruthValueRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-materializes-each-truth-value.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true, true, false};
+  const std::valarray<bool> result = std::abs(input);
+  return result.size() != 4 || result[0] || !result[1] || !result[2] || result[3];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-materializes-each-truth-value.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-materializes-each-truth-value" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsObservesCurrentInputValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-observes-current-input-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> input{true, true};
+  input[0] = false;
+  return std::abs(input)[0] || !std::abs(input)[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-observes-current-input-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-observes-current-input-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsNestsUnderCheckedUnaryMathRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-nests-under-checked-unary-math.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true};
+  const std::valarray<bool> result = std::asin(std::abs(input));
+  return result[0] || !result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-nests-under-checked-unary-math.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-nests-under-checked-unary-math" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsAssignsAMaskSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-assigns-a-mask-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<bool> out{true, true, false};
+  out[mask] = std::abs(input);
+  return out[0] || !out[1] || !out[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-assigns-a-mask-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-assigns-a-mask-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsIsACheckedBinaryOperandRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-is-a-checked-binary-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true};
+  const std::valarray<bool> compare{false, false};
+  const std::valarray<bool> result = std::abs(input) == compare;
+  return !result[0] || result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-is-a-checked-binary-operand.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-is-a-checked-binary-operand" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsAssignmentResizesToEmptyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-assignment-resizes-to-empty.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input;
+  std::valarray<bool> out{true};
+  auto& same = (out = std::abs(input));
+  return &same != &out || out.size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-assignment-resizes-to-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-assignment-resizes-to-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected) {
+  const auto Source = tmpFile("valarray-bool-abs-rejects-a-source-spelled-functor.cpp");
+  writeFile(Source, R"r19containers(#define __abs_expr __abs_expr
+#include <valarray>
+#undef __abs_expr
+int main() {
+  const std::valarray<bool> input{true};
+  return !std::abs(input)[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected) {
+  const auto Source = tmpFile("valarray-bool-abs-rejects-a-stored-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{true};
+  const auto proxy = std::abs(input);
+  const std::valarray<bool> out = proxy;
+  return !out[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

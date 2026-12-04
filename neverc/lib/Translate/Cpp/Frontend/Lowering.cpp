@@ -32127,6 +32127,8 @@ class FunctionLowering {
         return cast(std::move(Result), Scalar, L);
       return Result;
     }
+    if (Input.getString("type") == "bool")
+      return Input;
     auto Value = snapshot(std::move(Input), L);
     const auto Negative = labelName(), Ready = labelName();
     const auto Scalar = Value.getString("type")->str();
