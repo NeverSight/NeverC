@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayRejectsStoredUnaryProxyAfterTemporaryOwnerRejected",
     "TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryOnTemporaryOwnerRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10398,
   "current_python_registry_tests": 520,
   "registered_source_sha256": "abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127",
   "maintained_original_sha256": "4e50672495fa95fdff77b55183a72c547be5964d8a59b4d03794ff3d8803004c",
   "previous_registered_source_sha256": "44f8aa6ef6d8a6fdfef0e8758d3baa431348f53404af9b0193a1e039b36e369b",
   "restorer_sha256": "beeea0ab5a665ce93ad05c915edf761f4fa35afa19065730902f9f22dafa73db",
-  "extractor_sha256": "49d7b6e58d5b996112096e40ed0440d52f653ac8064b036871425518c82edee8"
+  "extractor_sha256": "49d7b6e58d5b996112096e40ed0440d52f653ac8064b036871425518c82edee8",
+  "source_proof_sha256": "380fa2492a7d7cd48cfa1c25f368a4bc4f8094d9a640b966b479ab9c4f370f23",
+  "original750_proof_sha256": "812e23a5087ed37478c46a703decd936fc3b2051f9ba73da1703d091d3c732c9",
+  "native_reference_proofs": {
+    "valarray-temporary-unary-receiver": "74e0dd69d5c429962c7f6c399ad675fd552d61c37a810f3898871887793fdbbb"
+  },
+  "native_reference_sources": {
+    "valarray-unary-negates-an-immediate-temporary-owner": "0ac2c658c4c2c50c1ef429569a070911220f3a0eac659dd21eaf76505179eae8",
+    "valarray-unary-observer-captures-returned-owner-once": "98f2af465964eced2e395a842526292c1b8ffce014b9f0ad2fb02ef85d5f2cdb",
+    "valarray-unary-size-observes-a-returned-temporary-owner": "4eed3d70d6d626fa446817e71759feca7b2d511b8b69cfa5488aa9620c7b1492",
+    "valarray-math-over-unary-uses-temporary-owner": "deb6a577c10f9af84479501de1c93f5b7b0a4b5af0e030c4e97b1427b1ae2042",
+    "valarray-binary-uses-unary-on-temporary-owner": "6e31d4765a7cf47751ecaef1a5f9be0e2d41169561ff8e901615559d549d1c15",
+    "valarray-selection-write-consumes-unary-temporary-owner": "b965a7329b84a900966fa1b5e79856340a5165966e315c857cd8c41753107912"
+  },
+  "native_reference_authentication_sha256": "ea7b70e7f7bf2b9160138f54a6c4448dda4f4e1edfcc0b2d692b6a1b4d9a90ca"
 }
