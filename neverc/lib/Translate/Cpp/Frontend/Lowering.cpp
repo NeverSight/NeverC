@@ -32793,11 +32793,21 @@ class FunctionLowering {
     };
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
-    const auto *Rhs = Proof.SliceSource ? nullptr : llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const auto *Rhs = Proof.SliceSource || Proof.IndexedSource || Proof.GSliceSource
+        ? nullptr : llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    std::optional<CapturedValarrayIndexed> SourceIndexed;
     const bool Unary = Rhs && Rhs->getNumArgs() == 1;
     size_t Root = 0;
     Expression SourceStart, SourceStride;
-    if (Unary || Proof.SliceSource) {
+    if (Proof.IndexedSource) {
+      SourceIndexed = captureValarrayIndexed(*Proof.IndexedSource, L);
+    } else if (Proof.GSliceSource) {
+      const auto &Source = *Proof.GSliceSource;
+      if (Source.Construction || Source.Stored)
+        SourceIndexed = captureValarrayGSliceSelection(Source.Owner, Source.Construction, Source.Stored, Element, true, L);
+      else
+        discard(Source.Owner);
+    } else if (Unary || Proof.SliceSource) {
       const auto *Input = Unary ? Rhs->getArg(0) : Proof.ExpressionInput;
       CapturedValarrayOperand Owner;
       Owner.OwnerElement = valarrayExpressionElement(Input, L);
@@ -32811,8 +32821,11 @@ class FunctionLowering {
       Root = captureValarrayOperands(Proof, Rhs, Inputs, L);
     }
     if (OperatorSyntax) CaptureSelection();
-    if (!Indexed && !Proof.Slice) return Expression{};
-    prepareValarrayOperandReads(Inputs, L);
+    if ((!Indexed && !Proof.Slice) || (Proof.GSliceSource && !SourceIndexed)) return Expression{};
+    if (SourceIndexed)
+      SourceIndexed->Source = snapshotValarrayReadPointer(dereference(SourceIndexed->Receiver, L), Element, L);
+    else
+      prepareValarrayOperandReads(Inputs, L);
 
     const auto Kind = Proof.Method->getOverloadedOperator();
     auto Write = [&](Expression Target, Expression Index) {
@@ -32820,7 +32833,8 @@ class FunctionLowering {
         auto Offset = binary("*", std::move(Index), SourceStride, "u64", L);
         Index = binary("+", SourceStart, std::move(Offset), "u64", L);
       }
-      auto Value = lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
+      auto Value = SourceIndexed ? valarrayIndexedElement(*SourceIndexed, std::move(Index), L)
+          : lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
       if (Unary) Value = valarrayUnaryValue(std::move(Value), Rhs->getOperator(), L);
       if (Kind == OO_Equal)
         assign(Target, std::move(Value), L);
