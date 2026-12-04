@@ -54586,10 +54586,11 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
 
 bool valarrayExpressionGraph(const State &S, const SourceManager &SM,
     const FunctionDecl *Root, const ASTContext &Context, const std::optional<ValarrayBinaryOperand> &Binary,
-    const FunctionDecl *Unary = nullptr, const CXXRecordDecl *Resize = nullptr) {
-  const llvm::ArrayRef<const FunctionDecl *> Scalars = Binary ? llvm::ArrayRef<const FunctionDecl *>(Binary->Scalars)
-                                                             : llvm::ArrayRef<const FunctionDecl *>{};
-  return valarraySourceGraph(S, SM, Root, Context, false, nullptr, Unary, nullptr, Resize, nullptr, nullptr, Scalars);
+    llvm::ArrayRef<const FunctionDecl *> Unary = {}, const CXXRecordDecl *Resize = nullptr) {
+  llvm::SmallVector<const FunctionDecl *, 4> Scalars(Unary);
+  if (Binary)
+    Scalars.append(Binary->Scalars.begin(), Binary->Scalars.end());
+  return valarraySourceGraph(S, SM, Root, Context, false, nullptr, nullptr, nullptr, Resize, nullptr, nullptr, Scalars);
 }
 
 std::optional<ValarrayBinaryOperand> valarrayBinaryResultOperand(
@@ -54857,14 +54858,16 @@ struct ValarrayMathOperand {
   const FunctionDecl *Function;
   const Expr *Input;
   const ClassTemplateSpecializationDecl *Proxy;
-  const FunctionDecl *Scalar;
   QualType Element;
   std::optional<ValarrayBinaryOperand> Binary;
+  std::vector<const FunctionDecl *> Scalars;
+  std::vector<StringRef> Operations;
 };
 
 std::optional<ValarrayMathOperand> valarrayMathOperand(
     const State &S, const SourceManager &SM, const Expr *Object,
-    const ASTContext &Context) {
+    const ASTContext &Context, unsigned Depth = 0, bool SizeOnly = false) {
+  if (Depth == 64) return std::nullopt;
   const auto *Application = dyn_cast<CallExpr>(Object->IgnoreParenImpCasts());
   const auto *Function = Application && !isa<CXXOperatorCallExpr>(Application) &&
       Application->getNumArgs() == 1 && Application->isPRValue() && S.owns(SM, Application->getExprLoc())
@@ -54883,18 +54886,21 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const auto *Input = Application->getArg(0);
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
   const auto Storage = approvedUtilityValarrayStorage(S, SM, Input->getType()->getAsCXXRecordDecl(), Context);
-  auto Binary = fullExpressionTemporary(Temporary, Context)
-      ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context) : std::nullopt;
-  if ((!Binary && !Storage) || (Binary && !Binary->Proxy->getDefinition()->isTriviallyCopyable()))
+  const bool Immediate = fullExpressionTemporary(Temporary, Context);
+  auto Binary = Immediate ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context) : std::nullopt;
+  auto Nested = Immediate && !Binary && !Storage
+      ? valarrayMathOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly) : std::nullopt;
+  const auto *Child = Binary ? Binary->Proxy : Nested ? Nested->Proxy : nullptr;
+  if ((!Child && !Storage) || (Child && !Child->getDefinition()->isTriviallyCopyable()))
     return std::nullopt;
-  const auto ElementType = Binary ? Binary->Element : Storage->ElementType;
+  const auto ElementType = Binary ? Binary->Element : Nested ? Nested->Element : Storage->ElementType;
   if (!ElementType->isRealFloatingType() &&
       (Name == "abs" ? !Context.hasSameType(ElementType, Context.IntTy)
                      : !ElementType->isIntegerType() || !valarrayStorageElement(ElementType, Context)))
     return std::nullopt;
-  const auto Operand = Context.getRecordType(Binary ? Binary->Proxy : Storage->Record);
+  const auto Operand = Context.getRecordType(Child ? Child : Storage->Record);
   const auto Reference = Context.getLValueReferenceType(Operand.withConst());
-  if ((!Binary && !valarrayBorrowedOperand(Input, Context)) ||
+  if ((!Child && !valarrayBorrowedOperand(Input, Context)) ||
       !Context.hasSameType(Input->getType(), Operand.withConst()) ||
       !Context.hasSameType(Function->getParamDecl(0)->getType(), Reference) ||
       !valarrayExpressionTemplateSelection(S, SM, Function, {Operand}, Context))
@@ -54919,14 +54925,39 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const StringRef Fields[] = {"__op_", "__a0_"};
   // The primary unary node copies an expression wrapper. The valarray
   // specialization borrows the owning array directly.
-  const QualType Types[] = {Action.getAsType(), Binary ? Operand : Reference};
+  const QualType Types[] = {Action.getAsType(), Child ? Operand : Reference};
   if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), ElementType) ||
       !valarrayExpressionFields(S, SM, Node->getDefinition(), Fields, Types, Context))
     return std::nullopt;
-  const auto *Scalar = valarrayMathTarget(S, SM, Operation->getDefinition(), ElementType, Context, Name);
-  if (!Scalar || !valarrayExpressionGraph(S, SM, Function, Context, Binary, Scalar))
+  // The checked size functions delegate to the stored operand. Clang
+  // instantiates the element functors when the expression reads a value.
+  const auto *Scalar = SizeOnly ? nullptr :
+      valarrayMathTarget(S, SM, Operation->getDefinition(), ElementType, Context, Name);
+  if (!SizeOnly && !Scalar) return std::nullopt;
+  const Expr *Base = Input;
+  std::vector<const FunctionDecl *> Scalars;
+  std::vector<StringRef> Operations;
+  if (Nested) {
+    Base = Nested->Input;
+    Binary = std::move(Nested->Binary);
+    Scalars = std::move(Nested->Scalars);
+    Operations = std::move(Nested->Operations);
+  }
+  if (Scalar) Scalars.push_back(Scalar);
+  Operations.push_back(Name);
+  if (!valarrayExpressionGraph(S, SM, Function, Context, Binary, Scalars))
     return std::nullopt;
-  return ValarrayMathOperand{Function, Input, Proxy, Scalar, ElementType, std::move(Binary)};
+  const auto *BaseFactory = Nested ? Nested->Function : Function;
+  return ValarrayMathOperand{BaseFactory, Base, Proxy, ElementType, std::move(Binary),
+                             std::move(Scalars), std::move(Operations)};
+}
+
+bool valarrayWriteExpressionGraph(const State &S, const SourceManager &SM,
+    const FunctionDecl *Root, const ASTContext &Context, const std::optional<ValarrayMathOperand> &Math,
+    const std::optional<ValarrayBinaryOperand> &Binary, const CXXRecordDecl *Resize = nullptr) {
+  if (Math)
+    return valarrayExpressionGraph(S, SM, Root, Context, Math->Binary, Math->Scalars, Resize);
+  return valarrayExpressionGraph(S, SM, Root, Context, Binary, {}, Resize);
 }
 
 const Expr *valarrayObserverTemporary(const Expr *Input, const ASTContext &Context) {
@@ -55008,18 +55039,18 @@ std::optional<UtilityValarrayCall> valarrayExpressionObserver(const State &S, co
                               BinaryCall->getDirectCallee(), BinaryCall, nullptr, Binary->NestedOperands};
   }
 
-  const auto Abs = valarrayMathOperand(S, SM, Temporary, Context);
+  const auto Abs = valarrayMathOperand(S, SM, Temporary, Context, 0, Name == "size");
   if (!Abs || Abs->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
       (Name != "size" && !Context.hasSameType(Result, Abs->Element)) ||
       !valarrayFunctionDeclarations(S, SM, Method) ||
-      !valarrayExpressionGraph(S, SM, Method, Context, Abs->Binary, Abs->Scalar))
+      !valarrayExpressionGraph(S, SM, Method, Context, Abs->Binary, Abs->Scalars))
     return std::nullopt;
   if (Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::BinaryObserver, Input, Method, Offset,
                               Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call, nullptr,
-                              Abs->Binary->NestedOperands, Abs->Function->getName()};
+                              Abs->Binary->NestedOperands, Abs->Operations};
     return UtilityValarrayCall{UtilityValarrayScalarOperation::MathObserver, Input, Method, Offset,
-                            Abs->Function, Abs->Input, nullptr, {}, Abs->Function->getName()};
+                            Abs->Function, Abs->Input, nullptr, {}, Abs->Operations};
 }
 
 std::optional<UtilityValarrayCall> valarrayMathMaterialization(
@@ -55032,14 +55063,14 @@ std::optional<UtilityValarrayCall> valarrayMathMaterialization(
   const auto Abs = valarrayMathOperand(S, SM, Object, Context);
   if (!Abs || !Context.hasSameType(Abs->Element, Owner->ElementType) ||
       Abs->Proxy->getCanonicalDecl() != Conversion->getParent()->getCanonicalDecl() ||
-      !valarrayExpressionGraph(S, SM, Conversion, Context, Abs->Binary, Abs->Scalar))
+      !valarrayExpressionGraph(S, SM, Conversion, Context, Abs->Binary, Abs->Scalars))
     return std::nullopt;
   if (Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::MathBinaryMaterialization,
                               Abs->Binary->Call->getArg(0), nullptr, 0, Abs->Binary->Call->getDirectCallee(),
-                              Abs->Binary->Call, nullptr, Abs->Binary->NestedOperands, Abs->Function->getName()};
+                              Abs->Binary->Call, nullptr, Abs->Binary->NestedOperands, Abs->Operations};
   return UtilityValarrayCall{UtilityValarrayScalarOperation::MathMaterialization, Abs->Input,
-                            nullptr, 0, Abs->Function, nullptr, nullptr, {}, Abs->Function->getName()};
+                            nullptr, 0, Abs->Function, nullptr, nullptr, {}, Abs->Operations};
 }
 
 const CXXConstructExpr *valarraySliceConstruction(
@@ -56180,8 +56211,7 @@ std::optional<UtilityValarrayCall> valarraySelectionExpressionAssignment(
   if (!Context.hasSameType(Input->getType(), Type.withConst()) ||
       !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Type.withConst())) ||
       !valarrayCompoundSpecialization(S, SM, Method, Type, Context) ||
-      !valarrayExpressionGraph(S, SM, Method, Context, Math ? Math->Binary : Binary,
-                               Math ? Math->Scalar : nullptr))
+      !valarrayWriteExpressionGraph(S, SM, Method, Context, Math, Binary))
     return std::nullopt;
   const auto *Factory = Expression ? Expression->getDirectCallee() :
       Math ? (Math->Binary ? Math->Binary->Call->getDirectCallee() : Math->Function) :
@@ -56192,7 +56222,7 @@ std::optional<UtilityValarrayCall> valarraySelectionExpressionAssignment(
                             Receiver, Method, Offset, Factory,
                             Value, Slice};
   if (Math) {
-    Proof.ElementMath = Math->Function->getName();
+    Proof.ElementMath = Math->Operations;
     if (Math->Binary) Proof.NestedOperands = Math->Binary->NestedOperands;
   }
   if (SourceSlice) Proof.SliceSource = SourceSlice->Slice;
@@ -56282,8 +56312,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
         !Context.hasSameType(Method->getParamDecl(0)->getType(),
                              Context.getLValueReferenceType(Proxy.withConst())) ||
         !valarrayCompoundSpecialization(S, SM, Method, Proxy, Context) ||
-        !valarrayExpressionGraph(S, SM, Method, Context, Math ? Math->Binary : Binary,
-                               Math ? Math->Scalar : nullptr))
+        !valarrayWriteExpressionGraph(S, SM, Method, Context, Math, Binary))
       return std::nullopt;
     if (Unary)
       return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryAssignment, Receiver,
@@ -56291,10 +56320,10 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
     if (Math && Math->Binary)
       return UtilityValarrayCall{UtilityValarrayScalarOperation::MathBinaryAssignment, Receiver, Method, Offset,
                                 Math->Binary->Call->getDirectCallee(), Math->Binary->Call, nullptr,
-                                Math->Binary->NestedOperands, Math->Function->getName()};
+                                Math->Binary->NestedOperands, Math->Operations};
     if (Math)
       return UtilityValarrayCall{UtilityValarrayScalarOperation::MathAssignment, Receiver, Method, Offset,
-                                Math->Function, Math->Input, nullptr, {}, Math->Function->getName()};
+                                Math->Function, Math->Input, nullptr, {}, Math->Operations};
     if (Slice)
       return UtilityValarrayCall{UtilityValarrayScalarOperation::ConstSliceAssignment,
                                   Receiver, Method, Offset, nullptr, Slice->Source, Slice->Slice};
@@ -56406,17 +56435,17 @@ std::optional<UtilityValarrayCall> valarrayExpressionAssignment(
       !Context.hasSameType(Arguments->get(0).getAsType(), Proxy->getTemplateArgs().get(0).getAsType()) ||
       !Context.hasSameType(Method->getParamDecl(0)->getType(),
                            Context.getLValueReferenceType(ProxyType.withConst())) ||
-      !valarrayExpressionGraph(S, SM, Method, Context, Abs ? Abs->Binary : Binary,
-                               Abs ? Abs->Scalar : nullptr, UsesCheckedResize ? Info->Record : nullptr))
+      !valarrayWriteExpressionGraph(S, SM, Method, Context, Abs, Binary,
+                                   UsesCheckedResize ? Info->Record : nullptr))
     return std::nullopt;
   if (Indexed) return IndexedAssignment();
   if (Abs && Abs->Binary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::MathBinaryAssignment, Receiver,
                               Method, Offset, Abs->Binary->Call->getDirectCallee(), Abs->Binary->Call,
-                              nullptr, Abs->Binary->NestedOperands, Abs->Function->getName()};
+                              nullptr, Abs->Binary->NestedOperands, Abs->Operations};
   if (Abs)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::MathAssignment, Receiver, Method, Offset,
-                              Abs->Function, Abs->Input, nullptr, {}, Abs->Function->getName()};
+                              Abs->Function, Abs->Input, nullptr, {}, Abs->Operations};
   if (Unary)
     return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryAssignment, Receiver,
                               Unary->Method, Offset, nullptr, Unary->Input};
