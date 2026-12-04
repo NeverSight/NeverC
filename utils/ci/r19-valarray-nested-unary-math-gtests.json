@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsASourceSpelledInnerFunctorRejected",
     "TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsAStoredInnerProxyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10358,
   "current_python_registry_tests": 510,
   "registered_source_sha256": "09f4c6a3f75a8a81222b8653d68459c021ad5e6ec600aa100906b3c4f3f1b8fd",
   "maintained_original_sha256": "edfc730f74afb204d725f7a1608dc64c7a57cfd88d1b19cea1e00b49399f9fd1",
   "previous_registered_source_sha256": "ffd94140f8ca22227dec5e724be193304c8afabc5e9c7ea1a47eec7490c13459",
   "restorer_sha256": "9b009770b82b0c1185dc863a819edeac8a9b2fb5cf6ee6f7f8cc6c05300adf02",
-  "extractor_sha256": "7a883d65a1b044041f2f5308326e4d37e930d4e81c4643d1915a0d5fba799c1c"
+  "extractor_sha256": "7a883d65a1b044041f2f5308326e4d37e930d4e81c4643d1915a0d5fba799c1c",
+  "source_proof_sha256": "d7a070b655d05b02de24f234e585b479d182821dfc1b1abf1d2650318a8c168d",
+  "original750_proof_sha256": "285150e32c2cc0dabb4b94ad6fef220500b73cb185744a2bfa8bedbbc793287c",
+  "native_reference_proofs": {
+    "valarray-nested-unary-math": "d0aa533759a2c4d6cbe0a44c34a6c7169b301aec619cf03d7fe9117725e88395"
+  },
+  "native_reference_sources": {
+    "valarray-nested-unary-float-math-materializes": "bf25488db920e6c6a3b5bd03238a1c81caa087196cc9da7334422a6133893ad3",
+    "valarray-nested-unary-double-math-observes-elements": "eb4c1526be22377d0f6f9252af8a0b22d9715dc0938124245e7f662167ffcb46",
+    "valarray-nested-unary-integral-math-converts-between-operations": "2b9f9e4e09877d2cc88f22e6d50048a14fbd8b4201949675d73c37a0c2d78e8a",
+    "valarray-nested-unary-math-wraps-a-binary-owner-update": "1e4334dd64feecb963621567ad29eee1be5be300a79e9cce64a007ea57b5d904",
+    "valarray-nested-unary-math-writes-a-masked-selection": "d0490f76f3312e5a66654db0c4c5b4c58076b5bc9b665c959a20a5f6add52bfc",
+    "valarray-nested-unary-math-size-keeps-evaluation-lazy": "31b18cc587246310346abbc1ada62feb2ef900d38c1f715687aa2aafed30d849"
+  },
+  "native_reference_authentication_sha256": "9910a0527a7bdc358409105e40961c2d8c2794c7b9b5b2cd6c5d282cc1353702"
 }
