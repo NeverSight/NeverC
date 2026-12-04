@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected",
     "TranslateTest.CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10374,
   "current_python_registry_tests": 514,
   "registered_source_sha256": "34dcca4cb8d1e6e2fe20ce695459fa017c0e8217d1d5eff83437a02551fa6917",
   "maintained_original_sha256": "2e434066905b7e1a2c92df28adc22a3406174a21e1cc70fb59cc69c431897115",
   "previous_registered_source_sha256": "594244757900d93cd4ec199b83713fef8b83a21c4675339ce4004ea348de5c9c",
   "restorer_sha256": "ad1f4f077227c3edaabeedad1ec6d7700898db4c5ecc06637daca6746ee26e3f",
-  "extractor_sha256": "3476931e665d9714fcbff56f31383bba50c1dc7437f0231b01bff97e2b3c1d4f"
+  "extractor_sha256": "3476931e665d9714fcbff56f31383bba50c1dc7437f0231b01bff97e2b3c1d4f",
+  "source_proof_sha256": "d691abccc2c2d937aeb11a3e9ed446f147f5ef6023100be0b59bc59377e84542",
+  "original750_proof_sha256": "f9c11fe0b835f4fa89f9cfb08b41c894fab89259759ccac5ada2ec10f16aa079",
+  "native_reference_proofs": {
+    "valarray-boolean-abs": "7f9762389c2a1b19187bf39172f4c3c8a358a0b80fd18cf971dd8ef0d805c4b0"
+  },
+  "native_reference_sources": {
+    "valarray-bool-abs-materializes-each-truth-value": "dd2a921e99c4017131625c8925b15220dda1903e0dc95cfbd90a848fab666681",
+    "valarray-bool-abs-observes-current-input-values": "5a5ed615704c0374e3ecde461cca077ff8507952bcdf7a8461ebdf1b046c849e",
+    "valarray-bool-abs-nests-under-checked-unary-math": "6eead20b9c3f24c77d41d991c7aecb4ee4e9cde294d9f34098c594a47266b609",
+    "valarray-bool-abs-assigns-a-mask-selection": "98b07bbc537928d760245774af5693d208bb7720005c18c0e9e8e502aaff6b83",
+    "valarray-bool-abs-is-a-checked-binary-operand": "7a784acda25632af665c4914218183a921b376fbf44eb3cc4e74a686e5c74f78",
+    "valarray-bool-abs-assignment-resizes-to-empty": "e0ca19b92617593b1d3a8b615b9f0b23ad0f30646239fcc551a0b4a7bae96dbc"
+  },
+  "native_reference_authentication_sha256": "bdbc1d2dbef8a18d0d6bfa6736c42acd8d5eaf76bd1c6975a85fd113bb912922"
 }
