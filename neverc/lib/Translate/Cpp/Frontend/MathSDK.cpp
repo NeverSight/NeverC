@@ -54512,7 +54512,7 @@ std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
     const UtilityValarraySliceSubscript &Selection, const ASTContext &Context,
     unsigned Depth, bool SizeOnly);
 
-std::optional<ValarrayBinaryOperand> valarrayCircularShiftOperand(
+std::optional<ValarrayBinaryOperand> valarrayShiftOperand(
     const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
     unsigned Depth, bool SizeOnly);
 
@@ -54602,8 +54602,8 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     return std::nullopt;
   if (const auto Selection = valarraySliceSubscript(Operator))
     return valarraySlicedProxyOperand(S, SM, Operator, *Selection, Context, Depth, SizeOnly);
-  if (const auto *Shift = valarrayCircularShiftCall(Operator))
-    return valarrayCircularShiftOperand(S, SM, Shift, Context, Depth, SizeOnly);
+  if (const auto *Shift = valarrayShiftCall(Operator))
+    return valarrayShiftOperand(S, SM, Shift, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() == 1)
     return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() != 2) return std::nullopt;
@@ -56021,7 +56021,37 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
   return valarraySliceExpressionProxy(S, SM, Operand.Subscript->getType(), Owner, Context);
 }
 
-std::optional<ValarrayBinaryOperand> valarrayCircularShiftOperand(
+bool valarrayShiftSignBit(const State &S, const SourceManager &SM,
+                         const CXXRecordDecl *Record, const ASTContext &Context) {
+  const VarDecl *SignBit = nullptr;
+  for (const auto *Declaration : Record->decls()) {
+    const auto *Variable = dyn_cast<VarDecl>(Declaration);
+    if (Variable && Variable->getIdentifier() && Variable->getName() == "_Np") {
+      SignBit = Variable;
+      break;
+    }
+  }
+  const auto Difference = Context.getPointerDiffType();
+  if (!SignBit || !SignBit->isStaticDataMember() || !valarrayPinned(S, SM, SignBit) ||
+      !Context.hasSameType(SignBit->getType(), Difference.withConst()) ||
+      Context.getTypeSize(Difference) != 64)
+    return false;
+  const auto *Initializer = SignBit->getAnyInitializer();
+  const auto *Cast = Initializer ? dyn_cast<CXXStaticCastExpr>(Initializer->IgnoreParens()) : nullptr;
+  const auto *Subtract = Cast ? dyn_cast<BinaryOperator>(Cast->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Multiply = Subtract && Subtract->getOpcode() == BO_Sub ?
+      dyn_cast<BinaryOperator>(Subtract->getLHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Width = Multiply && Multiply->getOpcode() == BO_Mul ?
+      dyn_cast<IntegerLiteral>(Multiply->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  if (!Width) return false;
+  const auto Location = Width->getLocation();
+  Expr::EvalResult Result;
+  return Location.isMacroID() && SM.isWrittenInBuiltinFile(SM.getSpellingLoc(Location)) &&
+      Lexer::getImmediateMacroName(Location, SM, Context.getLangOpts()) == "__CHAR_BIT__" &&
+      Initializer->EvaluateAsInt(Result, Context) && Result.Val.getInt() == 63;
+}
+
+std::optional<ValarrayBinaryOperand> valarrayShiftOperand(
     const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
     unsigned Depth, bool SizeOnly) {
   const auto *Method = Call->getMethodDecl();
@@ -56043,19 +56073,28 @@ std::optional<ValarrayBinaryOperand> valarrayCircularShiftOperand(
   const auto *Proxy = valarrayExpressionRecord(S, SM, Call->getType(), "__val_expr", "valarray", 1);
   if (!Proxy || !Proxy->getDefinition()->isTriviallyCopyable() || Term.getKind() != TemplateArgument::Type)
     return std::nullopt;
+  const bool Circular = Method->getName() == "cshift";
+  if (!Circular && !Child->Element->isIntegerType()) return std::nullopt;
   const auto &Wrapped = Proxy->getTemplateArgs().get(0);
-  const auto *Rotation = Wrapped.getKind() == TemplateArgument::Type ?
-      valarrayExpressionRecord(S, SM, Wrapped.getAsType(), "__cshift_expr", "valarray", 1) : nullptr;
-  if (!Rotation) return std::nullopt;
-  const auto &Captured = Rotation->getTemplateArgs().get(0);
+  const auto *Node = Wrapped.getKind() == TemplateArgument::Type ?
+      valarrayExpressionRecord(S, SM, Wrapped.getAsType(), Circular ? "__cshift_expr" : "__shift_expr",
+                              "valarray", 1) : nullptr;
+  if (!Node) return std::nullopt;
+  const auto &Captured = Node->getTemplateArgs().get(0);
   const auto Size = Context.getSizeType();
-  const StringRef Fields[] = {"__expr_", "__size_", "__m_", "__o1_", "__o2_"};
+  const auto Difference = Context.getPointerDiffType();
+  const StringRef RotationFields[] = {"__expr_", "__size_", "__m_", "__o1_", "__o2_"};
+  const StringRef ShiftFields[] = {"__expr_", "__size_", "__ul_", "__sn_", "__n_"};
+  const QualType RotationTypes[] = {Term.getAsType(), Size, Size, Size, Size};
+  const QualType ShiftTypes[] = {Term.getAsType(), Size, Difference, Difference, Difference};
   if (Captured.getKind() != TemplateArgument::Type ||
       !Context.hasSameType(Captured.getAsType(), Term.getAsType()) ||
       !valarrayExpressionFields(S, SM, Child->Proxy->getDefinition(), {"__expr_"}, {Term.getAsType()}, Context) ||
       !valarrayExpressionFields(S, SM, Proxy->getDefinition(), {"__expr_"}, {Wrapped.getAsType()}, Context) ||
-      !valarrayExpressionFields(S, SM, Rotation->getDefinition(), Fields,
-                               {Term.getAsType(), Size, Size, Size, Size}, Context) ||
+      !valarrayExpressionFields(S, SM, Node->getDefinition(),
+                               Circular ? llvm::ArrayRef<StringRef>(RotationFields) : llvm::ArrayRef<StringRef>(ShiftFields),
+                               Circular ? llvm::ArrayRef<QualType>(RotationTypes) : llvm::ArrayRef<QualType>(ShiftTypes), Context) ||
+      (!Circular && !valarrayShiftSignBit(S, SM, Node->getDefinition(), Context)) ||
       !valarrayExpressionGraph(S, SM, Method, Context, Child))
     return std::nullopt;
   Child->NestedOperands.insert(Child->NestedOperands.begin(), Child->Call);
@@ -56923,10 +56962,11 @@ std::optional<UtilityValarrayCall> valarraySliceDescriptorAssignment(
 }
 }
 
-const CXXMemberCallExpr *valarrayCircularShiftCall(const CallExpr *Call) {
+const CXXMemberCallExpr *valarrayShiftCall(const CallExpr *Call) {
   const auto *Member = dyn_cast_or_null<CXXMemberCallExpr>(Call);
   const auto *Method = Member ? Member->getMethodDecl() : nullptr;
-  if (!Method || !Method->getIdentifier() || Method->getName() != "cshift" ||
+  if (!Method || !Method->getIdentifier() ||
+      (Method->getName() != "cshift" && Method->getName() != "shift") ||
       Method->getNumParams() != 1 || Member->getNumArgs() != 1 ||
       !Member->getImplicitObjectArgument())
     return nullptr;

@@ -32633,6 +32633,7 @@ class FunctionLowering {
     std::optional<size_t> SliceOperand;
     Expression RotationStart;
     Expression RotationLimit;
+    Expression ShiftOffset;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32686,7 +32687,8 @@ class FunctionLowering {
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
                                size_t Index, SourceLocation L) {
     const auto &Part = Operands[Index];
-    if (!Part.SliceStride.empty() || !Part.RotationStart.empty()) return Part.Count;
+    if (!Part.SliceStride.empty() || !Part.RotationStart.empty() || !Part.ShiftOffset.empty())
+      return Part.Count;
     if (!Part.Call) {
       const auto Pointer = type(A.Context.getPointerType(Part.OwnerElement), L);
       return valarraySize(dereference(Part.Address, L), L, Pointer);
@@ -32733,14 +32735,17 @@ class FunctionLowering {
       Operands.push_back(std::move(Leaf));
       return Operands.size() - 1;
     }
-    if (const auto *Shift = valarrayCircularShiftCall(Node)) {
+    if (const auto *Shift = valarrayShiftCall(Node)) {
       const auto *Child = Proof.nestedOperand(Shift->getImplicitObjectArgument(), A.Context);
       CapturedValarrayOperand Part;
       Part.Call = Node;
       Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
       auto Offset = snapshot(argument(Shift->getArg(0), A.Context.IntTy), L);
       Part.Count = snapshot(valarrayOperandSize(Operands, Part.Left, L), L);
-      captureValarrayRotation(Part, std::move(Offset), L);
+      if (Shift->getMethodDecl()->getName() == "cshift")
+        captureValarrayRotation(Part, std::move(Offset), L);
+      else
+        Part.ShiftOffset = cast(std::move(Offset), "u64", L);
       Operands.push_back(std::move(Part));
       return Operands.size() - 1;
     }
@@ -32805,6 +32810,31 @@ class FunctionLowering {
       jump(Ready, L);
       label(Ready, L);
       return lowerValarrayOperand(Operands, Part.Left, cast(Source, type(A.Context.getPointerDiffType(), L), L), L);
+    }
+    if (!Part.ShiftOffset.empty()) {
+      auto Shifted = snapshot(binary("+", cast(Index, "u64", L), Part.ShiftOffset, "u64", L), L);
+      auto InRange = snapshot(binary("<", Shifted, Part.Count, "bool", L), L);
+      auto Source = temporary("u64", L);
+      assign(Source, quantity(0, "u64", L), L);
+      const auto Select = labelName(), Read = labelName();
+      branch(InRange, Select, Read, L);
+      label(Select, L);
+      assign(Source, Shifted, L);
+      jump(Read, L);
+      label(Read, L);
+      const auto Difference = type(A.Context.getPointerDiffType(), L);
+      // The pinned expression evaluates element zero before masking a padded value.
+      auto Value = snapshot(lowerValarrayOperand(Operands, Part.Left, cast(Source, Difference, L), L), L);
+      const auto Scalar = Value.getString("type")->str();
+      auto Result = temporary(Scalar, L);
+      assign(Result, quantity(0, Scalar, L), L);
+      const auto Keep = labelName(), Ready = labelName();
+      branch(InRange, Keep, Ready, L);
+      label(Keep, L);
+      assign(Result, Value, L);
+      jump(Ready, L);
+      label(Ready, L);
+      return Result;
     }
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
     if (Part.Call->getNumArgs() == 1) {
