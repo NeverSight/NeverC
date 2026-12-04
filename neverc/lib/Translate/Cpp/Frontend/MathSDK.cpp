@@ -53463,6 +53463,10 @@ bool valarrayStorageElement(QualType Element, const ASTContext &Context) {
            Context.hasSameType(Element, Context.UnsignedCharTy)) && Context.getTypeSize(Element) == 8) ||
          ((Context.hasSameType(Element, Context.ShortTy) ||
            Context.hasSameType(Element, Context.UnsignedShortTy)) && Context.getTypeSize(Element) == 16) ||
+         (Context.hasSameType(Element, Context.Char16Ty) &&
+          Context.getTypeSize(Element) == 16 && Context.getTypeAlign(Element) == 16) ||
+         (Context.hasSameType(Element, Context.Char32Ty) &&
+          Context.getTypeSize(Element) == 32 && Context.getTypeAlign(Element) == 32) ||
          valarraySignedWideElement(Element, Context) ||
          (Context.hasSameType(Element, Context.UnsignedLongLongTy) && Context.getTypeSize(Element) == 64) ||
          (Context.hasSameType(Element, Context.BoolTy) && Context.getTypeSize(Context.BoolTy) == 8) ||
