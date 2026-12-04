@@ -32151,9 +32151,7 @@ class FunctionLowering {
     }
     branch(Sign, Negative, Ready, L);
     label(Negative, L);
-    assign(Value, Floating
-        ? valarrayUnaryValue(Value, OO_Minus, L)
-        : binary("-", quantity(0, Scalar, L), Value, Scalar, L), L);
+    assign(Value, valarrayUnaryValue(Value, OO_Minus, L), L);
     jump(Ready, L);
     label(Ready, L);
     return Value;

@@ -53486,6 +53486,12 @@ bool valarrayStorageElement(QualType Element, const ASTContext &Context) {
          (Context.hasSameType(Element, Context.getSizeType()) && Context.getTypeSize(Context.getSizeType()) == 64);
 }
 
+bool valarrayAbsUsesIntPromotion(QualType Element, const ASTContext &Context) {
+  return valarrayStorageElement(Element, Context) &&
+         Context.isPromotableIntegerType(Element) &&
+         Context.hasSameType(Context.getPromotedIntegerType(Element), Context.IntTy);
+}
+
 bool valarrayPinned(const State &S, const SourceManager &SM, const Decl *D) {
   const auto File = D ? S.sdkFile(SM, D->getLocation()) : std::nullopt;
   if (!D || !File || File->Root != "libcxx" || File->Path != "valarray" ||
@@ -54954,14 +54960,15 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   }
   const auto *Body = Invoke ? dyn_cast_or_null<CompoundStmt>(Invoke->getBody()) : nullptr;
   const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
-  const bool BoolAbs = Name == "abs" && Element->isBooleanType() && valarrayStorageElement(Element, Context);
+  const bool IntegralAbs = Name == "abs" && valarrayAbsUsesIntPromotion(Element, Context);
   const bool Promote = Name != "abs" && Element->isIntegerType() && valarrayStorageElement(Element, Context);
-  const auto Scalar = BoolAbs ? Context.IntTy : Promote ? Context.DoubleTy : Element;
+  const auto Scalar = IntegralAbs ? Context.IntTy : Promote ? Context.DoubleTy : Element;
   const auto *Value = Return && Return->getRetValue() ? Return->getRetValue()->IgnoreParens() : nullptr;
-  if (Promote || BoolAbs) {
+  if (Promote || IntegralAbs) {
     const auto *Cast = dyn_cast_or_null<ImplicitCastExpr>(Value);
-    const auto Kind = BoolAbs ? CK_IntegralToBoolean :
-        Element->isBooleanType() ? CK_FloatingToBoolean : CK_FloatingToIntegral;
+    const auto Kind = IntegralAbs
+        ? (Element->isBooleanType() ? CK_IntegralToBoolean : CK_IntegralCast)
+        : (Element->isBooleanType() ? CK_FloatingToBoolean : CK_FloatingToIntegral);
     if (!Cast || Cast->getCastKind() != Kind || !Context.hasSameType(Cast->getType(), Element) ||
         !Context.hasSameType(Cast->getSubExpr()->getType(), Scalar)) return nullptr;
     Value = Cast->getSubExpr();
@@ -54973,9 +54980,9 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
       !Context.hasSameType(Target->getReturnType(), Scalar))
     return nullptr;
   for (unsigned I = 0; I != Arity; ++I) {
-    if (!Context.hasSameType(Target->getParamDecl(I)->getType(), BoolAbs ? Scalar : Element)) return nullptr;
+    if (!Context.hasSameType(Target->getParamDecl(I)->getType(), IntegralAbs ? Scalar : Element)) return nullptr;
     const auto *Argument = Call->getArg(I)->IgnoreParens();
-    if (BoolAbs) {
+    if (IntegralAbs) {
       const auto *Cast = dyn_cast<ImplicitCastExpr>(Argument);
       if (!Cast || Cast->getCastKind() != CK_IntegralCast || Cast->getExprLoc().isMacroID() ||
           !Context.hasSameType(Cast->getType(), Scalar) ||
@@ -55046,7 +55053,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     return std::nullopt;
   const auto ElementType = Binary ? Binary->Element : Nested ? Nested->Element : Storage->ElementType;
   const bool AbsoluteInteger = Context.hasSameType(ElementType, Context.IntTy) ||
-      ElementType->isBooleanType() ||
+      valarrayAbsUsesIntPromotion(ElementType, Context) ||
       valarraySignedLongElement(ElementType, Context);
   if (!ElementType->isRealFloatingType() &&
       (Name == "abs" ? !AbsoluteInteger
