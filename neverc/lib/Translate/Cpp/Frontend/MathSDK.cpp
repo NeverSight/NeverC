@@ -54508,8 +54508,9 @@ std::optional<ValarrayBinaryOperand> valarrayConstSliceExpressionOperand(
     bool SizeOnly);
 
 std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
-    const State &S, const SourceManager &SM, const CXXOperatorCallExpr *Call,
-    const ASTContext &Context, unsigned Depth, bool SizeOnly);
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const UtilityValarraySliceSubscript &Selection, const ASTContext &Context,
+    unsigned Depth, bool SizeOnly);
 
 std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
     const State &S, const SourceManager &SM, const Expr *Expression,
@@ -54595,12 +54596,12 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   const auto *Operator = Input ? dyn_cast<CallExpr>(Input->IgnoreParenImpCasts()) : nullptr;
   if (!Operator || !Operator->isPRValue() || !S.owns(SM, Operator->getExprLoc()))
     return std::nullopt;
+  if (const auto Selection = valarraySliceSubscript(Operator))
+    return valarraySlicedProxyOperand(S, SM, Operator, *Selection, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() == 1)
     return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() != 2) return std::nullopt;
   const auto *Overloaded = dyn_cast<CXXOperatorCallExpr>(Operator);
-  if (Overloaded && Overloaded->getOperator() == OO_Subscript)
-    return valarraySlicedProxyOperand(S, SM, Overloaded, Context, Depth, SizeOnly);
   const auto *Function = Operator->getDirectCallee();
   if (!Function || isa<CXXMethodDecl>(Function) || !valarrayStandardNamespace(Function->getDeclContext()) ||
       Function->getNumParams() != 2 ||
@@ -55887,7 +55888,7 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableGSliceConstructio
 }
 
 struct ValarraySliceOperand {
-  const CXXOperatorCallExpr *Subscript;
+  const CallExpr *Subscript;
   const CXXMethodDecl *Method;
   const Expr *Source;
   const CXXConstructExpr *Slice;
@@ -55896,9 +55897,9 @@ struct ValarraySliceOperand {
 std::optional<ValarraySliceOperand> valarraySliceOperand(
     const State &S, const SourceManager &SM, const Expr *Object, bool IsConst,
     const ASTContext &Context) {
-  const auto *Subscript = Object ? dyn_cast<CXXOperatorCallExpr>(Object->IgnoreParenImpCasts()) : nullptr;
-  if (!Subscript || Subscript->getOperator() != OO_Subscript || !Subscript->isPRValue() ||
-      Subscript->getNumArgs() != 2 || !S.owns(SM, Subscript->getExprLoc()))
+  const auto *Subscript = Object ? dyn_cast<CallExpr>(Object->IgnoreParenImpCasts()) : nullptr;
+  const auto Selection = valarraySliceSubscript(Subscript);
+  if (!Selection || !Subscript->isPRValue() || !S.owns(SM, Subscript->getExprLoc()))
     return std::nullopt;
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Subscript->getDirectCallee());
   if (!Method || Method->isStatic() || Method->isConst() != IsConst || Method->isVolatile() ||
@@ -55910,10 +55911,10 @@ std::optional<ValarraySliceOperand> valarraySliceOperand(
   if (!Info) return std::nullopt;
   auto Owner = Context.getRecordType(Info->Record);
   if (IsConst) Owner = Owner.withConst();
-  const auto *Source = Subscript->getArg(0);
+  const auto *Source = Selection->Receiver;
   if (!Source->isLValue() || !Context.hasSameType(Source->getType(), Owner))
     return std::nullopt;
-  const auto *Slice = dyn_cast<CXXConstructExpr>(Subscript->getArg(1)->IgnoreParenImpCasts());
+  const auto *Slice = Selection->Descriptor;
   if (!approvedUtilitySliceConstruction(S, SM, Slice, Context) ||
       !Context.hasSameUnqualifiedType(Method->getParamDecl(0)->getType(), Slice->getType()) ||
       !valarraySourceGraph(S, SM, Method, Context))
@@ -56015,14 +56016,15 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
 }
 
 std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
-    const State &S, const SourceManager &SM, const CXXOperatorCallExpr *Call,
-    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const UtilityValarraySliceSubscript &Selection, const ASTContext &Context,
+    unsigned Depth, bool SizeOnly) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
       Method->getNumParams() != 1 || !Context.hasSameType(Method->getReturnType(), Call->getType()) ||
       !valarrayFunctionDeclarations(S, SM, Method))
     return std::nullopt;
-  const auto *Input = Call->getArg(0);
+  const auto *Input = Selection.Receiver;
   const auto *Temporary = valarrayObserverTemporary(Input, Context);
   if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
   auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
@@ -56030,7 +56032,7 @@ std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
       !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
       !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
     return std::nullopt;
-  const auto *Slice = dyn_cast<CXXConstructExpr>(Call->getArg(1)->IgnoreParenImpCasts());
+  const auto *Slice = Selection.Descriptor;
   if (!approvedUtilitySliceConstruction(S, SM, Slice, Context) ||
       !Context.hasSameUnqualifiedType(Method->getParamDecl(0)->getType(), Slice->getType()) ||
       (!SizeOnly && !valarraySliceAllocationBound(S, SM, Slice, Child->Element, Context)))
@@ -56871,6 +56873,27 @@ std::optional<UtilityValarrayCall> valarraySliceDescriptorAssignment(
                                 : UtilityValarrayScalarOperation::GSliceDescriptorAssignment;
   return UtilityValarrayCall{Operation, Receiver, Method, Offset};
 }
+}
+
+std::optional<UtilityValarraySliceSubscript> valarraySliceSubscript(const CallExpr *Call) {
+  const Expr *Receiver;
+  const Expr *Index;
+  if (const auto *Syntax = dyn_cast_or_null<CXXOperatorCallExpr>(Call)) {
+    if (Syntax->getOperator() != OO_Subscript || Syntax->getNumArgs() != 2) return std::nullopt;
+    Receiver = Syntax->getArg(0);
+    Index = Syntax->getArg(1);
+  } else if (const auto *Member = dyn_cast_or_null<CXXMemberCallExpr>(Call)) {
+    const auto *Method = Member->getMethodDecl();
+    if (!Method || Method->getOverloadedOperator() != OO_Subscript || Member->getNumArgs() != 1)
+      return std::nullopt;
+    Receiver = Member->getImplicitObjectArgument();
+    Index = Member->getArg(0);
+  } else {
+    return std::nullopt;
+  }
+  const auto *Slice = dyn_cast<CXXConstructExpr>(Index->IgnoreParenImpCasts());
+  if (!Receiver || !Slice) return std::nullopt;
+  return UtilityValarraySliceSubscript{Receiver, Slice};
 }
 
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(

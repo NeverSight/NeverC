@@ -32695,10 +32695,9 @@ class FunctionLowering {
 
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
-    if (const auto *Selection = dyn_cast<CXXOperatorCallExpr>(Node);
-        Selection && Selection->getOperator() == OO_Subscript) {
-      const auto *Owner = Selection->getArg(0);
-      const auto *Slice = llvm::cast<CXXConstructExpr>(Selection->getArg(1)->IgnoreParenImpCasts());
+    if (const auto Selection = valarraySliceSubscript(Node)) {
+      const auto *Owner = Selection->Receiver;
+      const auto *Slice = Selection->Descriptor;
       CapturedValarrayOperand Leaf;
       if (const auto *Child = Proof.nestedOperand(Owner, A.Context)) {
         Leaf.SliceOperand = captureValarrayOperands(Proof, Child, Operands, L);

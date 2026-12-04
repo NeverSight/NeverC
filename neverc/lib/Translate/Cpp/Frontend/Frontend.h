@@ -4207,6 +4207,12 @@ struct UtilityValarrayCall {
 };
 llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
 
+struct UtilityValarraySliceSubscript {
+  const clang::Expr *Receiver;
+  const clang::CXXConstructExpr *Descriptor;
+};
+std::optional<UtilityValarraySliceSubscript> valarraySliceSubscript(const clang::CallExpr *Call);
+
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
   const clang::Expr *SliceInput = nullptr;
