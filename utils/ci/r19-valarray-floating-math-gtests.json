@@ -143,12 +143,25 @@
     "TranslateTest.CoreV2ValarrayFloatingMathRejectsSourceSpelledFunctorRejected",
     "TranslateTest.CoreV2ValarrayFloatingMathRejectsARedeclaredScalarRootRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10310,
   "current_python_registry_tests": 498,
   "registered_source_sha256": "717ac6ddc4c835b518485cf814f135967aa0ca010afc05cfe5b19d6c2d0be520",
   "maintained_original_sha256": "1bff309bb44909897bf6330f6595373ba51678c6fc5d7c8a6c92fe37a93f927b",
   "previous_registered_source_sha256": "2a7ef79329d6d60cd9fc548530de80a04ef68da962f165bf30d421db36653c02",
   "restorer_sha256": "266e56378c4816714989b8beba665cceb7dc613cf7c7a4919b9fb3300215f016",
-  "extractor_sha256": "2853920d1621e6a79ee367897532db4d6270f082c5718c3b6992bd4c59514904"
+  "extractor_sha256": "2853920d1621e6a79ee367897532db4d6270f082c5718c3b6992bd4c59514904",
+  "source_proof_sha256": "dd56688689e2bdcdabf60f473a8834d568e2b657d768554f78941cbda12b015d",
+  "original750_proof_sha256": "d462f4d216ae568030fbc77fb149de6153c311dd781dba6acfa982f5ba59bc63",
+  "native_reference_proofs": {
+    "valarray-floating-math": "95f11f56f4520c2d4a9863c33bde9cb0fef546ceb335eb82a24caf4c3140f612"
+  },
+  "native_reference_sources": {
+    "valarray-sqrt-materializes-float-and-preserves-negative-zero": "ad2c4ba4e091d1e1cb2595e6cc120ea2d375a008d12dece15c88669fb841875f",
+    "valarray-sqrt-of-a-binary-expression-reads-elements-in-order": "db850f0a6e0d5fd6d2fbf02945279245306f6693f17c754676e458114f4c51e5",
+    "valarray-log-reduces-checked-double-results": "2b0c697ca356b65766910ce40e8e9b193ba1e5980e4c6ec51b2af1f8fafe27f8",
+    "valarray-exp-writes-through-an-aliased-owner": "ce3430e1554490819e7eb94b005507a043362195317e82a89fef045150c93bfa",
+    "valarray-tan-observes-a-binary-expression-with-source-effects": "b67f7fe96b8d4a5d7f30c1912892f2528bcac52d136bbb09efcd0b987b2fa369"
+  },
+  "native_reference_authentication_sha256": "badee35961ed109f6bb68e9406378a7cab40618c377830f7ac8a55f9d5120d00"
 }
