@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_math_operands_in_binary_registered = cls.registered
+        cls.valarray_math_operands_in_binary_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_math_operands_in_binary_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_math_operands_in_binary_suffix)
+        cls.valarray_math_operands_in_binary_predecessor = cls.adapter.restore_valarray_math_operands_in_binary_history(
+            cls.registered, cls.valarray_math_operands_in_binary_suffix)
+        cls.registered = cls.valarray_math_operands_in_binary_predecessor
         cls.valarray_nested_unary_math_registered = cls.registered
         cls.valarray_nested_unary_math_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_nested_unary_math_maintained = cls.adapter.restore_original_gtests(
@@ -6212,6 +6219,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_nested_unary_math_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10358)
+
+
+    def test_valarray_math_operands_in_binary_preserves_previous_source(self):
+        self.assertEqual(self.valarray_math_operands_in_binary_maintained + self.valarray_math_operands_in_binary_suffix,
+                         self.valarray_math_operands_in_binary_registered)
+        self.assertEqual(self.adapter.restore_valarray_math_operands_in_binary_history(
+            self.valarray_math_operands_in_binary_registered, self.valarray_math_operands_in_binary_suffix),
+            self.valarray_math_operands_in_binary_predecessor)
+
+    def test_valarray_math_operands_in_binary_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBinaryOperationConsumesTwoCheckedMathOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPowConsumesAnIntegerSquareRootExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAtan2CompoundWriteConsumesMathOnTheRightRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateComparesFloatMathWithACheckedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundWriteConsumesAMathBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMixesThreeImmediateOperatorsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryMathRejectsASourceSpelledUnaryOperandRejected', 'TranslateTest.CoreV2ValarrayBinaryMathRejectsAStoredUnaryOperandRejected']
+        extractor = module('extract_valarray_math_operands_in_binary_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_math_operands_in_binary_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10366)
 
 
 if __name__ == '__main__':

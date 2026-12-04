@@ -5760,6 +5760,26 @@ def restore_valarray_nested_unary_math_history(source, additions):
     return restored
 
 
+R19_VALARRAY_MATH_OPERANDS_IN_BINARY_REGISTERED_SHA256 = '594244757900d93cd4ec199b83713fef8b83a21c4675339ce4004ea348de5c9c'
+R19_VALARRAY_MATH_OPERANDS_IN_BINARY_MAINTAINED_SHA256 = '58a3dc7c79a290cc018929bc7fd1a7008105720d658ca68072919ea82070dce5'
+
+
+def restore_valarray_math_operands_in_binary_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8404
+    assert sha(source[start:stop]) == '5761bffe872fa4acf4b2e7146a8127281c5576bf2228560d3da2b8ef182180d2'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '09f4c6a3f75a8a81222b8653d68459c021ad5e6ec600aa100906b3c4f3f1b8fd'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5802,6 +5822,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_NESTED_UNARY_MATH_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_NESTED_UNARY_MATH_REGISTERED_SHA256:

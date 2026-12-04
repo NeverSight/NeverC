@@ -54435,6 +54435,22 @@ struct ValarrayBinaryOperand {
   std::vector<const FunctionDecl *> Scalars;
 };
 
+struct ValarrayMathOperand {
+  const FunctionDecl *Function;
+  const Expr *Input;
+  const ClassTemplateSpecializationDecl *Proxy;
+  QualType Element;
+  std::optional<ValarrayBinaryOperand> Binary;
+  std::vector<const FunctionDecl *> Scalars;
+  std::vector<StringRef> Operations;
+  const CallExpr *Call;
+  std::vector<const CallExpr *> NestedMathCalls;
+};
+
+std::optional<ValarrayMathOperand> valarrayMathOperand(
+    const State &S, const SourceManager &SM, const Expr *Object, const ASTContext &Context,
+    unsigned Depth = 0, bool SizeOnly = false);
+
 std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
     unsigned Depth = 0) {
@@ -54508,13 +54524,26 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     } else {
       const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Value->IgnoreParens());
       if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
-      const auto Child = valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1);
-      if (!Child || !Child->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
-      OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Child->Proxy);
-      ElementTypes[I] = Child->Element;
-      Nested.push_back(Child->Call);
-      Nested.insert(Nested.end(), Child->NestedOperands.begin(), Child->NestedOperands.end());
-      Scalars.insert(Scalars.end(), Child->Scalars.begin(), Child->Scalars.end());
+      const auto *Expression = Temporary->getSubExpr();
+      const auto Child = valarrayBinaryOperand(S, SM, Expression, Context, Depth + 1);
+      const auto Math = Child ? std::nullopt : valarrayMathOperand(S, SM, Expression, Context, Depth + 1);
+      const auto *Wrapper = Child ? Child->Proxy : Math ? Math->Proxy : nullptr;
+      if (!Wrapper || !Wrapper->getDefinition()->isTriviallyCopyable()) return std::nullopt;
+      OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Wrapper);
+      ElementTypes[I] = Child ? Child->Element : Math->Element;
+      auto AppendBinary = [&](const ValarrayBinaryOperand &Operand) {
+        Nested.push_back(Operand.Call);
+        Nested.insert(Nested.end(), Operand.NestedOperands.begin(), Operand.NestedOperands.end());
+        Scalars.insert(Scalars.end(), Operand.Scalars.begin(), Operand.Scalars.end());
+      };
+      if (Child) {
+        AppendBinary(*Child);
+      } else {
+        Nested.push_back(Math->Call);
+        Nested.insert(Nested.end(), Math->NestedMathCalls.begin(), Math->NestedMathCalls.end());
+        Scalars.insert(Scalars.end(), Math->Scalars.begin(), Math->Scalars.end());
+        if (Math->Binary) AppendBinary(*Math->Binary);
+      }
     }
     if (!Context.hasSameType(Value->getType(), OperandTypes[I].withConst()) ||
         !Context.hasSameType(Function->getParamDecl(I)->getType(),
@@ -54854,19 +54883,9 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   return Target->getCanonicalDecl();
 }
 
-struct ValarrayMathOperand {
-  const FunctionDecl *Function;
-  const Expr *Input;
-  const ClassTemplateSpecializationDecl *Proxy;
-  QualType Element;
-  std::optional<ValarrayBinaryOperand> Binary;
-  std::vector<const FunctionDecl *> Scalars;
-  std::vector<StringRef> Operations;
-};
-
 std::optional<ValarrayMathOperand> valarrayMathOperand(
     const State &S, const SourceManager &SM, const Expr *Object,
-    const ASTContext &Context, unsigned Depth = 0, bool SizeOnly = false) {
+    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
   if (Depth == 64) return std::nullopt;
   const auto *Application = dyn_cast<CallExpr>(Object->IgnoreParenImpCasts());
   const auto *Function = Application && !isa<CXXOperatorCallExpr>(Application) &&
@@ -54887,7 +54906,8 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
   const auto Storage = approvedUtilityValarrayStorage(S, SM, Input->getType()->getAsCXXRecordDecl(), Context);
   const bool Immediate = fullExpressionTemporary(Temporary, Context);
-  auto Binary = Immediate ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context) : std::nullopt;
+  auto Binary = Immediate ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1)
+                          : std::nullopt;
   auto Nested = Immediate && !Binary && !Storage
       ? valarrayMathOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly) : std::nullopt;
   const auto *Child = Binary ? Binary->Proxy : Nested ? Nested->Proxy : nullptr;
@@ -54937,11 +54957,14 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const Expr *Base = Input;
   std::vector<const FunctionDecl *> Scalars;
   std::vector<StringRef> Operations;
+  std::vector<const CallExpr *> NestedMathCalls;
   if (Nested) {
     Base = Nested->Input;
     Binary = std::move(Nested->Binary);
     Scalars = std::move(Nested->Scalars);
     Operations = std::move(Nested->Operations);
+    NestedMathCalls = std::move(Nested->NestedMathCalls);
+    NestedMathCalls.push_back(Nested->Call);
   }
   if (Scalar) Scalars.push_back(Scalar);
   Operations.push_back(Name);
@@ -54949,7 +54972,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     return std::nullopt;
   const auto *BaseFactory = Nested ? Nested->Function : Function;
   return ValarrayMathOperand{BaseFactory, Base, Proxy, ElementType, std::move(Binary),
-                             std::move(Scalars), std::move(Operations)};
+                             std::move(Scalars), std::move(Operations), Application, std::move(NestedMathCalls)};
 }
 
 bool valarrayWriteExpressionGraph(const State &S, const SourceManager &SM,
