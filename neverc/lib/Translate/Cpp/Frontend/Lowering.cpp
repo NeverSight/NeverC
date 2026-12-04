@@ -32660,7 +32660,11 @@ class FunctionLowering {
     if (Name != "pow" && Name != "atan2")
       reject(L, "valarray binary math", "A checked pow or atan2 expression is required.");
     const auto Scalar = First.getString("type")->str();
-    return binary(Name, std::move(First), std::move(Second), Scalar, L);
+    if (Scalar == "float" || Scalar == "double")
+      return binary(Name, std::move(First), std::move(Second), Scalar, L);
+    auto Left = cast(std::move(First), "double", L);
+    auto Right = cast(std::move(Second), "double", L);
+    return cast(binary(Name, std::move(Left), std::move(Right), "double", L), Scalar, L);
   }
 
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
