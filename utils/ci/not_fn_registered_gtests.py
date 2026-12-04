@@ -5368,6 +5368,26 @@ def restore_valarray_selection_const_slice_rhs_history(source, additions):
     return restored
 
 
+R19_VALARRAY_SELECTION_CONST_INDEXED_RHS_REGISTERED_SHA256 = 'a43d479aaef0a6d447919ff9ab6fd68199b8964841296691c0e81d220969adb0'
+R19_VALARRAY_SELECTION_CONST_INDEXED_RHS_MAINTAINED_SHA256 = '6b4aa4bacb99271efa59fa1d5196d2c80abf0b6fc361e867d15388eba46956ec'
+
+
+def restore_valarray_selection_const_indexed_rhs_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SELECTION_CONST_INDEXED_RHS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 11537
+    assert sha(source[start:stop]) == 'ac3866c2332bf439ba2190b98f7def75fc935f205304dbe423b7335c8310e30b'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd8054904f302c90ec853fa1f58a179ab1c8617e8aac538a6f96c90d07037aeb9'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5410,6 +5430,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_SELECTION_CONST_INDEXED_RHS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SELECTION_CONST_INDEXED_RHS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SELECTION_CONST_INDEXED_RHS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_SELECTION_CONST_SLICE_RHS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_SELECTION_CONST_SLICE_RHS_REGISTERED_SHA256:

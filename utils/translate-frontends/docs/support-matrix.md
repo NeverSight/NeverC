@@ -1446,3 +1446,7 @@ The cumulative and original regressions passed 14,316 and 750 source requests ac
 ## R19 Const slice writes through valarray selections
 
 The cumulative and original regressions passed 14,358 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,497 tests with 1,766 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Const indexed writes through valarray selections
+
+The cumulative and original regressions passed 14,412 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,506 tests with 1,773 generated C23 programs matching native C++ at each of O0 and O2.

@@ -18985,3 +18985,7 @@ Checked selection proxies accept immediate unary expressions. Owning valarrays s
 ## Const slice writes through valarray selections
 
 Mutable slice, generalized slice, mask and indirect selections accept immediate const slice expressions. The lowering preserves the selected element type and each form of argument evaluation.
+
+## Const indexed writes through valarray selections
+
+Mutable slice, generalized slice, mask and indirect selections accept immediate const indexed expressions. The lowering preserves the copied mask or index table and C++ operand evaluation order.

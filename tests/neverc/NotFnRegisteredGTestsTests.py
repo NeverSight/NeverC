@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_selection_const_indexed_rhs_registered = cls.registered
+        cls.valarray_selection_const_indexed_rhs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_selection_const_indexed_rhs_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_selection_const_indexed_rhs_suffix)
+        cls.valarray_selection_const_indexed_rhs_predecessor = cls.adapter.restore_valarray_selection_const_indexed_rhs_history(
+            cls.registered, cls.valarray_selection_const_indexed_rhs_suffix)
+        cls.registered = cls.valarray_selection_const_indexed_rhs_predecessor
         cls.valarray_selection_const_slice_rhs_registered = cls.registered
         cls.valarray_selection_const_slice_rhs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_selection_const_slice_rhs_maintained = cls.adapter.restore_original_gtests(
@@ -6016,6 +6023,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_selection_const_slice_rhs_maintained, selected)
         self.assertEqual(report['selected_count'], 7)
         self.assertEqual(report['original_test_names'], 10285)
+
+
+    def test_valarray_selection_const_indexed_rhs_preserves_previous_source(self):
+        self.assertEqual(self.valarray_selection_const_indexed_rhs_maintained + self.valarray_selection_const_indexed_rhs_suffix,
+                         self.valarray_selection_const_indexed_rhs_registered)
+        self.assertEqual(self.adapter.restore_valarray_selection_const_indexed_rhs_history(
+            self.valarray_selection_const_indexed_rhs_registered, self.valarray_selection_const_indexed_rhs_suffix),
+            self.valarray_selection_const_indexed_rhs_predecessor)
+
+    def test_valarray_selection_const_indexed_rhs_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySliceAssignsAConstMaskExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskAssignsAConstIndirectExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayGsliceCompoundsAConstTemporaryIndirectExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndirectAssignsAConstNamedGsliceExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskCompoundsAConstTemporaryGsliceExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstIndexExpressionCopiesTheSelectorInCppOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptyConstGsliceRetainsProxyOperandEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySelectionRejectsASavedConstIndexExpressionRejected', 'TranslateTest.CoreV2ValarraySelectionRejectsSourceSpelledConstIndexStorageRejected']
+        extractor = module('extract_valarray_selection_const_indexed_rhs_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_selection_const_indexed_rhs_maintained, selected)
+        self.assertEqual(report['selected_count'], 9)
+        self.assertEqual(report['original_test_names'], 10294)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

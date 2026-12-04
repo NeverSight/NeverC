@@ -28861,6 +28861,13 @@ public:
                !traverseValarrayGSliceArguments(Proof)) {
       return false;
     }
+    if (Proof.IndexedSource)
+      return traverseValarrayIndexedInput(*Proof.IndexedSource, Call->getExprLoc());
+    if (Proof.GSliceSource) {
+      const auto &Source = *Proof.GSliceSource;
+      return TraverseStmt(const_cast<Expr *>(Source.Owner)) &&
+             traverseValarrayGSliceArguments(Source.Construction, Source.Stored);
+    }
     if (Proof.SliceSource)
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
              traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
