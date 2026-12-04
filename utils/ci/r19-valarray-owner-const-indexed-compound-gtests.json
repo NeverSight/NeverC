@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-owner-compounds-a-const-floating-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundsAConstFloatingMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "038879a6d790333c66b6b42f3ba700a0b9b9568ca16639368e196cdaa403b4c1",
+      "original_case_source_sha256": "038879a6d790333c66b6b42f3ba700a0b9b9568ca16639368e196cdaa403b4c1",
+      "gtest_body_sha256": "c265b8aeba860c45c34ae03d9964344b300c30534eca8109f31f355539224769"
+    },
+    {
+      "name": "valarray-owner-compound-reads-a-live-aliased-indirect-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundReadsALiveAliasedIndirectSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9e5fa7b9769e5733cc2e6dfda4d860ec0b7b046bbc7f4913582064102583fe2d",
+      "original_case_source_sha256": "9e5fa7b9769e5733cc2e6dfda4d860ec0b7b046bbc7f4913582064102583fe2d",
+      "gtest_body_sha256": "ece01b1ff9a9f36a50089df981cc77334fdafe4ede7d641156f7d8dcd080e856"
+    },
+    {
+      "name": "valarray-owner-compounds-a-const-wide-named-gslice",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundsAConstWideNamedGsliceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7a8ed0db6d5cc59efa2031cc613a30e451015f830534c7ae9f8c651d873a8efc",
+      "original_case_source_sha256": "7a8ed0db6d5cc59efa2031cc613a30e451015f830534c7ae9f8c651d873a8efc",
+      "gtest_body_sha256": "b6503cc5de372fc2171c56a24e5077462dc9be660b6721fd61491ad7f7e13248"
+    },
+    {
+      "name": "valarray-owner-compounds-a-const-temporary-gslice-in-table-order",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundsAConstTemporaryGsliceInTableOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b29f69195926b453ac9e6227bfd7c52d6b079e19a4825b445287edacd5ed658c",
+      "original_case_source_sha256": "b29f69195926b453ac9e6227bfd7c52d6b079e19a4825b445287edacd5ed658c",
+      "gtest_body_sha256": "ccbd2bb04da39ce3732651261864de0979c2cd113495624bac23e97643165509"
+    },
+    {
+      "name": "valarray-owner-const-index-compound-keeps-cpp-operand-evaluation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerConstIndexCompoundKeepsCppOperandEvaluationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9fc32132d42a30c31e443ef8d0145ebbaaec9a22f9dc411efde03690276a974e",
+      "original_case_source_sha256": "9fc32132d42a30c31e443ef8d0145ebbaaec9a22f9dc411efde03690276a974e",
+      "gtest_body_sha256": "ea2e0203e0155f0cb0563b11c59ef472ce7c35ac4c4b2495499ec9c82ac25afc"
+    },
+    {
+      "name": "valarray-empty-owner-compound-evaluates-the-const-default-gslice",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayEmptyOwnerCompoundEvaluatesTheConstDefaultGsliceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1a8dddc8b43946cfdf1f895f6515c9b1735f0e53d624500c02378f9d97cc05c2",
+      "original_case_source_sha256": "1a8dddc8b43946cfdf1f895f6515c9b1735f0e53d624500c02378f9d97cc05c2",
+      "gtest_body_sha256": "edb809d2f1ea02cdadab7286bb21b9f58589b30315d542192fb17a148ebf960c"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-owner-compound-rejects-a-saved-const-index-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsASavedConstIndexExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "ab435797bce43f7c7dab4cb311340ddb793e3f0c75fcb7e00038a84bdfce11cb",
+      "original_case_source_sha256": "ab435797bce43f7c7dab4cb311340ddb793e3f0c75fcb7e00038a84bdfce11cb",
+      "gtest_body_sha256": "fd2c79d110bed105084c0e4aa7904483d680a5310ec18adce1af3e2ff012d61e"
+    },
+    {
+      "name": "valarray-owner-compound-rejects-source-spelled-const-index-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsSourceSpelledConstIndexStorageRejected",
+      "expected": "reject",
+      "source_sha256": "e264714817ceda620b3c2b1023e586acf88b45e6d0a98a3da3bf23394bea98ea",
+      "original_case_source_sha256": "e264714817ceda620b3c2b1023e586acf88b45e6d0a98a3da3bf23394bea98ea",
+      "gtest_body_sha256": "ab28e7216305f46aa1e81dc96c8d73fa3539bd1274caa331a81a666a52f0276b"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-owner-compounds-a-const-floating-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> source{0.25, 8.0, 1.5, 16.0};\n  const std::valarray<bool> from{true, false, true, false};\n  std::valarray<double> target{1.0, 2.0};\n  const auto* first = &target[0];\n  auto& result = (target += source[from]);\n  return &result != &target || &target[0] != first || target.size() != 2 ||\n         target[0] != 1.25 || target[1] != 3.5;\n}\n",
+      "source_sha256": "038879a6d790333c66b6b42f3ba700a0b9b9568ca16639368e196cdaa403b4c1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compound-reads-a-live-aliased-indirect-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> values{2, 3, 5};\n  const auto& source = values;\n  const std::valarray<std::size_t> from{0, 0, 1};\n  values += source[from];\n  return values[0] != 4 || values[1] != 7 || values[2] != 12;\n}\n",
+      "source_sha256": "9e5fa7b9769e5733cc2e6dfda4d860ec0b7b046bbc7f4913582064102583fe2d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compounds-a-const-wide-named-gslice",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::size_t high = std::size_t{1} << 42;\n  const std::valarray<std::size_t> source{9, high, 13, high + 3};\n  const std::gslice from{1, std::valarray<std::size_t>{2}, std::valarray<std::size_t>{2}};\n  std::valarray<std::size_t> target{high + 1, 7};\n  auto* first = &target[0];\n  auto& result = target.operator^=(source[from]);\n  return &result != &target || &result[0] != first || target.size() != 2 ||\n         target[0] != 1 || target[1] != high + 4;\n}\n",
+      "source_sha256": "7a8ed0db6d5cc59efa2031cc613a30e451015f830534c7ae9f8c651d873a8efc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compounds-a-const-temporary-gslice-in-table-order",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> source{0.25, 1.5, 2.5, 4.25, 8.0};\n  std::valarray<double> target{8.0, 6.0, 7.0, 10.0};\n  target -= source[std::gslice{0, std::valarray<std::size_t>{2, 2}, std::valarray<std::size_t>{3, 1}}];\n  return target[0] != 7.75 || target[1] != 4.5 || target[2] != 2.75 || target[3] != 2.0;\n}\n",
+      "source_sha256": "b29f69195926b453ac9e6227bfd7c52d6b079e19a4825b445287edacd5ed658c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-const-index-compound-keeps-cpp-operand-evaluation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint trace;\nusing Owner = std::valarray<int>;\nusing Indices = std::valarray<std::size_t>;\nOwner& destination(Owner& value, Indices& from) {\n  trace = 10 * trace + 1;\n  from[0] = 2;\n  return value;\n}\nconst Owner& input(const Owner& value) { trace = 10 * trace + 2; return value; }\nint main() {\n  const Owner source{11, 13, 17};\n  Owner target{2, 3};\n  Indices from{0, 1};\n  destination(target, from) += input(source)[from];\n  if (trace != 21 || target[0] != 13 || target[1] != 16) return 1;\n  trace = 0;\n  from[0] = 0;\n  destination(target, from).operator-=(input(source)[from]);\n  return trace != 12 || target[0] != -4 || target[1] != 3;\n}\n",
+      "source_sha256": "9fc32132d42a30c31e443ef8d0145ebbaaec9a22f9dc411efde03690276a974e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-empty-owner-compound-evaluates-the-const-default-gslice",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint calls;\nconst std::valarray<int>& input(const std::valarray<int>& value) { ++calls; return value; }\nint main() {\n  std::valarray<int> target;\n  const std::valarray<int> source{11, 13};\n  auto& result = (target += input(source)[std::gslice{}]);\n  return &result != &target || target.size() != 0 || calls != 1;\n}\n",
+      "source_sha256": "1a8dddc8b43946cfdf1f895f6515c9b1735f0e53d624500c02378f9d97cc05c2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compound-rejects-a-saved-const-index-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{13, 17};\n  const std::valarray<std::size_t> from{1, 0};\n  const auto saved = source[from];\n  std::valarray<int> target{2, 3};\n  target += saved;\n  return target[1] != 16;\n}\n",
+      "source_sha256": "ab435797bce43f7c7dab4cb311340ddb793e3f0c75fcb7e00038a84bdfce11cb",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-owner-compound-rejects-source-spelled-const-index-storage",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __1d_ __1d_\n#include <valarray>\n#undef __1d_\nint main() {\n  const std::valarray<int> source{13, 17};\n  const std::valarray<std::size_t> from{1, 0};\n  std::valarray<int> target{2, 3};\n  target += source[from];\n  return target[1] != 16;\n}\n",
+      "source_sha256": "e264714817ceda620b3c2b1023e586acf88b45e6d0a98a3da3bf23394bea98ea",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayOwnerCompoundsAConstFloatingMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundReadsALiveAliasedIndirectSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundsAConstWideNamedGsliceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundsAConstTemporaryGsliceInTableOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerConstIndexCompoundKeepsCppOperandEvaluationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayEmptyOwnerCompoundEvaluatesTheConstDefaultGsliceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsASavedConstIndexExpressionRejected",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundRejectsSourceSpelledConstIndexStorageRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10302,
+  "current_python_registry_tests": 496,
+  "registered_source_sha256": "2a7ef79329d6d60cd9fc548530de80a04ef68da962f165bf30d421db36653c02",
+  "maintained_original_sha256": "2ba158320b9b8272e783894c05a5b7c575cc5f25170deb98606e647aba343705",
+  "previous_registered_source_sha256": "a43d479aaef0a6d447919ff9ab6fd68199b8964841296691c0e81d220969adb0",
+  "restorer_sha256": "61eeccaab91708ec095e25f990ee69621f667ec9d1e0ebeb8f107c248bcb946b",
+  "extractor_sha256": "261860fe7f62fc441216e4884d421cdbcfaa9c90ac4f5551d2c639f5045b32f4",
+  "source_proof_sha256": "dd469939d76d630c335b58107053cdd7a21bd67a6a6e7e658b91e053feaeda31",
+  "original750_proof_sha256": "a8231e05ec4dfd6a253a819ee9cff29ab0ebd7fe0577947a6f900fe2b51b8685",
+  "native_reference_proofs": {
+    "valarray-owner-const-indexed-compound": "203ff8462c0c3a85408e02e61b34eda9b9b4434c9900e149ab7cabcceb4c017a"
+  },
+  "native_reference_sources": {
+    "valarray-owner-compounds-a-const-floating-mask": "038879a6d790333c66b6b42f3ba700a0b9b9568ca16639368e196cdaa403b4c1",
+    "valarray-owner-compound-reads-a-live-aliased-indirect-selection": "9e5fa7b9769e5733cc2e6dfda4d860ec0b7b046bbc7f4913582064102583fe2d",
+    "valarray-owner-compounds-a-const-wide-named-gslice": "7a8ed0db6d5cc59efa2031cc613a30e451015f830534c7ae9f8c651d873a8efc",
+    "valarray-owner-compounds-a-const-temporary-gslice-in-table-order": "b29f69195926b453ac9e6227bfd7c52d6b079e19a4825b445287edacd5ed658c",
+    "valarray-owner-const-index-compound-keeps-cpp-operand-evaluation": "9fc32132d42a30c31e443ef8d0145ebbaaec9a22f9dc411efde03690276a974e",
+    "valarray-empty-owner-compound-evaluates-the-const-default-gslice": "1a8dddc8b43946cfdf1f895f6515c9b1735f0e53d624500c02378f9d97cc05c2"
+  },
+  "native_reference_authentication_sha256": "2d377bdac57ecd86f8f6a8d9d777a1186789f27d8cbf5d5825c8f65357d80891"
+}

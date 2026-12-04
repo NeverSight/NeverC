@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_owner_const_indexed_compound_registered = cls.registered
+        cls.valarray_owner_const_indexed_compound_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_owner_const_indexed_compound_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_owner_const_indexed_compound_suffix)
+        cls.valarray_owner_const_indexed_compound_predecessor = cls.adapter.restore_valarray_owner_const_indexed_compound_history(
+            cls.registered, cls.valarray_owner_const_indexed_compound_suffix)
+        cls.registered = cls.valarray_owner_const_indexed_compound_predecessor
         cls.valarray_selection_const_indexed_rhs_registered = cls.registered
         cls.valarray_selection_const_indexed_rhs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_selection_const_indexed_rhs_maintained = cls.adapter.restore_original_gtests(
@@ -6038,6 +6045,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_selection_const_indexed_rhs_maintained, selected)
         self.assertEqual(report['selected_count'], 9)
         self.assertEqual(report['original_test_names'], 10294)
+
+
+    def test_valarray_owner_const_indexed_compound_preserves_previous_source(self):
+        self.assertEqual(self.valarray_owner_const_indexed_compound_maintained + self.valarray_owner_const_indexed_compound_suffix,
+                         self.valarray_owner_const_indexed_compound_registered)
+        self.assertEqual(self.adapter.restore_valarray_owner_const_indexed_compound_history(
+            self.valarray_owner_const_indexed_compound_registered, self.valarray_owner_const_indexed_compound_suffix),
+            self.valarray_owner_const_indexed_compound_predecessor)
+
+    def test_valarray_owner_const_indexed_compound_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayOwnerCompoundsAConstFloatingMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerCompoundReadsALiveAliasedIndirectSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerCompoundsAConstWideNamedGsliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerCompoundsAConstTemporaryGsliceInTableOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerConstIndexCompoundKeepsCppOperandEvaluationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptyOwnerCompoundEvaluatesTheConstDefaultGsliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayOwnerCompoundRejectsASavedConstIndexExpressionRejected', 'TranslateTest.CoreV2ValarrayOwnerCompoundRejectsSourceSpelledConstIndexStorageRejected']
+        extractor = module('extract_valarray_owner_const_indexed_compound_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_owner_const_indexed_compound_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10302)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
