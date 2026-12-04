@@ -18997,3 +18997,7 @@ Owning valarrays support compound assignment from immediate const mask, indirect
 ## Floating valarray math
 
 Immediate float and double valarray expressions support `std::sqrt`, `std::log`, `std::exp`, and `std::tan`. The checked scalar overloads preserve element type and use the existing strict C23 math path.
+
+## Valarray unary expression writes
+
+Owning valarrays accept immediate unary expressions in compound assignments. Selection writes accept checked unary math while preserving source lifetimes and operand order.

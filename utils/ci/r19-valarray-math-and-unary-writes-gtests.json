@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-owner-compound-applies-built-in-unary-minus",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundAppliesBuiltInUnaryMinusRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8ef692cd2974850c5d6a3037012be36bbc2b213a1f745847e2e6e7b3799bf522",
+      "original_case_source_sha256": "8ef692cd2974850c5d6a3037012be36bbc2b213a1f745847e2e6e7b3799bf522",
+      "gtest_body_sha256": "d0791e18b7fb15144e6966c2c8d4212dc317802809b8b029bd0ee80689cc969a"
+    },
+    {
+      "name": "valarray-owner-compound-applies-promoted-unary-truth-values",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundAppliesPromotedUnaryTruthValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fd248a68d9a73232eb122aba919a8df8e4f96d3e047068d286550ebdd3a35250",
+      "original_case_source_sha256": "fd248a68d9a73232eb122aba919a8df8e4f96d3e047068d286550ebdd3a35250",
+      "gtest_body_sha256": "7a8d91c31c6e91b8982ee2e56f9be49764bb2e2c26aa7a302357af3066a56084"
+    },
+    {
+      "name": "valarray-owner-compound-uses-the-checked-sqrt-and-keeps-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundUsesTheCheckedSqrtAndKeepsStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6d332a09308908d8dadb6044767ebd748db75ff679f7671bb469f15d468c5e6f",
+      "original_case_source_sha256": "6d332a09308908d8dadb6044767ebd748db75ff679f7671bb469f15d468c5e6f",
+      "gtest_body_sha256": "dd2f9738c18db723e2b124ab35715c134b63714a9adbebf3653ae2cb368413d0"
+    },
+    {
+      "name": "valarray-owner-compound-applies-magnitude-to-an-immediate-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayOwnerCompoundAppliesMagnitudeToAnImmediateBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f23932ac95ed67bb44ac7ed2df52fafdd12afa853d341ccd6457fdc175f718a0",
+      "original_case_source_sha256": "f23932ac95ed67bb44ac7ed2df52fafdd12afa853d341ccd6457fdc175f718a0",
+      "gtest_body_sha256": "1c7c3ec987ce3f77214236f36e257483d005f40e1a8dcadd33f4b248bbffd9dd"
+    },
+    {
+      "name": "valarray-selection-writes-math-from-a-full-expression-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySelectionWritesMathFromAFullExpressionOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5a6724d85f20148f8e9772f39d8f566c245069ddaad75d998eff9f7c9bfa3991",
+      "original_case_source_sha256": "5a6724d85f20148f8e9772f39d8f566c245069ddaad75d998eff9f7c9bfa3991",
+      "gtest_body_sha256": "a2102013ea3d306acde0f471756c8265bdd077072eaf4ac6a63a623d0e068c6f"
+    },
+    {
+      "name": "valarray-mask-compounds-checked-math-of-an-immediate-binary-source",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskCompoundsCheckedMathOfAnImmediateBinarySourceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "aa8f0cd703d07dcf1ff8415f04f6571a067c52c5a942df74a378392b02d60de0",
+      "original_case_source_sha256": "aa8f0cd703d07dcf1ff8415f04f6571a067c52c5a942df74a378392b02d60de0",
+      "gtest_body_sha256": "3e877f58ffea9c4105929c99260f86831dbed2ef28cd9ea22d997b3fdc05f093"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-math-write-rejects-a-stored-right-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathWriteRejectsAStoredRightExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "4b78968ceeb5d47ca5c7898c364e70d4f42bfee07bdda4e0ae7503b443c59e03",
+      "original_case_source_sha256": "4b78968ceeb5d47ca5c7898c364e70d4f42bfee07bdda4e0ae7503b443c59e03",
+      "gtest_body_sha256": "937f749de0ee1182bf146378d83e0a89edda46a57bd2473601aa5daab5b6f32c"
+    },
+    {
+      "name": "valarray-math-compound-rejects-a-source-redeclared-scalar",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathCompoundRejectsASourceRedeclaredScalarRejected",
+      "expected": "reject",
+      "source_sha256": "17dae70590fa3bd6c77c86adaeb8568e86f97d5b0f998ca12e224565ef08fae4",
+      "original_case_source_sha256": "17dae70590fa3bd6c77c86adaeb8568e86f97d5b0f998ca12e224565ef08fae4",
+      "gtest_body_sha256": "13418ebb4a9acdf3582e5cfb7ee207dd101243713d28df02f9708c7bcf2a63d2"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-owner-compound-applies-built-in-unary-minus",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<int> target{3, 8, 10};\n  const std::valarray<int> input{1, -3, 5};\n  auto* first = &target[0];\n  auto& same = (target += -input);\n  return &same != &target || &target[0] != first || target.size() != 3 ||\n         target[0] != 2 || target[1] != 11 || target[2] != 5;\n}\n",
+      "source_sha256": "8ef692cd2974850c5d6a3037012be36bbc2b213a1f745847e2e6e7b3799bf522",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compound-applies-promoted-unary-truth-values",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<bool> target{true, true, false};\n  const std::valarray<double> input{0.0, -0.5, -0.0};\n  target.operator^=(!input);\n  return target[0] || !target[1] || !target[2];\n}\n",
+      "source_sha256": "fd248a68d9a73232eb122aba919a8df8e4f96d3e047068d286550ebdd3a35250",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compound-uses-the-checked-sqrt-and-keeps-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<float> target{4.0f, 9.0f, 16.0f};\n  const auto& input = target;\n  auto* first = &target[0];\n  target -= std::sqrt(input);\n  return &target[0] != first || target[0] != 2.0f || target[1] != 6.0f || target[2] != 12.0f;\n}\n",
+      "source_sha256": "6d332a09308908d8dadb6044767ebd748db75ff679f7671bb469f15d468c5e6f",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-owner-compound-applies-magnitude-to-an-immediate-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{3, 9, -1}, right{5, 10, -3};\n  std::valarray<int> target{6, 7, 11};\n  target *= std::abs(left - right);\n  return target[0] != 12 || target[1] != 7 || target[2] != 22;\n}\n",
+      "source_sha256": "f23932ac95ed67bb44ac7ed2df52fafdd12afa853d341ccd6457fdc175f718a0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-selection-writes-math-from-a-full-expression-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint order;\nusing Owner = std::valarray<double>;\nOwner& destination(Owner& value) { order = 10 * order + 1; return value; }\nOwner input() { order = 10 * order + 2; return Owner{9.0, 16.0}; }\nint main() {\n  Owner target{1.0, 2.0, 7.0};\n  destination(target)[std::slice{0, 2, 2}] = std::sqrt(input());\n  if (order != 21 || target[0] != 3.0 || target[1] != 2.0 || target[2] != 4.0) return 1;\n  order = 0;\n  destination(target)[std::slice{0, 2, 2}].operator+=(std::sqrt(input()));\n  return order != 12 || target[0] != 6.0 || target[1] != 2.0 || target[2] != 8.0;\n}\n",
+      "source_sha256": "5a6724d85f20148f8e9772f39d8f566c245069ddaad75d998eff9f7c9bfa3991",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-compounds-checked-math-of-an-immediate-binary-source",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> left{3.0f, 10.0f}, right{1.0f, 6.0f};\n  const std::valarray<bool> where{true, false, true};\n  std::valarray<float> target{0.25f, 8.0f, 1.5f};\n  target[where] += std::sqrt(left + right);\n  return target[0] != 2.25f || target[1] != 8.0f || target[2] != 5.5f;\n}\n",
+      "source_sha256": "aa8f0cd703d07dcf1ff8415f04f6571a067c52c5a942df74a378392b02d60de0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-write-rejects-a-stored-right-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{9.0};\n  const auto saved = std::sqrt(input);\n  std::valarray<double> target{1.0};\n  target[std::slice{0, 1, 1}] += saved;\n  return target[0] != 4.0;\n}\n",
+      "source_sha256": "4b78968ceeb5d47ca5c7898c364e70d4f42bfee07bdda4e0ae7503b443c59e03",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-math-compound-rejects-a-source-redeclared-scalar",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nextern \"C\" double sqrt(double);\nint main() {\n  const std::valarray<double> input{9.0};\n  std::valarray<double> target{1.0};\n  target += std::sqrt(input);\n  return target[0] != 4.0;\n}\n",
+      "source_sha256": "17dae70590fa3bd6c77c86adaeb8568e86f97d5b0f998ca12e224565ef08fae4",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayOwnerCompoundAppliesBuiltInUnaryMinusRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundAppliesPromotedUnaryTruthValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundUsesTheCheckedSqrtAndKeepsStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayOwnerCompoundAppliesMagnitudeToAnImmediateBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySelectionWritesMathFromAFullExpressionOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskCompoundsCheckedMathOfAnImmediateBinarySourceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathWriteRejectsAStoredRightExpressionRejected",
+    "TranslateTest.CoreV2ValarrayMathCompoundRejectsASourceRedeclaredScalarRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10318,
+  "current_python_registry_tests": 500,
+  "registered_source_sha256": "3e73564274b59832a0341a8c85635af0b0006ef07c16c21de0725110512c8ad1",
+  "maintained_original_sha256": "57cc9f71328d819b5f06e5f571b7cbc302e859db2f1d8d0c7cc6f2172924637b",
+  "previous_registered_source_sha256": "717ac6ddc4c835b518485cf814f135967aa0ca010afc05cfe5b19d6c2d0be520",
+  "restorer_sha256": "9c8a1b6633f4e2df5532335aeaf6ecf7cac5fbab3b0a303a10ec86d6ebbe6da6",
+  "extractor_sha256": "a27ff16f655cbde22737239d8351685fd33b6974a6cf603786cec110b67b2c06",
+  "source_proof_sha256": "5c156aa8326848d21fc8d6290fc2339914e80d4603010e2342f47bfabd2a051d",
+  "original750_proof_sha256": "024c6f0fca2b9155401097d07a0f4b8e6820dc5bea2468fd65f743e2416ce01e",
+  "native_reference_proofs": {
+    "valarray-math-and-unary-writes": "04e7cb6b4e8abb1b85a51a944f22072b06bd8c44baca0bc333b1da1dfd37723e"
+  },
+  "native_reference_sources": {
+    "valarray-owner-compound-applies-built-in-unary-minus": "8ef692cd2974850c5d6a3037012be36bbc2b213a1f745847e2e6e7b3799bf522",
+    "valarray-owner-compound-applies-promoted-unary-truth-values": "fd248a68d9a73232eb122aba919a8df8e4f96d3e047068d286550ebdd3a35250",
+    "valarray-owner-compound-uses-the-checked-sqrt-and-keeps-storage": "6d332a09308908d8dadb6044767ebd748db75ff679f7671bb469f15d468c5e6f",
+    "valarray-owner-compound-applies-magnitude-to-an-immediate-binary-expression": "f23932ac95ed67bb44ac7ed2df52fafdd12afa853d341ccd6457fdc175f718a0",
+    "valarray-selection-writes-math-from-a-full-expression-owner": "5a6724d85f20148f8e9772f39d8f566c245069ddaad75d998eff9f7c9bfa3991",
+    "valarray-mask-compounds-checked-math-of-an-immediate-binary-source": "aa8f0cd703d07dcf1ff8415f04f6571a067c52c5a942df74a378392b02d60de0"
+  },
+  "native_reference_authentication_sha256": "5688446d7bd131580bcc08f6c5ba0f39201bcd8435a61dc81da26749281e75f3"
+}
