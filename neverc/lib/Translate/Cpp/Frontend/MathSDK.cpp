@@ -54921,6 +54921,12 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const bool Immediate = fullExpressionTemporary(Temporary, Context);
   auto Binary = Immediate ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1)
                           : std::nullopt;
+  if (Immediate && !Binary && !Storage) {
+    const auto *Operand = Temporary->getSubExpr();
+    if (const auto Unary = valarrayUnaryOperand(S, SM, Operand, Context))
+      Binary = ValarrayBinaryOperand{cast<CXXOperatorCallExpr>(Operand->IgnoreParenImpCasts()),
+                                    Unary->Proxy, {}, Unary->Result, {}};
+  }
   auto Nested = Immediate && !Binary && !Storage
       ? valarrayMathOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly) : std::nullopt;
   const auto *Child = Binary ? Binary->Proxy : Nested ? Nested->Proxy : nullptr;
