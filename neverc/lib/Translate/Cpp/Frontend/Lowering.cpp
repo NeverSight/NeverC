@@ -32631,6 +32631,8 @@ class FunctionLowering {
     Expression SliceStart;
     Expression SliceStride;
     std::optional<size_t> SliceOperand;
+    Expression RotationStart;
+    Expression RotationLimit;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32684,13 +32686,35 @@ class FunctionLowering {
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
                                size_t Index, SourceLocation L) {
     const auto &Part = Operands[Index];
-    if (!Part.SliceStride.empty()) return Part.Count;
+    if (!Part.SliceStride.empty() || !Part.RotationStart.empty()) return Part.Count;
     if (!Part.Call) {
       const auto Pointer = type(A.Context.getPointerType(Part.OwnerElement), L);
       return valarraySize(dereference(Part.Address, L), L, Pointer);
     }
     if (Operands[Part.Left].Scalar) return Part.Count;
     return valarrayOperandSize(Operands, Part.Left, L);
+  }
+
+  void captureValarrayRotation(CapturedValarrayOperand &Part, Expression Offset, SourceLocation L) {
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    auto Divisor = snapshot(cast(cast(Part.Count, "int", L), Difference, L), L);
+    auto Remainder = temporary(Difference, L);
+    assign(Remainder, quantity(0, Difference, L), L);
+    const auto Reduce = labelName(), Normalize = labelName();
+    branch(binary("!=", Divisor, quantity(0, Difference, L), "bool", L), Reduce, Normalize, L);
+    label(Reduce, L);
+    assign(Remainder, binary("%", cast(std::move(Offset), Difference, L), Divisor, Difference, L), L);
+    jump(Normalize, L);
+    label(Normalize, L);
+    Part.RotationStart = temporary("u64", L);
+    assign(Part.RotationStart, cast(Remainder, "u64", L), L);
+    const auto FromEnd = labelName(), Ready = labelName();
+    branch(binary("<", Remainder, quantity(0, Difference, L), "bool", L), FromEnd, Ready, L);
+    label(FromEnd, L);
+    assign(Part.RotationStart, binary("+", Part.Count, Part.RotationStart, "u64", L), L);
+    jump(Ready, L);
+    label(Ready, L);
+    Part.RotationLimit = snapshot(binary("-", Part.Count, Part.RotationStart, "u64", L), L);
   }
 
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
@@ -32707,6 +32731,17 @@ class FunctionLowering {
       }
       std::tie(Leaf.SliceStart, Leaf.Count, Leaf.SliceStride) = captureValarraySlice(Slice, L);
       Operands.push_back(std::move(Leaf));
+      return Operands.size() - 1;
+    }
+    if (const auto *Shift = valarrayCircularShiftCall(Node)) {
+      const auto *Child = Proof.nestedOperand(Shift->getImplicitObjectArgument(), A.Context);
+      CapturedValarrayOperand Part;
+      Part.Call = Node;
+      Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
+      auto Offset = snapshot(argument(Shift->getArg(0), A.Context.IntTy), L);
+      Part.Count = snapshot(valarrayOperandSize(Operands, Part.Left, L), L);
+      captureValarrayRotation(Part, std::move(Offset), L);
+      Operands.push_back(std::move(Part));
       return Operands.size() - 1;
     }
     auto Capture = [&](unsigned Index) {
@@ -32758,6 +32793,18 @@ class FunctionLowering {
                                   *Part.Data.getString("type"), L), L);
       }
       return dereference(binary("+", Part.Data, Index, *Part.Data.getString("type"), L), L);
+    }
+    if (!Part.RotationStart.empty()) {
+      auto Source = temporary("u64", L);
+      auto UnsignedIndex = snapshot(cast(Index, "u64", L), L);
+      assign(Source, binary("-", UnsignedIndex, Part.RotationLimit, "u64", L), L);
+      const auto BeforeWrap = labelName(), Ready = labelName();
+      branch(binary("<", UnsignedIndex, Part.RotationLimit, "bool", L), BeforeWrap, Ready, L);
+      label(BeforeWrap, L);
+      assign(Source, binary("+", UnsignedIndex, Part.RotationStart, "u64", L), L);
+      jump(Ready, L);
+      label(Ready, L);
+      return lowerValarrayOperand(Operands, Part.Left, cast(Source, type(A.Context.getPointerDiffType(), L), L), L);
     }
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
     if (Part.Call->getNumArgs() == 1) {

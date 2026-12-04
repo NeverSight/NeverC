@@ -54512,6 +54512,10 @@ std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
     const UtilityValarraySliceSubscript &Selection, const ASTContext &Context,
     unsigned Depth, bool SizeOnly);
 
+std::optional<ValarrayBinaryOperand> valarrayCircularShiftOperand(
+    const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
+    unsigned Depth, bool SizeOnly);
+
 std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
     const State &S, const SourceManager &SM, const Expr *Expression,
     const ASTContext &Context, unsigned Depth, bool SizeOnly) {
@@ -54598,6 +54602,8 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     return std::nullopt;
   if (const auto Selection = valarraySliceSubscript(Operator))
     return valarraySlicedProxyOperand(S, SM, Operator, *Selection, Context, Depth, SizeOnly);
+  if (const auto *Shift = valarrayCircularShiftCall(Operator))
+    return valarrayCircularShiftOperand(S, SM, Shift, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() == 1)
     return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() != 2) return std::nullopt;
@@ -56015,6 +56021,48 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
   return valarraySliceExpressionProxy(S, SM, Operand.Subscript->getType(), Owner, Context);
 }
 
+std::optional<ValarrayBinaryOperand> valarrayCircularShiftOperand(
+    const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
+    unsigned Depth, bool SizeOnly) {
+  const auto *Method = Call->getMethodDecl();
+  if (!Method->isConst() || Method->isStatic() || Method->isVolatile() ||
+      !Context.hasSameType(Method->getReturnType(), Call->getType()) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.IntTy) ||
+      !Context.hasSameType(Call->getArg(0)->getType(), Context.IntTy) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto *Input = Call->getImplicitObjectArgument();
+  const auto *Temporary = valarrayObserverTemporary(Input, Context);
+  if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
+  auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
+  if (!Child || Child->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
+      !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
+    return std::nullopt;
+  const auto &Term = Child->Proxy->getTemplateArgs().get(0);
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Call->getType(), "__val_expr", "valarray", 1);
+  if (!Proxy || !Proxy->getDefinition()->isTriviallyCopyable() || Term.getKind() != TemplateArgument::Type)
+    return std::nullopt;
+  const auto &Wrapped = Proxy->getTemplateArgs().get(0);
+  const auto *Rotation = Wrapped.getKind() == TemplateArgument::Type ?
+      valarrayExpressionRecord(S, SM, Wrapped.getAsType(), "__cshift_expr", "valarray", 1) : nullptr;
+  if (!Rotation) return std::nullopt;
+  const auto &Captured = Rotation->getTemplateArgs().get(0);
+  const auto Size = Context.getSizeType();
+  const StringRef Fields[] = {"__expr_", "__size_", "__m_", "__o1_", "__o2_"};
+  if (Captured.getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Captured.getAsType(), Term.getAsType()) ||
+      !valarrayExpressionFields(S, SM, Child->Proxy->getDefinition(), {"__expr_"}, {Term.getAsType()}, Context) ||
+      !valarrayExpressionFields(S, SM, Proxy->getDefinition(), {"__expr_"}, {Wrapped.getAsType()}, Context) ||
+      !valarrayExpressionFields(S, SM, Rotation->getDefinition(), Fields,
+                               {Term.getAsType(), Size, Size, Size, Size}, Context) ||
+      !valarrayExpressionGraph(S, SM, Method, Context, Child))
+    return std::nullopt;
+  Child->NestedOperands.insert(Child->NestedOperands.begin(), Child->Call);
+  return ValarrayBinaryOperand{Call, Proxy, std::move(Child->NestedOperands),
+                              Child->Element, std::move(Child->Scalars)};
+}
+
 std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     const UtilityValarraySliceSubscript &Selection, const ASTContext &Context,
@@ -56873,6 +56921,16 @@ std::optional<UtilityValarrayCall> valarraySliceDescriptorAssignment(
                                 : UtilityValarrayScalarOperation::GSliceDescriptorAssignment;
   return UtilityValarrayCall{Operation, Receiver, Method, Offset};
 }
+}
+
+const CXXMemberCallExpr *valarrayCircularShiftCall(const CallExpr *Call) {
+  const auto *Member = dyn_cast_or_null<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || Method->getName() != "cshift" ||
+      Method->getNumParams() != 1 || Member->getNumArgs() != 1 ||
+      !Member->getImplicitObjectArgument())
+    return nullptr;
+  return Member;
 }
 
 std::optional<UtilityValarraySliceSubscript> valarraySliceSubscript(const CallExpr *Call) {

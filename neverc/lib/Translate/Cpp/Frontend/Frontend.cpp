@@ -28809,6 +28809,10 @@ public:
           return (Child ? Self(Self, Child) : TraverseStmt(const_cast<Expr *>(Input))) &&
                  traverseValarrayGSliceArguments(Selection->Descriptor, nullptr);
         }
+        if (const auto *Shift = valarrayCircularShiftCall(Binary)) {
+          const auto *Child = Proof.nestedOperand(Shift->getImplicitObjectArgument(), A.Context);
+          return Child && Self(Self, Child) && TraverseStmt(const_cast<Expr *>(Shift->getArg(0)));
+        }
         for (const auto *Operand : Binary->arguments()) {
           if (const auto *Child = Proof.nestedOperand(Operand, A.Context)) {
             if (!Self(Self, Child)) return false;
