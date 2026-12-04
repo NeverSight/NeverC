@@ -32060,7 +32060,8 @@ class FunctionLowering {
 
   template <typename Transform>
   void transformValarrayElements(Expression Source, Expression Count, Expression Output,
-                                 QualType InputType, Transform Element, SourceLocation L) {
+                                 QualType InputType, Transform Element, SourceLocation L,
+                                 OverloadedOperatorKind Operation = OO_Equal, QualType ResultType = {}) {
     const auto OutputPointer = Output.getString("type")->str();
     // Read the first input after any allocation hook.
     auto Input = snapshotValarrayReadPointer(Source, InputType, L);
@@ -32072,7 +32073,12 @@ class FunctionLowering {
     label(Check, L);
     branch(binary("!=", Remaining, quantity(0, "u64", L), "bool", L), Apply, Done, L);
     label(Apply, L);
-    assign(dereference(Output, L), Element(Input), L);
+    auto Place = dereference(Output, L);
+    auto Value = Element(Input);
+    if (Operation == OO_Equal)
+      assign(Place, std::move(Value), L);
+    else
+      assignValarrayCompound(Place, std::move(Value), Operation, ResultType, L);
     const auto Step = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     assign(Output, binary("+", Output, Step, OutputPointer, L), L);
     assign(Input, binary("+", Input, Step, InputPointer, L), L);
@@ -32146,6 +32152,9 @@ class FunctionLowering {
     };
     const bool MutableSlice = Proof.Operation == UtilityValarrayScalarOperation::MutableSliceOwnerAssignment;
     const bool Unary = Proof.Operation == UtilityValarrayScalarOperation::UnaryAssignment;
+    const bool Math = Proof.Operation == UtilityValarrayScalarOperation::MathAssignment;
+    const auto Operation = Proof.Method->getOverloadedOperator();
+    const bool Compound = (Unary && Proof.Function) || (Math && Operation != OO_Equal);
     QualType Element = valarrayExpressionElement(Call, L);
     if (Proof.Slice) {
       const auto Storage = approvedUtilityValarrayStorage(A.S, A.Sources,
@@ -32183,7 +32192,6 @@ class FunctionLowering {
       const auto Pointer = type(A.Context.getPointerType(InputElement), L);
       Count = snapshot(valarraySize(Source, L, Pointer), L);
     }
-    const auto Operation = Proof.Method->getOverloadedOperator();
     if (Proof.Slice && Operation != OO_Equal) {
       const auto Pointer = type(A.Context.getPointerType(Element), L);
       auto Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
@@ -32192,16 +32200,23 @@ class FunctionLowering {
       copyValarraySlice(Output, Read, Count, Start, Stride, Element, L, Operation);
       return Place;
     }
-    auto Output = prepareValarrayAssignmentOutput(Place, Count, Element, L);
+    Expression Output;
+    if (Compound) {
+      const auto Pointer = type(A.Context.getPointerType(Element), L);
+      Output = snapshot(valarrayMember(Place, "nct_valarray_begin", L, Pointer), L);
+      Count = snapshot(valarraySize(Place, L, Pointer), L);
+    } else {
+      Output = prepareValarrayAssignmentOutput(Place, Count, Element, L);
+    }
     if (Proof.Slice) {
       auto Read = snapshotValarrayReadPointer(Source, Element, L);
       copyValarraySlice(Output, std::move(Read), Count, Start, Stride, Element, L);
     } else {
       transformValarrayElements(Source, Count, Output, InputElement, [&](Expression Current) {
-        if (Proof.Operation == UtilityValarrayScalarOperation::MathAssignment)
-          return valarrayMathElement(dereference(Current, L), Proof.ElementMath, L);
-        return valarrayUnaryElement(Current, Proof.Method->getOverloadedOperator(), L);
-      }, L);
+        if (Math) return valarrayMathElement(dereference(Current, L), Proof.ElementMath, L);
+        const auto UnaryKind = Compound ? Proof.Function->getOverloadedOperator() : Operation;
+        return valarrayUnaryElement(Current, UnaryKind, L);
+      }, L, Compound ? Operation : OO_Equal, Element);
     }
     return Place;
   }
@@ -32807,7 +32822,9 @@ class FunctionLowering {
     };
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
-    const auto *Rhs = Proof.SliceSource || Proof.IndexedSource || Proof.GSliceSource
+    const bool Math = !Proof.ElementMath.empty();
+    const bool DirectMath = Math && !Proof.Function->isOverloadedOperator();
+    const auto *Rhs = DirectMath || Proof.SliceSource || Proof.IndexedSource || Proof.GSliceSource
         ? nullptr : llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
     std::optional<CapturedValarrayIndexed> SourceIndexed;
     const bool Unary = Rhs && Rhs->getNumArgs() == 1;
@@ -32821,11 +32838,12 @@ class FunctionLowering {
         SourceIndexed = captureValarrayGSliceSelection(Source.Owner, Source.Construction, Source.Stored, Element, true, L);
       else
         discard(Source.Owner);
-    } else if (Unary || Proof.SliceSource) {
+    } else if (Unary || DirectMath || Proof.SliceSource) {
       const auto *Input = Unary ? Rhs->getArg(0) : Proof.ExpressionInput;
       CapturedValarrayOperand Owner;
       Owner.OwnerElement = valarrayExpressionElement(Input, L);
-      Owner.Address = snapshot(address(lvalue(Input), Input->getType(), L), L);
+      Owner.Address = DirectMath ? snapshot(argument(Input, Proof.Function->getParamDecl(0)->getType()), L)
+                                 : snapshot(address(lvalue(Input), Input->getType(), L), L);
       Inputs.push_back(std::move(Owner));
       if (Proof.SliceSource) {
         Expression SourceCount;
@@ -32850,6 +32868,7 @@ class FunctionLowering {
       auto Value = SourceIndexed ? valarrayIndexedElement(*SourceIndexed, std::move(Index), L)
           : lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
       if (Unary) Value = valarrayUnaryValue(std::move(Value), Rhs->getOperator(), L);
+      if (Math) Value = valarrayMathElement(std::move(Value), Proof.ElementMath, L);
       if (Kind == OO_Equal)
         assign(Target, std::move(Value), L);
       else
@@ -32882,7 +32901,9 @@ class FunctionLowering {
     const auto *LeftInput = Operator->getArg(0), *RightInput = Operator->getArg(1);
     const bool ScalarFirst = LeftInput->getType()->isArithmeticType();
     const bool ScalarSecond = RightInput->getType()->isArithmeticType();
-    const bool Compound = Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment;
+    const bool Compound = Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
+        (Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment &&
+         Proof.Method->getOverloadedOperator() != OO_Equal);
     const bool Assignment = Compound || Proof.Operation == UtilityValarrayScalarOperation::BinaryAssignment ||
                             Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment;
     const bool Absolute = Proof.Operation == UtilityValarrayScalarOperation::MathBinaryMaterialization ||
