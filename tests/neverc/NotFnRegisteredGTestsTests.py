@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_unary_proxy_composition_registered = cls.registered
+        cls.valarray_unary_proxy_composition_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_unary_proxy_composition_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_unary_proxy_composition_suffix)
+        cls.valarray_unary_proxy_composition_predecessor = cls.adapter.restore_valarray_unary_proxy_composition_history(
+            cls.registered, cls.valarray_unary_proxy_composition_suffix)
+        cls.registered = cls.valarray_unary_proxy_composition_predecessor
         cls.valarray_temporary_unary_receiver_registered = cls.registered
         cls.valarray_temporary_unary_receiver_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_temporary_unary_receiver_maintained = cls.adapter.restore_original_gtests(
@@ -6322,6 +6329,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_temporary_unary_receiver_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10398)
+
+
+    def test_valarray_unary_proxy_composition_preserves_previous_source(self):
+        self.assertEqual(self.valarray_unary_proxy_composition_maintained + self.valarray_unary_proxy_composition_suffix,
+                         self.valarray_unary_proxy_composition_registered)
+        self.assertEqual(self.adapter.restore_valarray_unary_proxy_composition_history(
+            self.valarray_unary_proxy_composition_registered, self.valarray_unary_proxy_composition_suffix),
+            self.valarray_unary_proxy_composition_predecessor)
+
+    def test_valarray_unary_proxy_composition_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayNegatesABinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayLogicalNotOfBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryReadsComposedBitwiseUnaryRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryPlusReducesNamedMathRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryOverBinarySizeDoesNotReadElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySelectionWriteReadsComposedUnaryRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsUnaryOnAStoredExpressionProxyRejected', 'TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryProxyFunctorRejected']
+        extractor = module('extract_valarray_unary_proxy_composition_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_unary_proxy_composition_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10406)
 
 
 if __name__ == '__main__':

@@ -5860,6 +5860,26 @@ def restore_valarray_temporary_unary_receiver_history(source, additions):
     return restored
 
 
+R19_VALARRAY_UNARY_PROXY_COMPOSITION_REGISTERED_SHA256 = 'eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf'
+R19_VALARRAY_UNARY_PROXY_COMPOSITION_MAINTAINED_SHA256 = '47235806e055c69f612d45049b9b9372e336a5b8ab7aed33d845ff75e8664dda'
+
+
+def restore_valarray_unary_proxy_composition_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_UNARY_PROXY_COMPOSITION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7907
+    assert sha(source[start:stop]) == '0aa303fa9a0e88594a7262e812881cc8e3d7fdc1c4f2830f41cea72d3187a5b1'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5902,6 +5922,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_UNARY_PROXY_COMPOSITION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_UNARY_PROXY_COMPOSITION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_UNARY_PROXY_COMPOSITION_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256:

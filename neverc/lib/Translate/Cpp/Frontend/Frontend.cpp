@@ -28818,7 +28818,7 @@ public:
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CallExpr *Binary) -> bool {
         for (const auto *Operand : Binary->arguments()) {
-          if (const auto *Child = Proof.nestedOperand(Operand)) {
+          if (const auto *Child = Proof.nestedOperand(Operand, A.Context)) {
             if (!Self(Self, Child)) return false;
           } else if (!TraverseStmt(const_cast<Expr *>(Operand))) {
             return false;
