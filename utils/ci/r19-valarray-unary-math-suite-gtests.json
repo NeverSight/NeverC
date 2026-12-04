@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayUnaryMathRejectsARedeclaredScalarLog10Rejected",
     "TranslateTest.CoreV2ValarrayUnaryMathRejectsASourceSpelledTrigonometricFunctorRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10326,
   "current_python_registry_tests": 502,
   "registered_source_sha256": "fb18ebfd32dbb039e9a4e41f7ec38d68bcaaad9280913bda394ec04a640a634b",
   "maintained_original_sha256": "f41514c0d77d9ab28e86c15fd28865a739221bab814180c56f35e7f39f8a3095",
   "previous_registered_source_sha256": "3e73564274b59832a0341a8c85635af0b0006ef07c16c21de0725110512c8ad1",
   "restorer_sha256": "21b1c46a88ccadbeedcb47ec3f824d356641709d473a733203db9303b6770fa6",
-  "extractor_sha256": "18657533379780dd5136126970a550411fcc853a159d5643b15a3d6810a87b2f"
+  "extractor_sha256": "18657533379780dd5136126970a550411fcc853a159d5643b15a3d6810a87b2f",
+  "source_proof_sha256": "8f86de8748cc0d289a2b3ba5d0ca6aabe39f01034532170aa32751b68a022b47",
+  "original750_proof_sha256": "47dbeb2be957c8da322e6807b6d3550ae79ae3fe4d347a9dacdeeebe6868d33d",
+  "native_reference_proofs": {
+    "valarray-unary-math-suite": "a228b28e2a75c4b74f23a5e084959b9fe47cd1600e3e1b24fe30706dd87354a9"
+  },
+  "native_reference_sources": {
+    "valarray-inverse-trigonometric-double-observations": "6c076c8a5dd1ee4479c7fc6a080b241a4bf3492f5cf2d220b94cc3a641855473",
+    "valarray-inverse-trigonometric-float-writes": "5848baadec5f10409e5173fc0a1097f0765f5b8e8b19e913a7eca0708e6c1f74",
+    "valarray-sines-and-cosines-preserve-binary-source-and-element-width": "0ebf4f8da94a0bfd915b747b32d4d6a7b23e73be18f76f1479d6906ece54e11e",
+    "valarray-hyperbolic-double-observations-include-negative-zero": "710fc7fe7ce81702eed2ab408d4c86cb1bae4486127428fdb8b5543d162000f6",
+    "valarray-hyperbolic-float-writes-via-checked-selections": "1434b1d69495b1f17d420139df26670c1495e8ea46755c84737536d15efbbcd8",
+    "valarray-log10-keeps-float-and-double-results": "e9fbbaec8842e2c28893185973cd7d20ccdba1af7da6186a400f64845cfb8763"
+  },
+  "native_reference_authentication_sha256": "c4c16a7d8f9f666ba3adae4fc9ed4751030edbdb19b07cf8c25c7843d2281886"
 }
