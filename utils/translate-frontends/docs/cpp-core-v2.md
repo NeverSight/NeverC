@@ -18989,3 +18989,7 @@ Mutable slice, generalized slice, mask and indirect selections accept immediate 
 ## Const indexed writes through valarray selections
 
 Mutable slice, generalized slice, mask and indirect selections accept immediate const indexed expressions. The lowering preserves the copied mask or index table and C++ operand evaluation order.
+
+## Owning valarray compound assignments with const index selections
+
+Owning valarrays support compound assignment from immediate const mask, indirect, and generalized slice expressions. The lowering retains destination storage, owner references, and the selected index order.
