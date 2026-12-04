@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-04T01:00:00Z
+
+- Reviewed selected changes in the [dev range](https://github.com/NeverSight/NeverC/compare/4b74ceb2...2bef81af) (10 commits ahead, 29 changed paths including documentation). Read [2bef81af](https://github.com/NeverSight/NeverC/commit/2bef81af5d50af92e6faddc9070201c5e2d2f917)'s immediate unary-selection and const-slice assignment admission, storage/type checks and in-place compound lowering. Compared the positive and rejected cases with the updated GTest registration and input hash gates. No new code defect proven or source change made; the rest of the compiler and runtime were not audited.
+- Indexed activity since 2026-12-03T01:02:00Z: ten open issues, no open product PR or pending PR review, no indexed issue openings or closures, and no product PR openings, merges, or unmerged closures after excluding documentation-only #43. Product changes reached dev through direct integration; the PR counts do not include those commits.
+- The [support matrix](https://github.com/NeverSight/NeverC/blob/2bef81af5d50af92e6faddc9070201c5e2d2f917/utils/translate-frontends/docs/support-matrix.md) reports 14,316 cumulative requests across six 64-bit targets and 1,761 generated C23 programs matching native C++ at both O0 and O2 on Linux x86-64. These are repository-reported results. No exact-dev checks were listed at sampling, and this static pass did not build, run tests, or dispatch CI.
+- Suggested priorities: (1) Qualify unary selection writes by comparing outputs and evaluation order against native C++ at O0 and O2. (2) Check const-slice compound reads with unchanged destination storage and evaluate missing aliasing or stride controls before extending admission. (3) Verify registration and exact-head native receipts before treating the support-matrix results as release evidence.
+
 ## Current snapshot — 2026-12-03T01:02:00Z
 
 - [Dev comparison](https://github.com/NeverSight/NeverC/compare/00e3618c...4b74ceb2): three commits ahead, 12 changed paths (including the prior progress document). Read integer `valarray` expression-observer admission and lowering in [4b74ceb2](https://github.com/NeverSight/NeverC/commit/4b74ceb248b954e5e8ecbfcefbbd801c938006db), including const and return-type checks, full-expression temporary validation, source-graph ownership, and the registered regression cases. No newly proven source defect or code fix. Other compiler subsystems and runtime behavior were not audited.
