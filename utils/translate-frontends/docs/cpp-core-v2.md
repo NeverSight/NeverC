@@ -18981,3 +18981,7 @@ Checked slice, generalized slice, mask and indirect selections accept immediate 
 ## Unary writes and const slice compound assignments
 
 Checked selection proxies accept immediate unary expressions. Owning valarrays support compound assignment from immediate const slices without reallocating their storage.
+
+## Const slice writes through valarray selections
+
+Mutable slice, generalized slice, mask and indirect selections accept immediate const slice expressions. The lowering preserves the selected element type and each form of argument evaluation.

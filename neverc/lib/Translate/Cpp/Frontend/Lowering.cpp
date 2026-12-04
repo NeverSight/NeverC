@@ -32793,15 +32793,20 @@ class FunctionLowering {
     };
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
-    const auto *Rhs = llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
-    const bool Unary = Rhs->getNumArgs() == 1;
+    const auto *Rhs = Proof.SliceSource ? nullptr : llvm::cast<CXXOperatorCallExpr>(Proof.ExpressionInput);
+    const bool Unary = Rhs && Rhs->getNumArgs() == 1;
     size_t Root = 0;
-    if (Unary) {
-      const auto *Input = Rhs->getArg(0);
+    Expression SourceStart, SourceStride;
+    if (Unary || Proof.SliceSource) {
+      const auto *Input = Unary ? Rhs->getArg(0) : Proof.ExpressionInput;
       CapturedValarrayOperand Owner;
       Owner.OwnerElement = valarrayExpressionElement(Input, L);
       Owner.Address = snapshot(address(lvalue(Input), Input->getType(), L), L);
       Inputs.push_back(std::move(Owner));
+      if (Proof.SliceSource) {
+        Expression SourceCount;
+        std::tie(SourceStart, SourceCount, SourceStride) = captureValarraySlice(Proof.SliceSource, L);
+      }
     } else {
       Root = captureValarrayOperands(Proof, Rhs, Inputs, L);
     }
@@ -32811,6 +32816,10 @@ class FunctionLowering {
 
     const auto Kind = Proof.Method->getOverloadedOperator();
     auto Write = [&](Expression Target, Expression Index) {
+      if (Proof.SliceSource) {
+        auto Offset = binary("*", std::move(Index), SourceStride, "u64", L);
+        Index = binary("+", SourceStart, std::move(Offset), "u64", L);
+      }
       auto Value = lowerValarrayOperand(Inputs, Root, cast(std::move(Index), Difference, L), L);
       if (Unary) Value = valarrayUnaryValue(std::move(Value), Rhs->getOperator(), L);
       if (Kind == OO_Equal)
