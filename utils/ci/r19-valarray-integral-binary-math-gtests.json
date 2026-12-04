@@ -1,0 +1,154 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-integer-pow-converts-the-result-after-evaluation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegerPowConvertsTheResultAfterEvaluationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dd2035739dd3bbb85e17db0f1165e212ea34133a535c35cf0c928a63f3479ed6",
+      "original_case_source_sha256": "dd2035739dd3bbb85e17db0f1165e212ea34133a535c35cf0c928a63f3479ed6",
+      "gtest_body_sha256": "b6ca26536bcabedabebaf2bf7fa3099ece45823c098d67d3784017f93d6d5096"
+    },
+    {
+      "name": "valarray-integer-atan2-preserves-quadrant-before-conversion",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegerAtan2PreservesQuadrantBeforeConversionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "34be0d584ee9eee59e8641145684dbd6d2544452bbd2eb8095d270d68a6a05ba",
+      "original_case_source_sha256": "34be0d584ee9eee59e8641145684dbd6d2544452bbd2eb8095d270d68a6a05ba",
+      "gtest_body_sha256": "6f4a53671783d074ac12a15019fa962d0bbf87af432643ff4035c078118279d5"
+    },
+    {
+      "name": "valarray-integer-pow-writes-a-masked-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegerPowWritesAMaskedSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "78dc595467790c4897e8cd51c18a832b8d5eb62baf215334d73f1fd8459993d7",
+      "original_case_source_sha256": "78dc595467790c4897e8cd51c18a832b8d5eb62baf215334d73f1fd8459993d7",
+      "gtest_body_sha256": "927c1267285d1ba030745e8d8779523d4fbc313e3a61ebc63dc7a34fad6d1e57"
+    },
+    {
+      "name": "valarray-bool-binary-math-converts-by-truth",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolBinaryMathConvertsByTruthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "07f9a98052ac0a4d9157e44dcb45e48e55b94598b0c69cb0555d8b1fbcfb3ff0",
+      "original_case_source_sha256": "07f9a98052ac0a4d9157e44dcb45e48e55b94598b0c69cb0555d8b1fbcfb3ff0",
+      "gtest_body_sha256": "e99f96830b31b94c86e363c802e334c6e77f85021f035018ee3f91e9af1acdac"
+    },
+    {
+      "name": "valarray-size-pow-retains-a-wide-result",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySizePowRetainsAWideResultRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a9dbfeb0be839e7a1d7b48498f03994448db7d27fb5162c6039d89cc2e8049c9",
+      "original_case_source_sha256": "a9dbfeb0be839e7a1d7b48498f03994448db7d27fb5162c6039d89cc2e8049c9",
+      "gtest_body_sha256": "b6afd23c581ac3ae136fb3671bd29a7c7940cc909e5bca1d9b0a3095fe92d68a"
+    },
+    {
+      "name": "valarray-integer-pow-borrows-a-scalar-base",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegerPowBorrowsAScalarBaseRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b139a08fcf26f4920541ff5fda1d97fa08f851f460dfcde732b690da52239597",
+      "original_case_source_sha256": "b139a08fcf26f4920541ff5fda1d97fa08f851f460dfcde732b690da52239597",
+      "gtest_body_sha256": "c7ba221a0671e63b76dd063822954500959ec5a5fc136f3eb87edde9e9d83fc4"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-integer-binary-math-rejects-a-source-spelled-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegerBinaryMathRejectsASourceSpelledFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "996714fe1c931f8a467cd3fa265d30ac0989b3123866ca4b82203ef54a84bd8d",
+      "original_case_source_sha256": "996714fe1c931f8a467cd3fa265d30ac0989b3123866ca4b82203ef54a84bd8d",
+      "gtest_body_sha256": "56bef59279b71172508fc37aa8f70516f5980ed4849f66205eb4ee67def00823"
+    },
+    {
+      "name": "valarray-integer-binary-math-rejects-a-stored-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegerBinaryMathRejectsAStoredExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "333bf9d043e23c3344208af04de37e00fb528ec79388c701209f0e3af5c02aac",
+      "original_case_source_sha256": "333bf9d043e23c3344208af04de37e00fb528ec79388c701209f0e3af5c02aac",
+      "gtest_body_sha256": "fcce550c06f045bc5ba99c4a1c3fb6e1ccfb0c42082b699a6ffe2217e0552f14"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-integer-pow-converts-the-result-after-evaluation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> base{-2, 3, 4};\n  const std::valarray<int> exponent{3, 2, -1};\n  const std::valarray<int> result = std::pow(base, exponent);\n  return result.size() != 3 || result[0] != -8 || result[1] != 9 || result[2] != 0;\n}\n",
+      "source_sha256": "dd2035739dd3bbb85e17db0f1165e212ea34133a535c35cf0c928a63f3479ed6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integer-atan2-preserves-quadrant-before-conversion",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> y{1, -1, 1, -1};\n  const std::valarray<int> x{-1, -1, 1, 1};\n  const std::valarray<int> angle = std::atan2(y, x);\n  return angle[0] != 2 || angle[1] != -2 || angle[2] != 0 || angle[3] != 0;\n}\n",
+      "source_sha256": "34be0d584ee9eee59e8641145684dbd6d2544452bbd2eb8095d270d68a6a05ba",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integer-pow-writes-a-masked-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> mask{true, false, true};\n  const std::valarray<int> base{2, 4};\n  const int exponent = 2;\n  std::valarray<int> result{10, 20, 30};\n  result[mask] += std::pow(base + 1, exponent);\n  return result[0] != 19 || result[1] != 20 || result[2] != 55;\n}\n",
+      "source_sha256": "78dc595467790c4897e8cd51c18a832b8d5eb62baf215334d73f1fd8459993d7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-binary-math-converts-by-truth",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> base{false, false, true};\n  const std::valarray<bool> exponent{false, true, true};\n  const std::valarray<bool> result = std::pow(base, exponent);\n  const bool origin = false;\n  const std::valarray<bool> angle = std::atan2(base, origin);\n  return !result[0] || result[1] || !result[2] || angle[0] || angle[1] || !angle[2];\n}\n",
+      "source_sha256": "07f9a98052ac0a4d9157e44dcb45e48e55b94598b0c69cb0555d8b1fbcfb3ff0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-size-pow-retains-a-wide-result",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  using Size = decltype(sizeof(0));\n  const std::valarray<Size> base{Size{1048576}, Size{1024}};\n  const Size exponent = 2;\n  const std::valarray<Size> result = std::pow(base, exponent);\n  return result[0] != Size{1099511627776} || result[1] != Size{1048576};\n}\n",
+      "source_sha256": "a9dbfeb0be839e7a1d7b48498f03994448db7d27fb5162c6039d89cc2e8049c9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integer-pow-borrows-a-scalar-base",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const int base = 2;\n  const std::valarray<int> exponents{0, 1, 2};\n  return std::pow(base, exponents + 1).sum() != 14;\n}\n",
+      "source_sha256": "b139a08fcf26f4920541ff5fda1d97fa08f851f460dfcde732b690da52239597",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integer-binary-math-rejects-a-source-spelled-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __atan2_expr __atan2_expr\n#include <valarray>\n#undef __atan2_expr\nint main() {\n  const std::valarray<int> y{1};\n  const std::valarray<int> x{-1};\n  return std::atan2(y, x).sum() != 2;\n}\n",
+      "source_sha256": "996714fe1c931f8a467cd3fa265d30ac0989b3123866ca4b82203ef54a84bd8d",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-integer-binary-math-rejects-a-stored-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> base{4};\n  const int exponent = 2;\n  const auto saved = std::pow(base, exponent);\n  const std::valarray<int> result = saved;\n  return result[0] != 16;\n}\n",
+      "source_sha256": "333bf9d043e23c3344208af04de37e00fb528ec79388c701209f0e3af5c02aac",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayIntegerPowConvertsTheResultAfterEvaluationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegerAtan2PreservesQuadrantBeforeConversionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegerPowWritesAMaskedSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolBinaryMathConvertsByTruthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySizePowRetainsAWideResultRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegerPowBorrowsAScalarBaseRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegerBinaryMathRejectsASourceSpelledFunctorRejected",
+    "TranslateTest.CoreV2ValarrayIntegerBinaryMathRejectsAStoredExpressionRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 10350,
+  "current_python_registry_tests": 508,
+  "registered_source_sha256": "ffd94140f8ca22227dec5e724be193304c8afabc5e9c7ea1a47eec7490c13459",
+  "maintained_original_sha256": "7e5835b3103f7df1abf57d59402cc7945bd477c6240b065dd30bd9a93f2cf90b",
+  "previous_registered_source_sha256": "018d50f8f2d9bbf562ad3563d786d27634214b8df41f02e754172b39ade6f231",
+  "restorer_sha256": "a133a12025102f02ff549fcf8960a350a8ba1c7c367333483fd49148ab18239f",
+  "extractor_sha256": "06cb357d89329666229d3182346702d3932787354afb1c3a5c3767ebaad0301a"
+}
