@@ -32630,6 +32630,7 @@ class FunctionLowering {
     Expression Data;
     Expression SliceStart;
     Expression SliceStride;
+    std::optional<size_t> SliceOperand;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32699,8 +32700,12 @@ class FunctionLowering {
       const auto *Owner = Selection->getArg(0);
       const auto *Slice = llvm::cast<CXXConstructExpr>(Selection->getArg(1)->IgnoreParenImpCasts());
       CapturedValarrayOperand Leaf;
-      Leaf.OwnerElement = valarrayExpressionElement(Owner, L);
-      Leaf.Address = snapshot(address(lvalue(Owner), Owner->getType(), L), L);
+      if (const auto *Child = Proof.nestedOperand(Owner, A.Context)) {
+        Leaf.SliceOperand = captureValarrayOperands(Proof, Child, Operands, L);
+      } else {
+        Leaf.OwnerElement = valarrayExpressionElement(Owner, L);
+        Leaf.Address = snapshot(address(lvalue(Owner), Owner->getType(), L), L);
+      }
       std::tie(Leaf.SliceStart, Leaf.Count, Leaf.SliceStride) = captureValarraySlice(Slice, L);
       Operands.push_back(std::move(Leaf));
       return Operands.size() - 1;
@@ -32735,7 +32740,7 @@ class FunctionLowering {
 
   void prepareValarrayOperandReads(std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
     for (auto &Part : Operands)
-      if (!Part.Call && !Part.Scalar)
+      if (!Part.Call && !Part.Scalar && !Part.SliceOperand)
         Part.Data = snapshotValarrayReadPointer(dereference(Part.Address, L), Part.OwnerElement, L);
   }
 
@@ -32748,6 +32753,8 @@ class FunctionLowering {
         auto Offset = binary("*", cast(Index, "u64", L), Part.SliceStride, "u64", L);
         Offset = binary("+", Part.SliceStart, std::move(Offset), "u64", L);
         auto Displacement = cast(std::move(Offset), type(A.Context.getPointerDiffType(), L), L);
+        if (Part.SliceOperand)
+          return lowerValarrayOperand(Operands, *Part.SliceOperand, Displacement, L);
         return dereference(binary("+", Part.Data, std::move(Displacement),
                                   *Part.Data.getString("type"), L), L);
       }

@@ -28806,7 +28806,9 @@ public:
         if (const auto *Selection = dyn_cast<CXXOperatorCallExpr>(Binary);
             Selection && Selection->getOperator() == OO_Subscript) {
           const auto *Slice = cast<CXXConstructExpr>(Selection->getArg(1)->IgnoreParenImpCasts());
-          return TraverseStmt(const_cast<Expr *>(Selection->getArg(0))) &&
+          const auto *Input = Selection->getArg(0);
+          const auto *Child = Proof.nestedOperand(Input, A.Context);
+          return (Child ? Self(Self, Child) : TraverseStmt(const_cast<Expr *>(Input))) &&
                  traverseValarrayGSliceArguments(Slice, nullptr);
         }
         for (const auto *Operand : Binary->arguments()) {

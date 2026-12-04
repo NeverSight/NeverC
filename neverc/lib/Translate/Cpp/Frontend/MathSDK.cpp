@@ -54507,6 +54507,10 @@ std::optional<ValarrayBinaryOperand> valarrayConstSliceExpressionOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
     bool SizeOnly);
 
+std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
+    const State &S, const SourceManager &SM, const CXXOperatorCallExpr *Call,
+    const ASTContext &Context, unsigned Depth, bool SizeOnly);
+
 std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
     const State &S, const SourceManager &SM, const Expr *Expression,
     const ASTContext &Context, unsigned Depth, bool SizeOnly) {
@@ -54594,6 +54598,9 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   if (Operator->getNumArgs() == 1)
     return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() != 2) return std::nullopt;
+  const auto *Overloaded = dyn_cast<CXXOperatorCallExpr>(Operator);
+  if (Overloaded && Overloaded->getOperator() == OO_Subscript)
+    return valarraySlicedProxyOperand(S, SM, Overloaded, Context, Depth, SizeOnly);
   const auto *Function = Operator->getDirectCallee();
   if (!Function || isa<CXXMethodDecl>(Function) || !valarrayStandardNamespace(Function->getDeclContext()) ||
       Function->getNumParams() != 2 ||
@@ -54602,7 +54609,6 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       !valarrayFunctionDeclarations(S, SM, Function))
     return std::nullopt;
 
-  const auto *Overloaded = dyn_cast<CXXOperatorCallExpr>(Operator);
   const auto Math = !Overloaded && Function->getIdentifier() ? Function->getName() : StringRef{};
   if (!Overloaded && Math != "pow" && Math != "atan2") return std::nullopt;
   const auto Kind = Overloaded ? Overloaded->getOperator() : OO_None;
@@ -55978,12 +55984,10 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
                                          Operand->Source, Operand->Slice};
 }
 
-const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
-    const State &S, const SourceManager &SM, const ValarraySliceOperand &Operand,
-    const CXXRecordDecl *Record, const ASTContext &Context) {
-  if (Operand.Method->getParent()->getCanonicalDecl() != Record->getCanonicalDecl())
-    return nullptr;
-  const auto *Proxy = valarrayExpressionRecord(S, SM, Operand.Subscript->getType(), "__val_expr", "valarray", 1);
+const ClassTemplateSpecializationDecl *valarraySliceExpressionProxy(
+    const State &S, const SourceManager &SM, QualType Result, QualType Capture,
+    const ASTContext &Context) {
+  const auto *Proxy = valarrayExpressionRecord(S, SM, Result, "__val_expr", "valarray", 1);
   if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor())
     return nullptr;
   const auto &Argument = Proxy->getTemplateArgs().get(0);
@@ -55991,15 +55995,57 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
       valarrayExpressionRecord(S, SM, Argument.getAsType(), "__slice_expr", "valarray", 1) : nullptr;
   if (!Selection) return nullptr;
   const auto &Array = Selection->getTemplateArgs().get(0);
-  const auto Owner = Context.getLValueReferenceType(Context.getRecordType(Record).withConst());
   const auto Index = Context.getSizeType();
   const StringRef WrapperFields[] = {"__expr_"};
   const StringRef SliceFields[] = {"__expr_", "__start_", "__size_", "__stride_"};
-  if (Array.getKind() != TemplateArgument::Type || !Context.hasSameType(Array.getAsType(), Owner) ||
+  if (Array.getKind() != TemplateArgument::Type || !Context.hasSameType(Array.getAsType(), Capture) ||
       !valarrayExpressionFields(S, SM, Proxy->getDefinition(), WrapperFields, {Argument.getAsType()}, Context) ||
-      !valarrayExpressionFields(S, SM, Selection->getDefinition(), SliceFields, {Owner, Index, Index, Index}, Context))
+      !valarrayExpressionFields(S, SM, Selection->getDefinition(), SliceFields, {Capture, Index, Index, Index}, Context))
     return nullptr;
   return Proxy;
+}
+
+const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
+    const State &S, const SourceManager &SM, const ValarraySliceOperand &Operand,
+    const CXXRecordDecl *Record, const ASTContext &Context) {
+  if (Operand.Method->getParent()->getCanonicalDecl() != Record->getCanonicalDecl())
+    return nullptr;
+  const auto Owner = Context.getLValueReferenceType(Context.getRecordType(Record).withConst());
+  return valarraySliceExpressionProxy(S, SM, Operand.Subscript->getType(), Owner, Context);
+}
+
+std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
+    const State &S, const SourceManager &SM, const CXXOperatorCallExpr *Call,
+    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  if (!Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
+      Method->getNumParams() != 1 || !Context.hasSameType(Method->getReturnType(), Call->getType()) ||
+      !valarrayFunctionDeclarations(S, SM, Method))
+    return std::nullopt;
+  const auto *Input = Call->getArg(0);
+  const auto *Temporary = valarrayObserverTemporary(Input, Context);
+  if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
+  auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
+  if (!Child || Child->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
+      !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
+    return std::nullopt;
+  const auto *Slice = dyn_cast<CXXConstructExpr>(Call->getArg(1)->IgnoreParenImpCasts());
+  if (!approvedUtilitySliceConstruction(S, SM, Slice, Context) ||
+      !Context.hasSameUnqualifiedType(Method->getParamDecl(0)->getType(), Slice->getType()) ||
+      (!SizeOnly && !valarraySliceAllocationBound(S, SM, Slice, Child->Element, Context)))
+    return std::nullopt;
+  const auto &Term = Child->Proxy->getTemplateArgs().get(0);
+  if (Term.getKind() != TemplateArgument::Type ||
+      !valarrayExpressionFields(S, SM, Child->Proxy->getDefinition(), {"__expr_"}, {Term.getAsType()}, Context))
+    return std::nullopt;
+  const auto *Proxy = valarraySliceExpressionProxy(S, SM, Call->getType(), Term.getAsType(), Context);
+  if (!Proxy || !Proxy->getDefinition()->isTriviallyCopyable() ||
+      !valarrayExpressionGraph(S, SM, Method, Context, Child))
+    return std::nullopt;
+  Child->NestedOperands.insert(Child->NestedOperands.begin(), Child->Call);
+  return ValarrayBinaryOperand{Call, Proxy, std::move(Child->NestedOperands),
+                              Child->Element, std::move(Child->Scalars)};
 }
 
 std::optional<ValarrayBinaryOperand> valarrayConstSliceExpressionOperand(
