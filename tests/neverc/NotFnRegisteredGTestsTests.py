@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_nested_unary_math_registered = cls.registered
+        cls.valarray_nested_unary_math_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_nested_unary_math_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_nested_unary_math_suffix)
+        cls.valarray_nested_unary_math_predecessor = cls.adapter.restore_valarray_nested_unary_math_history(
+            cls.registered, cls.valarray_nested_unary_math_suffix)
+        cls.registered = cls.valarray_nested_unary_math_predecessor
         cls.valarray_integral_binary_math_registered = cls.registered
         cls.valarray_integral_binary_math_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_integral_binary_math_maintained = cls.adapter.restore_original_gtests(
@@ -6190,6 +6197,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_integral_binary_math_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10350)
+
+
+    def test_valarray_nested_unary_math_preserves_previous_source(self):
+        self.assertEqual(self.valarray_nested_unary_math_maintained + self.valarray_nested_unary_math_suffix,
+                         self.valarray_nested_unary_math_registered)
+        self.assertEqual(self.adapter.restore_valarray_nested_unary_math_history(
+            self.valarray_nested_unary_math_registered, self.valarray_nested_unary_math_suffix),
+            self.valarray_nested_unary_math_predecessor)
+
+    def test_valarray_nested_unary_math_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayNestedUnaryFloatMathMaterializesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedUnaryDoubleMathObservesElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedUnaryIntegralMathConvertsBetweenOperationsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedUnaryMathWrapsABinaryOwnerUpdateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedUnaryMathWritesAMaskedSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedUnaryMathSizeKeepsEvaluationLazyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsASourceSpelledInnerFunctorRejected', 'TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsAStoredInnerProxyRejected']
+        extractor = module('extract_valarray_nested_unary_math_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_nested_unary_math_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10358)
 
 
 if __name__ == '__main__':
