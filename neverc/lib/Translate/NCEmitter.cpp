@@ -336,20 +336,8 @@ class Emitter {
     case ExprKind::Var:
       return E.Name;
     case ExprKind::Unary: {
-      if (E.UnaryOp == UnaryOperator::Sqrt)
-        return std::string(E.ValueType.Kind == TypeKind::Float ? "__builtin_sqrtf(" : "__builtin_sqrt(") +
-               expression(E.Args[0]) + ")";
-      if (E.UnaryOp == UnaryOperator::Log)
-        return std::string(E.ValueType.Kind == TypeKind::Float ? "__builtin_logf(" : "__builtin_log(") +
-               expression(E.Args[0]) + ")";
-      if (E.UnaryOp == UnaryOperator::Exp)
-        return std::string(E.ValueType.Kind == TypeKind::Float ? "__builtin_expf(" : "__builtin_exp(") +
-               expression(E.Args[0]) + ")";
-      if (E.UnaryOp == UnaryOperator::Tan)
-        return std::string(E.ValueType.Kind == TypeKind::Float ? "__builtin_tanf(" : "__builtin_tan(") +
-               expression(E.Args[0]) + ")";
-      if (E.UnaryOp == UnaryOperator::Trunc)
-        return std::string(E.ValueType.Kind == TypeKind::Float ? "__builtin_truncf(" : "__builtin_trunc(") +
+      if (const auto Name = unaryMathBuiltinName(E.UnaryOp); !Name.empty())
+        return "__builtin_" + Name.str() + (E.ValueType.Kind == TypeKind::Float ? "f(" : "(") +
                expression(E.Args[0]) + ")";
       if (E.UnaryOp == UnaryOperator::LogGamma)
         return "nct_emit_log_gamma(" + expression(E.Args[0]) + ")";

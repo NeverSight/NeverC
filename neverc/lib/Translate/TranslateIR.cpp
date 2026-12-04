@@ -14,6 +14,32 @@
 
 namespace neverc::translate {
 
+namespace {
+constexpr std::pair<UnaryOperator, llvm::StringLiteral> UnaryMathBuiltins[] = {
+    {UnaryOperator::Sqrt, "sqrt"},
+    {UnaryOperator::Log, "log"},
+    {UnaryOperator::Exp, "exp"},
+    {UnaryOperator::Tan, "tan"},
+    {UnaryOperator::Trunc, "trunc"},
+    {UnaryOperator::ACos, "acos"},
+    {UnaryOperator::ASin, "asin"},
+    {UnaryOperator::ATan, "atan"},
+    {UnaryOperator::Cos, "cos"},
+    {UnaryOperator::Cosh, "cosh"},
+    {UnaryOperator::Log10, "log10"},
+    {UnaryOperator::Sin, "sin"},
+    {UnaryOperator::Sinh, "sinh"},
+    {UnaryOperator::Tanh, "tanh"},
+};
+} // namespace
+
+llvm::StringRef unaryMathBuiltinName(UnaryOperator Op) {
+  for (const auto &[Operator, Name] : UnaryMathBuiltins)
+    if (Operator == Op)
+      return Name;
+  return {};
+}
+
 std::string typeName(const Type &T) {
   switch (T.Kind) {
   case TypeKind::Int:
@@ -355,8 +381,15 @@ public:
         if (!CoreV2 || O.size() != 5)
           return error("Log gamma requires core v2 and only kind, type, operator, args and location.");
         E.UnaryOp = UnaryOperator::LogGamma;
-      } else
-        return error("Unknown unary operator.");
+      } else {
+        const auto *Builtin = std::find_if(std::begin(UnaryMathBuiltins), std::end(UnaryMathBuiltins),
+                                          [&](const auto &Entry) { return Op == Entry.second; });
+        if (Builtin == std::end(UnaryMathBuiltins))
+          return error("Unknown unary operator.");
+        if (!CoreV2 || O.size() != 5)
+          return error("Unary math requires core v2 and only kind, type, operator, args and location.");
+        E.UnaryOp = Builtin->first;
+      }
     } else if (K == "binary") {
       E.Kind = ExprKind::Binary;
       std::string Op;
@@ -1047,6 +1080,10 @@ class Verifier {
         return (M.Profile == "cpp-core-v2" && E.ValueType.Kind == TypeKind::Double &&
                 E.Args[0].ValueType == E.ValueType) ||
                error(E.Loc, "Log gamma requires matching core v2 double operand and result types.");
+      if (!unaryMathBuiltinName(E.UnaryOp).empty())
+        return (M.Profile == "cpp-core-v2" && E.ValueType.isFloating() &&
+                E.Args[0].ValueType == E.ValueType) ||
+               error(E.Loc, "Unary math requires matching core v2 float/double operand and result types.");
       if (E.UnaryOp == UnaryOperator::LogicalNot)
         return (E.Args[0].ValueType.isScalar() &&
                 !E.Args[0].ValueType.isFloating() &&
