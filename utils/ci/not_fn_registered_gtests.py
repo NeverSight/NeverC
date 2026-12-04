@@ -5840,6 +5840,26 @@ def restore_valarray_math_over_operator_history(source, additions):
     return restored
 
 
+R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256 = 'abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127'
+R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256 = '4e50672495fa95fdff77b55183a72c547be5964d8a59b4d03794ff3d8803004c'
+
+
+def restore_valarray_temporary_unary_receiver_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8108
+    assert sha(source[start:stop]) == '3750daecb414ca4ee293c1702275986d662b6a5aa476676edd4df87d08a2ec09'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '44f8aa6ef6d8a6fdfef0e8758d3baa431348f53404af9b0193a1e039b36e369b'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5882,6 +5902,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_MATH_OVER_OPERATOR_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_MATH_OVER_OPERATOR_REGISTERED_SHA256:

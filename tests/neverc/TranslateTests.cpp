@@ -440954,6 +440954,175 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayUnaryNegatesAnImmediateTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-negates-an-immediate-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> result = -std::valarray<int>{2, -5, 0};
+  return result.size() != 3 || result[0] != -2 || result[1] != 5 || result[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-negates-an-immediate-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-negates-an-immediate-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryObserverCapturesReturnedOwnerOnceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-observer-captures-returned-owner-once.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+std::valarray<int> make_input() {
+  ++calls;
+  return std::valarray<int>{7, -9};
+}
+int main() {
+  const int value = (-make_input())[1];
+  return value != 9 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-observer-captures-returned-owner-once.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-observer-captures-returned-owner-once" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnarySizeObservesAReturnedTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-size-observes-a-returned-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+std::valarray<int> make_input() {
+  ++calls;
+  return std::valarray<int>{-2147483647 - 1, 6, 9};
+}
+int main() {
+  const auto size = (-make_input()).size();
+  return size != 3 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-size-observes-a-returned-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-size-observes-a-returned-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathOverUnaryUsesTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-over-unary-uses-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> result = std::sqrt(-std::valarray<float>{-4.0f, -9.0f});
+  return result[0] != 2.0f || result[1] != 3.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-over-unary-uses-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-over-unary-uses-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryUsesUnaryOnTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-uses-unary-on-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{4, 9};
+  const std::valarray<int> result = left + ~std::valarray<int>{1, -3};
+  return result[0] != 2 || result[1] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-uses-unary-on-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-uses-unary-on-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySelectionWriteConsumesUnaryTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-selection-write-consumes-unary-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> result{0, 9, 0};
+  result[mask] = -std::valarray<int>{4, -7};
+  return result[0] != -4 || result[1] != 9 || result[2] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-selection-write-consumes-unary-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-selection-write-consumes-unary-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsStoredUnaryProxyAfterTemporaryOwnerRejected) {
+  const auto Source = tmpFile("valarray-rejects-stored-unary-proxy-after-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto stored = -std::valarray<int>{4, 9};
+  return stored.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSourceSpelledUnaryOnTemporaryOwnerRejected) {
+  const auto Source = tmpFile("valarray-rejects-source-spelled-unary-on-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#define __unary_plus __unary_plus
+#include <valarray>
+#undef __unary_plus
+int main() {
+  const std::valarray<int> result = +std::valarray<int>{4, 9};
+  return result[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
