@@ -32634,6 +32634,7 @@ class FunctionLowering {
     Expression RotationStart;
     Expression RotationLimit;
     Expression ShiftOffset;
+    Expression Callback;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32749,6 +32750,15 @@ class FunctionLowering {
       Operands.push_back(std::move(Part));
       return Operands.size() - 1;
     }
+    if (const auto *Apply = valarrayApplyCall(Node)) {
+      const auto *Child = Proof.nestedOperand(Apply->getImplicitObjectArgument(), A.Context);
+      CapturedValarrayOperand Part;
+      Part.Call = Node;
+      Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
+      Part.Callback = snapshot(argument(Apply->getArg(0), Apply->getMethodDecl()->getParamDecl(0)->getType()), L);
+      Operands.push_back(std::move(Part));
+      return Operands.size() - 1;
+    }
     auto Capture = [&](unsigned Index) {
       const auto *Input = Node->getArg(Index);
       if (const auto *Child = Proof.nestedOperand(Input, A.Context))
@@ -32837,6 +32847,16 @@ class FunctionLowering {
       return Result;
     }
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
+    if (!Part.Callback.empty()) {
+      const auto Callback = Part.Call->getDirectCallee()->getParamDecl(0)->getType();
+      const auto *Function = Callback->getPointeeType()->getAs<FunctionProtoType>();
+      const auto Parameter = Function->getParamType(0);
+      if (Parameter->isReferenceType()) {
+        auto Bound = snapshot(std::move(First), L);
+        First = cast(address(std::move(Bound), Parameter->getPointeeType(), L), type(Parameter, L), L);
+      }
+      return emitIndirectCall(Part.Callback, json::Array{std::move(First)}, Function->getReturnType(), L);
+    }
     if (Part.Call->getNumArgs() == 1) {
       if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Part.Call))
         return valarrayUnaryValue(std::move(First), Operator->getOperator(), L);

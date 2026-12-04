@@ -4213,6 +4213,7 @@ struct UtilityValarraySliceSubscript {
 };
 std::optional<UtilityValarraySliceSubscript> valarraySliceSubscript(const clang::CallExpr *Call);
 const clang::CXXMemberCallExpr *valarrayShiftCall(const clang::CallExpr *Call);
+const clang::CXXMemberCallExpr *valarrayApplyCall(const clang::CallExpr *Call);
 
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
