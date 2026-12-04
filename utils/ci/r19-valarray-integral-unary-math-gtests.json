@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayIntegralMathRejectsASourceSpelledFunctorRejected",
     "TranslateTest.CoreV2ValarrayIntegralMathRejectsAStoredExpressionRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10342,
   "current_python_registry_tests": 506,
   "registered_source_sha256": "018d50f8f2d9bbf562ad3563d786d27634214b8df41f02e754172b39ade6f231",
   "maintained_original_sha256": "fd9146844ca5fdd10a4593c8aab543bb51e120bbef431d3a0b2eff428dcccc26",
   "previous_registered_source_sha256": "5a272413cd3584130fadc1919aa835eeca9aae7c3c9b1a332d6722448e3ba9b0",
   "restorer_sha256": "9257044c690ebad4bbd887f7a5d8f43bc70dcd9bbf0c37ddde342615a0c95bdb",
-  "extractor_sha256": "8cf93469d37d6b0ce15e46ebeb793745a6c9f22bf1d4f7ab933cb2a8c7a58df0"
+  "extractor_sha256": "8cf93469d37d6b0ce15e46ebeb793745a6c9f22bf1d4f7ab933cb2a8c7a58df0",
+  "source_proof_sha256": "4ab85ee491db191071581a4484209f57812bc765faa9774e4dbb558ff05a4430",
+  "original750_proof_sha256": "bea09f0e1c5d7c68a0eb84e24a28453c56771a89d218372f2e7e3eca8c2af5dd",
+  "native_reference_proofs": {
+    "valarray-integral-unary-math": "e2057814373a3f804aeffb3aaaab7ba7ae8d0a8e61d44db517730f1e65d7d5d4"
+  },
+  "native_reference_sources": {
+    "valarray-integral-square-root-converts-each-result-to-int": "9ca5011158c520061efa15f8f57fb4b7b32d478c64ea3953c1974f229e6675a1",
+    "valarray-integral-tangent-truncates-toward-zero": "70b15b48ad1976c87a5e49b65c3360c76d13ae134758359ebd2fe8d3a2e1fba6",
+    "valarray-integral-math-compounds-an-immediate-binary-expression": "53c4f1dfa786783076dbdf7b2736a1628cfa845bd556978ac97c734bbbb64c92",
+    "valarray-bool-unary-math-converts-by-truth": "5d0c454a294b61e8c488b378c81c9200228b27fa149ffb34781b8acc13cf5a17",
+    "valarray-size-elements-use-full-width-unary-conversion": "8ca6c0d06c43b048db0e5d420d467d5a6ba2bf1894c6db0c7bb707aaafcd32f4",
+    "valarray-integral-unary-math-writes-a-masked-selection": "a61b56f2147a7e1ea716c1289d79e923e262722c375d25047a481b5bc65d8e33"
+  },
+  "native_reference_authentication_sha256": "43f4f431afb29bea56004c7b1afa407eb829f6ee2f7da96fd16e7e0fe8623f9d"
 }
