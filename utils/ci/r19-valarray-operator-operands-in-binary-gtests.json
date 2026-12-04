@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayBinaryRejectsSourceSpelledUnaryFunctorRejected",
     "TranslateTest.CoreV2ValarrayBinaryRejectsStoredUnaryOperandRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10382,
   "current_python_registry_tests": 516,
   "registered_source_sha256": "aacff9340927bf3273f6b034160c1634d2fee860d9d17caea73de73e55dd4e02",
   "maintained_original_sha256": "23243016406221a5d47d77f1cfdfa5c1619c5d784957a435246eb15334c4652f",
   "previous_registered_source_sha256": "34dcca4cb8d1e6e2fe20ce695459fa017c0e8217d1d5eff83437a02551fa6917",
   "restorer_sha256": "7d7580343578cb0db35e7c6edee62127e4be415cfedd67ea52499600f21ca541",
-  "extractor_sha256": "abfc4b85b82579550d0509d6d8b8c2e5a9c13aa6f5581662cdc7370847fa28ad"
+  "extractor_sha256": "abfc4b85b82579550d0509d6d8b8c2e5a9c13aa6f5581662cdc7370847fa28ad",
+  "source_proof_sha256": "ca38569a2d248f6aa1d4b214f6bd26b4fcbc071451eba1740d97252d4513e915",
+  "original750_proof_sha256": "fd54604a5493b1f146442d2ff2ce89c9a373fbf79eb3ca4c87d2464bea469793",
+  "native_reference_proofs": {
+    "valarray-operator-operands-in-binary": "daf715161c37bbefeaf007babe86045e0976b1b06ba1a05498dd78f2ecffee4c"
+  },
+  "native_reference_sources": {
+    "valarray-binary-reads-immediate-negation": "045b3caf7a90cea2cb2bc6136b3327600482e4041a77c156124a40dae06c65f3",
+    "valarray-binary-reads-immediate-bitwise-complement": "da2225fe46a8554a676ced0f29685d484894b29e4afcf579df652413b60f0af3",
+    "valarray-binary-uses-logical-negation-result-type": "b5098078f9ca72e922ba47c960767cb53dd65498b2b7260ee92b0497b58462d7",
+    "valarray-binary-scalar-before-immediate-unary-plus": "8d4195504ccac6d5f69fbaace3cdf0130fd5f5be2930036a3d2f4c299d4b38f1",
+    "valarray-pow-reads-immediate-negation": "210bc68802c75fdde8d0a12a90fef52269f9b5fdb2a0063702943550f06d4ce4",
+    "valarray-masked-write-composes-immediate-negation": "b5c942b85f8e8416c3ffd7b3db7617904d7ac331b9eb83856ef82e93bb0e8cee"
+  },
+  "native_reference_authentication_sha256": "f9a046bfc9b98f42f9430d654e45ac0d23d7cef7132e06ee293eadd22f3c967a"
 }
