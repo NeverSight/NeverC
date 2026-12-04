@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayIntegerBinaryMathRejectsASourceSpelledFunctorRejected",
     "TranslateTest.CoreV2ValarrayIntegerBinaryMathRejectsAStoredExpressionRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10350,
   "current_python_registry_tests": 508,
   "registered_source_sha256": "ffd94140f8ca22227dec5e724be193304c8afabc5e9c7ea1a47eec7490c13459",
   "maintained_original_sha256": "7e5835b3103f7df1abf57d59402cc7945bd477c6240b065dd30bd9a93f2cf90b",
   "previous_registered_source_sha256": "018d50f8f2d9bbf562ad3563d786d27634214b8df41f02e754172b39ade6f231",
   "restorer_sha256": "a133a12025102f02ff549fcf8960a350a8ba1c7c367333483fd49148ab18239f",
-  "extractor_sha256": "06cb357d89329666229d3182346702d3932787354afb1c3a5c3767ebaad0301a"
+  "extractor_sha256": "06cb357d89329666229d3182346702d3932787354afb1c3a5c3767ebaad0301a",
+  "source_proof_sha256": "a82494891fcb5bcdcbf8fa75d4c489d6e8a0e3ab036234c675483b11c1290a80",
+  "original750_proof_sha256": "64fa3f8cba1088068aff3587ae1f59129b39a5583ece435859ee03a1a9b92612",
+  "native_reference_proofs": {
+    "valarray-integral-binary-math": "f2e585cba6fe2625406fdf1f32ce13cafd7ffc43ef57179c77e628fe223477fb"
+  },
+  "native_reference_sources": {
+    "valarray-integer-pow-converts-the-result-after-evaluation": "dd2035739dd3bbb85e17db0f1165e212ea34133a535c35cf0c928a63f3479ed6",
+    "valarray-integer-atan2-preserves-quadrant-before-conversion": "34be0d584ee9eee59e8641145684dbd6d2544452bbd2eb8095d270d68a6a05ba",
+    "valarray-integer-pow-writes-a-masked-selection": "78dc595467790c4897e8cd51c18a832b8d5eb62baf215334d73f1fd8459993d7",
+    "valarray-bool-binary-math-converts-by-truth": "07f9a98052ac0a4d9157e44dcb45e48e55b94598b0c69cb0555d8b1fbcfb3ff0",
+    "valarray-size-pow-retains-a-wide-result": "a9dbfeb0be839e7a1d7b48498f03994448db7d27fb5162c6039d89cc2e8049c9",
+    "valarray-integer-pow-borrows-a-scalar-base": "b139a08fcf26f4920541ff5fda1d97fa08f851f460dfcde732b690da52239597"
+  },
+  "native_reference_authentication_sha256": "60120332a697a549d5f99ebf88e489a3cd705c13a4e197a7b1b99e7680f70e3b"
 }
