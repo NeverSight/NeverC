@@ -440617,6 +440617,179 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayBinaryReadsImmediateNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-reads-immediate-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{-4, 3};
+  const std::valarray<int> right{5, 8};
+  const std::valarray<int> result = -left + right;
+  return result.size() != 2 || result[0] != 9 || result[1] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-reads-immediate-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-reads-immediate-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryReadsImmediateBitwiseComplementRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-reads-immediate-bitwise-complement.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{7, 12};
+  const std::valarray<int> right{2, -3};
+  const std::valarray<int> result = left + ~right;
+  return result[0] != 4 || result[1] != 14;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-reads-immediate-bitwise-complement.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-reads-immediate-bitwise-complement" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryUsesLogicalNegationResultTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-uses-logical-negation-result-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{0, 5};
+  const std::valarray<bool> expected{true, false};
+  const std::valarray<bool> result = !input == expected;
+  return !result[0] || !result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-uses-logical-negation-result-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-uses-logical-negation-result-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryScalarBeforeImmediateUnaryPlusRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-scalar-before-immediate-unary-plus.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{2, 4, 7};
+  const int addend = 3;
+  const std::valarray<int> result = addend + (+input);
+  return result.size() != 3 || result[0] != 5 || result[2] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-scalar-before-immediate-unary-plus.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-scalar-before-immediate-unary-plus" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPowReadsImmediateNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-pow-reads-immediate-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{-2.0, -3.0};
+  const std::valarray<double> exponent{2.0, 2.0};
+  const std::valarray<double> result = std::pow(-input, exponent);
+  return result[0] != 4.0 || result[1] != 9.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-pow-reads-immediate-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-pow-reads-immediate-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskedWriteComposesImmediateNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-masked-write-composes-immediate-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{-2, 4};
+  const std::valarray<int> delta{5, 9};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> out{0, 12, 0};
+  out[mask] = -input + delta;
+  return out[0] != 7 || out[1] != 12 || out[2] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-masked-write-composes-immediate-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-masked-write-composes-immediate-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryRejectsSourceSpelledUnaryFunctorRejected) {
+  const auto Source = tmpFile("valarray-binary-rejects-source-spelled-unary-functor.cpp");
+  writeFile(Source, R"r19containers(#define __unary_plus __unary_plus
+#include <valarray>
+#undef __unary_plus
+int main() {
+  const std::valarray<int> input{2, 4};
+  const std::valarray<int> result = (+input) + input;
+  return result[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryRejectsStoredUnaryOperandRejected) {
+  const auto Source = tmpFile("valarray-binary-rejects-stored-unary-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{2, 4};
+  const auto saved = -input;
+  const std::valarray<int> result = saved + input;
+  return result[0] != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

@@ -54527,10 +54527,11 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       const auto *Expression = Temporary->getSubExpr();
       const auto Child = valarrayBinaryOperand(S, SM, Expression, Context, Depth + 1);
       const auto Math = Child ? std::nullopt : valarrayMathOperand(S, SM, Expression, Context, Depth + 1);
-      const auto *Wrapper = Child ? Child->Proxy : Math ? Math->Proxy : nullptr;
+      const auto Unary = Child || Math ? std::nullopt : valarrayUnaryOperand(S, SM, Expression, Context);
+      const auto *Wrapper = Child ? Child->Proxy : Math ? Math->Proxy : Unary ? Unary->Proxy : nullptr;
       if (!Wrapper || !Wrapper->getDefinition()->isTriviallyCopyable()) return std::nullopt;
       OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Wrapper);
-      ElementTypes[I] = Child ? Child->Element : Math->Element;
+      ElementTypes[I] = Child ? Child->Element : Math ? Math->Element : Unary->Result;
       auto AppendBinary = [&](const ValarrayBinaryOperand &Operand) {
         Nested.push_back(Operand.Call);
         Nested.insert(Nested.end(), Operand.NestedOperands.begin(), Operand.NestedOperands.end());
@@ -54538,11 +54539,14 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       };
       if (Child) {
         AppendBinary(*Child);
-      } else {
+      } else if (Math) {
         Nested.push_back(Math->Call);
         Nested.insert(Nested.end(), Math->NestedMathCalls.begin(), Math->NestedMathCalls.end());
         Scalars.insert(Scalars.end(), Math->Scalars.begin(), Math->Scalars.end());
         if (Math->Binary) AppendBinary(*Math->Binary);
+      } else {
+        // The immediate unary proxy borrows the checked member receiver.
+        Nested.push_back(cast<CXXOperatorCallExpr>(Expression->IgnoreParenImpCasts()));
       }
     }
     if (!Context.hasSameType(Value->getType(), OperandTypes[I].withConst()) ||
