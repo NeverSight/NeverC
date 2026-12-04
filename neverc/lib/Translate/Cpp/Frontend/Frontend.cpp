@@ -28863,7 +28863,8 @@ public:
     if (Proof.SliceSource)
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
              traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
-    if (!Proof.ElementMath.empty() && Proof.Function->getNumParams() == 1)
+    if (!Proof.ElementMath.empty() && Proof.Function->getNumParams() == 1 &&
+        !isa<CXXMethodDecl>(Proof.Function))
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput));
     return traverseValarrayExpressionInput(Proof);
   }

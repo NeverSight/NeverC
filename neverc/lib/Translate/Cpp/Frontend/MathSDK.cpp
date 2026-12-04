@@ -55049,6 +55049,8 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     if (const auto Unary = valarrayUnaryOperand(S, SM, Operand, Context))
       Binary = ValarrayBinaryOperand{cast<CXXOperatorCallExpr>(Operand->IgnoreParenImpCasts()),
                                     Unary->Proxy, {}, Unary->Result, {}};
+    else
+      Binary = valarrayConstSliceExpressionOperand(S, SM, Operand, Context, SizeOnly);
   }
   auto Nested = Immediate && !Binary && !Storage
       ? valarrayMathOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly) : std::nullopt;

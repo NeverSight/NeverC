@@ -32889,7 +32889,8 @@ class FunctionLowering {
     if (!OperatorSyntax) CaptureSelection();
     std::vector<CapturedValarrayOperand> Inputs;
     const bool Math = !Proof.ElementMath.empty();
-    const bool DirectMath = Math && Proof.Function->getNumParams() == 1;
+    const bool DirectMath = Math && Proof.Function->getNumParams() == 1 &&
+                            !isa<CXXMethodDecl>(Proof.Function);
     const auto *Rhs = DirectMath || Proof.SliceSource || Proof.IndexedSource || Proof.GSliceSource
         ? nullptr : llvm::cast<CallExpr>(Proof.ExpressionInput);
     std::optional<CapturedValarrayIndexed> SourceIndexed;
@@ -33003,7 +33004,9 @@ class FunctionLowering {
       label(Done, L);
       return Result;
     };
-    if (Compound || Operator->getNumArgs() == 1 || !Proof.NestedOperands.empty()) {
+    const auto *ExpressionOperator = dyn_cast<CXXOperatorCallExpr>(Operator);
+    const bool Slice = ExpressionOperator && ExpressionOperator->getOperator() == OO_Subscript;
+    if (Compound || Slice || Operator->getNumArgs() == 1 || !Proof.NestedOperands.empty()) {
       std::vector<CapturedValarrayOperand> Operands;
       const auto Root = captureValarrayOperands(Proof, Operator, Operands, L);
       if (Assignment && OperatorSyntax) Target = CaptureRecord(Proof.Receiver);
