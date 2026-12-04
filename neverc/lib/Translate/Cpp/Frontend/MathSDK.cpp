@@ -53456,6 +53456,10 @@ bool valarrayStorageElement(QualType Element, const ASTContext &Context) {
     return &Context.getFloatTypeSemantics(Element) == &llvm::APFloat::IEEEsingle();
   if (Context.hasSameType(Element, Context.DoubleTy))
     return &Context.getFloatTypeSemantics(Element) == &llvm::APFloat::IEEEdouble();
+  if (Context.hasSameType(Element, Context.WCharTy)) {
+    const auto Bits = Context.getTypeSize(Element);
+    return (Bits == 16 || Bits == 32) && Context.getTypeAlign(Element) == Bits;
+  }
   return Context.hasSameType(Element, Context.IntTy) ||
          Context.hasSameType(Element, Context.UnsignedIntTy) ||
          ((Context.hasSameType(Element, Context.CharTy) ||
