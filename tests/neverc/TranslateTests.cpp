@@ -439395,6 +439395,199 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayInverseTrigonometricDoubleObservationsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-inverse-trigonometric-double-observations.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{0.0, 1.0};
+  const auto angle = std::acos(values).max();
+  const auto sine = std::asin(values)[1];
+  const auto tangent = std::atan(values)[1];
+  return angle < 1.57079632679489 || angle > 1.57079632679491 ||
+         sine < 1.57079632679489 || sine > 1.57079632679491 ||
+         tangent < 0.78539816339744 || tangent > 0.78539816339746;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-inverse-trigonometric-double-observations.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-inverse-trigonometric-double-observations" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayInverseTrigonometricFloatWritesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-inverse-trigonometric-float-writes.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> values{0.0f, 1.0f, -0.0f};
+  std::valarray<float> output = std::acos(values);
+  auto& same = (output -= std::asin(values));
+  const auto tangent = std::atan(values)[1];
+  const auto zero = std::atan(values)[2];
+  return &same != &output || output[0] < 1.5707962f || output[0] > 1.5707965f ||
+         output[1] > -1.5707962f || output[1] < -1.5707965f ||
+         tangent < 0.7853980f || tangent > 0.7853983f || 1.0f / zero >= 0.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-inverse-trigonometric-float-writes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-inverse-trigonometric-float-writes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySinesAndCosinesPreserveBinarySourceAndElementWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-sines-and-cosines-preserve-binary-source-and-element-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> left{0.375, 0.75}, right{-0.375, -0.5};
+  const std::valarray<double> angles{0.0, 0.25};
+  const std::valarray<float> floats{0.0f, 0.25f};
+  const std::valarray<double> sine = std::sin(left + right);
+  const float fs = std::sin(floats).max();
+  const float fc = std::cos(floats)[1];
+  const double c = std::cos(angles)[1];
+  return sine[0] != 0.0 || sine[1] < 0.24740395925451 || sine[1] > 0.24740395925454 ||
+         fs < 0.2474038f || fs > 0.2474041f || fc < 0.9689122f || fc > 0.9689126f ||
+         c < 0.96891242171063 || c > 0.96891242171066;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-sines-and-cosines-preserve-binary-source-and-element-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-sines-and-cosines-preserve-binary-source-and-element-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayHyperbolicDoubleObservationsIncludeNegativeZeroRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-hyperbolic-double-observations-include-negative-zero.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> angles{-0.5, -0.0, 0.5};
+  const auto c = std::cosh(angles).max();
+  const auto s = std::sinh(angles).min();
+  const auto t = std::tanh(angles).max();
+  const auto zero = std::tanh(angles)[1];
+  return c < 1.12762596520636 || c > 1.12762596520640 ||
+         s < -0.52109530549377 || s > -0.52109530549372 ||
+         t < 0.46211715725999 || t > 0.46211715726003 || 1.0 / zero >= 0.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-hyperbolic-double-observations-include-negative-zero.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-hyperbolic-double-observations-include-negative-zero" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayHyperbolicFloatWritesViaCheckedSelectionsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-hyperbolic-float-writes-via-checked-selections.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> angles{0.0f, 0.5f};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<float> result{0.0f, 8.0f, 0.0f};
+  result[mask] = std::cosh(angles);
+  result[std::slice{0, 2, 2}] -= std::sinh(angles);
+  result[mask] += std::tanh(angles);
+  return result[0] != 1.0f || result[1] != 8.0f ||
+         result[2] < 1.0686475f || result[2] > 1.0686482f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-hyperbolic-float-writes-via-checked-selections.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-hyperbolic-float-writes-via-checked-selections" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayLog10KeepsFloatAndDoubleResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-log10-keeps-float-and-double-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> floats{1.0f, 100.0f};
+  const std::valarray<double> doubles{1.0, 100.0, 10000.0};
+  const auto f = std::log10(floats).sum();
+  const std::valarray<double> d = std::log10(doubles);
+  return f < 1.9999998f || f > 2.0000002f || d[0] != 0.0 ||
+         d[1] < 1.99999999999999 || d[1] > 2.00000000000001 ||
+         d[2] < 3.99999999999998 || d[2] > 4.00000000000002;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-log10-keeps-float-and-double-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-log10-keeps-float-and-double-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMathRejectsARedeclaredScalarLog10Rejected) {
+  const auto Source = tmpFile("valarray-unary-math-rejects-a-redeclared-scalar-log10.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+extern "C" double log10(double);
+int main() {
+  const std::valarray<double> numbers{100.0};
+  return std::log10(numbers)[0] != 2.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMathRejectsASourceSpelledTrigonometricFunctorRejected) {
+  const auto Source = tmpFile("valarray-unary-math-rejects-a-source-spelled-trigonometric-functor.cpp");
+  writeFile(Source, R"r19containers(#define __sin_expr __sin_expr
+#include <valarray>
+#undef __sin_expr
+int main() {
+  const std::valarray<float> numbers{0.0f};
+  return std::sin(numbers)[0] != 0.0f;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

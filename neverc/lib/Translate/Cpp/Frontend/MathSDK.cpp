@@ -54621,31 +54621,59 @@ const FunctionDecl *valarrayFloatingAbsBuiltin(const State &S, const SourceManag
   return Intrinsic->getCanonicalDecl();
 }
 
+struct ValarrayFloatingMathFunction {
+  StringRef Name;
+  StringRef Header;
+  unsigned FloatBuiltin;
+  unsigned DoubleBuiltin;
+  unsigned FloatExternal;
+  unsigned DoubleExternal;
+};
+
+const ValarrayFloatingMathFunction *valarrayFloatingMathFunction(StringRef Name) {
+  static const ValarrayFloatingMathFunction Functions[] = {
+      {"sqrt", "__math/roots.h",
+       Builtin::BI__builtin_sqrtf, Builtin::BI__builtin_sqrt, Builtin::BIsqrtf, Builtin::BIsqrt},
+      {"log", "__math/logarithms.h",
+       Builtin::BI__builtin_logf, Builtin::BI__builtin_log, Builtin::BIlogf, Builtin::BIlog},
+      {"exp", "__math/exponential_functions.h",
+       Builtin::BI__builtin_expf, Builtin::BI__builtin_exp, Builtin::BIexpf, Builtin::BIexp},
+      {"tan", "__math/trigonometric_functions.h",
+       Builtin::BI__builtin_tanf, Builtin::BI__builtin_tan, Builtin::BItanf, Builtin::BItan},
+      {"acos", "__math/inverse_trigonometric_functions.h",
+       Builtin::BI__builtin_acosf, Builtin::BI__builtin_acos, Builtin::BIacosf, Builtin::BIacos},
+      {"asin", "__math/inverse_trigonometric_functions.h",
+       Builtin::BI__builtin_asinf, Builtin::BI__builtin_asin, Builtin::BIasinf, Builtin::BIasin},
+      {"atan", "__math/inverse_trigonometric_functions.h",
+       Builtin::BI__builtin_atanf, Builtin::BI__builtin_atan, Builtin::BIatanf, Builtin::BIatan},
+      {"cos", "__math/trigonometric_functions.h",
+       Builtin::BI__builtin_cosf, Builtin::BI__builtin_cos, Builtin::BIcosf, Builtin::BIcos},
+      {"cosh", "__math/hyperbolic_functions.h",
+       Builtin::BI__builtin_coshf, Builtin::BI__builtin_cosh, Builtin::BIcoshf, Builtin::BIcosh},
+      {"log10", "__math/logarithms.h",
+       Builtin::BI__builtin_log10f, Builtin::BI__builtin_log10, Builtin::BIlog10f, Builtin::BIlog10},
+      {"sin", "__math/trigonometric_functions.h",
+       Builtin::BI__builtin_sinf, Builtin::BI__builtin_sin, Builtin::BIsinf, Builtin::BIsin},
+      {"sinh", "__math/hyperbolic_functions.h",
+       Builtin::BI__builtin_sinhf, Builtin::BI__builtin_sinh, Builtin::BIsinhf, Builtin::BIsinh},
+      {"tanh", "__math/hyperbolic_functions.h",
+       Builtin::BI__builtin_tanhf, Builtin::BI__builtin_tanh, Builtin::BItanhf, Builtin::BItanh},
+  };
+  for (const auto &Function : Functions)
+    if (Function.Name == Name)
+      return &Function;
+  return nullptr;
+}
+
 const FunctionDecl *valarrayFloatingMathTarget(const State &S, const SourceManager &SM,
     const FunctionDecl *Target, QualType Element, const ASTContext &Context, StringRef Name) {
   const bool Float = Context.hasSameType(Element, Context.FloatTy);
   if (!Float && !Context.hasSameType(Element, Context.DoubleTy)) return nullptr;
-  StringRef Header;
-  unsigned Intrinsic = 0, External = 0;
-  if (Name == "sqrt") {
-    Header = "__math/roots.h";
-    Intrinsic = Float ? Builtin::BI__builtin_sqrtf : Builtin::BI__builtin_sqrt;
-    External = Float ? Builtin::BIsqrtf : Builtin::BIsqrt;
-  } else if (Name == "log") {
-    Header = "__math/logarithms.h";
-    Intrinsic = Float ? Builtin::BI__builtin_logf : Builtin::BI__builtin_log;
-    External = Float ? Builtin::BIlogf : Builtin::BIlog;
-  } else if (Name == "exp") {
-    Header = "__math/exponential_functions.h";
-    Intrinsic = Float ? Builtin::BI__builtin_expf : Builtin::BI__builtin_exp;
-    External = Float ? Builtin::BIexpf : Builtin::BIexp;
-  } else if (Name == "tan") {
-    Header = "__math/trigonometric_functions.h";
-    Intrinsic = Float ? Builtin::BI__builtin_tanf : Builtin::BI__builtin_tan;
-    External = Float ? Builtin::BItanf : Builtin::BItan;
-  } else {
-    return nullptr;
-  }
+  const auto *Function = valarrayFloatingMathFunction(Name);
+  if (!Function) return nullptr;
+  const auto Header = Function->Header;
+  const auto Intrinsic = Float ? Function->FloatBuiltin : Function->DoubleBuiltin;
+  const auto External = Float ? Function->FloatExternal : Function->DoubleExternal;
   if (Target->getBuiltinID() == External) {
     if (!Target->isExternC() || Target->hasBody() ||
         !Target->getDeclContext()->getRedeclContext()->isTranslationUnit())
@@ -54765,7 +54793,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     return std::nullopt;
 
   const auto Name = Function->getName();
-  if (Name != "abs" && Name != "sqrt" && Name != "log" && Name != "exp" && Name != "tan")
+  if (Name != "abs" && !valarrayFloatingMathFunction(Name))
     return std::nullopt;
   const auto *Input = Application->getArg(0);
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
