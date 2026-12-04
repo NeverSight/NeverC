@@ -18993,3 +18993,7 @@ Mutable slice, generalized slice, mask and indirect selections accept immediate 
 ## Owning valarray compound assignments with const index selections
 
 Owning valarrays support compound assignment from immediate const mask, indirect, and generalized slice expressions. The lowering retains destination storage, owner references, and the selected index order.
+
+## Floating valarray math
+
+Immediate float and double valarray expressions support `std::sqrt`, `std::log`, `std::exp`, and `std::tan`. The checked scalar overloads preserve element type and use the existing strict C23 math path.
