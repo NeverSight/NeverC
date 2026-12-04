@@ -53445,7 +53445,14 @@ bool valarrayStandardNamespace(const DeclContext *Scope) {
   }
   return false;
 }
-bool valarraySignedWideElement(QualType Element, const ASTContext &Context) {
+bool valarrayNativeLongLayout(QualType Element, const ASTContext &Context) {
+  const auto Bits = Context.getTypeSize(Element);
+  return (Bits == 32 || Bits == 64) && Context.getTypeAlign(Element) == Bits;
+}
+
+bool valarraySignedLongElement(QualType Element, const ASTContext &Context) {
+  if (Context.hasSameType(Element, Context.LongTy))
+    return valarrayNativeLongLayout(Element, Context);
   return (Context.hasSameType(Element, Context.LongLongTy) ||
           Context.hasSameType(Element, Context.getPointerDiffType())) && Context.getTypeSize(Element) == 64;
 }
@@ -53471,7 +53478,9 @@ bool valarrayStorageElement(QualType Element, const ASTContext &Context) {
           Context.getTypeSize(Element) == 16 && Context.getTypeAlign(Element) == 16) ||
          (Context.hasSameType(Element, Context.Char32Ty) &&
           Context.getTypeSize(Element) == 32 && Context.getTypeAlign(Element) == 32) ||
-         valarraySignedWideElement(Element, Context) ||
+         valarraySignedLongElement(Element, Context) ||
+         (Context.hasSameType(Element, Context.UnsignedLongTy) &&
+          valarrayNativeLongLayout(Element, Context)) ||
          (Context.hasSameType(Element, Context.UnsignedLongLongTy) && Context.getTypeSize(Element) == 64) ||
          (Context.hasSameType(Element, Context.BoolTy) && Context.getTypeSize(Context.BoolTy) == 8) ||
          (Context.hasSameType(Element, Context.getSizeType()) && Context.getTypeSize(Context.getSizeType()) == 64);
@@ -54985,7 +54994,7 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   if (!Target->getDeclContext()->getRedeclContext()->isTranslationUnit() ||
       Target->getTemplatedKind() != FunctionDecl::TK_NonTemplate)
     return nullptr;
-  if (Element->isRealFloatingType() || valarraySignedWideElement(Element, Context))
+  if (Element->isRealFloatingType() || valarraySignedLongElement(Element, Context))
     return valarrayAbsBuiltin(S, SM, Target, Element, Context);
   if (!Target->isExternC() || Target->hasBody()) return nullptr;
   for (const auto *D : Target->redecls()) {
@@ -55038,7 +55047,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const auto ElementType = Binary ? Binary->Element : Nested ? Nested->Element : Storage->ElementType;
   const bool AbsoluteInteger = Context.hasSameType(ElementType, Context.IntTy) ||
       ElementType->isBooleanType() ||
-      valarraySignedWideElement(ElementType, Context);
+      valarraySignedLongElement(ElementType, Context);
   if (!ElementType->isRealFloatingType() &&
       (Name == "abs" ? !AbsoluteInteger
                      : !ElementType->isIntegerType() || !valarrayStorageElement(ElementType, Context)))
