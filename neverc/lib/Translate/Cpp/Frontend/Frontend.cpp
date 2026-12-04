@@ -28816,7 +28816,7 @@ public:
         Proof.Operation == UtilityValarrayScalarOperation::BinaryCompoundAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
-      auto TraverseOperands = [&](auto &&Self, const CXXOperatorCallExpr *Binary) -> bool {
+      auto TraverseOperands = [&](auto &&Self, const CallExpr *Binary) -> bool {
         for (const auto *Operand : Binary->arguments()) {
           if (const auto *Child = Proof.nestedOperand(Operand)) {
             if (!Self(Self, Child)) return false;
@@ -28826,7 +28826,7 @@ public:
         }
         return true;
       };
-      return TraverseOperands(TraverseOperands, cast<CXXOperatorCallExpr>(Proof.ExpressionInput));
+      return TraverseOperands(TraverseOperands, cast<CallExpr>(Proof.ExpressionInput));
     }
     if (!TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput))) return false;
     if (Proof.Slice)
@@ -28871,7 +28871,7 @@ public:
     if (Proof.SliceSource)
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
              traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
-    if (!Proof.ElementMath.empty() && !Proof.Function->isOverloadedOperator())
+    if (!Proof.ElementMath.empty() && Proof.Function->getNumParams() == 1)
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput));
     return traverseValarrayExpressionInput(Proof);
   }
