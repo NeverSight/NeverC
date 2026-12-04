@@ -28803,6 +28803,12 @@ public:
         Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CallExpr *Binary) -> bool {
+        if (const auto *Selection = dyn_cast<CXXOperatorCallExpr>(Binary);
+            Selection && Selection->getOperator() == OO_Subscript) {
+          const auto *Slice = cast<CXXConstructExpr>(Selection->getArg(1)->IgnoreParenImpCasts());
+          return TraverseStmt(const_cast<Expr *>(Selection->getArg(0))) &&
+                 traverseValarrayGSliceArguments(Slice, nullptr);
+        }
         for (const auto *Operand : Binary->arguments()) {
           if (const auto *Child = Proof.nestedOperand(Operand, A.Context)) {
             if (!Self(Self, Child)) return false;

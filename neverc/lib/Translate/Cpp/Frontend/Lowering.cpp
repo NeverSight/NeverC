@@ -32628,6 +32628,8 @@ class FunctionLowering {
     Expression Address;
     Expression Count;
     Expression Data;
+    Expression SliceStart;
+    Expression SliceStride;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32681,6 +32683,7 @@ class FunctionLowering {
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
                                size_t Index, SourceLocation L) {
     const auto &Part = Operands[Index];
+    if (!Part.SliceStride.empty()) return Part.Count;
     if (!Part.Call) {
       const auto Pointer = type(A.Context.getPointerType(Part.OwnerElement), L);
       return valarraySize(dereference(Part.Address, L), L, Pointer);
@@ -32691,6 +32694,17 @@ class FunctionLowering {
 
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
+    if (const auto *Selection = dyn_cast<CXXOperatorCallExpr>(Node);
+        Selection && Selection->getOperator() == OO_Subscript) {
+      const auto *Owner = Selection->getArg(0);
+      const auto *Slice = llvm::cast<CXXConstructExpr>(Selection->getArg(1)->IgnoreParenImpCasts());
+      CapturedValarrayOperand Leaf;
+      Leaf.OwnerElement = valarrayExpressionElement(Owner, L);
+      Leaf.Address = snapshot(address(lvalue(Owner), Owner->getType(), L), L);
+      std::tie(Leaf.SliceStart, Leaf.Count, Leaf.SliceStride) = captureValarraySlice(Slice, L);
+      Operands.push_back(std::move(Leaf));
+      return Operands.size() - 1;
+    }
     auto Capture = [&](unsigned Index) {
       const auto *Input = Node->getArg(Index);
       if (const auto *Child = Proof.nestedOperand(Input, A.Context))
@@ -32729,8 +32743,16 @@ class FunctionLowering {
                                   size_t Position, const Expression &Index, SourceLocation L) {
     const auto &Part = Operands[Position];
     if (Part.Scalar) return dereference(Part.Address, L);
-    if (!Part.Call)
+    if (!Part.Call) {
+      if (!Part.SliceStride.empty()) {
+        auto Offset = binary("*", cast(Index, "u64", L), Part.SliceStride, "u64", L);
+        Offset = binary("+", Part.SliceStart, std::move(Offset), "u64", L);
+        auto Displacement = cast(std::move(Offset), type(A.Context.getPointerDiffType(), L), L);
+        return dereference(binary("+", Part.Data, std::move(Displacement),
+                                  *Part.Data.getString("type"), L), L);
+      }
       return dereference(binary("+", Part.Data, Index, *Part.Data.getString("type"), L), L);
+    }
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
     if (Part.Call->getNumArgs() == 1) {
       if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Part.Call))

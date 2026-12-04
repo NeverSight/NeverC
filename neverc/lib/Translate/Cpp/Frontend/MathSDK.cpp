@@ -54503,6 +54503,10 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
     unsigned Depth = 0, bool SizeOnly = false);
 
+std::optional<ValarrayBinaryOperand> valarrayConstSliceExpressionOperand(
+    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
+    bool SizeOnly);
+
 std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
     const State &S, const SourceManager &SM, const Expr *Expression,
     const ASTContext &Context, unsigned Depth, bool SizeOnly) {
@@ -54521,7 +54525,7 @@ std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
   if (const auto Unary = valarrayUnaryOperand(S, SM, Expression, Context))
     return ValarrayBinaryOperand{cast<CXXOperatorCallExpr>(Expression->IgnoreParenImpCasts()),
                                  Unary->Proxy, {}, Unary->Result, {}};
-  return std::nullopt;
+  return valarrayConstSliceExpressionOperand(S, SM, Expression, Context, SizeOnly);
 }
 
 std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
@@ -55994,6 +55998,20 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
       !valarrayExpressionFields(S, SM, Selection->getDefinition(), SliceFields, {Owner, Index, Index, Index}, Context))
     return nullptr;
   return Proxy;
+}
+
+std::optional<ValarrayBinaryOperand> valarrayConstSliceExpressionOperand(
+    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
+    bool SizeOnly) {
+  const auto Slice = valarraySliceOperand(S, SM, Input, true, Context);
+  if (!Slice) return std::nullopt;
+  const auto Owner = approvedUtilityValarrayStorage(S, SM, Slice->Method->getParent(), Context);
+  if (!Owner || (!SizeOnly && !valarraySliceAllocationBound(S, SM, Slice->Slice,
+                                                           Owner->ElementType, Context)))
+    return std::nullopt;
+  const auto *Proxy = valarrayConstSliceProxy(S, SM, *Slice, Owner->Record, Context);
+  if (!Proxy) return std::nullopt;
+  return ValarrayBinaryOperand{Slice->Subscript, Proxy, {}, Owner->ElementType, {}};
 }
 
 std::optional<UtilityValarrayCall> valarraySliceObserver(const State &S, const SourceManager &SM,
