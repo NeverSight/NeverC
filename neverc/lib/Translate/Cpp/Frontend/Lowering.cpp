@@ -32818,6 +32818,7 @@ class FunctionLowering {
       Part.Call = Node;
       Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
       Part.Callback = snapshot(argument(Apply->getArg(0), Apply->getMethodDecl()->getParamDecl(0)->getType()), L);
+      Part.Left = copyValarrayIndexOperand(Operands, Part.Left, L);
       Operands.push_back(std::move(Part));
       return Operands.size() - 1;
     }
