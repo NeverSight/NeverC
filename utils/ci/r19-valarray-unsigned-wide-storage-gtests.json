@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected",
     "TranslateTest.CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10438,
   "current_python_registry_tests": 530,
   "registered_source_sha256": "4095ccbd30e8592d403d8625d61e7f054881891ec980524560ee02b58bec2084",
   "maintained_original_sha256": "ed73cd9ef00b23df3ef03c2e5c83c134b5219af8953755813eba5694dafba7fa",
   "previous_registered_source_sha256": "487280e7b8cc9c231d1058ca6e2302bd8a24e8bc304f5dd824edc459f6f0ec0e",
   "restorer_sha256": "9313360cbb82b2a5584e48c0dcbe3e2e6ec8b76c58ea1b39cd56ca00c49286e5",
-  "extractor_sha256": "0d451f121e7e445b0a85fe3fa7669d4f8ddc35b81304142a7bee3a0c9c0dd8a1"
+  "extractor_sha256": "0d451f121e7e445b0a85fe3fa7669d4f8ddc35b81304142a7bee3a0c9c0dd8a1",
+  "source_proof_sha256": "021c0e9f3ed038376381b7c338ad734ab9a650331e762db3df2de4cf817bc4a7",
+  "original750_proof_sha256": "89c04abb6414e34365aab324204b5ecdb02bca6b14c11f9c00f43ecccc522643",
+  "native_reference_proofs": {
+    "valarray-unsigned-wide-storage": "e3e3ace000c3ef480db0c954f77f30cacea888df29bac78bc8fae0deb096c5a4"
+  },
+  "native_reference_sources": {
+    "valarray-unsigned-wide-list-preserves-the-high-bit": "3207c9afb051408b83f2fa7a1b54a97847c850d7f7aaa0288bf846ae09b8f496",
+    "valarray-unsigned-wide-pointer-and-copy-use-independent-owners": "7a779da3f90407637342c30c32eea8f117aa832a0c95d007a940b45f661eda77",
+    "valarray-unsigned-wide-compound-addition-wraps": "51fa675cda215388ba7c4331d8428830f0415ddd7ca7c4e20b61b8abc402a21a",
+    "valarray-unsigned-wide-shifts-own-their-results": "89d208afe720d40c5fa3669759f00d9e0288ce72d82001a1a72551af7770be06",
+    "valarray-unsigned-wide-min-max-and-sum-use-unsigned-values": "c18eaff2711227b251fc704a86dfafd4c4852d8746312b9e04cef9bd40dcd988",
+    "valarray-unsigned-wide-masked-write-with-lazy-negation": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d"
+  },
+  "native_reference_authentication_sha256": "b5a6464a5b59539a4cee47a2ea44d6270b516cdb59a41a8467c627627f4f5fa4"
 }
