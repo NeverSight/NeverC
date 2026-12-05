@@ -4220,6 +4220,7 @@ struct UtilityValarrayIndexSubscript {
   const clang::Expr *Index;
   const clang::CXXRecordDecl *TableRecord = nullptr;
   bool Mask = false;
+  bool Generalized = false;
 };
 std::optional<UtilityValarrayIndexSubscript> valarrayExpressionIndexSubscript(
     const clang::CallExpr *Call, const clang::ASTContext &Context);

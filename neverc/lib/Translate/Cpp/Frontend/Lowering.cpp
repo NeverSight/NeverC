@@ -32742,8 +32742,15 @@ class FunctionLowering {
       Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
       const auto Parameter = Node->getDirectCallee()->getParamDecl(0)->getType();
       const auto TableType = A.Context.getRecordType(Selection->TableRecord);
-      auto Input = snapshot(argument(Selection->Index, Parameter), L);
-      auto Table = captureValarrayIndexTable(dereference(Input, L), TableType, Selection->Mask, false, true, L);
+      auto Input = dereference(snapshot(argument(Selection->Index, Parameter), L), L);
+      if (Selection->Generalized) {
+        const auto Layout = approvedUtilityGSliceRecord(A.S, A.Sources,
+            Selection->Index->getType()->getAsCXXRecordDecl(), A.Context);
+        if (!Layout) reject(L, "valarray expression subscript", "The checked generalized descriptor is required.");
+        Input = valarrayGSliceFields(Input, *Layout, L).Indices;
+      }
+      // The const generalized-slice overload borrows the descriptor and copies its table.
+      auto Table = captureValarrayIndexTable(std::move(Input), TableType, Selection->Mask, false, true, L);
       const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
       Part.IndexTable = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
       Part.Count = snapshot(valarraySize(Table, L, Pointer), L);

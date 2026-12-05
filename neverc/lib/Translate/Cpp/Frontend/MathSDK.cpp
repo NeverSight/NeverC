@@ -56073,13 +56073,26 @@ std::optional<ValarrayBinaryOperand> valarrayIndexedProxyOperand(
       !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
       !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
     return std::nullopt;
-  const auto Indices = approvedUtilityValarrayStorage(S, SM, Selection.Index->getType()->getAsCXXRecordDecl(), Context);
+  const auto *SelectorType = Selection.Index->getType()->getAsCXXRecordDecl();
+  const auto Indices = Selection.Generalized ? std::nullopt : approvedUtilityValarrayStorage(S, SM, SelectorType, Context);
+  const auto Generalized = Selection.Generalized ? approvedUtilityGSliceRecord(S, SM, SelectorType, Context) : std::nullopt;
   const auto TableOwner = approvedUtilityValarrayStorage(S, SM, Selection.TableRecord, Context);
-  if (!Indices || !TableOwner || !Context.hasSameType(TableOwner->ElementType, Context.getSizeType()) ||
+  if ((!Indices && !Generalized) || !TableOwner ||
+      !Context.hasSameType(TableOwner->ElementType, Context.getSizeType()) ||
       !approvedUtilityValarrayDestructor(S, SM, TableOwner->Record->getDestructor(), Context))
     return std::nullopt;
   const auto Table = Context.getRecordType(TableOwner->Record);
-  const auto IndexType = Context.getRecordType(Indices->Record).withConst();
+  const auto IndexType = Context.getRecordType(Generalized ? Generalized->Record : Indices->Record).withConst();
+  if (Generalized) {
+    if (Generalized->IndexOwner->getCanonicalDecl() != TableOwner->Record->getCanonicalDecl())
+      return std::nullopt;
+    const auto *Temporary = valarrayObserverTemporary(Selection.Index, Context);
+    if (const auto *BoundSlice = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary))
+      Temporary = BoundSlice->getSubExpr()->IgnoreParenImpCasts();
+    if (Temporary ? !approvedUtilityGSliceConstruction(S, SM, dyn_cast<CXXConstructExpr>(Temporary), Context)
+                  : !Selection.Index->isLValue())
+      return std::nullopt;
+  }
   if (!Context.hasSameType(Selection.Index->getType(), IndexType) ||
       !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(IndexType)))
     return std::nullopt;
@@ -57198,23 +57211,27 @@ std::optional<UtilityValarrayIndexSubscript> valarrayExpressionIndexSubscript(
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   if (!Method || !Method->getParent()->getIdentifier() || Method->getParent()->getName() != "__val_expr")
     return std::nullopt;
-  const auto *Index = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
-      Selection->Index->getType()->getAsCXXRecordDecl());
-  if (!Index || !Index->getIdentifier() || Index->getName() != "valarray" ||
-      Index->getTemplateArgs().size() != 1)
-    return std::nullopt;
-  const auto &Element = Index->getTemplateArgs().get(0);
-  if (Element.getKind() != TemplateArgument::Type) return std::nullopt;
-  const bool Mask = Context.hasSameType(Element.getAsType(), Context.BoolTy);
-  if (!Mask && !Context.hasSameType(Element.getAsType(), Context.getSizeType()))
-    return std::nullopt;
+  const auto *Selector = Selection->Index->getType()->getAsCXXRecordDecl();
+  if (!Selector || !Selector->getIdentifier()) return std::nullopt;
+  const bool Generalized = Selector->getName() == "gslice";
+  bool Mask = false;
+  if (!Generalized) {
+    const auto *Index = dyn_cast<ClassTemplateSpecializationDecl>(Selector);
+    if (!Index || Index->getName() != "valarray" || Index->getTemplateArgs().size() != 1)
+      return std::nullopt;
+    const auto &Element = Index->getTemplateArgs().get(0);
+    if (Element.getKind() != TemplateArgument::Type) return std::nullopt;
+    Mask = Context.hasSameType(Element.getAsType(), Context.BoolTy);
+    if (!Mask && !Context.hasSameType(Element.getAsType(), Context.getSizeType()))
+      return std::nullopt;
+  }
   const auto *Wrapper = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Call->getType()->getAsCXXRecordDecl());
   if (!Wrapper || Wrapper->getTemplateArgs().size() != 1) return std::nullopt;
   const auto &Term = Wrapper->getTemplateArgs().get(0);
   const auto *Record = Term.getKind() == TemplateArgument::Type ?
       valarrayIndexTableRecord(Term.getAsType()->getAsCXXRecordDecl()) : nullptr;
   if (!Record) return std::nullopt;
-  return UtilityValarrayIndexSubscript{Selection->Receiver, Selection->Index, Record, Mask};
+  return UtilityValarrayIndexSubscript{Selection->Receiver, Selection->Index, Record, Mask, Generalized};
 }
 
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
