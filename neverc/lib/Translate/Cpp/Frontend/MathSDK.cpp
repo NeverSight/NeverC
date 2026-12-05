@@ -56572,7 +56572,14 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
   const auto *Temporary = valarrayObserverTemporary(Object, Context);
   const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(
       valarrayTableInitializer(Temporary ? Temporary : Object));
-  if (!Operator || Operator->getNumArgs() != 2 || valarrayPredicateFunctor(Operator->getOperator()).empty())
+  if (!Operator) return false;
+  if (Operator->getOperator() == OO_Exclaim && Operator->getNumArgs() == 1) {
+    // Logical not preserves the proven extent of its borrowed owner.
+    const auto *OwnerInit = valarrayConstLocalInitializer(S, SM, Operator->getArg(0));
+    return valarrayConstructorTableBound(S, SM, OwnerInit, Context) &&
+           valarrayUnaryMaterialization(S, SM, Conversion, Context).has_value();
+  }
+  if (Operator->getNumArgs() != 2 || valarrayPredicateFunctor(Operator->getOperator()).empty())
     return false;
 
   // A flat predicate keeps an operand's extent. Prove each possible owner before
