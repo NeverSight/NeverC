@@ -1,0 +1,154 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-unsigned-wide-list-preserves-the-high-bit",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideListPreservesTheHighBitRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3207c9afb051408b83f2fa7a1b54a97847c850d7f7aaa0288bf846ae09b8f496",
+      "original_case_source_sha256": "3207c9afb051408b83f2fa7a1b54a97847c850d7f7aaa0288bf846ae09b8f496",
+      "gtest_body_sha256": "033695b5da85343403908857c987a3b22ef3d77c84a38ade51ad5666aee477ce"
+    },
+    {
+      "name": "valarray-unsigned-wide-pointer-and-copy-use-independent-owners",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWidePointerAndCopyUseIndependentOwnersRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7a779da3f90407637342c30c32eea8f117aa832a0c95d007a940b45f661eda77",
+      "original_case_source_sha256": "7a779da3f90407637342c30c32eea8f117aa832a0c95d007a940b45f661eda77",
+      "gtest_body_sha256": "5375b1783ef5d0a0e46a1fed6938ce980ee71180c18b4c2990c64e1a03b2b940"
+    },
+    {
+      "name": "valarray-unsigned-wide-compound-addition-wraps",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideCompoundAdditionWrapsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "51fa675cda215388ba7c4331d8428830f0415ddd7ca7c4e20b61b8abc402a21a",
+      "original_case_source_sha256": "51fa675cda215388ba7c4331d8428830f0415ddd7ca7c4e20b61b8abc402a21a",
+      "gtest_body_sha256": "1bed0113cf555b7c8e272d4d0781a0aca3149b3a441b28eea8778fcd84bc7ac3"
+    },
+    {
+      "name": "valarray-unsigned-wide-shifts-own-their-results",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideShiftsOwnTheirResultsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "89d208afe720d40c5fa3669759f00d9e0288ce72d82001a1a72551af7770be06",
+      "original_case_source_sha256": "89d208afe720d40c5fa3669759f00d9e0288ce72d82001a1a72551af7770be06",
+      "gtest_body_sha256": "e4f674dabcf0b21f775991f732cace627e262729a26b0c078b1b75e8df03ee53"
+    },
+    {
+      "name": "valarray-unsigned-wide-min-max-and-sum-use-unsigned-values",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideMinMaxAndSumUseUnsignedValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c18eaff2711227b251fc704a86dfafd4c4852d8746312b9e04cef9bd40dcd988",
+      "original_case_source_sha256": "c18eaff2711227b251fc704a86dfafd4c4852d8746312b9e04cef9bd40dcd988",
+      "gtest_body_sha256": "e952839db837cdb3978e7832abfd97359ad42dcf9cd93475222e491ec4c5953d"
+    },
+    {
+      "name": "valarray-unsigned-wide-masked-write-with-lazy-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideMaskedWriteWithLazyNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d",
+      "original_case_source_sha256": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d",
+      "gtest_body_sha256": "7682c0dba511e21484c3b4638721033e202a6059338cc3444016c95bcbd7bde9"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-rejects-unsupported-unsigned-narrow-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected",
+      "expected": "reject",
+      "source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
+      "original_case_source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
+      "gtest_body_sha256": "1af8a47424051aa9587aa9a7b68d466b1b6d9b91093d433e3e884f6d8d46a984"
+    },
+    {
+      "name": "valarray-unsigned-wide-rejects-source-spelled-end-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected",
+      "expected": "reject",
+      "source_sha256": "c6d9b2c45df9e4468a55ea1688c2012878fdf80e933103c99d9c3180c93efe10",
+      "original_case_source_sha256": "c6d9b2c45df9e4468a55ea1688c2012878fdf80e933103c99d9c3180c93efe10",
+      "gtest_body_sha256": "ae162750fdac4afbcea8cb8cac8847e0f6512a1ec02b5dff2ca294730dc38016"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-unsigned-wide-list-preserves-the-high-bit",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const unsigned long long high = 1ULL << 63;\n  const std::valarray<unsigned long long> input{high, 23, ~0ULL};\n  return input.size() != 3 || input[0] != high || input[1] != 23 || input[2] != ~0ULL;\n}\n",
+      "source_sha256": "3207c9afb051408b83f2fa7a1b54a97847c850d7f7aaa0288bf846ae09b8f496",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-wide-pointer-and-copy-use-independent-owners",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const unsigned long long high = 1ULL << 63;\n  unsigned long long values[]{high + 1, ~0ULL};\n  std::valarray<unsigned long long> input(values, 2);\n  std::valarray<unsigned long long> copy(input);\n  values[0] = 3;\n  input[1] = 5;\n  return copy.size() != 2 || copy[0] != high + 1 || copy[1] != ~0ULL;\n}\n",
+      "source_sha256": "7a779da3f90407637342c30c32eea8f117aa832a0c95d007a940b45f661eda77",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-wide-compound-addition-wraps",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const unsigned long long high = 1ULL << 63;\n  std::valarray<unsigned long long> input{~0ULL, high + 3};\n  const std::valarray<unsigned long long> right{2, high + 13};\n  input += right;\n  return input[0] != 1 || input[1] != 16;\n}\n",
+      "source_sha256": "51fa675cda215388ba7c4331d8428830f0415ddd7ca7c4e20b61b8abc402a21a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-wide-shifts-own-their-results",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const unsigned long long high = 1ULL << 63;\n  std::valarray<unsigned long long> input{high, 7, ~0ULL};\n  const std::valarray<unsigned long long> shifted = input.shift(1);\n  const std::valarray<unsigned long long> circular = input.cshift(-1);\n  input[2] = 1;\n  return shifted[0] != 7 || shifted[1] != ~0ULL || shifted[2] != 0 ||\n         circular[0] != ~0ULL || circular[1] != high || circular[2] != 7;\n}\n",
+      "source_sha256": "89d208afe720d40c5fa3669759f00d9e0288ce72d82001a1a72551af7770be06",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-wide-min-max-and-sum-use-unsigned-values",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const unsigned long long high = 1ULL << 63;\n  const std::valarray<unsigned long long> input{high, high + 17, 3};\n  return input.min() != 3 || input.max() != high + 17 || input.sum() != 20;\n}\n",
+      "source_sha256": "c18eaff2711227b251fc704a86dfafd4c4852d8746312b9e04cef9bd40dcd988",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-wide-masked-write-with-lazy-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const unsigned long long high = 1ULL << 63;\n  const std::valarray<unsigned long long> input{1, high - 2};\n  const std::valarray<bool> selected{true, false, true};\n  std::valarray<unsigned long long> output{7, 11, 17};\n  output[selected] = -input;\n  return output[0] != ~0ULL || output[1] != 11 || output[2] != high + 2;\n}\n",
+      "source_sha256": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-rejects-unsupported-unsigned-narrow-owner",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n",
+      "source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-unsigned-wide-rejects-source-spelled-end-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __end_ __end_\n#include <valarray>\n#undef __end_\nint main() {\n  const std::valarray<unsigned long long> input{2, 4};\n  return input[1] != 4;\n}\n",
+      "source_sha256": "c6d9b2c45df9e4468a55ea1688c2012878fdf80e933103c99d9c3180c93efe10",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayUnsignedWideListPreservesTheHighBitRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedWidePointerAndCopyUseIndependentOwnersRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedWideCompoundAdditionWrapsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedWideShiftsOwnTheirResultsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedWideMinMaxAndSumUseUnsignedValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedWideMaskedWriteWithLazyNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected",
+    "TranslateTest.CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 10438,
+  "current_python_registry_tests": 530,
+  "registered_source_sha256": "4095ccbd30e8592d403d8625d61e7f054881891ec980524560ee02b58bec2084",
+  "maintained_original_sha256": "ed73cd9ef00b23df3ef03c2e5c83c134b5219af8953755813eba5694dafba7fa",
+  "previous_registered_source_sha256": "487280e7b8cc9c231d1058ca6e2302bd8a24e8bc304f5dd824edc459f6f0ec0e",
+  "restorer_sha256": "9313360cbb82b2a5584e48c0dcbe3e2e6ec8b76c58ea1b39cd56ca00c49286e5",
+  "extractor_sha256": "0d451f121e7e445b0a85fe3fa7669d4f8ddc35b81304142a7bee3a0c9c0dd8a1"
+}
