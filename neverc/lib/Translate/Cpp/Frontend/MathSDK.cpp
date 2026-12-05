@@ -56521,18 +56521,30 @@ const Expr *valarrayTableInitializer(const Expr *Init) {
   Init = Init->IgnoreParenImpCasts();
   if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Init))
     Init = Cleanup->getSubExpr()->IgnoreParenImpCasts();
-  if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Init))
-    Init = Bound->getSubExpr()->IgnoreParenImpCasts();
-  // A same-type prvalue cast keeps the temporary and its extent.
-  while (const auto *Cast = dyn_cast<CXXFunctionalCastExpr>(Init)) {
-    if (Cast->getCastKind() != CK_NoOp || !Cast->isPRValue()) break;
-    const auto *Child = Cast->getSubExpr()->IgnoreParenImpCasts();
+  // Same-type functional casts and transparent lists preserve the owner.
+  for (;;) {
+    if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Init)) {
+      Init = Bound->getSubExpr()->IgnoreParenImpCasts();
+      continue;
+    }
+    const Expr *Value = nullptr;
+    if (const auto *Cast = dyn_cast<CXXFunctionalCastExpr>(Init);
+        Cast && Cast->getCastKind() == CK_NoOp) {
+      Value = Cast->getSubExpr();
+    } else if (const auto *List = dyn_cast<InitListExpr>(Init)) {
+      if (List->isSyntacticForm() && List->getSemanticForm())
+        List = List->getSemanticForm();
+      if (List->isSemanticForm() && List->isTransparent() &&
+          List->getNumInits() == 1 && !List->hasArrayFiller() &&
+          !List->hasDesignatedInit() && !List->getInitializedFieldInUnion())
+        Value = List->getInit(0);
+    }
+    if (!Value || !Init->isPRValue()) break;
+    const auto *Child = Value->IgnoreParenImpCasts();
     if (!Child->isPRValue() ||
-        Cast->getType().getCanonicalType() != Child->getType().getCanonicalType())
+        Init->getType().getCanonicalType() != Child->getType().getCanonicalType())
       break;
     Init = Child;
-    if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Init))
-      Init = Bound->getSubExpr()->IgnoreParenImpCasts();
   }
   // A functional cast can wrap the copy constructor of a temporary mask.
   if (const auto *Cast = dyn_cast<CXXFunctionalCastExpr>(Init);

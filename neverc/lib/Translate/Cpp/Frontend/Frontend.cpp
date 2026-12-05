@@ -29095,6 +29095,51 @@ public:
       return !Dimension || TraverseStmt(Dimension);
     });
   }
+  bool TraverseInitListExpr(InitListExpr *List, DataRecursionQueue *Queue = nullptr) {
+    auto *Semantic = List->isSemanticForm() ? List : List->getSemanticForm();
+    const auto *Written = List->isSyntacticForm() ? List : List->getSyntacticForm();
+    if (A.S.coreV2() && Semantic && Written && Semantic != Written &&
+        A.S.owns(A.Sources, Written->getBeginLoc()) &&
+        Semantic->getSourceRange() == Written->getSourceRange() &&
+        Semantic->isPRValue() && Semantic->isTransparent() &&
+        Semantic->getNumInits() == 1 && Written->getNumInits() == 1 &&
+        !Semantic->hasArrayFiller() && !Semantic->hasDesignatedInit() &&
+        !Semantic->getInitializedFieldInUnion()) {
+      const auto StripTemporary = [](const Expr *E) {
+        if (!E) return E;
+        E = E->IgnoreParenImpCasts();
+        if (const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(E))
+          E = Temporary->getSubExpr()->IgnoreParenImpCasts();
+        if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(E))
+          E = Bound->getSubExpr()->IgnoreParenImpCasts();
+        return E;
+      };
+      const auto *Conversion =
+          dyn_cast_or_null<CXXMemberCallExpr>(StripTemporary(Semantic->getInit(0)));
+      const auto *Predicate =
+          dyn_cast_or_null<CXXOperatorCallExpr>(StripTemporary(Written->getInit(0)));
+      if (Conversion && Predicate &&
+          StripTemporary(Conversion->getImplicitObjectArgument()) == Predicate &&
+          A.Context.hasSameType(Conversion->getType(), Semantic->getType())) {
+        const auto Owner = approvedUtilityValarrayStorage(
+            A.S, A.Sources, Conversion->getType()->getAsCXXRecordDecl(), A.Context);
+        const auto Proof = Owner && A.Context.hasSameType(Owner->ElementType, A.Context.BoolTy)
+            ? approvedUtilityValarrayCall(A.S, A.Sources, Conversion, A.Context)
+            : std::nullopt;
+        if (Proof &&
+            ((Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization &&
+              Predicate->getOperator() == OO_Exclaim) ||
+             (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization &&
+              Proof->ExpressionInput == Predicate && Proof->NestedOperands.empty()))) {
+          // The semantic clause consumes this same written predicate. Its
+          // conversion traversal checks the operands and the selected SDK graph.
+          return WalkUpFromInitListExpr(Semantic);
+        }
+      }
+    }
+    return RecursiveASTVisitor<Allowlist>::TraverseInitListExpr(List, Queue);
+  }
+
   bool TraverseMaterializeTemporaryExpr(MaterializeTemporaryExpr *Temporary) {
     if (!A.S.coreV2())
       return RecursiveASTVisitor<Allowlist>::TraverseMaterializeTemporaryExpr(Temporary);
