@@ -54551,9 +54551,13 @@ std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
   return valarrayConstSliceExpressionOperand(S, SM, Expression, Context, SizeOnly);
 }
 
+bool valarrayValueCapture(const ValarrayBinaryOperand &Child,
+                          const CXXBindTemporaryExpr *Bound, const ASTContext &Context);
+bool valarrayExpressionCleanup(const CXXRecordDecl *Proxy, const CXXBindTemporaryExpr *Bound);
+
 std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
     const State &S, const SourceManager &SM, const CallExpr *Call,
-    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
+    const ASTContext &Context, unsigned Depth, bool SizeOnly, const CXXBindTemporaryExpr *Bound = nullptr) {
   const auto *Syntax = dyn_cast<CXXOperatorCallExpr>(Call);
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   if (!Syntax || !Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
@@ -54568,21 +54572,23 @@ std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
   if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
   auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
   if (!Child || Child->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
-      !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
-      !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
+      !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)) ||
+      !valarrayValueCapture(*Child, Bound, Context))
     return std::nullopt;
   const auto Kind = Syntax->getOperator();
   const auto [Functor, Header] = valarrayUnaryFunctor(Kind, Child->Element);
   if (Functor.empty()) return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Call->getType(), "__val_expr", "valarray", 1);
-  if (!Proxy || !Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
+  if (!Proxy || (Bound ? !valarrayExpressionCleanup(Proxy, Bound) :
+                        !Proxy->getDefinition()->isTriviallyCopyable()))
+    return std::nullopt;
   const auto &InputTerm = Child->Proxy->getTemplateArgs().get(0);
   const auto &Term = Proxy->getTemplateArgs().get(0);
   const auto *Node = Term.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Term.getAsType(), "_UnaryOp", "valarray", 2) : nullptr;
   if (!Node || InputTerm.getKind() != TemplateArgument::Type ||
-      !Node->getDefinition()->isTriviallyCopyable())
+      (!Bound && !Node->getDefinition()->isTriviallyCopyable()))
     return std::nullopt;
   const auto &Action = Node->getTemplateArgs().get(0);
   const auto &Source = Node->getTemplateArgs().get(1);
@@ -54625,6 +54631,8 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       return valarrayShiftOperand(S, SM, Shift, Context, Depth, SizeOnly, Bound);
     if (const auto *Apply = valarrayApplyCall(Operator))
       return valarrayApplyOperand(S, SM, Apply, Context, Depth, SizeOnly, Bound);
+    if (Operator->getNumArgs() == 1)
+      return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly, Bound);
     return std::nullopt;
   }
   if (const auto Selection = valarraySliceSubscript(Operator))
@@ -56023,7 +56031,8 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
 bool valarrayIndexTableCapture(const CallExpr *Call, const ASTContext &Context) {
   // These operands have already passed their exact SDK shape and cleanup checks.
   return valarrayExpressionIndexSubscript(Call, Context) || valarraySliceSubscript(Call) ||
-      valarrayShiftCall(Call) || valarrayApplyCall(Call);
+      valarrayShiftCall(Call) || valarrayApplyCall(Call) ||
+      (isa<CXXOperatorCallExpr>(Call) && Call->getNumArgs() == 1);
 }
 
 bool valarrayValueCapture(const ValarrayBinaryOperand &Child,

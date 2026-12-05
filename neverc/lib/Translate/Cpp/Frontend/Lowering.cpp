@@ -32759,8 +32759,10 @@ class FunctionLowering {
                                  size_t Position, std::vector<size_t> &Tables, SourceLocation L) {
     const auto &Original = Operands[Position];
     const bool Indexed = !Original.IndexStorage.empty();
+    const bool Unary = dyn_cast_or_null<CXXOperatorCallExpr>(Original.Call) &&
+        Original.Call->getNumArgs() == 1;
     if (!Indexed && !Original.SliceOperand && Original.RotationStart.empty() &&
-        Original.ShiftOffset.empty() && Original.Callback.empty())
+        Original.ShiftOffset.empty() && Original.Callback.empty() && !Unary)
       return Position;
     const size_t Child = Original.SliceOperand.value_or(Original.Left);
     const size_t UpdatedChild = copyValarrayIndexTables(Operands, Child, Tables, L);
@@ -32882,6 +32884,8 @@ class FunctionLowering {
     CapturedValarrayOperand Part;
     Part.Call = Node;
     Part.Left = Capture(0);
+    if (Node->getNumArgs() == 1 && isa<CXXOperatorCallExpr>(Node))
+      Part.Left = copyValarrayIndexOperand(Operands, Part.Left, L);
     if (Node->getNumArgs() == 2) {
       Part.Right = Capture(1);
       // The left scalar wrapper keeps the size at operator evaluation.
