@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-05T00:58:04Z
+
+- Static sample: [2bef81af…4d75a3b4](https://github.com/NeverSight/NeverC/compare/2bef81af...4d75a3b4a7665f3cc5902c126ba81c7aa8abc1fb), eight commits ahead and 17 changed paths including documentation. Reviewed `MathSDK.cpp` admission for valarray selection/math and lifetime proof, `Lowering.cpp`'s owning compound write versus replacement-storage path, and the registry's six accepted and two rejected cases. No new product defect was confirmed or changed in this static pass. Other frontend and runtime paths were not audited.
+- Indexed since 2026-12-04T01:00:00Z: ten open issues, zero open dev-targeting product PRs or pending PR reviews, no indexed issue openings or closures, and no product PR openings, merges or unmerged closures after excluding the documentation-only #44. Product changes entered dev through direct integrations.
+- No check runs were listed on exact dev `4d75a3b4a766`. The formal registry and support matrix contain repository-reported evidence, not a new independent run. Existing workflows on other commits and older build environments do not qualify this head. This static pass did not build the compiler, execute fixtures or repository scripts, benchmark, or dispatch CI.
+- Suggested priorities: (1) Compare the registered six accepted and two rejected valarray cases against the maintained sources; verify value, evaluation order and unchanged destination storage on owning compound operations at O0/O2. (2) Qualify selection/math writes with aliased input and sparse or strided selections under the supported source proof; keep unsupported cases rejected. (3) Obtain exact-head build and native test receipts before promoting support-matrix results to release qualification.
+
 ## Current snapshot — 2026-12-04T01:00:00Z
 
 - Reviewed selected changes in the [dev range](https://github.com/NeverSight/NeverC/compare/4b74ceb2...2bef81af) (10 commits ahead, 29 changed paths including documentation). Read [2bef81af](https://github.com/NeverSight/NeverC/commit/2bef81af5d50af92e6faddc9070201c5e2d2f917)'s immediate unary-selection and const-slice assignment admission, storage/type checks and in-place compound lowering. Compared the positive and rejected cases with the updated GTest registration and input hash gates. No new code defect proven or source change made; the rest of the compiler and runtime were not audited.
@@ -1777,3 +1784,8 @@ Bounded static review of unordered multiset modifier lowering and documented sup
 ## 2026-12-03 — static review
 
 Reviewed integer valarray expression observers and registered cases. No product code changes or local execution.
+
+
+## 2026-12-05 — static review
+
+- 2026-12-05T00:58:04Z: Added the bounded source and existing-CI snapshot above. No product code change or local execution.
