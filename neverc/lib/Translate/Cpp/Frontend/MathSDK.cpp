@@ -56516,6 +56516,12 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   return UtilityValarrayCall{Operation, Operand->Source, Method, Offset, nullptr, nullptr, Operand->Slice};
 }
 
+const ExplicitCastExpr *valarrayTableCast(const Expr *Init) {
+  if (isa<CXXFunctionalCastExpr, CXXStaticCastExpr>(Init))
+    return cast<ExplicitCastExpr>(Init);
+  return nullptr;
+}
+
 const Expr *valarrayTableInitializer(const Expr *Init) {
   if (!Init) return nullptr;
   Init = Init->IgnoreParenImpCasts();
@@ -56528,7 +56534,7 @@ const Expr *valarrayTableInitializer(const Expr *Init) {
       continue;
     }
     const Expr *Value = nullptr;
-    if (const auto *Cast = dyn_cast<CXXFunctionalCastExpr>(Init);
+    if (const auto *Cast = valarrayTableCast(Init);
         Cast && Cast->getCastKind() == CK_NoOp) {
       Value = Cast->getSubExpr();
     } else if (const auto *List = dyn_cast<InitListExpr>(Init)) {
@@ -56547,7 +56553,7 @@ const Expr *valarrayTableInitializer(const Expr *Init) {
     Init = Child;
   }
   // A functional cast can wrap the copy constructor of a temporary mask.
-  if (const auto *Cast = dyn_cast<CXXFunctionalCastExpr>(Init);
+  if (const auto *Cast = valarrayTableCast(Init);
       Cast && Cast->getCastKind() == CK_ConstructorConversion) {
     const auto *Child = Cast->getSubExpr()->IgnoreParenImpCasts();
     if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Child))
