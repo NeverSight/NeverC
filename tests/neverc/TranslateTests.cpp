@@ -442149,6 +442149,183 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntCopyAndReduceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-copy-and-reduce.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  std::valarray<unsigned int> owner{high, high + 13, 3};
+  const std::valarray<unsigned int> copy(owner);
+  owner[0] = 0;
+  return copy[0] != high || copy.min() != 3 || copy.max() != high + 13 || copy.sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-copy-and-reduce.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-copy-and-reduce" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntBinaryRhsWrapsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-binary-rhs-wraps.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  std::valarray<unsigned int> left{~0U, high + 1};
+  const std::valarray<unsigned int> right{2, high + 3};
+  left = left + right;
+  return left[0] != 1 || left[1] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-binary-rhs-wraps.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-binary-rhs-wraps" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntMaskedNegationWrapsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-masked-negation-wraps.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  const std::valarray<unsigned int> input{1, high - 2};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<unsigned int> output{7, 11, 17};
+  output[mask] = -input;
+  return output[0] != ~0U || output[1] != 11 || output[2] != high + 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-masked-negation-wraps.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-masked-negation-wraps" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntPointerAndShiftPreserveBitsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-pointer-and-shift-preserve-bits.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  unsigned int values[]{high + 9, ~0U, 7};
+  const std::valarray<unsigned int> input(values, 3);
+  values[1] = 0;
+  const std::valarray<unsigned int> shifted = input.shift(1);
+  return input[0] != high + 9 || shifted[0] != ~0U || shifted[1] != 7 || shifted[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-pointer-and-shift-preserve-bits.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-pointer-and-shift-preserve-bits" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntApplyKeepsResultTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-apply-keeps-result-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+unsigned int increase(unsigned int value) { return value + 1U; }
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  const std::valarray<unsigned int> input{~0U, high, 9};
+  const std::valarray<unsigned int> output = input.apply(increase);
+  return output[0] != 0 || output[1] != high + 1 || output[2] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-apply-keeps-result-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-apply-keeps-result-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntSliceCompoundFollowsStrideRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-slice-compound-follows-stride.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  std::valarray<unsigned int> output{~0U, 7, high + 4, 11};
+  const std::valarray<unsigned int> input{2, high};
+  output[std::slice(0, 2, 2)] += input;
+  return output[0] != 1 || output[1] != 7 || output[2] != 4 || output[3] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-slice-compound-follows-stride.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-slice-compound-follows-stride" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntRejectsAStoredBinaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-unsigned-int-rejects-a-stored-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned int> input{1, 2};
+  const auto later = input + 3U;
+  return later[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-unsigned-int-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<unsigned int> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
