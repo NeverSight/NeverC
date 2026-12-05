@@ -54551,6 +54551,7 @@ std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
   return valarrayConstSliceExpressionOperand(S, SM, Expression, Context, SizeOnly);
 }
 
+bool valarrayIndexTableCapture(const CallExpr *Call, const ASTContext &Context);
 bool valarrayValueCapture(const ValarrayBinaryOperand &Child,
                           const CXXBindTemporaryExpr *Bound, const ASTContext &Context);
 bool valarrayExpressionCleanup(const CXXRecordDecl *Proxy, const CXXBindTemporaryExpr *Bound);
@@ -54633,16 +54634,16 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       return valarrayApplyOperand(S, SM, Apply, Context, Depth, SizeOnly, Bound);
     if (Operator->getNumArgs() == 1)
       return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly, Bound);
-    return std::nullopt;
+  } else {
+    if (const auto Selection = valarraySliceSubscript(Operator))
+      return valarraySlicedProxyOperand(S, SM, Operator, *Selection, Context, Depth, SizeOnly);
+    if (const auto *Shift = valarrayShiftCall(Operator))
+      return valarrayShiftOperand(S, SM, Shift, Context, Depth, SizeOnly);
+    if (const auto *Apply = valarrayApplyCall(Operator))
+      return valarrayApplyOperand(S, SM, Apply, Context, Depth, SizeOnly);
+    if (Operator->getNumArgs() == 1)
+      return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   }
-  if (const auto Selection = valarraySliceSubscript(Operator))
-    return valarraySlicedProxyOperand(S, SM, Operator, *Selection, Context, Depth, SizeOnly);
-  if (const auto *Shift = valarrayShiftCall(Operator))
-    return valarrayShiftOperand(S, SM, Shift, Context, Depth, SizeOnly);
-  if (const auto *Apply = valarrayApplyCall(Operator))
-    return valarrayApplyOperand(S, SM, Apply, Context, Depth, SizeOnly);
-  if (Operator->getNumArgs() == 1)
-    return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() != 2) return std::nullopt;
   const auto *Overloaded = dyn_cast<CXXOperatorCallExpr>(Operator);
   const auto *Function = Operator->getDirectCallee();
@@ -54692,6 +54693,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   QualType OperandTypes[2], FieldTypes[2], ElementTypes[2];
   std::vector<const CallExpr *> Nested;
   std::vector<const FunctionDecl *> Scalars;
+  bool CopiesTables = false;
   for (unsigned I = 0; I != 2; ++I) {
     const auto *Value = Operator->getArg(I);
     if (Scalar[I]) {
@@ -54710,7 +54712,10 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Value->IgnoreParens());
       if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
       auto Child = valarrayNestedOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly);
-      if (!Child || !Child->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
+      if (!Child) return std::nullopt;
+      const bool CopiesTable = !Child->Proxy->getDefinition()->isTriviallyCopyable();
+      if (CopiesTable && !valarrayIndexTableCapture(Child->Call, Context)) return std::nullopt;
+      CopiesTables |= CopiesTable;
       OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Child->Proxy);
       ElementTypes[I] = Child->Element;
       Nested.push_back(Child->Call);
@@ -54723,16 +54728,17 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       return std::nullopt;
     Operands.push_back(OperandTypes[I]);
   }
-  if (!valarrayExpressionTemplateSelection(S, SM, Function, Operands, Context))
+  if (CopiesTables != (Bound != nullptr) || !valarrayExpressionTemplateSelection(S, SM, Function, Operands, Context))
     return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Operator->getType(), "__val_expr", "valarray", 1);
-  if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor())
+  if (!Proxy || (Bound ? !valarrayExpressionCleanup(Proxy, Bound) :
+                        !Proxy->getDefinition()->hasTrivialDestructor()))
     return std::nullopt;
   const auto &Term = Proxy->getTemplateArgs().get(0);
   const auto *Node = Term.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Term.getAsType(), "_BinaryOp", "valarray", 3) : nullptr;
-  if (!Node || !Node->getDefinition()->hasTrivialDestructor())
+  if (!Node || Node->getDefinition()->hasTrivialDestructor() == CopiesTables)
     return std::nullopt;
   const auto &Action = Node->getTemplateArgs().get(0);
   const auto *Operation = Action.getKind() == TemplateArgument::Type
@@ -56032,7 +56038,9 @@ bool valarrayIndexTableCapture(const CallExpr *Call, const ASTContext &Context) 
   // These operands have already passed their exact SDK shape and cleanup checks.
   return valarrayExpressionIndexSubscript(Call, Context) || valarraySliceSubscript(Call) ||
       valarrayShiftCall(Call) || valarrayApplyCall(Call) ||
-      (isa<CXXOperatorCallExpr>(Call) && Call->getNumArgs() == 1);
+      isa<CXXOperatorCallExpr>(Call) ||
+      (Call->getNumArgs() == 2 && Call->getDirectCallee() && Call->getDirectCallee()->getIdentifier() &&
+       (Call->getDirectCallee()->getName() == "pow" || Call->getDirectCallee()->getName() == "atan2"));
 }
 
 bool valarrayValueCapture(const ValarrayBinaryOperand &Child,

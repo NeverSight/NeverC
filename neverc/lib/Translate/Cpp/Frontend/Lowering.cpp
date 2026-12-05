@@ -32644,7 +32644,7 @@ class FunctionLowering {
   struct CapturedValarrayOperand {
     const CallExpr *Call = nullptr;
     size_t Left = 0;
-    size_t Right = 0;
+    std::optional<size_t> Right;
     bool Scalar = false;
     QualType OwnerElement;
     Expression Address;
@@ -32762,14 +32762,18 @@ class FunctionLowering {
     const bool Unary = dyn_cast_or_null<CXXOperatorCallExpr>(Original.Call) &&
         Original.Call->getNumArgs() == 1;
     if (!Indexed && !Original.SliceOperand && Original.RotationStart.empty() &&
-        Original.ShiftOffset.empty() && Original.Callback.empty() && !Unary)
+        Original.ShiftOffset.empty() && Original.Callback.empty() && !Unary && !Original.Right)
       return Position;
     const size_t Child = Original.SliceOperand.value_or(Original.Left);
+    const auto Right = Original.Right;
     const size_t UpdatedChild = copyValarrayIndexTables(Operands, Child, Tables, L);
-    if (!Indexed && UpdatedChild == Child) return Position;
+    const auto UpdatedRight = Right ? std::optional{copyValarrayIndexTables(Operands, *Right, Tables, L)} :
+                                      std::nullopt;
+    if (!Indexed && UpdatedChild == Child && UpdatedRight == Right) return Position;
     auto Copy = Operands[Position];
     if (Copy.SliceOperand) Copy.SliceOperand = UpdatedChild;
     else Copy.Left = UpdatedChild;
+    Copy.Right = UpdatedRight;
     if (Indexed) {
       auto Table = constructValarrayIndexTable(Copy.IndexStorage, Copy.IndexStorageType, false, false, L);
       captureValarrayTableState(Copy, std::move(Table), Copy.IndexStorageType, L);
@@ -32884,16 +32888,14 @@ class FunctionLowering {
     CapturedValarrayOperand Part;
     Part.Call = Node;
     Part.Left = Capture(0);
-    if (Node->getNumArgs() == 1 && isa<CXXOperatorCallExpr>(Node))
-      Part.Left = copyValarrayIndexOperand(Operands, Part.Left, L);
     if (Node->getNumArgs() == 2) {
       Part.Right = Capture(1);
       // The left scalar wrapper keeps the size at operator evaluation.
       if (Operands[Part.Left].Scalar)
-        Part.Count = snapshot(valarrayOperandSize(Operands, Part.Right, L), L);
+        Part.Count = snapshot(valarrayOperandSize(Operands, *Part.Right, L), L);
     }
     Operands.push_back(std::move(Part));
-    return Operands.size() - 1;
+    return copyValarrayIndexOperand(Operands, Operands.size() - 1, L);
   }
 
   void prepareValarrayOperandReads(std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
@@ -32973,7 +32975,7 @@ class FunctionLowering {
         return valarrayUnaryValue(std::move(First), Operator->getOperator(), L);
       return valarrayScalarMathElement(std::move(First), Part.Call->getDirectCallee()->getName(), L);
     }
-    auto Second = lowerValarrayOperand(Operands, Part.Right, Index, L);
+    auto Second = lowerValarrayOperand(Operands, *Part.Right, Index, L);
     return valarrayBinaryValue(Part.Call, std::move(First), std::move(Second), L);
   }
 
