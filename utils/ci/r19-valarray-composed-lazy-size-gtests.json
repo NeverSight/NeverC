@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected",
     "TranslateTest.CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10414,
   "current_python_registry_tests": 524,
   "registered_source_sha256": "d4b130cfa007c59f2f924e78197b5ebc6f902c5175d6bd3b17ddd96a73b1e4fb",
   "maintained_original_sha256": "cc1a6525ea20937cff74230e7ad6287e1d103a91df6823b57de0a0d6b11406e0",
   "previous_registered_source_sha256": "eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf",
   "restorer_sha256": "696fc4c8ab8e4a5c857016d7d9aac9f845545ab93f0ddc8235f9703575bb0d85",
-  "extractor_sha256": "2d7f46af0ca0aa9b48d7203d1a594d6fcecc3816418fb6b52e13c63b2fbc0be3"
+  "extractor_sha256": "2d7f46af0ca0aa9b48d7203d1a594d6fcecc3816418fb6b52e13c63b2fbc0be3",
+  "source_proof_sha256": "28d49904f714c12c457c1661eba513fa4c113611a05eb7ae2ac544cbc608d9b9",
+  "original750_proof_sha256": "f9779d0b27e0df4c339902cc18f7d4226d8a931bf761d6451fe2ac8caa8a6840",
+  "native_reference_proofs": {
+    "valarray-composed-lazy-size": "de9e681e5c5bbaef39707b7781ae0dde66107fc033574a404beae37f37bfe609"
+  },
+  "native_reference_sources": {
+    "valarray-size-reads-unary-over-square-root": "901b18dc933dc0c71ef6e72f780f2cc27144c6ee279a580ff8c83562a9f5d031",
+    "valarray-size-reads-scalar-left-pow-expression": "5599ba3d27a6b5e901a62c1768ed16c44b882f06688ab030646dd8c64bd1c63c",
+    "valarray-size-reads-math-over-a-binary-composition": "f9fa8c14cd9392e8d623f6e445fc0568ef1cebb2f36b8a08cac4d442d5139189",
+    "valarray-composed-size-keeps-operand-evaluation": "d8a3a90f0e6899ac60e3f3e30b2908135ebf4e1dcac604767b45cbfe3e24501b",
+    "valarray-size-of-atan2-keeps-temporary-owners": "7c2aea76acf799e4c899d5cc840b37f12224a6f3546fa9d2b00e9299e931fca2",
+    "valarray-composed-math-reduction-still-reads-elements": "0f51b837f19f0ccccbe5c8fb2ea5cf5d8deb342cec0ce9c267ef09b0302dbf00"
+  },
+  "native_reference_authentication_sha256": "ffe05e9720f7bd39297bc7958f16dde125dea311f5a20c71dc7208d6ee5c6b25"
 }
