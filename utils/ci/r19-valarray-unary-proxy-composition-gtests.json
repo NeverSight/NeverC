@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayRejectsUnaryOnAStoredExpressionProxyRejected",
     "TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryProxyFunctorRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10406,
   "current_python_registry_tests": 522,
   "registered_source_sha256": "eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf",
   "maintained_original_sha256": "47235806e055c69f612d45049b9b9372e336a5b8ab7aed33d845ff75e8664dda",
   "previous_registered_source_sha256": "abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127",
   "restorer_sha256": "d10171c1c64e34e1fcd8e0e8a36115b53401f0f65f3637deda5b91f81718dd7d",
-  "extractor_sha256": "8343d8270a727307e9433aae216145f79cc15b621718d6220f34e68ee3842e6b"
+  "extractor_sha256": "8343d8270a727307e9433aae216145f79cc15b621718d6220f34e68ee3842e6b",
+  "source_proof_sha256": "2a469164db137546bfbcf7b6a7ba93418e63000210ea0658c032b8f4b5b4e992",
+  "original750_proof_sha256": "2bb7296a2cb19672a5c0383b8f60dc3f4fbe248ab14018f5d9c04b286afd3a54",
+  "native_reference_proofs": {
+    "valarray-unary-proxy-composition": "3aa263cfde415749cc04d5bf0c24450e42caa3a1a788d65e128fd3d2e6bb3de9"
+  },
+  "native_reference_sources": {
+    "valarray-negates-a-binary-expression": "15227fd6a72def610e283a71db959347cca60175db77070cd0157ea0cec36e18",
+    "valarray-logical-not-of-binary-expression": "a3a531e48971cbb1aa9f9d1102b81291208151edbe49c68b0a096b4c443e79a9",
+    "valarray-binary-reads-composed-bitwise-unary": "ead068c8d216a096a40d437b125a2a9d81091bb3dd086c67be06e19dbe31a3a2",
+    "valarray-unary-plus-reduces-named-math": "49f856d18b43f0ca66eba99b9776855c0137e9ea9d19794dc8b5d9ed800a27fe",
+    "valarray-unary-over-binary-size-does-not-read-elements": "dfc9614ca611de51fe8256799dbe3f9cd09cf352ac5237bbd749d6fcf1e306bb",
+    "valarray-selection-write-reads-composed-unary": "014d5149b9e3a622bfc0a3221aefa883b723cdf00269c8f88b5b0f8d70f86258"
+  },
+  "native_reference_authentication_sha256": "027dfa3f15c1c23111c4694ce33d9b8d5e7393942b2f4e3bb4a5950232434110"
 }
