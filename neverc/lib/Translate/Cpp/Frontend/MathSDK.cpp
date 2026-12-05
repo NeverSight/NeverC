@@ -56318,7 +56318,8 @@ std::optional<ValarrayBinaryOperand> valarrayShiftOperand(
       (Bound ? !valarrayExpressionCleanup(Proxy, Bound) : !Proxy->getDefinition()->isTriviallyCopyable()))
     return std::nullopt;
   const bool Circular = Method->getName() == "cshift";
-  if (!Circular && !Child->Element->isIntegerType()) return std::nullopt;
+  // The pinned zero-fill operator requires an integer only when reading an element.
+  if (!Circular && !SizeOnly && !Child->Element->isIntegerType()) return std::nullopt;
   const auto &Wrapped = Proxy->getTemplateArgs().get(0);
   const auto *Node = Wrapped.getKind() == TemplateArgument::Type ?
       valarrayExpressionRecord(S, SM, Wrapped.getAsType(), Circular ? "__cshift_expr" : "__shift_expr",
