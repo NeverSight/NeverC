@@ -32647,6 +32647,8 @@ class FunctionLowering {
     Expression ShiftOffset;
     Expression Callback;
     Expression IndexTable;
+    Expression IndexStorage;
+    QualType IndexStorageType;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32733,6 +32735,15 @@ class FunctionLowering {
     Part.RotationLimit = snapshot(binary("-", Part.Count, Part.RotationStart, "u64", L), L);
   }
 
+  void captureValarrayTableState(CapturedValarrayOperand &Part, Expression Storage,
+                                 QualType TableType, SourceLocation L) {
+    Part.IndexStorage = std::move(Storage);
+    Part.IndexStorageType = TableType;
+    const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
+    Part.IndexTable = snapshot(valarrayMember(Part.IndexStorage, "nct_valarray_begin", L, Pointer), L);
+    Part.Count = snapshot(valarraySize(Part.IndexStorage, L, Pointer), L);
+  }
+
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
     if (const auto Selection = valarrayExpressionIndexSubscript(Node, A.Context)) {
@@ -32751,9 +32762,7 @@ class FunctionLowering {
       }
       // The const generalized-slice overload borrows the descriptor and copies its table.
       auto Table = captureValarrayIndexTable(std::move(Input), TableType, Selection->Mask, false, true, L);
-      const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
-      Part.IndexTable = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
-      Part.Count = snapshot(valarraySize(Table, L, Pointer), L);
+      captureValarrayTableState(Part, std::move(Table), TableType, L);
       Operands.push_back(std::move(Part));
       return Operands.size() - 1;
     }
@@ -32768,6 +32777,18 @@ class FunctionLowering {
         Leaf.Address = snapshot(address(lvalue(Owner), Owner->getType(), L), L);
       }
       std::tie(Leaf.SliceStart, Leaf.Count, Leaf.SliceStride) = captureValarraySlice(Slice, L);
+      if (Leaf.SliceOperand && !Operands[*Leaf.SliceOperand].IndexStorage.empty()) {
+        const auto &Original = Operands[*Leaf.SliceOperand];
+        CapturedValarrayOperand Copy;
+        Copy.Call = Original.Call;
+        Copy.Left = Original.Left;
+        // The slice node and its wrapper each copy the original selection table.
+        auto Table = captureValarrayIndexTable(Original.IndexStorage, Original.IndexStorageType,
+                                               false, false, true, L);
+        captureValarrayTableState(Copy, std::move(Table), Original.IndexStorageType, L);
+        Operands.push_back(std::move(Copy));
+        Leaf.SliceOperand = Operands.size() - 1;
+      }
       Operands.push_back(std::move(Leaf));
       return Operands.size() - 1;
     }
