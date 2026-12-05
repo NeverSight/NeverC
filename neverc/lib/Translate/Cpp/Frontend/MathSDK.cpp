@@ -54500,7 +54500,7 @@ struct ValarrayMathOperand {
 
 std::optional<ValarrayMathOperand> valarrayMathOperand(
     const State &S, const SourceManager &SM, const Expr *Object, const ASTContext &Context,
-    unsigned Depth = 0, bool SizeOnly = false);
+    unsigned Depth = 0, bool SizeOnly = false, const CXXBindTemporaryExpr *Bound = nullptr);
 
 const Expr *valarrayObserverTemporary(const Expr *Input, const ASTContext &Context);
 
@@ -54632,8 +54632,17 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       return valarrayShiftOperand(S, SM, Shift, Context, Depth, SizeOnly, Bound);
     if (const auto *Apply = valarrayApplyCall(Operator))
       return valarrayApplyOperand(S, SM, Apply, Context, Depth, SizeOnly, Bound);
-    if (Operator->getNumArgs() == 1)
-      return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly, Bound);
+    if (Operator->getNumArgs() == 1) {
+      if (isa<CXXOperatorCallExpr>(Operator))
+        return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly, Bound);
+      auto Math = valarrayMathOperand(S, SM, Operator, Context, Depth, SizeOnly, Bound);
+      if (!Math || !Math->Binary || Math->Operations.size() != 1) return std::nullopt;
+      auto &Child = *Math->Binary;
+      Child.NestedOperands.insert(Child.NestedOperands.begin(), Child.Call);
+      Child.Scalars.insert(Child.Scalars.end(), Math->Scalars.begin(), Math->Scalars.end());
+      return ValarrayBinaryOperand{Operator, Math->Proxy, std::move(Child.NestedOperands),
+                                    Math->Element, std::move(Child.Scalars)};
+    }
   } else {
     if (const auto Selection = valarraySliceSubscript(Operator))
       return valarraySlicedProxyOperand(S, SM, Operator, *Selection, Context, Depth, SizeOnly);
@@ -55075,9 +55084,13 @@ const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
   return Target->getCanonicalDecl();
 }
 
+bool valarrayUnaryMathName(StringRef Name) {
+  return Name == "abs" || (Name != "pow" && Name != "atan2" && valarrayFloatingMathFunction(Name));
+}
+
 std::optional<ValarrayMathOperand> valarrayMathOperand(
     const State &S, const SourceManager &SM, const Expr *Object,
-    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
+    const ASTContext &Context, unsigned Depth, bool SizeOnly, const CXXBindTemporaryExpr *Bound) {
   if (Depth == 64) return std::nullopt;
   const auto *Application = dyn_cast<CallExpr>(Object->IgnoreParenImpCasts());
   const auto *Function = Application && !isa<CXXOperatorCallExpr>(Application) &&
@@ -55092,7 +55105,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     return std::nullopt;
 
   const auto Name = Function->getName();
-  if (Name != "abs" && (Name == "pow" || Name == "atan2" || !valarrayFloatingMathFunction(Name)))
+  if (!valarrayUnaryMathName(Name))
     return std::nullopt;
   const auto *Input = Application->getArg(0);
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
@@ -55111,8 +55124,9 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   auto Nested = Immediate && !Binary && !Storage
       ? valarrayMathOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly) : std::nullopt;
   const auto *Child = Binary ? Binary->Proxy : Nested ? Nested->Proxy : nullptr;
-  if ((!Child && !Storage) || (Child && !Child->getDefinition()->isTriviallyCopyable()))
-    return std::nullopt;
+  if (!Child && !Storage) return std::nullopt;
+  if (Bound && (!Binary || !valarrayValueCapture(*Binary, Bound, Context))) return std::nullopt;
+  if (!Bound && Child && !Child->getDefinition()->isTriviallyCopyable()) return std::nullopt;
   const auto ElementType = Binary ? Binary->Element : Nested ? Nested->Element : Storage->ElementType;
   const bool AbsoluteInteger = Context.hasSameType(ElementType, Context.IntTy) ||
       valarrayAbsUsesIntPromotion(ElementType, Context) ||
@@ -55130,12 +55144,14 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
     return std::nullopt;
 
   const auto *Proxy = valarrayExpressionRecord(S, SM, Application->getType(), "__val_expr", "valarray", 1);
-  if (!Proxy || !Proxy->getDefinition()->hasTrivialDestructor())
+  if (!Proxy || (Bound ? !valarrayExpressionCleanup(Proxy, Bound) :
+                        !Proxy->getDefinition()->hasTrivialDestructor()))
     return std::nullopt;
   const auto &Term = Proxy->getTemplateArgs().get(0);
   const auto *Node = Term.getKind() == TemplateArgument::Type
       ? valarrayExpressionRecord(S, SM, Term.getAsType(), "_UnaryOp", "valarray", 2) : nullptr;
-  if (!Node || !Node->getDefinition()->hasTrivialDestructor()) return std::nullopt;
+  if (!Node || Node->getDefinition()->hasTrivialDestructor() == (Bound != nullptr))
+    return std::nullopt;
   const auto &Action = Node->getTemplateArgs().get(0);
   const auto &Source = Node->getTemplateArgs().get(1);
   const auto FunctorName = ("__" + Name + "_expr").str();
@@ -56036,11 +56052,13 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
 
 bool valarrayIndexTableCapture(const CallExpr *Call, const ASTContext &Context) {
   // These operands have already passed their exact SDK shape and cleanup checks.
+  const auto *Function = Call->getDirectCallee();
+  const auto Name = Function && Function->getIdentifier() ? Function->getName() : StringRef{};
   return valarrayExpressionIndexSubscript(Call, Context) || valarraySliceSubscript(Call) ||
       valarrayShiftCall(Call) || valarrayApplyCall(Call) ||
       isa<CXXOperatorCallExpr>(Call) ||
-      (Call->getNumArgs() == 2 && Call->getDirectCallee() && Call->getDirectCallee()->getIdentifier() &&
-       (Call->getDirectCallee()->getName() == "pow" || Call->getDirectCallee()->getName() == "atan2"));
+      (Call->getNumArgs() == 1 && valarrayUnaryMathName(Name)) ||
+      (Call->getNumArgs() == 2 && (Name == "pow" || Name == "atan2"));
 }
 
 bool valarrayValueCapture(const ValarrayBinaryOperand &Child,

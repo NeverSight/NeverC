@@ -32759,8 +32759,7 @@ class FunctionLowering {
                                  size_t Position, std::vector<size_t> &Tables, SourceLocation L) {
     const auto &Original = Operands[Position];
     const bool Indexed = !Original.IndexStorage.empty();
-    const bool Unary = dyn_cast_or_null<CXXOperatorCallExpr>(Original.Call) &&
-        Original.Call->getNumArgs() == 1;
+    const bool Unary = Original.Call && Original.Call->getNumArgs() == 1;
     if (!Indexed && !Original.SliceOperand && Original.RotationStart.empty() &&
         Original.ShiftOffset.empty() && Original.Callback.empty() && !Unary && !Original.Right)
       return Position;
