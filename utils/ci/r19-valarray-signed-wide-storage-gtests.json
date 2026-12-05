@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayRejectsUnsupportedNarrowOwnerRejected",
     "TranslateTest.CoreV2ValarrayWideRejectsSourceSpelledStorageFieldRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10422,
   "current_python_registry_tests": 526,
   "registered_source_sha256": "3b4e2a85a0aa1cf58382e7388234d156c6b5e6c4202a992038d6f806c2d9d623",
   "maintained_original_sha256": "4ea9447be66ac987f1630b03252d3f8def0b5b9c9e2a6c892bef342d95a7969c",
   "previous_registered_source_sha256": "d4b130cfa007c59f2f924e78197b5ebc6f902c5175d6bd3b17ddd96a73b1e4fb",
   "restorer_sha256": "d97b95cd5bba8db2fd1cd27108958d9653a0e2e98d66954fb36c045f415c70bb",
-  "extractor_sha256": "725808c7783be036816a5292c4770607edcd510ce2821880dde512342289aa84"
+  "extractor_sha256": "725808c7783be036816a5292c4770607edcd510ce2821880dde512342289aa84",
+  "source_proof_sha256": "97f3a0bedc8e01ab9629e8e99052566c2a8123b4323c1a315512771e5f56a775",
+  "original750_proof_sha256": "057fc9220570be48cde21593fac6a7c2724f933ce6704d825b6c557cda22053e",
+  "native_reference_proofs": {
+    "valarray-signed-wide-storage": "b7782c377fa54a89734c68963b5ce5b313b7394a8481b5c89b76d71212491ae9"
+  },
+  "native_reference_sources": {
+    "valarray-wide-list-initialization-preserves-bits": "95a593299cce367e111821db2f231187833cc13b952d4443dd22a7d875a7db65",
+    "valarray-wide-fill-and-resize-preserve-element-type": "e8e7149e7476967f2ef6538def61be9832c384d711934b21cedbacd36a4dd5c2",
+    "valarray-wide-pointer-construction-and-copy-own-their-elements": "20ee7a8ee3ae02e11a430a16ee403750e85c29ee639cbae3c98e1ff8e3dc523b",
+    "valarray-wide-compound-assignment-preserves-signed-width": "ac40b3563ee2c69ed636fae0fe637ccb4fe17e470263edf71c1714dc3b796db2",
+    "valarray-wide-assigns-a-strided-selection": "bb47b149bdae6116973f04cb9e7d3d179c3e25b51578a1e91e31ecac5db08f38",
+    "valarray-wide-reductions-preserve-large-signed-values": "ef3e5d3d5acfc2e0b33251223c699c68c828830ae81590453fb7280d5b209ad8"
+  },
+  "native_reference_authentication_sha256": "de602531df1dc66987ef3da584b6adbdc801f3b0c9dd08af19be2573abbe2a7c"
 }
