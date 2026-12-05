@@ -47,17 +47,17 @@
       "source_sha256": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d",
       "original_case_source_sha256": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d",
       "gtest_body_sha256": "7682c0dba511e21484c3b4638721033e202a6059338cc3444016c95bcbd7bde9"
+    },
+    {
+      "name": "valarray-rejects-unsupported-unsigned-narrow-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayReadsUnsignedShortOwner",
+      "expected": "accept",
+      "source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
+      "original_case_source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
+      "gtest_body_sha256": "4dedbb65d4c55b69531fc1e80a32a0b428c34d4534ff8af390e916eed2fec076"
     }
   ],
   "negative_cases": [
-    {
-      "name": "valarray-rejects-unsupported-unsigned-narrow-owner",
-      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected",
-      "expected": "reject",
-      "source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
-      "original_case_source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
-      "gtest_body_sha256": "1af8a47424051aa9587aa9a7b68d466b1b6d9b91093d433e3e884f6d8d46a984"
-    },
     {
       "name": "valarray-unsigned-wide-rejects-source-spelled-end-field",
       "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected",
@@ -119,10 +119,10 @@
     {
       "name": "valarray-rejects-unsupported-unsigned-narrow-owner",
       "section": "valarray",
-      "expected": "reject",
+      "expected": "accept",
       "source": "#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n",
       "source_sha256": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4",
-      "kind": "cpp17-negative"
+      "kind": "cpp17-operation"
     },
     {
       "name": "valarray-unsigned-wide-rejects-source-spelled-end-field",
@@ -140,10 +140,10 @@
     "TranslateTest.CoreV2ValarrayUnsignedWideShiftsOwnTheirResultsRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayUnsignedWideMinMaxAndSumUseUnsignedValuesRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayUnsignedWideMaskedWriteWithLazyNegationRunAtBothOptimizations",
-    "TranslateTest.CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected",
+    "TranslateTest.CoreV2ValarrayReadsUnsignedShortOwner",
     "TranslateTest.CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected"
   ],
-  "source_proof_gate_pending": false,
+  "source_proof_gate_pending": true,
   "current_registry_count": 10438,
   "current_python_registry_tests": 530,
   "registered_source_sha256": "4095ccbd30e8592d403d8625d61e7f054881891ec980524560ee02b58bec2084",
@@ -164,5 +164,10 @@
     "valarray-unsigned-wide-min-max-and-sum-use-unsigned-values": "c18eaff2711227b251fc704a86dfafd4c4852d8746312b9e04cef9bd40dcd988",
     "valarray-unsigned-wide-masked-write-with-lazy-negation": "941d93ef041d5d0d2bbeff9d1dceca7bb9fc4b683de241f2e66919bdabf45d3d"
   },
-  "native_reference_authentication_sha256": "b5a6464a5b59539a4cee47a2ea44d6270b516cdb59a41a8467c627627f4f5fa4"
+  "native_reference_authentication_sha256": "b5a6464a5b59539a4cee47a2ea44d6270b516cdb59a41a8467c627627f4f5fa4",
+  "planned_generated_c23_executions": 14,
+  "native_reference_selected_executions": 14,
+  "pending_promoted_short_owner_sources": {
+    "valarray-rejects-unsupported-unsigned-narrow-owner": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4"
+  }
 }

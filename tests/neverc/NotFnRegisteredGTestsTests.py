@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_short_integers_registered = cls.registered
+        cls.valarray_short_integers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_short_integers_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_short_integers_suffix)
+        cls.valarray_short_integers_predecessor = cls.adapter.restore_valarray_short_integers_history(
+            cls.registered, cls.valarray_short_integers_suffix)
+        cls.registered = cls.valarray_short_integers_predecessor
         cls.valarray_byte_integer_promotions_registered = cls.registered
         cls.valarray_byte_integer_promotions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_byte_integer_promotions_maintained = cls.adapter.restore_original_gtests(
@@ -6498,6 +6505,25 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_byte_integer_promotions_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10462)
+
+
+    def test_valarray_short_integers_preserves_previous_source(self):
+        self.assertEqual(self.valarray_short_integers_maintained + self.valarray_short_integers_suffix,
+                         self.valarray_short_integers_registered)
+        self.assertEqual(self.adapter.restore_valarray_short_integers_history(
+            self.valarray_short_integers_registered, self.valarray_short_integers_suffix),
+            self.valarray_short_integers_predecessor)
+
+    def test_valarray_short_integers_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayShortCopyAndReduceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShortSliceCompoundKeepsSignedDivisionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortAdditionAndShiftNarrowResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortComplementNarrowsResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShortMaskedNegationPreservesSignRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortReductionsUseTheElementTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShortRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayUnsignedShortRejectsASourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_short_integers_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_short_integers_maintained, selected)
+        promoted = ['TranslateTest.CoreV2ValarrayReadsSignedShortOwner', 'TranslateTest.CoreV2ValarrayReadsUnsignedShortOwner']
+        _, promoted_report = extractor.extract(self.valarray_short_integers_maintained, promoted)
+        self.assertEqual(promoted_report['selected_count'], len(promoted))
+        self.assertFalse(promoted_report['selected_bodies_modified'])
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10470)
 
 
 if __name__ == '__main__':

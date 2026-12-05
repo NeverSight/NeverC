@@ -6020,6 +6020,26 @@ def restore_valarray_byte_integer_promotions_history(source, additions):
     return restored
 
 
+R19_VALARRAY_SHORT_INTEGERS_REGISTERED_SHA256 = '2ef0fc21f6663ca78874f9a8858cf038456ce8567a186fed36991f127a007a89'
+R19_VALARRAY_SHORT_INTEGERS_MAINTAINED_SHA256 = 'd970d59a2ec091fe5c61262f3c30abf499d4cdf323ad9326d6f4864c49292822'
+
+
+def restore_valarray_short_integers_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SHORT_INTEGERS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8498
+    assert sha(source[start:stop]) == '8e709bc17866cf6ea251d4603f924f5eece9a7065b4f55a8c50f9f1879281b2c'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ValarrayReadsUnsignedShortOwner) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  const auto Output = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'TEST_F(TranslateTest, CoreV2ValarrayReadsSignedShortOwner) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  const auto Output = tmpFile("valarray-rejects-unsupported-narrow-owner.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("valarray-rejects-unsupported-narrow-owner" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ValarrayRejectsUnsupportedNarrowOwnerRejected) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd75bdc62051706c83f0ed7ad2511ad56463dcee9dd5977ca70590964b93d5cf1'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6062,6 +6082,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_SHORT_INTEGERS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SHORT_INTEGERS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SHORT_INTEGERS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_REGISTERED_SHA256:

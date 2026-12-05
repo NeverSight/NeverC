@@ -47,17 +47,17 @@
       "source_sha256": "ef3e5d3d5acfc2e0b33251223c699c68c828830ae81590453fb7280d5b209ad8",
       "original_case_source_sha256": "ef3e5d3d5acfc2e0b33251223c699c68c828830ae81590453fb7280d5b209ad8",
       "gtest_body_sha256": "7734699564f303d17dcc3a636b5cb1c8da2013daa737d83fec6920c23cbd3b36"
+    },
+    {
+      "name": "valarray-rejects-unsupported-narrow-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayReadsSignedShortOwner",
+      "expected": "accept",
+      "source_sha256": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a",
+      "original_case_source_sha256": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a",
+      "gtest_body_sha256": "2b3297bc424b2fe95ea04f5fed1e47e3fd08c4963ffc61f27fd69db290168a59"
     }
   ],
   "negative_cases": [
-    {
-      "name": "valarray-rejects-unsupported-narrow-owner",
-      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsUnsupportedNarrowOwnerRejected",
-      "expected": "reject",
-      "source_sha256": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a",
-      "original_case_source_sha256": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a",
-      "gtest_body_sha256": "9d0b36618269a86363c363e516f5637473ad43159e5aa31938e63715e5667d47"
-    },
     {
       "name": "valarray-wide-rejects-source-spelled-storage-field",
       "formal_test_name": "TranslateTest.CoreV2ValarrayWideRejectsSourceSpelledStorageFieldRejected",
@@ -119,10 +119,10 @@
     {
       "name": "valarray-rejects-unsupported-narrow-owner",
       "section": "valarray",
-      "expected": "reject",
+      "expected": "accept",
       "source": "#include <valarray>\nint main() {\n  const std::valarray<short> input{2, 4};\n  return input[1] != 4;\n}\n",
       "source_sha256": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a",
-      "kind": "cpp17-negative"
+      "kind": "cpp17-operation"
     },
     {
       "name": "valarray-wide-rejects-source-spelled-storage-field",
@@ -140,10 +140,10 @@
     "TranslateTest.CoreV2ValarrayWideCompoundAssignmentPreservesSignedWidthRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayWideAssignsAStridedSelectionRunAtBothOptimizations",
     "TranslateTest.CoreV2ValarrayWideReductionsPreserveLargeSignedValuesRunAtBothOptimizations",
-    "TranslateTest.CoreV2ValarrayRejectsUnsupportedNarrowOwnerRejected",
+    "TranslateTest.CoreV2ValarrayReadsSignedShortOwner",
     "TranslateTest.CoreV2ValarrayWideRejectsSourceSpelledStorageFieldRejected"
   ],
-  "source_proof_gate_pending": false,
+  "source_proof_gate_pending": true,
   "current_registry_count": 10422,
   "current_python_registry_tests": 526,
   "registered_source_sha256": "3b4e2a85a0aa1cf58382e7388234d156c6b5e6c4202a992038d6f806c2d9d623",
@@ -164,5 +164,10 @@
     "valarray-wide-assigns-a-strided-selection": "bb47b149bdae6116973f04cb9e7d3d179c3e25b51578a1e91e31ecac5db08f38",
     "valarray-wide-reductions-preserve-large-signed-values": "ef3e5d3d5acfc2e0b33251223c699c68c828830ae81590453fb7280d5b209ad8"
   },
-  "native_reference_authentication_sha256": "de602531df1dc66987ef3da584b6adbdc801f3b0c9dd08af19be2573abbe2a7c"
+  "native_reference_authentication_sha256": "de602531df1dc66987ef3da584b6adbdc801f3b0c9dd08af19be2573abbe2a7c",
+  "planned_generated_c23_executions": 14,
+  "native_reference_selected_executions": 14,
+  "pending_promoted_short_owner_sources": {
+    "valarray-rejects-unsupported-narrow-owner": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a"
+  }
 }
