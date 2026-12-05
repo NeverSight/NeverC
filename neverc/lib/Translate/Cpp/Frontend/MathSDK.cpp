@@ -56023,8 +56023,10 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
 bool valarrayValueCapture(const ValarrayBinaryOperand &Child,
                           const CXXBindTemporaryExpr *Bound, const ASTContext &Context) {
   const bool CopiesTable = !Child.Proxy->getDefinition()->isTriviallyCopyable();
-  return CopiesTable == (Bound != nullptr) &&
-      (!CopiesTable || valarrayExpressionIndexSubscript(Child.Call, Context));
+  if (CopiesTable != (Bound != nullptr)) return false;
+  // These operands have already passed their exact SDK shape and cleanup checks.
+  return !CopiesTable || valarrayExpressionIndexSubscript(Child.Call, Context) ||
+      valarraySliceSubscript(Child.Call) || valarrayShiftCall(Child.Call) || valarrayApplyCall(Child.Call);
 }
 
 bool valarrayExpressionCleanup(const CXXRecordDecl *Proxy, const CXXBindTemporaryExpr *Bound) {

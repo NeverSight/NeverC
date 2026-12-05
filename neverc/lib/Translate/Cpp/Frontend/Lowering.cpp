@@ -32747,7 +32747,20 @@ class FunctionLowering {
   size_t copyValarrayIndexOperand(std::vector<CapturedValarrayOperand> &Operands,
                                  size_t Position, SourceLocation L) {
     const auto &Original = Operands[Position];
-    if (Original.IndexStorage.empty()) return Position;
+    if (Original.IndexStorage.empty()) {
+      if (!Original.SliceOperand && Original.RotationStart.empty() &&
+          Original.ShiftOffset.empty() && Original.Callback.empty())
+        return Position;
+      const size_t Child = Original.SliceOperand.value_or(Original.Left);
+      const size_t UpdatedChild = copyValarrayIndexOperand(Operands, Child, L);
+      if (UpdatedChild == Child) return Position;
+      // Copy the captured shape and callback without evaluating them again.
+      auto Copy = Operands[Position];
+      if (Copy.SliceOperand) Copy.SliceOperand = UpdatedChild;
+      else Copy.Left = UpdatedChild;
+      Operands.push_back(std::move(Copy));
+      return Operands.size() - 1;
+    }
     CapturedValarrayOperand Copy;
     Copy.Call = Original.Call;
     Copy.Left = Original.Left;
