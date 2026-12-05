@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-integral-square-root-converts-each-result-to-int",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegralSquareRootConvertsEachResultToIntRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9ca5011158c520061efa15f8f57fb4b7b32d478c64ea3953c1974f229e6675a1",
+      "original_case_source_sha256": "9ca5011158c520061efa15f8f57fb4b7b32d478c64ea3953c1974f229e6675a1",
+      "gtest_body_sha256": "8fb7277767ca1d90afb7fe04cf250c766745d299cb7e135c845c08f0394d7699"
+    },
+    {
+      "name": "valarray-integral-tangent-truncates-toward-zero",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegralTangentTruncatesTowardZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "70b15b48ad1976c87a5e49b65c3360c76d13ae134758359ebd2fe8d3a2e1fba6",
+      "original_case_source_sha256": "70b15b48ad1976c87a5e49b65c3360c76d13ae134758359ebd2fe8d3a2e1fba6",
+      "gtest_body_sha256": "b84d87b97797a2d672dd6f2c6e2b6687390edee72a1ed5ef5ae3e67806d6480c"
+    },
+    {
+      "name": "valarray-integral-math-compounds-an-immediate-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegralMathCompoundsAnImmediateBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "53c4f1dfa786783076dbdf7b2736a1628cfa845bd556978ac97c734bbbb64c92",
+      "original_case_source_sha256": "53c4f1dfa786783076dbdf7b2736a1628cfa845bd556978ac97c734bbbb64c92",
+      "gtest_body_sha256": "6a4146b81888cfd8b287e284eebd195adb2a0d5ac1a6b612474a0a852a69c2bb"
+    },
+    {
+      "name": "valarray-bool-unary-math-converts-by-truth",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolUnaryMathConvertsByTruthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5d0c454a294b61e8c488b378c81c9200228b27fa149ffb34781b8acc13cf5a17",
+      "original_case_source_sha256": "5d0c454a294b61e8c488b378c81c9200228b27fa149ffb34781b8acc13cf5a17",
+      "gtest_body_sha256": "aa0a414fd1b9ba95ad94a2bfef12dad0a050c41d69c625f8665f5287092920e4"
+    },
+    {
+      "name": "valarray-size-elements-use-full-width-unary-conversion",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySizeElementsUseFullWidthUnaryConversionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8ca6c0d06c43b048db0e5d420d467d5a6ba2bf1894c6db0c7bb707aaafcd32f4",
+      "original_case_source_sha256": "8ca6c0d06c43b048db0e5d420d467d5a6ba2bf1894c6db0c7bb707aaafcd32f4",
+      "gtest_body_sha256": "fd0026d2ed397c9e6ffcb48ea57c313e9379b72d90b2ae3f1eb504e55ede5ed2"
+    },
+    {
+      "name": "valarray-integral-unary-math-writes-a-masked-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegralUnaryMathWritesAMaskedSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a61b56f2147a7e1ea716c1289d79e923e262722c375d25047a481b5bc65d8e33",
+      "original_case_source_sha256": "a61b56f2147a7e1ea716c1289d79e923e262722c375d25047a481b5bc65d8e33",
+      "gtest_body_sha256": "40d44f88be6fea0c966af69486fba3f92804367a0e262b3de7b05a5702b917d0"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-integral-math-rejects-a-source-spelled-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegralMathRejectsASourceSpelledFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "1be02357b66b8a848357419e223d74b9b32ca8a03251f4488d705cf01cd3c19e",
+      "original_case_source_sha256": "1be02357b66b8a848357419e223d74b9b32ca8a03251f4488d705cf01cd3c19e",
+      "gtest_body_sha256": "7fc32d62c2581eb2fd67302d7d6e0a4f2ac700bb9ec6f5d034c7c83a1b1a409e"
+    },
+    {
+      "name": "valarray-integral-math-rejects-a-stored-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayIntegralMathRejectsAStoredExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "a802473569fb15561a4e5e5b0fb7f55a30f2674317b350d02f6fd275e6e55cc9",
+      "original_case_source_sha256": "a802473569fb15561a4e5e5b0fb7f55a30f2674317b350d02f6fd275e6e55cc9",
+      "gtest_body_sha256": "d1e17be581676edf099dae9e64c00ca85231b69a66ad321fcdeb082c07e51db7"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-integral-square-root-converts-each-result-to-int",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{0, 3, 24, 49};\n  const std::valarray<int> result = std::sqrt(input);\n  return result.size() != 4 || result[0] != 0 || result[1] != 1 || result[2] != 4 || result[3] != 7;\n}\n",
+      "source_sha256": "9ca5011158c520061efa15f8f57fb4b7b32d478c64ea3953c1974f229e6675a1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integral-tangent-truncates-toward-zero",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{-1, 0, 1};\n  std::valarray<int> out{9};\n  auto& same = (out = std::tan(input));\n  return &same != &out || out.size() != 3 || out[0] != -1 || out[1] != 0 || out[2] != 1;\n}\n",
+      "source_sha256": "70b15b48ad1976c87a5e49b65c3360c76d13ae134758359ebd2fe8d3a2e1fba6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integral-math-compounds-an-immediate-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{0, 1, 2};\n  std::valarray<int> out{10, 20, 30};\n  auto* first = &out[0];\n  out += std::sinh(source + 1);\n  return &out[0] != first || out[0] != 11 || out[1] != 23 || out[2] != 40;\n}\n",
+      "source_sha256": "53c4f1dfa786783076dbdf7b2736a1628cfa845bd556978ac97c734bbbb64c92",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-unary-math-converts-by-truth",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> values{false, true};\n  const std::valarray<bool> logarithm = std::log(std::valarray<bool>{true, true});\n  const std::valarray<bool> exponential = std::exp(values);\n  const std::valarray<bool> arcsine = std::asin(values);\n  return logarithm[0] || logarithm[1] || !exponential[0] || !exponential[1] ||\n         arcsine[0] || !arcsine[1];\n}\n",
+      "source_sha256": "5d0c454a294b61e8c488b378c81c9200228b27fa149ffb34781b8acc13cf5a17",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-size-elements-use-full-width-unary-conversion",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  using Size = decltype(sizeof(0));\n  const std::valarray<Size> values{Size{4294967296}, Size{81}, Size{100}};\n  const std::valarray<Size> result = std::sqrt(values);\n  return result[0] != Size{65536} || result[1] != Size{9} || result[2] != Size{10};\n}\n",
+      "source_sha256": "8ca6c0d06c43b048db0e5d420d467d5a6ba2bf1894c6db0c7bb707aaafcd32f4",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integral-unary-math-writes-a-masked-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> signal{-2, 2};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<int> output{10, 22, 30};\n  output[mask] += std::sinh(signal);\n  return output[0] != 7 || output[1] != 22 || output[2] != 33;\n}\n",
+      "source_sha256": "a61b56f2147a7e1ea716c1289d79e923e262722c375d25047a481b5bc65d8e33",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-integral-math-rejects-a-source-spelled-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __sqrt_expr __sqrt_expr\n#include <valarray>\n#undef __sqrt_expr\nint main() {\n  const std::valarray<int> input{9};\n  return std::sqrt(input).sum() != 3;\n}\n",
+      "source_sha256": "1be02357b66b8a848357419e223d74b9b32ca8a03251f4488d705cf01cd3c19e",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-integral-math-rejects-a-stored-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{9};\n  const auto saved = std::sqrt(input);\n  const std::valarray<int> result = saved;\n  return result[0] != 3;\n}\n",
+      "source_sha256": "a802473569fb15561a4e5e5b0fb7f55a30f2674317b350d02f6fd275e6e55cc9",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayIntegralSquareRootConvertsEachResultToIntRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegralTangentTruncatesTowardZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegralMathCompoundsAnImmediateBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolUnaryMathConvertsByTruthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySizeElementsUseFullWidthUnaryConversionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegralUnaryMathWritesAMaskedSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayIntegralMathRejectsASourceSpelledFunctorRejected",
+    "TranslateTest.CoreV2ValarrayIntegralMathRejectsAStoredExpressionRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10342,
+  "current_python_registry_tests": 506,
+  "registered_source_sha256": "018d50f8f2d9bbf562ad3563d786d27634214b8df41f02e754172b39ade6f231",
+  "maintained_original_sha256": "fd9146844ca5fdd10a4593c8aab543bb51e120bbef431d3a0b2eff428dcccc26",
+  "previous_registered_source_sha256": "5a272413cd3584130fadc1919aa835eeca9aae7c3c9b1a332d6722448e3ba9b0",
+  "restorer_sha256": "9257044c690ebad4bbd887f7a5d8f43bc70dcd9bbf0c37ddde342615a0c95bdb",
+  "extractor_sha256": "8cf93469d37d6b0ce15e46ebeb793745a6c9f22bf1d4f7ab933cb2a8c7a58df0",
+  "source_proof_sha256": "4ab85ee491db191071581a4484209f57812bc765faa9774e4dbb558ff05a4430",
+  "original750_proof_sha256": "bea09f0e1c5d7c68a0eb84e24a28453c56771a89d218372f2e7e3eca8c2af5dd",
+  "native_reference_proofs": {
+    "valarray-integral-unary-math": "e2057814373a3f804aeffb3aaaab7ba7ae8d0a8e61d44db517730f1e65d7d5d4"
+  },
+  "native_reference_sources": {
+    "valarray-integral-square-root-converts-each-result-to-int": "9ca5011158c520061efa15f8f57fb4b7b32d478c64ea3953c1974f229e6675a1",
+    "valarray-integral-tangent-truncates-toward-zero": "70b15b48ad1976c87a5e49b65c3360c76d13ae134758359ebd2fe8d3a2e1fba6",
+    "valarray-integral-math-compounds-an-immediate-binary-expression": "53c4f1dfa786783076dbdf7b2736a1628cfa845bd556978ac97c734bbbb64c92",
+    "valarray-bool-unary-math-converts-by-truth": "5d0c454a294b61e8c488b378c81c9200228b27fa149ffb34781b8acc13cf5a17",
+    "valarray-size-elements-use-full-width-unary-conversion": "8ca6c0d06c43b048db0e5d420d467d5a6ba2bf1894c6db0c7bb707aaafcd32f4",
+    "valarray-integral-unary-math-writes-a-masked-selection": "a61b56f2147a7e1ea716c1289d79e923e262722c375d25047a481b5bc65d8e33"
+  },
+  "native_reference_authentication_sha256": "43f4f431afb29bea56004c7b1afa407eb829f6ee2f7da96fd16e7e0fe8623f9d"
+}

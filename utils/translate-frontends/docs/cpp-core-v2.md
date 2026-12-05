@@ -19009,3 +19009,7 @@ Immediate float and double valarray expressions admit the remaining standard una
 ## Valarray binary math
 
 Float and double valarray expressions support the checked `std::pow` and `std::atan2` overloads. Both operand positions and immediate nested expressions retain their scalar types.
+
+## Integral unary valarray math
+
+Immediate unary math on valarray int, bool and 64-bit size_t elements follows the pinned conversion. It evaluates the checked double overload and converts each result to the element type.
