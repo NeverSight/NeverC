@@ -441287,6 +441287,173 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarraySizeReadsUnaryOverSquareRootRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-reads-unary-over-square-root.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{-1.0, -4.0};
+  return (-std::sqrt(input)).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-reads-unary-over-square-root.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-reads-unary-over-square-root" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeReadsScalarLeftPowExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-reads-scalar-left-pow-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{2.0, 4.0, 8.0};
+  return std::pow(2.0, input).size() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-reads-scalar-left-pow-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-reads-scalar-left-pow-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeReadsMathOverABinaryCompositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-reads-math-over-a-binary-composition.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> input{-1.0f, -9.0f};
+  return std::abs(std::sqrt(input) + std::sqrt(input)).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-reads-math-over-a-binary-composition.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-reads-math-over-a-binary-composition" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedSizeKeepsOperandEvaluationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-size-keeps-operand-evaluation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int captures;
+std::valarray<int> input(int value) {
+  ++captures;
+  return std::valarray<int>{value, value, value};
+}
+int main() {
+  const auto count = (-(input(4) / input(0))).size();
+  return count != 3 || captures != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-size-keeps-operand-evaluation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-size-keeps-operand-evaluation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeOfAtan2KeepsTemporaryOwnersRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-of-atan2-keeps-temporary-owners.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int captures;
+std::valarray<float> input(float value) {
+  ++captures;
+  return std::valarray<float>{value, value};
+}
+int main() {
+  const auto count = (+std::atan2(input(-1.0f), input(0.0f))).size();
+  return count != 2 || captures != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-of-atan2-keeps-temporary-owners.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-of-atan2-keeps-temporary-owners" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedMathReductionStillReadsElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-math-reduction-still-reads-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> input{4.0f, 9.0f};
+  return (-std::sqrt(input)).sum() != -5.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-math-reduction-still-reads-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-math-reduction-still-reads-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected) {
+  const auto Source = tmpFile("valarray-rejects-size-after-storing-math-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{1.0, 4.0};
+  const auto proxy = -std::sqrt(input);
+  return proxy.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected) {
+  const auto Source = tmpFile("valarray-rejects-size-through-source-spelled-sqrt-functor.cpp");
+  writeFile(Source, R"r19containers(#define __sqrt_expr __sqrt_expr
+#include <valarray>
+#undef __sqrt_expr
+int main() {
+  const std::valarray<double> input{1.0, 4.0};
+  return (-std::sqrt(input)).size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_composed_lazy_size_registered = cls.registered
+        cls.valarray_composed_lazy_size_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_composed_lazy_size_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_composed_lazy_size_suffix)
+        cls.valarray_composed_lazy_size_predecessor = cls.adapter.restore_valarray_composed_lazy_size_history(
+            cls.registered, cls.valarray_composed_lazy_size_suffix)
+        cls.registered = cls.valarray_composed_lazy_size_predecessor
         cls.valarray_unary_proxy_composition_registered = cls.registered
         cls.valarray_unary_proxy_composition_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_unary_proxy_composition_maintained = cls.adapter.restore_original_gtests(
@@ -6344,6 +6351,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_unary_proxy_composition_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10406)
+
+
+    def test_valarray_composed_lazy_size_preserves_previous_source(self):
+        self.assertEqual(self.valarray_composed_lazy_size_maintained + self.valarray_composed_lazy_size_suffix,
+                         self.valarray_composed_lazy_size_registered)
+        self.assertEqual(self.adapter.restore_valarray_composed_lazy_size_history(
+            self.valarray_composed_lazy_size_registered, self.valarray_composed_lazy_size_suffix),
+            self.valarray_composed_lazy_size_predecessor)
+
+    def test_valarray_composed_lazy_size_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySizeReadsUnaryOverSquareRootRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeReadsScalarLeftPowExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeReadsMathOverABinaryCompositionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedSizeKeepsOperandEvaluationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeOfAtan2KeepsTemporaryOwnersRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedMathReductionStillReadsElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected', 'TranslateTest.CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected']
+        extractor = module('extract_valarray_composed_lazy_size_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_composed_lazy_size_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10414)
 
 
 if __name__ == '__main__':

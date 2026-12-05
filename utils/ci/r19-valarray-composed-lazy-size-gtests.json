@@ -1,0 +1,154 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-size-reads-unary-over-square-root",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySizeReadsUnaryOverSquareRootRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "901b18dc933dc0c71ef6e72f780f2cc27144c6ee279a580ff8c83562a9f5d031",
+      "original_case_source_sha256": "901b18dc933dc0c71ef6e72f780f2cc27144c6ee279a580ff8c83562a9f5d031",
+      "gtest_body_sha256": "036ad62f85aa6b5802a02dcba38898c80a439d873b46defbede72266547d5e86"
+    },
+    {
+      "name": "valarray-size-reads-scalar-left-pow-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySizeReadsScalarLeftPowExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5599ba3d27a6b5e901a62c1768ed16c44b882f06688ab030646dd8c64bd1c63c",
+      "original_case_source_sha256": "5599ba3d27a6b5e901a62c1768ed16c44b882f06688ab030646dd8c64bd1c63c",
+      "gtest_body_sha256": "ace55e3409bbd8cfdbbbf319a55737c33933f462b5c0545f684cc0d837beec65"
+    },
+    {
+      "name": "valarray-size-reads-math-over-a-binary-composition",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySizeReadsMathOverABinaryCompositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f9fa8c14cd9392e8d623f6e445fc0568ef1cebb2f36b8a08cac4d442d5139189",
+      "original_case_source_sha256": "f9fa8c14cd9392e8d623f6e445fc0568ef1cebb2f36b8a08cac4d442d5139189",
+      "gtest_body_sha256": "b83d0184ecb564dbd0113635e754f632f8c5da4141a303aabc5aa5c4c66fac86"
+    },
+    {
+      "name": "valarray-composed-size-keeps-operand-evaluation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayComposedSizeKeepsOperandEvaluationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d8a3a90f0e6899ac60e3f3e30b2908135ebf4e1dcac604767b45cbfe3e24501b",
+      "original_case_source_sha256": "d8a3a90f0e6899ac60e3f3e30b2908135ebf4e1dcac604767b45cbfe3e24501b",
+      "gtest_body_sha256": "646f410db68ee41bc33819ca7e0eb84ea3af29e16e82b730b004f6bb42dddc3e"
+    },
+    {
+      "name": "valarray-size-of-atan2-keeps-temporary-owners",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySizeOfAtan2KeepsTemporaryOwnersRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7c2aea76acf799e4c899d5cc840b37f12224a6f3546fa9d2b00e9299e931fca2",
+      "original_case_source_sha256": "7c2aea76acf799e4c899d5cc840b37f12224a6f3546fa9d2b00e9299e931fca2",
+      "gtest_body_sha256": "155a2bae310faf0386ad2e694a6bbbe363d412e588e07c4107a5972ee675bcd4"
+    },
+    {
+      "name": "valarray-composed-math-reduction-still-reads-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayComposedMathReductionStillReadsElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0f51b837f19f0ccccbe5c8fb2ea5cf5d8deb342cec0ce9c267ef09b0302dbf00",
+      "original_case_source_sha256": "0f51b837f19f0ccccbe5c8fb2ea5cf5d8deb342cec0ce9c267ef09b0302dbf00",
+      "gtest_body_sha256": "69677941cfcbb6a6ba7282663ebea53f024fd57495db70e95b448bb6da61cb08"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-rejects-size-after-storing-math-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected",
+      "expected": "reject",
+      "source_sha256": "76b021b647d419cf1fac1150cf16b22d6e1602299d206d5de541b2f0948a3036",
+      "original_case_source_sha256": "76b021b647d419cf1fac1150cf16b22d6e1602299d206d5de541b2f0948a3036",
+      "gtest_body_sha256": "5897e97e64540ff9d103d5229fa95133325c023f7d983633dd67efbdac2517a6"
+    },
+    {
+      "name": "valarray-rejects-size-through-source-spelled-sqrt-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "5639af1ef1757b53139104136ec6d0c5d601e901fc4286dc153b079ed6248600",
+      "original_case_source_sha256": "5639af1ef1757b53139104136ec6d0c5d601e901fc4286dc153b079ed6248600",
+      "gtest_body_sha256": "5ee3acaa8194cc620be0465507816ef4aa2a2d669a639eb7a0137f1d317439eb"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-size-reads-unary-over-square-root",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{-1.0, -4.0};\n  return (-std::sqrt(input)).size() != 2;\n}\n",
+      "source_sha256": "901b18dc933dc0c71ef6e72f780f2cc27144c6ee279a580ff8c83562a9f5d031",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-size-reads-scalar-left-pow-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{2.0, 4.0, 8.0};\n  return std::pow(2.0, input).size() != 3;\n}\n",
+      "source_sha256": "5599ba3d27a6b5e901a62c1768ed16c44b882f06688ab030646dd8c64bd1c63c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-size-reads-math-over-a-binary-composition",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> input{-1.0f, -9.0f};\n  return std::abs(std::sqrt(input) + std::sqrt(input)).size() != 2;\n}\n",
+      "source_sha256": "f9fa8c14cd9392e8d623f6e445fc0568ef1cebb2f36b8a08cac4d442d5139189",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-composed-size-keeps-operand-evaluation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint captures;\nstd::valarray<int> input(int value) {\n  ++captures;\n  return std::valarray<int>{value, value, value};\n}\nint main() {\n  const auto count = (-(input(4) / input(0))).size();\n  return count != 3 || captures != 2;\n}\n",
+      "source_sha256": "d8a3a90f0e6899ac60e3f3e30b2908135ebf4e1dcac604767b45cbfe3e24501b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-size-of-atan2-keeps-temporary-owners",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint captures;\nstd::valarray<float> input(float value) {\n  ++captures;\n  return std::valarray<float>{value, value};\n}\nint main() {\n  const auto count = (+std::atan2(input(-1.0f), input(0.0f))).size();\n  return count != 2 || captures != 2;\n}\n",
+      "source_sha256": "7c2aea76acf799e4c899d5cc840b37f12224a6f3546fa9d2b00e9299e931fca2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-composed-math-reduction-still-reads-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> input{4.0f, 9.0f};\n  return (-std::sqrt(input)).sum() != -5.0f;\n}\n",
+      "source_sha256": "0f51b837f19f0ccccbe5c8fb2ea5cf5d8deb342cec0ce9c267ef09b0302dbf00",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-rejects-size-after-storing-math-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{1.0, 4.0};\n  const auto proxy = -std::sqrt(input);\n  return proxy.size() != 2;\n}\n",
+      "source_sha256": "76b021b647d419cf1fac1150cf16b22d6e1602299d206d5de541b2f0948a3036",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-rejects-size-through-source-spelled-sqrt-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __sqrt_expr __sqrt_expr\n#include <valarray>\n#undef __sqrt_expr\nint main() {\n  const std::valarray<double> input{1.0, 4.0};\n  return (-std::sqrt(input)).size() != 2;\n}\n",
+      "source_sha256": "5639af1ef1757b53139104136ec6d0c5d601e901fc4286dc153b079ed6248600",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarraySizeReadsUnaryOverSquareRootRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySizeReadsScalarLeftPowExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySizeReadsMathOverABinaryCompositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayComposedSizeKeepsOperandEvaluationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySizeOfAtan2KeepsTemporaryOwnersRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayComposedMathReductionStillReadsElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected",
+    "TranslateTest.CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 10414,
+  "current_python_registry_tests": 524,
+  "registered_source_sha256": "d4b130cfa007c59f2f924e78197b5ebc6f902c5175d6bd3b17ddd96a73b1e4fb",
+  "maintained_original_sha256": "cc1a6525ea20937cff74230e7ad6287e1d103a91df6823b57de0a0d6b11406e0",
+  "previous_registered_source_sha256": "eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf",
+  "restorer_sha256": "696fc4c8ab8e4a5c857016d7d9aac9f845545ab93f0ddc8235f9703575bb0d85",
+  "extractor_sha256": "2d7f46af0ca0aa9b48d7203d1a594d6fcecc3816418fb6b52e13c63b2fbc0be3"
+}
