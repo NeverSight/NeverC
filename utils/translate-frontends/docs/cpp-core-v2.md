@@ -19001,3 +19001,7 @@ Immediate float and double valarray expressions support `std::sqrt`, `std::log`,
 ## Valarray unary expression writes
 
 Owning valarrays accept immediate unary expressions in compound assignments. Selection writes accept checked unary math while preserving source lifetimes and operand order.
+
+## Expanded valarray unary math
+
+Immediate float and double valarray expressions admit the remaining standard unary math functions. The checked scalar functions retain operand type through the C23 math path.

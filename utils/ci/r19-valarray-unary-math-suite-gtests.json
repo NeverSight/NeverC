@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-inverse-trigonometric-double-observations",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayInverseTrigonometricDoubleObservationsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6c076c8a5dd1ee4479c7fc6a080b241a4bf3492f5cf2d220b94cc3a641855473",
+      "original_case_source_sha256": "6c076c8a5dd1ee4479c7fc6a080b241a4bf3492f5cf2d220b94cc3a641855473",
+      "gtest_body_sha256": "d7fc82a63ace0a01977faf20bbfc24b4d5a04c73cb9e66e7f3219b97c23f036e"
+    },
+    {
+      "name": "valarray-inverse-trigonometric-float-writes",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayInverseTrigonometricFloatWritesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5848baadec5f10409e5173fc0a1097f0765f5b8e8b19e913a7eca0708e6c1f74",
+      "original_case_source_sha256": "5848baadec5f10409e5173fc0a1097f0765f5b8e8b19e913a7eca0708e6c1f74",
+      "gtest_body_sha256": "6a41fd5c5b02121d9b9f068c6317fd395c17aa80bf36c3045128e321f6b9e8fe"
+    },
+    {
+      "name": "valarray-sines-and-cosines-preserve-binary-source-and-element-width",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySinesAndCosinesPreserveBinarySourceAndElementWidthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0ebf4f8da94a0bfd915b747b32d4d6a7b23e73be18f76f1479d6906ece54e11e",
+      "original_case_source_sha256": "0ebf4f8da94a0bfd915b747b32d4d6a7b23e73be18f76f1479d6906ece54e11e",
+      "gtest_body_sha256": "7c3dd66685418059275da387b13d8143367c215d5bcb20442d0d697eba4d805a"
+    },
+    {
+      "name": "valarray-hyperbolic-double-observations-include-negative-zero",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayHyperbolicDoubleObservationsIncludeNegativeZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "710fc7fe7ce81702eed2ab408d4c86cb1bae4486127428fdb8b5543d162000f6",
+      "original_case_source_sha256": "710fc7fe7ce81702eed2ab408d4c86cb1bae4486127428fdb8b5543d162000f6",
+      "gtest_body_sha256": "2310dd08b6e6bafd60a21a102d6a8d11526a8d2bffedaaf4ccec1dac36097cc3"
+    },
+    {
+      "name": "valarray-hyperbolic-float-writes-via-checked-selections",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayHyperbolicFloatWritesViaCheckedSelectionsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1434b1d69495b1f17d420139df26670c1495e8ea46755c84737536d15efbbcd8",
+      "original_case_source_sha256": "1434b1d69495b1f17d420139df26670c1495e8ea46755c84737536d15efbbcd8",
+      "gtest_body_sha256": "2bbae945b5033692a79ab606a1fcf781745a6b8b7627bebbdbb251d11dcde12c"
+    },
+    {
+      "name": "valarray-log10-keeps-float-and-double-results",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLog10KeepsFloatAndDoubleResultsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e9fbbaec8842e2c28893185973cd7d20ccdba1af7da6186a400f64845cfb8763",
+      "original_case_source_sha256": "e9fbbaec8842e2c28893185973cd7d20ccdba1af7da6186a400f64845cfb8763",
+      "gtest_body_sha256": "c41480b6bac72014119d782007e71ec7e79493d24477d9f002fc9e8884d3af8d"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-unary-math-rejects-a-redeclared-scalar-log10",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnaryMathRejectsARedeclaredScalarLog10Rejected",
+      "expected": "reject",
+      "source_sha256": "6f01d3d1455fcc95cbe5c26ef377c01f1a3bda42431590ebabfeb7dda49ba5fa",
+      "original_case_source_sha256": "6f01d3d1455fcc95cbe5c26ef377c01f1a3bda42431590ebabfeb7dda49ba5fa",
+      "gtest_body_sha256": "81378c14e4ca4915bf32ace573cbf2f5cb1a0176a5e951ef8e53ed108c1ee43e"
+    },
+    {
+      "name": "valarray-unary-math-rejects-a-source-spelled-trigonometric-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnaryMathRejectsASourceSpelledTrigonometricFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "523e07de58b97bb13c41a58f2710d5a8f811e6e0d050d4f788ad11a9d4aa8bf2",
+      "original_case_source_sha256": "523e07de58b97bb13c41a58f2710d5a8f811e6e0d050d4f788ad11a9d4aa8bf2",
+      "gtest_body_sha256": "ac2cbfc85ae270d64e8c82cd456315bfb3b1de6dd1a827ab6672ae6ac3e29f90"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-inverse-trigonometric-double-observations",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{0.0, 1.0};\n  const auto angle = std::acos(values).max();\n  const auto sine = std::asin(values)[1];\n  const auto tangent = std::atan(values)[1];\n  return angle < 1.57079632679489 || angle > 1.57079632679491 ||\n         sine < 1.57079632679489 || sine > 1.57079632679491 ||\n         tangent < 0.78539816339744 || tangent > 0.78539816339746;\n}\n",
+      "source_sha256": "6c076c8a5dd1ee4479c7fc6a080b241a4bf3492f5cf2d220b94cc3a641855473",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-inverse-trigonometric-float-writes",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> values{0.0f, 1.0f, -0.0f};\n  std::valarray<float> output = std::acos(values);\n  auto& same = (output -= std::asin(values));\n  const auto tangent = std::atan(values)[1];\n  const auto zero = std::atan(values)[2];\n  return &same != &output || output[0] < 1.5707962f || output[0] > 1.5707965f ||\n         output[1] > -1.5707962f || output[1] < -1.5707965f ||\n         tangent < 0.7853980f || tangent > 0.7853983f || 1.0f / zero >= 0.0f;\n}\n",
+      "source_sha256": "5848baadec5f10409e5173fc0a1097f0765f5b8e8b19e913a7eca0708e6c1f74",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-sines-and-cosines-preserve-binary-source-and-element-width",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> left{0.375, 0.75}, right{-0.375, -0.5};\n  const std::valarray<double> angles{0.0, 0.25};\n  const std::valarray<float> floats{0.0f, 0.25f};\n  const std::valarray<double> sine = std::sin(left + right);\n  const float fs = std::sin(floats).max();\n  const float fc = std::cos(floats)[1];\n  const double c = std::cos(angles)[1];\n  return sine[0] != 0.0 || sine[1] < 0.24740395925451 || sine[1] > 0.24740395925454 ||\n         fs < 0.2474038f || fs > 0.2474041f || fc < 0.9689122f || fc > 0.9689126f ||\n         c < 0.96891242171063 || c > 0.96891242171066;\n}\n",
+      "source_sha256": "0ebf4f8da94a0bfd915b747b32d4d6a7b23e73be18f76f1479d6906ece54e11e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-hyperbolic-double-observations-include-negative-zero",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> angles{-0.5, -0.0, 0.5};\n  const auto c = std::cosh(angles).max();\n  const auto s = std::sinh(angles).min();\n  const auto t = std::tanh(angles).max();\n  const auto zero = std::tanh(angles)[1];\n  return c < 1.12762596520636 || c > 1.12762596520640 ||\n         s < -0.52109530549377 || s > -0.52109530549372 ||\n         t < 0.46211715725999 || t > 0.46211715726003 || 1.0 / zero >= 0.0;\n}\n",
+      "source_sha256": "710fc7fe7ce81702eed2ab408d4c86cb1bae4486127428fdb8b5543d162000f6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-hyperbolic-float-writes-via-checked-selections",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> angles{0.0f, 0.5f};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<float> result{0.0f, 8.0f, 0.0f};\n  result[mask] = std::cosh(angles);\n  result[std::slice{0, 2, 2}] -= std::sinh(angles);\n  result[mask] += std::tanh(angles);\n  return result[0] != 1.0f || result[1] != 8.0f ||\n         result[2] < 1.0686475f || result[2] > 1.0686482f;\n}\n",
+      "source_sha256": "1434b1d69495b1f17d420139df26670c1495e8ea46755c84737536d15efbbcd8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-log10-keeps-float-and-double-results",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> floats{1.0f, 100.0f};\n  const std::valarray<double> doubles{1.0, 100.0, 10000.0};\n  const auto f = std::log10(floats).sum();\n  const std::valarray<double> d = std::log10(doubles);\n  return f < 1.9999998f || f > 2.0000002f || d[0] != 0.0 ||\n         d[1] < 1.99999999999999 || d[1] > 2.00000000000001 ||\n         d[2] < 3.99999999999998 || d[2] > 4.00000000000002;\n}\n",
+      "source_sha256": "e9fbbaec8842e2c28893185973cd7d20ccdba1af7da6186a400f64845cfb8763",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unary-math-rejects-a-redeclared-scalar-log10",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nextern \"C\" double log10(double);\nint main() {\n  const std::valarray<double> numbers{100.0};\n  return std::log10(numbers)[0] != 2.0;\n}\n",
+      "source_sha256": "6f01d3d1455fcc95cbe5c26ef377c01f1a3bda42431590ebabfeb7dda49ba5fa",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-unary-math-rejects-a-source-spelled-trigonometric-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __sin_expr __sin_expr\n#include <valarray>\n#undef __sin_expr\nint main() {\n  const std::valarray<float> numbers{0.0f};\n  return std::sin(numbers)[0] != 0.0f;\n}\n",
+      "source_sha256": "523e07de58b97bb13c41a58f2710d5a8f811e6e0d050d4f788ad11a9d4aa8bf2",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayInverseTrigonometricDoubleObservationsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayInverseTrigonometricFloatWritesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySinesAndCosinesPreserveBinarySourceAndElementWidthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayHyperbolicDoubleObservationsIncludeNegativeZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayHyperbolicFloatWritesViaCheckedSelectionsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLog10KeepsFloatAndDoubleResultsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnaryMathRejectsARedeclaredScalarLog10Rejected",
+    "TranslateTest.CoreV2ValarrayUnaryMathRejectsASourceSpelledTrigonometricFunctorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10326,
+  "current_python_registry_tests": 502,
+  "registered_source_sha256": "fb18ebfd32dbb039e9a4e41f7ec38d68bcaaad9280913bda394ec04a640a634b",
+  "maintained_original_sha256": "f41514c0d77d9ab28e86c15fd28865a739221bab814180c56f35e7f39f8a3095",
+  "previous_registered_source_sha256": "3e73564274b59832a0341a8c85635af0b0006ef07c16c21de0725110512c8ad1",
+  "restorer_sha256": "21b1c46a88ccadbeedcb47ec3f824d356641709d473a733203db9303b6770fa6",
+  "extractor_sha256": "18657533379780dd5136126970a550411fcc853a159d5643b15a3d6810a87b2f",
+  "source_proof_sha256": "8f86de8748cc0d289a2b3ba5d0ca6aabe39f01034532170aa32751b68a022b47",
+  "original750_proof_sha256": "47dbeb2be957c8da322e6807b6d3550ae79ae3fe4d347a9dacdeeebe6868d33d",
+  "native_reference_proofs": {
+    "valarray-unary-math-suite": "a228b28e2a75c4b74f23a5e084959b9fe47cd1600e3e1b24fe30706dd87354a9"
+  },
+  "native_reference_sources": {
+    "valarray-inverse-trigonometric-double-observations": "6c076c8a5dd1ee4479c7fc6a080b241a4bf3492f5cf2d220b94cc3a641855473",
+    "valarray-inverse-trigonometric-float-writes": "5848baadec5f10409e5173fc0a1097f0765f5b8e8b19e913a7eca0708e6c1f74",
+    "valarray-sines-and-cosines-preserve-binary-source-and-element-width": "0ebf4f8da94a0bfd915b747b32d4d6a7b23e73be18f76f1479d6906ece54e11e",
+    "valarray-hyperbolic-double-observations-include-negative-zero": "710fc7fe7ce81702eed2ab408d4c86cb1bae4486127428fdb8b5543d162000f6",
+    "valarray-hyperbolic-float-writes-via-checked-selections": "1434b1d69495b1f17d420139df26670c1495e8ea46755c84737536d15efbbcd8",
+    "valarray-log10-keeps-float-and-double-results": "e9fbbaec8842e2c28893185973cd7d20ccdba1af7da6186a400f64845cfb8763"
+  },
+  "native_reference_authentication_sha256": "c4c16a7d8f9f666ba3adae4fc9ed4751030edbdb19b07cf8c25c7843d2281886"
+}
