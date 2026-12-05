@@ -143,12 +143,26 @@
     "TranslateTest.CoreV2ValarrayWideAbsRejectsAStoredProxyRejected",
     "TranslateTest.CoreV2ValarrayWideAbsRejectsASourceSpelledBuiltinRejected"
   ],
-  "source_proof_gate_pending": true,
+  "source_proof_gate_pending": false,
   "current_registry_count": 10430,
   "current_python_registry_tests": 528,
   "registered_source_sha256": "487280e7b8cc9c231d1058ca6e2302bd8a24e8bc304f5dd824edc459f6f0ec0e",
   "maintained_original_sha256": "c1c980336722a070561ac363fa0bbafedaf164128fb7bbfae4eae03b007f1f43",
   "previous_registered_source_sha256": "3b4e2a85a0aa1cf58382e7388234d156c6b5e6c4202a992038d6f806c2d9d623",
   "restorer_sha256": "852d880354a9ab2c37d58f0ac2eaf28c751189a2fd40fe686cbe384e5b1bf63d",
-  "extractor_sha256": "78694c912ef05d5603942e5fd757ad6b3afbc117367ac0ffcf8247c32c7924ed"
+  "extractor_sha256": "78694c912ef05d5603942e5fd757ad6b3afbc117367ac0ffcf8247c32c7924ed",
+  "source_proof_sha256": "2aa9a5513cf02ca4f031a542f7fbbf4b5878a07a8b17abdf21eef12328a00c3b",
+  "original750_proof_sha256": "0ee21f2ef177701bf26add08d1fc5888d5399c97e950488336df48af4af55abb",
+  "native_reference_proofs": {
+    "valarray-signed-wide-abs": "70254dfd530c66ef001d08417f48f43e2ba07aea3b017c94a8e6dc7fc8f62e3f"
+  },
+  "native_reference_sources": {
+    "valarray-wide-abs-materializes-representable-magnitudes": "e70b10669561580c5390d31f8ec340ce3b9833faa770f2cb248147401cc095f5",
+    "valarray-wide-abs-reduces-without-narrowing": "93078500ef745cc5ba5e7cc119d0f283c853c712ddf51eadd12fe9dbe2f50cbf",
+    "valarray-wide-abs-indexes-an-immediate-binary-expression": "0c79e9b602ac43beb104983a2ab3d738e819402ecfe8f21b58594fdaca91e544",
+    "valarray-wide-abs-assigns-a-mask-selection": "27e854f8eda6adcbc8d8ecf37e73d0fd96931d8b20b75aa6ffeb4ebae0c98e70",
+    "valarray-wide-abs-size-does-not-evaluate-elements": "0fae756f3ad748ef70ac03fb1ea6996fd693c72a3fc4968e58de1fccc0536360",
+    "valarray-wide-abs-assigns-through-its-own-storage": "de492e095b1d339a35ef74de256f4605417d2b4bc5ba6878073098c3e4836fd5"
+  },
+  "native_reference_authentication_sha256": "1bbeb8f06bbd743f8f55e715e339646aa17e2fcf5bab19e808b9e88be35288db"
 }
