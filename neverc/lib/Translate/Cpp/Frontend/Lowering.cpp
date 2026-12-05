@@ -32367,14 +32367,27 @@ class FunctionLowering {
     });
   }
 
-  Expression captureValarrayIndexTable(Expression Input, QualType IndexType,
-                                      bool Mask, bool Move, bool Wrap, SourceLocation L) {
+  Expression constructValarrayIndexTable(Expression Input, QualType IndexType,
+                                         bool Mask, bool Move, SourceLocation L) {
     const auto Element = A.Context.getSizeType();
     auto Table = objectTemporary(IndexType, L);
     initializeValarrayStorage(Table, Element, L);
     if (Mask) buildValarrayMaskIndices(Table, Input, L);
     else if (Move) transferValarrayStorage(Table, Input, Element, L);
     else constructValarrayCopy(Table, Input, Element, L);
+    return Table;
+  }
+
+  void ownValarrayIndexTable(const Expression &Table, QualType IndexType, SourceLocation L) {
+    if (FullExpressions.empty())
+      reject(L, "valarray index lifetime", "The selected index copy needs an enclosing full-expression.");
+    own(Table, IndexType, L, FullExpressions.back());
+  }
+
+  Expression captureValarrayIndexTable(Expression Input, QualType IndexType,
+                                      bool Mask, bool Move, bool Wrap, SourceLocation L) {
+    const auto Element = A.Context.getSizeType();
+    auto Table = constructValarrayIndexTable(std::move(Input), IndexType, Mask, Move, L);
     if (Wrap) {
       // __val_expr takes its node by const reference and copies its table.
       // The node argument dies inside the SDK subscript call.
@@ -32384,9 +32397,7 @@ class FunctionLowering {
       destroyValarrayStorage(Table, Element, L);
       Table = std::move(Wrapped);
     }
-    if (FullExpressions.empty())
-      reject(L, "valarray index lifetime", "The selected index copy needs an enclosing full-expression.");
-    own(Table, IndexType, L, FullExpressions.back());
+    ownValarrayIndexTable(Table, IndexType, L);
     return Table;
   }
 
@@ -32744,32 +32755,46 @@ class FunctionLowering {
     Part.Count = snapshot(valarraySize(Part.IndexStorage, L, Pointer), L);
   }
 
-  size_t copyValarrayIndexOperand(std::vector<CapturedValarrayOperand> &Operands,
-                                 size_t Position, SourceLocation L) {
+  size_t copyValarrayIndexTables(std::vector<CapturedValarrayOperand> &Operands,
+                                 size_t Position, std::vector<size_t> &Tables, SourceLocation L) {
     const auto &Original = Operands[Position];
-    if (Original.IndexStorage.empty()) {
-      if (!Original.SliceOperand && Original.RotationStart.empty() &&
-          Original.ShiftOffset.empty() && Original.Callback.empty())
-        return Position;
-      const size_t Child = Original.SliceOperand.value_or(Original.Left);
-      const size_t UpdatedChild = copyValarrayIndexOperand(Operands, Child, L);
-      if (UpdatedChild == Child) return Position;
-      // Copy the captured shape and callback without evaluating them again.
-      auto Copy = Operands[Position];
-      if (Copy.SliceOperand) Copy.SliceOperand = UpdatedChild;
-      else Copy.Left = UpdatedChild;
-      Operands.push_back(std::move(Copy));
-      return Operands.size() - 1;
+    const bool Indexed = !Original.IndexStorage.empty();
+    if (!Indexed && !Original.SliceOperand && Original.RotationStart.empty() &&
+        Original.ShiftOffset.empty() && Original.Callback.empty())
+      return Position;
+    const size_t Child = Original.SliceOperand.value_or(Original.Left);
+    const size_t UpdatedChild = copyValarrayIndexTables(Operands, Child, Tables, L);
+    if (!Indexed && UpdatedChild == Child) return Position;
+    auto Copy = Operands[Position];
+    if (Copy.SliceOperand) Copy.SliceOperand = UpdatedChild;
+    else Copy.Left = UpdatedChild;
+    if (Indexed) {
+      auto Table = constructValarrayIndexTable(Copy.IndexStorage, Copy.IndexStorageType, false, false, L);
+      captureValarrayTableState(Copy, std::move(Table), Copy.IndexStorageType, L);
+      Tables.push_back(Operands.size());
     }
-    CapturedValarrayOperand Copy;
-    Copy.Call = Original.Call;
-    Copy.Left = Original.Left;
-    // Construction of the SDK node and its wrapper each copies the table.
-    auto Table = captureValarrayIndexTable(Original.IndexStorage, Original.IndexStorageType,
-                                         false, false, true, L);
-    captureValarrayTableState(Copy, std::move(Table), Original.IndexStorageType, L);
     Operands.push_back(std::move(Copy));
     return Operands.size() - 1;
+  }
+
+  size_t wrapValarrayIndexTables(std::vector<CapturedValarrayOperand> &Operands, size_t Node,
+                                const std::vector<size_t> &NodeTables, SourceLocation L) {
+    if (NodeTables.empty()) return Node;
+    std::vector<size_t> WrappedTables;
+    const size_t Wrapped = copyValarrayIndexTables(Operands, Node, WrappedTables, L);
+    // The wrapper copies the complete node before the SDK destroys its argument.
+    for (auto It = NodeTables.rbegin(); It != NodeTables.rend(); ++It)
+      destroyValarrayStorage(Operands[*It].IndexStorage, A.Context.getSizeType(), L);
+    for (size_t Table : WrappedTables)
+      ownValarrayIndexTable(Operands[Table].IndexStorage, Operands[Table].IndexStorageType, L);
+    return Wrapped;
+  }
+
+  size_t copyValarrayIndexOperand(std::vector<CapturedValarrayOperand> &Operands,
+                                  size_t Position, SourceLocation L) {
+    std::vector<size_t> NodeTables;
+    const size_t Node = copyValarrayIndexTables(Operands, Position, NodeTables, L);
+    return wrapValarrayIndexTables(Operands, Node, NodeTables, L);
   }
 
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
@@ -32788,11 +32813,15 @@ class FunctionLowering {
         if (!Layout) reject(L, "valarray expression subscript", "The checked generalized descriptor is required.");
         Input = valarrayGSliceFields(Input, *Layout, L).Indices;
       }
-      // The const generalized-slice overload borrows the descriptor and copies its table.
-      auto Table = captureValarrayIndexTable(std::move(Input), TableType, Selection->Mask, false, true, L);
+      // The SDK constructs the captured operand before the new selector table.
+      std::vector<size_t> NodeTables;
+      Part.Left = copyValarrayIndexTables(Operands, Part.Left, NodeTables, L);
+      auto Table = constructValarrayIndexTable(std::move(Input), TableType, Selection->Mask, false, L);
       captureValarrayTableState(Part, std::move(Table), TableType, L);
+      const size_t Node = Operands.size();
+      NodeTables.push_back(Node);
       Operands.push_back(std::move(Part));
-      return Operands.size() - 1;
+      return wrapValarrayIndexTables(Operands, Node, NodeTables, L);
     }
     if (const auto Selection = valarraySliceSubscript(Node)) {
       const auto *Owner = Selection->Receiver;

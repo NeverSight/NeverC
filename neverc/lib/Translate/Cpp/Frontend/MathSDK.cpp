@@ -56020,13 +56020,17 @@ std::optional<UtilityValarrayConstructionProof> valarrayMutableSliceConstruction
                                          Operand->Source, Operand->Slice};
 }
 
+bool valarrayIndexTableCapture(const CallExpr *Call, const ASTContext &Context) {
+  // These operands have already passed their exact SDK shape and cleanup checks.
+  return valarrayExpressionIndexSubscript(Call, Context) || valarraySliceSubscript(Call) ||
+      valarrayShiftCall(Call) || valarrayApplyCall(Call);
+}
+
 bool valarrayValueCapture(const ValarrayBinaryOperand &Child,
                           const CXXBindTemporaryExpr *Bound, const ASTContext &Context) {
   const bool CopiesTable = !Child.Proxy->getDefinition()->isTriviallyCopyable();
-  if (CopiesTable != (Bound != nullptr)) return false;
-  // These operands have already passed their exact SDK shape and cleanup checks.
-  return !CopiesTable || valarrayExpressionIndexSubscript(Child.Call, Context) ||
-      valarraySliceSubscript(Child.Call) || valarrayShiftCall(Child.Call) || valarrayApplyCall(Child.Call);
+  return CopiesTable == (Bound != nullptr) &&
+      (!CopiesTable || valarrayIndexTableCapture(Child.Call, Context));
 }
 
 bool valarrayExpressionCleanup(const CXXRecordDecl *Proxy, const CXXBindTemporaryExpr *Bound) {
@@ -56092,7 +56096,8 @@ std::optional<ValarrayBinaryOperand> valarrayIndexedProxyOperand(
   if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
   auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
   if (!Child || Child->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
-      !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
+      (!Child->Proxy->getDefinition()->isTriviallyCopyable() &&
+       !valarrayIndexTableCapture(Child->Call, Context)) ||
       !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
     return std::nullopt;
   const auto *SelectorType = Selection.Index->getType()->getAsCXXRecordDecl();
