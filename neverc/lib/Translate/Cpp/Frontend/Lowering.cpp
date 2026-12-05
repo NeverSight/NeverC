@@ -32744,6 +32744,21 @@ class FunctionLowering {
     Part.Count = snapshot(valarraySize(Part.IndexStorage, L, Pointer), L);
   }
 
+  size_t copyValarrayIndexOperand(std::vector<CapturedValarrayOperand> &Operands,
+                                 size_t Position, SourceLocation L) {
+    const auto &Original = Operands[Position];
+    if (Original.IndexStorage.empty()) return Position;
+    CapturedValarrayOperand Copy;
+    Copy.Call = Original.Call;
+    Copy.Left = Original.Left;
+    // Construction of the SDK node and its wrapper each copies the table.
+    auto Table = captureValarrayIndexTable(Original.IndexStorage, Original.IndexStorageType,
+                                         false, false, true, L);
+    captureValarrayTableState(Copy, std::move(Table), Original.IndexStorageType, L);
+    Operands.push_back(std::move(Copy));
+    return Operands.size() - 1;
+  }
+
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
     if (const auto Selection = valarrayExpressionIndexSubscript(Node, A.Context)) {
@@ -32777,18 +32792,8 @@ class FunctionLowering {
         Leaf.Address = snapshot(address(lvalue(Owner), Owner->getType(), L), L);
       }
       std::tie(Leaf.SliceStart, Leaf.Count, Leaf.SliceStride) = captureValarraySlice(Slice, L);
-      if (Leaf.SliceOperand && !Operands[*Leaf.SliceOperand].IndexStorage.empty()) {
-        const auto &Original = Operands[*Leaf.SliceOperand];
-        CapturedValarrayOperand Copy;
-        Copy.Call = Original.Call;
-        Copy.Left = Original.Left;
-        // The slice node and its wrapper each copy the original selection table.
-        auto Table = captureValarrayIndexTable(Original.IndexStorage, Original.IndexStorageType,
-                                               false, false, true, L);
-        captureValarrayTableState(Copy, std::move(Table), Original.IndexStorageType, L);
-        Operands.push_back(std::move(Copy));
-        Leaf.SliceOperand = Operands.size() - 1;
-      }
+      if (Leaf.SliceOperand)
+        Leaf.SliceOperand = copyValarrayIndexOperand(Operands, *Leaf.SliceOperand, L);
       Operands.push_back(std::move(Leaf));
       return Operands.size() - 1;
     }
@@ -32798,6 +32803,7 @@ class FunctionLowering {
       Part.Call = Node;
       Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
       auto Offset = snapshot(argument(Shift->getArg(0), A.Context.IntTy), L);
+      Part.Left = copyValarrayIndexOperand(Operands, Part.Left, L);
       Part.Count = snapshot(valarrayOperandSize(Operands, Part.Left, L), L);
       if (Shift->getMethodDecl()->getName() == "cshift")
         captureValarrayRotation(Part, std::move(Offset), L);

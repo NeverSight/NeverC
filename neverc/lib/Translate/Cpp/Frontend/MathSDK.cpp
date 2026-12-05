@@ -54519,7 +54519,7 @@ std::optional<ValarrayBinaryOperand> valarraySlicedProxyOperand(
 
 std::optional<ValarrayBinaryOperand> valarrayShiftOperand(
     const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
-    unsigned Depth, bool SizeOnly);
+    unsigned Depth, bool SizeOnly, const CXXBindTemporaryExpr *Bound = nullptr);
 
 std::optional<ValarrayBinaryOperand> valarrayApplyOperand(
     const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
@@ -54621,6 +54621,8 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
       return valarrayIndexedProxyOperand(S, SM, Operator, Bound, *Indices, Context, Depth, SizeOnly);
     if (const auto Slice = valarraySliceSubscript(Operator))
       return valarraySlicedProxyOperand(S, SM, Operator, *Slice, Context, Depth, SizeOnly, Bound);
+    if (const auto *Shift = valarrayShiftCall(Operator))
+      return valarrayShiftOperand(S, SM, Shift, Context, Depth, SizeOnly, Bound);
     return std::nullopt;
   }
   if (const auto Selection = valarraySliceSubscript(Operator))
@@ -56260,7 +56262,7 @@ bool valarrayShiftSignBit(const State &S, const SourceManager &SM,
 
 std::optional<ValarrayBinaryOperand> valarrayShiftOperand(
     const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
-    unsigned Depth, bool SizeOnly) {
+    unsigned Depth, bool SizeOnly, const CXXBindTemporaryExpr *Bound) {
   const auto *Method = Call->getMethodDecl();
   if (!Method->isConst() || Method->isStatic() || Method->isVolatile() ||
       !Context.hasSameType(Method->getReturnType(), Call->getType()) ||
@@ -56273,12 +56275,16 @@ std::optional<ValarrayBinaryOperand> valarrayShiftOperand(
   if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
   auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
   if (!Child || Child->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
-      !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
       !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
+    return std::nullopt;
+  const bool CopiesTable = !Child->Proxy->getDefinition()->isTriviallyCopyable();
+  if (CopiesTable != (Bound != nullptr) ||
+      (CopiesTable && !valarrayExpressionIndexSubscript(Child->Call, Context)))
     return std::nullopt;
   const auto &Term = Child->Proxy->getTemplateArgs().get(0);
   const auto *Proxy = valarrayExpressionRecord(S, SM, Call->getType(), "__val_expr", "valarray", 1);
-  if (!Proxy || !Proxy->getDefinition()->isTriviallyCopyable() || Term.getKind() != TemplateArgument::Type)
+  if (!Proxy || Term.getKind() != TemplateArgument::Type ||
+      (Bound ? !valarrayExpressionCleanup(Proxy, Bound) : !Proxy->getDefinition()->isTriviallyCopyable()))
     return std::nullopt;
   const bool Circular = Method->getName() == "cshift";
   if (!Circular && !Child->Element->isIntegerType()) return std::nullopt;
