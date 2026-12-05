@@ -19005,3 +19005,7 @@ Owning valarrays accept immediate unary expressions in compound assignments. Sel
 ## Expanded valarray unary math
 
 Immediate float and double valarray expressions admit the remaining standard unary math functions. The checked scalar functions retain operand type through the C23 math path.
+
+## Valarray binary math
+
+Float and double valarray expressions support the checked `std::pow` and `std::atan2` overloads. Both operand positions and immediate nested expressions retain their scalar types.

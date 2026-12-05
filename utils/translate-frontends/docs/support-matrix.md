@@ -1466,3 +1466,7 @@ The cumulative and original regressions passed 14,556 and 750 source requests ac
 ## R19 Expanded valarray unary math
 
 The cumulative and original regressions passed 14,604 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,538 tests with 1,796 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Valarray binary math
+
+The cumulative and original regressions passed 14,652 and 750 source requests across six 64-bit targets. Linux x86-64 passed 2,546 tests with 1,802 generated C23 programs matching native C++ at each of O0 and O2.

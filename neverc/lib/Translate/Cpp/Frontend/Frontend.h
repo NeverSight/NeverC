@@ -4193,12 +4193,12 @@ struct UtilityValarrayCall {
   const clang::FunctionDecl *Function = nullptr;
   const clang::Expr *ExpressionInput = nullptr;
   const clang::CXXConstructExpr *Slice = nullptr;
-  std::vector<const clang::CXXOperatorCallExpr *> NestedOperands{};
+  std::vector<const clang::CallExpr *> NestedOperands{};
 
   llvm::StringRef ElementMath{};
   std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 
-  const clang::CXXOperatorCallExpr *nestedOperand(const clang::Expr *Input) const;
+  const clang::CallExpr *nestedOperand(const clang::Expr *Input) const;
   const clang::CXXConstructExpr *GSlice = nullptr;
   const clang::Expr *StoredGSlice = nullptr;
   std::optional<UtilityValarrayGSliceOperand> GSliceSource;
