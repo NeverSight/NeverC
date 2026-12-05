@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-pow-materializes-float-array-pairs",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPowMaterializesFloatArrayPairsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8b4492c5a0fd339a2e2af01a0227ebf5e4f58ce44ba204110307cc4e954affcb",
+      "original_case_source_sha256": "8b4492c5a0fd339a2e2af01a0227ebf5e4f58ce44ba204110307cc4e954affcb",
+      "gtest_body_sha256": "f319b7db4a4a586b922d2bd606e34a69123d169fc67c447731798ed63b32524b"
+    },
+    {
+      "name": "valarray-pow-borrows-a-scalar-base-for-nested-observation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPowBorrowsAScalarBaseForNestedObservationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "aec9e204e61fc2e4539b937abc84651ffd282acccf7ff3ab172888613261e4b6",
+      "original_case_source_sha256": "aec9e204e61fc2e4539b937abc84651ffd282acccf7ff3ab172888613261e4b6",
+      "gtest_body_sha256": "c71f85ec92297df9a1fad73558ca9ca13a53acf2743573b37a6d8bbc33692807"
+    },
+    {
+      "name": "valarray-power-and-square-root-compose-in-compound-writes",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPowerAndSquareRootComposeInCompoundWritesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f0ee98d7ee32339830f776b0647de87e12fc631d986d1e5b358385b5cb48d879",
+      "original_case_source_sha256": "f0ee98d7ee32339830f776b0647de87e12fc631d986d1e5b358385b5cb48d879",
+      "gtest_body_sha256": "3ae18df4a5219a1584a4d0d034aa91b14caec517157e9a379157fc9d91f2ec87"
+    },
+    {
+      "name": "valarray-atan2-preserves-argument-order-and-quadrants",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayAtan2PreservesArgumentOrderAndQuadrantsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8530f39f9826e104703d5647b6b82fdc3e0d38627ff5d3afa7add3ce82b70244",
+      "original_case_source_sha256": "8530f39f9826e104703d5647b6b82fdc3e0d38627ff5d3afa7add3ce82b70244",
+      "gtest_body_sha256": "3f68a2372682e0bbcf1d8a419a1691d1c4a7e748a404e65a52447ac4f0abd880"
+    },
+    {
+      "name": "valarray-atan2-writes-from-a-scalar-and-checked-float-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayAtan2WritesFromAScalarAndCheckedFloatOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a33f86406160ef8d4f7631a709691fdbbd1525e4ccb1c481b474be0c9c41d203",
+      "original_case_source_sha256": "a33f86406160ef8d4f7631a709691fdbbd1525e4ccb1c481b474be0c9c41d203",
+      "gtest_body_sha256": "2c79e3ccd07ffbd01b088aa56ca8599e2138c0b0c8ee78ca6b9759d4154a6131"
+    },
+    {
+      "name": "valarray-binary-math-keeps-both-checked-scalar-dependencies",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryMathKeepsBothCheckedScalarDependenciesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d46a6f3efcf2c4cb07286e606b1492a13d8d8d499f75b5a9f13f8114ee127055",
+      "original_case_source_sha256": "d46a6f3efcf2c4cb07286e606b1492a13d8d8d499f75b5a9f13f8114ee127055",
+      "gtest_body_sha256": "8b07633a1a0624a4001c0f6fcb1415291c2875df181bd54f4258f227143b60b4"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-binary-math-rejects-a-redeclared-scalar-atan2",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryMathRejectsARedeclaredScalarAtan2Rejected",
+      "expected": "reject",
+      "source_sha256": "2cc5e02137ceb56cb458b181b59ec5a8f098d00f24694251d1974a09d2eeef81",
+      "original_case_source_sha256": "2cc5e02137ceb56cb458b181b59ec5a8f098d00f24694251d1974a09d2eeef81",
+      "gtest_body_sha256": "4f3fec13424f55a499719a0ead38e364759992e1990fba136ed9b8db8ff43fd5"
+    },
+    {
+      "name": "valarray-binary-math-rejects-a-source-spelled-pow-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryMathRejectsASourceSpelledPowFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "669312c9b44da9aaef633b95915f12be84fdfcdd2325749648ce2c76c3096707",
+      "original_case_source_sha256": "669312c9b44da9aaef633b95915f12be84fdfcdd2325749648ce2c76c3096707",
+      "gtest_body_sha256": "c4ff3cf4052eecfe94fcb0d0910ace83ffc3e05c8a79171d2dae92188f11c370"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-pow-materializes-float-array-pairs",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> bases{2.0f, 3.0f, 4.0f};\n  const std::valarray<float> powers{3.0f, 2.0f, 0.5f};\n  const std::valarray<float> result = std::pow(bases, powers);\n  return result.size() != 3 || result[0] != 8.0f || result[1] != 9.0f || result[2] != 2.0f;\n}\n",
+      "source_sha256": "8b4492c5a0fd339a2e2af01a0227ebf5e4f58ce44ba204110307cc4e954affcb",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-pow-borrows-a-scalar-base-for-nested-observation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> powers{1.0, 2.0, 3.0};\n  double base = 2.0;\n  return (std::pow(base, powers) + 1.0).sum() != 17.0;\n}\n",
+      "source_sha256": "aec9e204e61fc2e4539b937abc84651ffd282acccf7ff3ab172888613261e4b6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-power-and-square-root-compose-in-compound-writes",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<float> input{2.0f, 3.0f};\n  const auto& signal = input;\n  auto* first = &input[0];\n  auto& same = (input += std::sqrt(std::pow(signal, 2.0f)));\n  return &same != &input || &input[0] != first || input[0] != 4.0f || input[1] != 6.0f;\n}\n",
+      "source_sha256": "f0ee98d7ee32339830f776b0647de87e12fc631d986d1e5b358385b5cb48d879",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-atan2-preserves-argument-order-and-quadrants",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nbool close(double value, double expected) {\n  return value > expected - 0.00000000000002 && value < expected + 0.00000000000002;\n}\nint main() {\n  const std::valarray<double> y{1.0, -1.0, 1.0, -1.0};\n  const std::valarray<double> x{1.0, 1.0, -1.0, -1.0};\n  std::valarray<double> result{0.0};\n  auto& same = (result = std::atan2(y, x));\n  return &same != &result || result.size() != 4 ||\n         !close(result[0], 0.785398163397448) || !close(result[1], -0.785398163397448) ||\n         !close(result[2], 2.356194490192345) || !close(result[3], -2.356194490192345);\n}\n",
+      "source_sha256": "8530f39f9826e104703d5647b6b82fdc3e0d38627ff5d3afa7add3ce82b70244",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-atan2-writes-from-a-scalar-and-checked-float-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> x{1.0f, -1.0f};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<float> result{0.25f, 9.0f, 2.0f};\n  result[mask] += std::atan2(1.0f, x);\n  return result[0] < 1.0353979f || result[0] > 1.0353984f || result[1] != 9.0f ||\n         result[2] < 4.3561940f || result[2] > 4.3561950f;\n}\n",
+      "source_sha256": "a33f86406160ef8d4f7631a709691fdbbd1525e4ccb1c481b474be0c9c41d203",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-math-keeps-both-checked-scalar-dependencies",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{1.0, 2.0};\n  const std::valarray<double> result = std::atan2(values - 1.0, std::pow(values, 2.0));\n  return result[0] != 0.0 || result[1] < 0.24497866312685 || result[1] > 0.24497866312688;\n}\n",
+      "source_sha256": "d46a6f3efcf2c4cb07286e606b1492a13d8d8d499f75b5a9f13f8114ee127055",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-math-rejects-a-redeclared-scalar-atan2",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nextern \"C\" double atan2(double, double);\nint main() {\n  const std::valarray<double> y{1.0}, x{2.0};\n  return std::atan2(y, x).size() != 1;\n}\n",
+      "source_sha256": "2cc5e02137ceb56cb458b181b59ec5a8f098d00f24694251d1974a09d2eeef81",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-binary-math-rejects-a-source-spelled-pow-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __pow_expr __pow_expr\n#include <valarray>\n#undef __pow_expr\nint main() {\n  const std::valarray<float> x{2.0f};\n  return std::pow(x, 3.0f)[0] != 8.0f;\n}\n",
+      "source_sha256": "669312c9b44da9aaef633b95915f12be84fdfcdd2325749648ce2c76c3096707",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayPowMaterializesFloatArrayPairsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPowBorrowsAScalarBaseForNestedObservationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPowerAndSquareRootComposeInCompoundWritesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayAtan2PreservesArgumentOrderAndQuadrantsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayAtan2WritesFromAScalarAndCheckedFloatOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryMathKeepsBothCheckedScalarDependenciesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryMathRejectsARedeclaredScalarAtan2Rejected",
+    "TranslateTest.CoreV2ValarrayBinaryMathRejectsASourceSpelledPowFunctorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10334,
+  "current_python_registry_tests": 504,
+  "registered_source_sha256": "5a272413cd3584130fadc1919aa835eeca9aae7c3c9b1a332d6722448e3ba9b0",
+  "maintained_original_sha256": "5501fa2efc5552edd8585f4b05922d6b30b204f82760c10b899c81fd332751c9",
+  "previous_registered_source_sha256": "fb18ebfd32dbb039e9a4e41f7ec38d68bcaaad9280913bda394ec04a640a634b",
+  "restorer_sha256": "28f388103e2be3e7667cb41324a174408b67be46d149b507b540325812702fef",
+  "extractor_sha256": "dcea6bcd51b9c8908a576a7dc02f08fdce78ed26287d970b8f07351668f5ced9",
+  "source_proof_sha256": "e9820ad1a7264d219cc9c85ef13bb01b26819e8beb484a656ad69a5186f89e9c",
+  "original750_proof_sha256": "674ab5f3223443ec49e6bd143940226880db54111a8c3cbc9eb6f2a5ada95a41",
+  "native_reference_proofs": {
+    "valarray-binary-math": "d95acbb965b83a8a08eab47dedb01d3e484e9ae172906a170aa12f574713ce90"
+  },
+  "native_reference_sources": {
+    "valarray-pow-materializes-float-array-pairs": "8b4492c5a0fd339a2e2af01a0227ebf5e4f58ce44ba204110307cc4e954affcb",
+    "valarray-pow-borrows-a-scalar-base-for-nested-observation": "aec9e204e61fc2e4539b937abc84651ffd282acccf7ff3ab172888613261e4b6",
+    "valarray-power-and-square-root-compose-in-compound-writes": "f0ee98d7ee32339830f776b0647de87e12fc631d986d1e5b358385b5cb48d879",
+    "valarray-atan2-preserves-argument-order-and-quadrants": "8530f39f9826e104703d5647b6b82fdc3e0d38627ff5d3afa7add3ce82b70244",
+    "valarray-atan2-writes-from-a-scalar-and-checked-float-owner": "a33f86406160ef8d4f7631a709691fdbbd1525e4ccb1c481b474be0c9c41d203",
+    "valarray-binary-math-keeps-both-checked-scalar-dependencies": "d46a6f3efcf2c4cb07286e606b1492a13d8d8d499f75b5a9f13f8114ee127055"
+  },
+  "native_reference_authentication_sha256": "899b4acc7fa3f364e1eab17e9efb00a92e31c5533a07f7be8412e1aa254b2bd5"
+}
