@@ -54465,13 +54465,13 @@ const Expr *valarrayObserverTemporary(const Expr *Input, const ASTContext &Conte
 
 std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
-    unsigned Depth = 0);
+    unsigned Depth = 0, bool SizeOnly = false);
 
 std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
     const State &S, const SourceManager &SM, const Expr *Expression,
-    const ASTContext &Context, unsigned Depth) {
-  if (auto Binary = valarrayBinaryOperand(S, SM, Expression, Context, Depth)) return Binary;
-  if (auto Math = valarrayMathOperand(S, SM, Expression, Context, Depth)) {
+    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
+  if (auto Binary = valarrayBinaryOperand(S, SM, Expression, Context, Depth, SizeOnly)) return Binary;
+  if (auto Math = valarrayMathOperand(S, SM, Expression, Context, Depth, SizeOnly)) {
     if (Math->Binary) {
       const auto &Binary = *Math->Binary;
       Math->NestedMathCalls.push_back(Binary.Call);
@@ -54490,7 +54490,7 @@ std::optional<ValarrayBinaryOperand> valarrayNestedOperand(
 
 std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
     const State &S, const SourceManager &SM, const CallExpr *Call,
-    const ASTContext &Context, unsigned Depth) {
+    const ASTContext &Context, unsigned Depth, bool SizeOnly) {
   const auto *Syntax = dyn_cast<CXXOperatorCallExpr>(Call);
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   if (!Syntax || !Method || Method->isStatic() || !Method->isConst() || Method->isVolatile() ||
@@ -54503,7 +54503,7 @@ std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
   const auto *Input = Syntax->getArg(0);
   const auto *Temporary = valarrayObserverTemporary(Input, Context);
   if (!Temporary || Input->getType().isVolatileQualified()) return std::nullopt;
-  auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1);
+  auto Child = valarrayNestedOperand(S, SM, Temporary, Context, Depth + 1, SizeOnly);
   if (!Child || Child->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
       !Child->Proxy->getDefinition()->isTriviallyCopyable() ||
       !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
@@ -54545,12 +54545,14 @@ std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
 }
 
 std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
-    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context, unsigned Depth) {
+    const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
+    unsigned Depth, bool SizeOnly) {
   if (Depth == 64) return std::nullopt;
   const auto *Operator = Input ? dyn_cast<CallExpr>(Input->IgnoreParenImpCasts()) : nullptr;
   if (!Operator || !Operator->isPRValue() || !S.owns(SM, Operator->getExprLoc()))
     return std::nullopt;
-  if (Operator->getNumArgs() == 1) return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth);
+  if (Operator->getNumArgs() == 1)
+    return valarrayComposedUnaryOperand(S, SM, Operator, Context, Depth, SizeOnly);
   if (Operator->getNumArgs() != 2) return std::nullopt;
   const auto *Function = Operator->getDirectCallee();
   if (!Function || isa<CXXMethodDecl>(Function) || !valarrayStandardNamespace(Function->getDeclContext()) ||
@@ -54617,7 +54619,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     } else {
       const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Value->IgnoreParens());
       if (!fullExpressionTemporary(Temporary, Context)) return std::nullopt;
-      auto Child = valarrayNestedOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1);
+      auto Child = valarrayNestedOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly);
       if (!Child || !Child->Proxy->getDefinition()->isTriviallyCopyable()) return std::nullopt;
       OperandTypes[I] = FieldTypes[I] = Context.getRecordType(Child->Proxy);
       ElementTypes[I] = Child->Element;
@@ -54655,9 +54657,12 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     return std::nullopt;
   const auto ScalarType = Element.getAsType();
   if (!Math.empty()) {
-    const auto *Scalar = valarrayMathTarget(S, SM, Operation->getDefinition(), ScalarType, Context, Math, 2);
-    if (!Scalar) return std::nullopt;
-    Scalars.push_back(Scalar);
+    // A size query follows the shape without calling the element functor.
+    if (!SizeOnly) {
+      const auto *Scalar = valarrayMathTarget(S, SM, Operation->getDefinition(), ScalarType, Context, Math, 2);
+      if (!Scalar) return std::nullopt;
+      Scalars.push_back(Scalar);
+    }
   } else if (ScalarType->isRealFloatingType() && !Predicate &&
              Kind != OO_Plus && Kind != OO_Minus && Kind != OO_Star && Kind != OO_Slash) {
     return std::nullopt;
@@ -54995,7 +55000,7 @@ std::optional<ValarrayMathOperand> valarrayMathOperand(
   const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Input->IgnoreParens());
   const auto Storage = approvedUtilityValarrayStorage(S, SM, Input->getType()->getAsCXXRecordDecl(), Context);
   const bool Immediate = fullExpressionTemporary(Temporary, Context);
-  auto Binary = Immediate ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1)
+  auto Binary = Immediate ? valarrayBinaryOperand(S, SM, Temporary->getSubExpr(), Context, Depth + 1, SizeOnly)
                           : std::nullopt;
   if (Immediate && !Binary && !Storage) {
     const auto *Operand = Temporary->getSubExpr();
@@ -55147,7 +55152,7 @@ std::optional<UtilityValarrayCall> valarrayExpressionObserver(const State &S, co
     return UtilityValarrayCall{UtilityValarrayScalarOperation::UnaryObserver, Input, Method, Offset,
                               Unary->Method, Unary->Input};
   }
-  if (const auto Binary = valarrayBinaryOperand(S, SM, Temporary, Context)) {
+  if (const auto Binary = valarrayBinaryOperand(S, SM, Temporary, Context, 0, Name == "size")) {
     const auto *BinaryCall = Binary->Call;
     if (Binary->Proxy->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
         (Name != "size" && !Context.hasSameType(Result, Binary->Element)) ||
