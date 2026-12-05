@@ -56523,6 +56523,18 @@ const Expr *valarrayTableInitializer(const Expr *Init) {
     Init = Cleanup->getSubExpr()->IgnoreParenImpCasts();
   if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Init))
     Init = Bound->getSubExpr()->IgnoreParenImpCasts();
+  // A functional cast can wrap the copy constructor of a temporary mask.
+  if (const auto *Cast = dyn_cast<CXXFunctionalCastExpr>(Init);
+      Cast && Cast->getCastKind() == CK_ConstructorConversion) {
+    const auto *Child = Cast->getSubExpr()->IgnoreParenImpCasts();
+    if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Child))
+      Child = Bound->getSubExpr()->IgnoreParenImpCasts();
+    if (const auto *Ctor = dyn_cast<CXXConstructExpr>(Child);
+        Ctor && Ctor->getConstructor()->isCopyConstructor() &&
+        Cast->getType().getCanonicalType().getUnqualifiedType() ==
+            Ctor->getType().getCanonicalType().getUnqualifiedType())
+      return Ctor;
+  }
   return Init;
 }
 
