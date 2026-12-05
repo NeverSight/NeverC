@@ -4215,6 +4215,13 @@ std::optional<UtilityValarraySliceSubscript> valarraySliceSubscript(const clang:
 const clang::CXXMemberCallExpr *valarrayShiftCall(const clang::CallExpr *Call);
 const clang::CXXMemberCallExpr *valarrayApplyCall(const clang::CallExpr *Call);
 
+struct UtilityValarrayIndexSubscript {
+  const clang::Expr *Receiver;
+  const clang::Expr *Index;
+};
+std::optional<UtilityValarrayIndexSubscript> valarrayExpressionIndexSubscript(
+    const clang::CallExpr *Call, const clang::ASTContext &Context);
+
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;
   const clang::Expr *SliceInput = nullptr;

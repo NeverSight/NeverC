@@ -32367,6 +32367,29 @@ class FunctionLowering {
     });
   }
 
+  Expression captureValarrayIndexTable(Expression Input, QualType IndexType,
+                                      bool Mask, bool Move, bool Wrap, SourceLocation L) {
+    const auto Element = A.Context.getSizeType();
+    auto Table = objectTemporary(IndexType, L);
+    initializeValarrayStorage(Table, Element, L);
+    if (Mask) buildValarrayMaskIndices(Table, Input, L);
+    else if (Move) transferValarrayStorage(Table, Input, Element, L);
+    else constructValarrayCopy(Table, Input, Element, L);
+    if (Wrap) {
+      // __val_expr takes its node by const reference and copies its table.
+      // The node argument dies inside the SDK subscript call.
+      auto Wrapped = objectTemporary(IndexType, L);
+      initializeValarrayStorage(Wrapped, Element, L);
+      constructValarrayCopy(Wrapped, Table, Element, L);
+      destroyValarrayStorage(Table, Element, L);
+      Table = std::move(Wrapped);
+    }
+    if (FullExpressions.empty())
+      reject(L, "valarray index lifetime", "The selected index copy needs an enclosing full-expression.");
+    own(Table, IndexType, L, FullExpressions.back());
+    return Table;
+  }
+
   CapturedValarrayIndexed captureValarrayIndexed(const UtilityValarrayIndexedOperand &Proof,
                                                    SourceLocation L) {
     const auto InputType = Proof.Indices->getType().getUnqualifiedType();
@@ -32384,36 +32407,24 @@ class FunctionLowering {
       const auto Pointer = type(A.Context.getPointerType(Proof.ElementType), L);
       Data = snapshot(valarrayMember(dereference(Receiver, L), "nct_valarray_begin", L, Pointer), L);
     }
-    auto Table = objectTemporary(IndexType, L);
-    initializeValarrayStorage(Table, Element, L);
-    auto Input = dereference(IndexSource, L);
-    if (Proof.Mask) buildValarrayMaskIndices(Table, Input, L);
-    else if (Proof.RvalueIndices) transferValarrayStorage(Table, Input, Element, L);
-    else constructValarrayCopy(Table, Input, Element, L);
-    if (Const) {
-      // __val_expr takes its node by const reference and copies its table.
-      // The node argument dies inside the SDK subscript call.
-      auto Wrapped = objectTemporary(IndexType, L);
-      initializeValarrayStorage(Wrapped, Element, L);
-      constructValarrayCopy(Wrapped, Table, Element, L);
-      destroyValarrayStorage(Table, Element, L);
-      Table = std::move(Wrapped);
-    }
-    if (FullExpressions.empty())
-      reject(L, "valarray index lifetime", "The selected index copy needs an enclosing full-expression.");
-    own(Table, IndexType, L, FullExpressions.back());
+    auto Table = captureValarrayIndexTable(dereference(IndexSource, L), IndexType,
+                                           Proof.Mask, Proof.RvalueIndices, Const, L);
     const auto Pointer = type(A.Context.getPointerType(Element), L);
     auto Indices = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
     return {Data, Indices, snapshot(valarraySize(Table, L, Pointer), L), Receiver};
   }
 
-  Expression valarrayIndexedElement(const CapturedValarrayIndexed &Selection,
-                                    Expression Offset, SourceLocation L) {
+  Expression valarrayTableIndex(Expression Indices, Expression Offset, SourceLocation L) {
     const auto Difference = type(A.Context.getPointerDiffType(), L);
     const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
-    auto Index = dereference(binary("+", Selection.Indices, cast(Offset, Difference, L), Pointer, L), L);
+    return cast(dereference(binary("+", Indices, cast(Offset, Difference, L), Pointer, L), L), Difference, L);
+  }
+
+  Expression valarrayIndexedElement(const CapturedValarrayIndexed &Selection,
+                                    Expression Offset, SourceLocation L) {
+    auto Index = valarrayTableIndex(Selection.Indices, std::move(Offset), L);
     const auto DataPointer = *Selection.Source.getString("type");
-    return dereference(binary("+", Selection.Source, cast(Index, Difference, L), DataPointer, L), L);
+    return dereference(binary("+", Selection.Source, std::move(Index), DataPointer, L), L);
   }
 
   template <typename Access>
@@ -32635,6 +32646,7 @@ class FunctionLowering {
     Expression RotationLimit;
     Expression ShiftOffset;
     Expression Callback;
+    Expression IndexTable;
   };
 
   Expression valarrayBooleanCombination(Expression First, Expression Second,
@@ -32688,7 +32700,8 @@ class FunctionLowering {
   Expression valarrayOperandSize(const std::vector<CapturedValarrayOperand> &Operands,
                                size_t Index, SourceLocation L) {
     const auto &Part = Operands[Index];
-    if (!Part.SliceStride.empty() || !Part.RotationStart.empty() || !Part.ShiftOffset.empty())
+    if (!Part.SliceStride.empty() || !Part.RotationStart.empty() ||
+        !Part.ShiftOffset.empty() || !Part.IndexTable.empty())
       return Part.Count;
     if (!Part.Call) {
       const auto Pointer = type(A.Context.getPointerType(Part.OwnerElement), L);
@@ -32722,6 +32735,21 @@ class FunctionLowering {
 
   size_t captureValarrayOperands(const UtilityValarrayCall &Proof, const CallExpr *Node,
                                   std::vector<CapturedValarrayOperand> &Operands, SourceLocation L) {
+    if (const auto Selection = valarrayExpressionIndexSubscript(Node, A.Context)) {
+      const auto *Child = Proof.nestedOperand(Selection->Receiver, A.Context);
+      CapturedValarrayOperand Part;
+      Part.Call = Node;
+      Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
+      const auto Parameter = Node->getDirectCallee()->getParamDecl(0)->getType();
+      const auto IndexType = Parameter->getPointeeType().getUnqualifiedType();
+      auto Input = snapshot(argument(Selection->Index, Parameter), L);
+      auto Table = captureValarrayIndexTable(dereference(Input, L), IndexType, false, false, true, L);
+      const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
+      Part.IndexTable = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
+      Part.Count = snapshot(valarraySize(Table, L, Pointer), L);
+      Operands.push_back(std::move(Part));
+      return Operands.size() - 1;
+    }
     if (const auto Selection = valarraySliceSubscript(Node)) {
       const auto *Owner = Selection->Receiver;
       const auto *Slice = Selection->Descriptor;
@@ -32846,6 +32874,8 @@ class FunctionLowering {
       label(Ready, L);
       return Result;
     }
+    if (!Part.IndexTable.empty())
+      return lowerValarrayOperand(Operands, Part.Left, valarrayTableIndex(Part.IndexTable, Index, L), L);
     auto First = lowerValarrayOperand(Operands, Part.Left, Index, L);
     if (!Part.Callback.empty()) {
       const auto Callback = Part.Call->getDirectCallee()->getParamDecl(0)->getType();

@@ -28803,6 +28803,10 @@ public:
         Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CallExpr *Binary) -> bool {
+        if (const auto Selection = valarrayExpressionIndexSubscript(Binary, A.Context)) {
+          const auto *Child = Proof.nestedOperand(Selection->Receiver, A.Context);
+          return Child && Self(Self, Child) && TraverseStmt(const_cast<Expr *>(Selection->Index));
+        }
         if (const auto Selection = valarraySliceSubscript(Binary)) {
           const auto *Input = Selection->Receiver;
           const auto *Child = Proof.nestedOperand(Input, A.Context);
