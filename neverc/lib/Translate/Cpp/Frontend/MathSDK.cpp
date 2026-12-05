@@ -56516,22 +56516,28 @@ std::optional<UtilityValarrayCall> valarraySliceAssignment(
   return UtilityValarrayCall{Operation, Operand->Source, Method, Offset, nullptr, nullptr, Operand->Slice};
 }
 
-bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
-    const Expr *Input, bool Rvalue, const ASTContext &Context) {
-  const Expr *Init = nullptr;
-  if (Rvalue) {
-    const auto *Temporary = valarrayObserverTemporary(Input, Context);
-    const auto *Bound = dyn_cast_or_null<CXXBindTemporaryExpr>(Temporary);
-    Init = Bound ? Bound->getSubExpr() : Temporary;
-  } else {
-    const auto *Reference = dyn_cast<DeclRefExpr>(Input->IgnoreParenImpCasts());
-    const auto *Variable = Reference ? dyn_cast<VarDecl>(Reference->getDecl()) : nullptr;
-    if (!Variable || !Variable->isLocalVarDecl() || !Variable->getType().isConstQualified() ||
-        !S.owns(SM, Variable->getLocation())) return false;
-    Init = Variable->getInit();
-  }
-  if (!Init) return false;
-  const auto *Constructor = dyn_cast<CXXConstructExpr>(Init->IgnoreParenImpCasts());
+const Expr *valarrayTableInitializer(const Expr *Init) {
+  if (!Init) return nullptr;
+  Init = Init->IgnoreParenImpCasts();
+  if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Init))
+    Init = Cleanup->getSubExpr()->IgnoreParenImpCasts();
+  if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Init))
+    Init = Bound->getSubExpr()->IgnoreParenImpCasts();
+  return Init;
+}
+
+const Expr *valarrayConstLocalInitializer(const State &S, const SourceManager &SM, const Expr *Input) {
+  const auto *Reference = dyn_cast<DeclRefExpr>(Input->IgnoreParenImpCasts());
+  const auto *Variable = Reference ? dyn_cast<VarDecl>(Reference->getDecl()) : nullptr;
+  if (!Variable || !Variable->isLocalVarDecl() || !Variable->getType().isConstQualified() ||
+      Variable->getType().isVolatileQualified() || !S.owns(SM, Variable->getLocation()))
+    return nullptr;
+  return Variable->getInit();
+}
+
+bool valarrayConstructorTableBound(const State &S, const SourceManager &SM,
+    const Expr *Init, const ASTContext &Context) {
+  const auto *Constructor = dyn_cast_or_null<CXXConstructExpr>(valarrayTableInitializer(Init));
   const auto Proof = approvedUtilityValarrayConstruction(S, SM, Constructor, Context);
   if (!Proof) return false;
   switch (Proof->Kind) {
@@ -56553,6 +56559,34 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
   default:
     return false;
   }
+}
+
+bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
+    const Expr *Input, bool Rvalue, const ASTContext &Context) {
+  const auto *Init = Rvalue ? valarrayObserverTemporary(Input, Context)
+                           : valarrayConstLocalInitializer(S, SM, Input);
+  if (valarrayConstructorTableBound(S, SM, Init, Context)) return true;
+  const auto *Conversion = dyn_cast_or_null<CXXMemberCallExpr>(valarrayTableInitializer(Init));
+  const auto *Object = Conversion ? Conversion->getImplicitObjectArgument() : nullptr;
+  if (!Object) return false;
+  const auto *Temporary = valarrayObserverTemporary(Object, Context);
+  const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(
+      valarrayTableInitializer(Temporary ? Temporary : Object));
+  if (!Operator || Operator->getNumArgs() != 2 || valarrayPredicateFunctor(Operator->getOperator()).empty())
+    return false;
+
+  // A flat predicate keeps an operand's extent. Prove each possible owner before
+  // using the number of true elements to allocate a size_t table.
+  bool HasOwner = false;
+  for (const auto *Argument : Operator->arguments()) {
+    if (!Argument->getType()->isRecordType()) continue;
+    if (!valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context))
+      return false;
+    HasOwner = true;
+  }
+  if (!HasOwner) return false;
+  const auto Predicate = valarrayBinaryMaterialization(S, SM, Conversion, Context);
+  return Predicate && Predicate->ExpressionInput == Operator && Predicate->NestedOperands.empty();
 }
 
 std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
