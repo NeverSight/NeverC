@@ -32087,11 +32087,16 @@ class FunctionLowering {
     label(Done, L);
   }
 
+  static std::string valarrayArithmeticType(StringRef Element) {
+    const auto Width = integerBits(Element);
+    return Width && Width < 32 ? "int" : Element.str();
+  }
+
   Expression valarrayUnaryValue(Expression Value, OverloadedOperatorKind Kind, SourceLocation L) {
     if (Kind == OO_Plus) return Value;
     const auto InputType = Value.getString("type")->str();
     const auto ResultType = Kind == OO_Exclaim ? "bool" : InputType;
-    const auto EvaluationType = Kind != OO_Exclaim && InputType == "bool" ? "int" : ResultType;
+    const auto EvaluationType = Kind == OO_Exclaim ? "bool" : valarrayArithmeticType(InputType);
     Expression Result{{"kind", "unary"}, {"type", EvaluationType}, {"operator", clang::getOperatorSpelling(Kind)},
                       {"args", json::Array{cast(std::move(Value), EvaluationType, L)}}, {"loc", A.loc(L)}};
     return cast(std::move(Result), ResultType, L);
@@ -32314,16 +32319,15 @@ class FunctionLowering {
 
   void assignValarrayCompound(Expression Value, Expression OperandValue,
                               OverloadedOperatorKind Selected, QualType Element, SourceLocation L) {
-    const bool Boolean = Element->isBooleanType();
     const auto Type = type(Element, L);
-    const auto Arithmetic = Boolean ? "int" : Type;
-    auto Left = Boolean ? cast(Value, Arithmetic, L) : Value;
-    auto Right = Boolean ? cast(std::move(OperandValue), Arithmetic, L) : std::move(OperandValue);
+    const auto Arithmetic = valarrayArithmeticType(Type);
+    auto Left = cast(Value, Arithmetic, L);
+    auto Right = cast(std::move(OperandValue), Arithmetic, L);
     const auto Spelling = StringRef(clang::getOperatorSpelling(Selected)).drop_back();
     auto Result = Selected == OO_LessLessEqual && Arithmetic == "int"
         ? valarrayLeftShift(std::move(Left), std::move(Right), L)
         : binary(Spelling, std::move(Left), std::move(Right), Arithmetic, L);
-    assign(Value, Boolean ? cast(std::move(Result), Type, L) : std::move(Result), L);
+    assign(Value, cast(std::move(Result), Type, L), L);
   }
 
   struct CapturedValarrayIndexed {
@@ -32648,17 +32652,17 @@ class FunctionLowering {
   Expression valarrayBinaryValue(OverloadedOperatorKind Operation, Expression First,
                                  Expression Second, SourceLocation L) {
     const auto Scalar = First.getString("type")->str();
-    if (Operation == OO_LessLess && Scalar == "int")
-      return valarrayLeftShift(First, Second, L);
+    const auto Arithmetic = valarrayArithmeticType(Scalar);
+    if (Operation == OO_LessLess && Arithmetic == "int" && Scalar != "bool")
+      return cast(valarrayLeftShift(cast(std::move(First), Arithmetic, L),
+                                   cast(std::move(Second), Arithmetic, L), L), Scalar, L);
     if (Operation == OO_AmpAmp || Operation == OO_PipePipe)
       return valarrayBooleanCombination(std::move(First), std::move(Second), Operation == OO_AmpAmp, L);
     const auto Spelling = clang::getOperatorSpelling(Operation);
     if (!valarrayPredicateFunctor(Operation).empty())
       return binary(Spelling, std::move(First), std::move(Second), "bool", L);
-    if (Scalar == "bool")
-      return cast(binary(Spelling, cast(std::move(First), "int", L),
-                         cast(std::move(Second), "int", L), "int", L), "bool", L);
-    return binary(Spelling, std::move(First), std::move(Second), Scalar, L);
+    return cast(binary(Spelling, cast(std::move(First), Arithmetic, L),
+                       cast(std::move(Second), Arithmetic, L), Arithmetic, L), Scalar, L);
   }
 
   Expression valarrayBinaryValue(const CallExpr *Call, Expression First,
@@ -33677,7 +33681,7 @@ class FunctionLowering {
       jump(Advance, L);
       label(Advance, L);
     } else {
-      const auto Arithmetic = ElementType->isBooleanType() ? "int" : Scalar;
+      const auto Arithmetic = valarrayArithmeticType(Scalar);
       const auto Promoted = binary("+", cast(Result, Arithmetic, L), cast(Value, Arithmetic, L), Arithmetic, L);
       assign(Result, cast(Promoted, Scalar, L), L);
     }

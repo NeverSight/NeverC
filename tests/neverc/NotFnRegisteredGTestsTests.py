@@ -43,6 +43,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_byte_integer_promotions_registered = cls.registered
+        cls.valarray_byte_integer_promotions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_byte_integer_promotions_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_byte_integer_promotions_suffix)
+        cls.valarray_byte_integer_promotions_predecessor = cls.adapter.restore_valarray_byte_integer_promotions_history(
+            cls.registered, cls.valarray_byte_integer_promotions_suffix)
+        cls.registered = cls.valarray_byte_integer_promotions_predecessor
         cls.valarray_unsigned_int_registered = cls.registered
         cls.valarray_unsigned_int_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_unsigned_int_maintained = cls.adapter.restore_original_gtests(
@@ -6476,6 +6483,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_unsigned_int_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10454)
+
+
+    def test_valarray_byte_integer_promotions_preserves_previous_source(self):
+        self.assertEqual(self.valarray_byte_integer_promotions_maintained + self.valarray_byte_integer_promotions_suffix,
+                         self.valarray_byte_integer_promotions_registered)
+        self.assertEqual(self.adapter.restore_valarray_byte_integer_promotions_history(
+            self.valarray_byte_integer_promotions_registered, self.valarray_byte_integer_promotions_suffix),
+            self.valarray_byte_integer_promotions_predecessor)
+
+    def test_valarray_byte_integer_promotions_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySignedCharCopyAndReduceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedCharSliceCompoundNarrowsResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedCharAdditionAndShiftNarrowResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedCharUnaryComplementNarrowsResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedCharMaskedNegationPreservesSignRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedCharReductionsUseTheElementTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedCharRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayUnsignedCharRejectsASourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_byte_integer_promotions_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_byte_integer_promotions_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10462)
 
 
 if __name__ == '__main__':
