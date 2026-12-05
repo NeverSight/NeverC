@@ -1,0 +1,154 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-wide-abs-materializes-representable-magnitudes",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsMaterializesRepresentableMagnitudesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e70b10669561580c5390d31f8ec340ce3b9833faa770f2cb248147401cc095f5",
+      "original_case_source_sha256": "e70b10669561580c5390d31f8ec340ce3b9833faa770f2cb248147401cc095f5",
+      "gtest_body_sha256": "fd1a2d155f8d2b31ea9ec66ceff28dfce49c40a2712ef8b5e27440fe0a6db4e2"
+    },
+    {
+      "name": "valarray-wide-abs-reduces-without-narrowing",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsReducesWithoutNarrowingRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "93078500ef745cc5ba5e7cc119d0f283c853c712ddf51eadd12fe9dbe2f50cbf",
+      "original_case_source_sha256": "93078500ef745cc5ba5e7cc119d0f283c853c712ddf51eadd12fe9dbe2f50cbf",
+      "gtest_body_sha256": "e23fffc3c78d53a73e61855313a007d340cbbd64f2f3bb921519cfca93eff053"
+    },
+    {
+      "name": "valarray-wide-abs-indexes-an-immediate-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsIndexesAnImmediateBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0c79e9b602ac43beb104983a2ab3d738e819402ecfe8f21b58594fdaca91e544",
+      "original_case_source_sha256": "0c79e9b602ac43beb104983a2ab3d738e819402ecfe8f21b58594fdaca91e544",
+      "gtest_body_sha256": "045b9043c4284dc57a2cfd6e22814972ccfc968b669da8476ee2f19b2c5d7d5b"
+    },
+    {
+      "name": "valarray-wide-abs-assigns-a-mask-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsAssignsAMaskSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "27e854f8eda6adcbc8d8ecf37e73d0fd96931d8b20b75aa6ffeb4ebae0c98e70",
+      "original_case_source_sha256": "27e854f8eda6adcbc8d8ecf37e73d0fd96931d8b20b75aa6ffeb4ebae0c98e70",
+      "gtest_body_sha256": "6c8cdac5818e63cf5de74c3de14c41af3c1d14ad5bd74eeb61c5faad2579f238"
+    },
+    {
+      "name": "valarray-wide-abs-size-does-not-evaluate-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsSizeDoesNotEvaluateElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0fae756f3ad748ef70ac03fb1ea6996fd693c72a3fc4968e58de1fccc0536360",
+      "original_case_source_sha256": "0fae756f3ad748ef70ac03fb1ea6996fd693c72a3fc4968e58de1fccc0536360",
+      "gtest_body_sha256": "3e4f0473364946969388c6baf601220f97b0bc68f411674b061a034137abd765"
+    },
+    {
+      "name": "valarray-wide-abs-assigns-through-its-own-storage",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsAssignsThroughItsOwnStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "de492e095b1d339a35ef74de256f4605417d2b4bc5ba6878073098c3e4836fd5",
+      "original_case_source_sha256": "de492e095b1d339a35ef74de256f4605417d2b4bc5ba6878073098c3e4836fd5",
+      "gtest_body_sha256": "4927f4afb0c45d47e13182293cf2cd4f0ed3e03fd38c6377fe6748dd088ccdbe"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-wide-abs-rejects-a-stored-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsRejectsAStoredProxyRejected",
+      "expected": "reject",
+      "source_sha256": "45c9ece992b700ab8908acf69fb35733f0d7dabfa3a2ac62c2749de36e0aecaa",
+      "original_case_source_sha256": "45c9ece992b700ab8908acf69fb35733f0d7dabfa3a2ac62c2749de36e0aecaa",
+      "gtest_body_sha256": "b10ba86472622a3cd4726d222b194ee6e1c28b0c424a4423417070579cf68587"
+    },
+    {
+      "name": "valarray-wide-abs-rejects-a-source-spelled-builtin",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayWideAbsRejectsASourceSpelledBuiltinRejected",
+      "expected": "reject",
+      "source_sha256": "8e2c1c51337ed30c17b90bb2f7fe91c8b516f501daeed3c84d10e0b83ff8091d",
+      "original_case_source_sha256": "8e2c1c51337ed30c17b90bb2f7fe91c8b516f501daeed3c84d10e0b83ff8091d",
+      "gtest_body_sha256": "a35b04a28b15ca480f868f1d21f5c37596d17e7666b10382d6b53cce0c402b51"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-wide-abs-materializes-representable-magnitudes",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const long long large = 1LL << 42;\n  const long long smallest_with_magnitude = -9223372036854775807LL;\n  const std::valarray<long long> input{smallest_with_magnitude, 0, large + 3};\n  const std::valarray<long long> result = std::abs(input);\n  return result.size() != 3 || result[0] != 9223372036854775807LL ||\n         result[1] != 0 || result[2] != large + 3;\n}\n",
+      "source_sha256": "e70b10669561580c5390d31f8ec340ce3b9833faa770f2cb248147401cc095f5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-abs-reduces-without-narrowing",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const long long large = 1LL << 42;\n  const std::valarray<long long> input{-large, -3, large + 5};\n  return std::abs(input).sum() != 2 * large + 8 || std::abs(input).max() != large + 5 ||\n         std::abs(input).min() != 3;\n}\n",
+      "source_sha256": "93078500ef745cc5ba5e7cc119d0f283c853c712ddf51eadd12fe9dbe2f50cbf",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-abs-indexes-an-immediate-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const long long large = 1LL << 42;\n  const std::valarray<long long> left{-large, large};\n  const std::valarray<long long> right{-large + 1, -4};\n  return std::abs(left + right)[0] != 2 * large - 1 || std::abs(left + right)[1] != large - 4;\n}\n",
+      "source_sha256": "0c79e9b602ac43beb104983a2ab3d738e819402ecfe8f21b58594fdaca91e544",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-abs-assigns-a-mask-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const long long large = 1LL << 42;\n  const std::valarray<long long> input{-large, 5 - large};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<long long> output{1, 3, 7};\n  output[mask] = std::abs(input);\n  return output[0] != large || output[1] != 3 || output[2] != large - 5;\n}\n",
+      "source_sha256": "27e854f8eda6adcbc8d8ecf37e73d0fd96931d8b20b75aa6ffeb4ebae0c98e70",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-abs-size-does-not-evaluate-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<long long> input{(-9223372036854775807LL - 1), 7};\n  return std::abs(input).size() != 2;\n}\n",
+      "source_sha256": "0fae756f3ad748ef70ac03fb1ea6996fd693c72a3fc4968e58de1fccc0536360",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-abs-assigns-through-its-own-storage",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const long long large = 1LL << 42;\n  std::valarray<long long> input{-large, 9};\n  input = std::abs(input - 11LL);\n  return input.size() != 2 || input[0] != large + 11 || input[1] != 2;\n}\n",
+      "source_sha256": "de492e095b1d339a35ef74de256f4605417d2b4bc5ba6878073098c3e4836fd5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-wide-abs-rejects-a-stored-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<long long> input{-7, 9};\n  const auto proxy = std::abs(input);\n  return proxy[0] != 7;\n}\n",
+      "source_sha256": "45c9ece992b700ab8908acf69fb35733f0d7dabfa3a2ac62c2749de36e0aecaa",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-wide-abs-rejects-a-source-spelled-builtin",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __builtin_llabs __builtin_llabs\n#include <valarray>\n#undef __builtin_llabs\nint main() {\n  const std::valarray<long long> input{-7, 9};\n  return std::abs(input)[0] != 7;\n}\n",
+      "source_sha256": "8e2c1c51337ed30c17b90bb2f7fe91c8b516f501daeed3c84d10e0b83ff8091d",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayWideAbsMaterializesRepresentableMagnitudesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideAbsReducesWithoutNarrowingRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideAbsIndexesAnImmediateBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideAbsAssignsAMaskSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideAbsSizeDoesNotEvaluateElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideAbsAssignsThroughItsOwnStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayWideAbsRejectsAStoredProxyRejected",
+    "TranslateTest.CoreV2ValarrayWideAbsRejectsASourceSpelledBuiltinRejected"
+  ],
+  "source_proof_gate_pending": true,
+  "current_registry_count": 10430,
+  "current_python_registry_tests": 528,
+  "registered_source_sha256": "487280e7b8cc9c231d1058ca6e2302bd8a24e8bc304f5dd824edc459f6f0ec0e",
+  "maintained_original_sha256": "c1c980336722a070561ac363fa0bbafedaf164128fb7bbfae4eae03b007f1f43",
+  "previous_registered_source_sha256": "3b4e2a85a0aa1cf58382e7388234d156c6b5e6c4202a992038d6f806c2d9d623",
+  "restorer_sha256": "852d880354a9ab2c37d58f0ac2eaf28c751189a2fd40fe686cbe384e5b1bf63d",
+  "extractor_sha256": "78694c912ef05d5603942e5fd757ad6b3afbc117367ac0ffcf8247c32c7924ed"
+}

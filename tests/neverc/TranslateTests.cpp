@@ -441625,6 +441625,177 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsMaterializesRepresentableMagnitudesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-materializes-representable-magnitudes.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const long long smallest_with_magnitude = -9223372036854775807LL;
+  const std::valarray<long long> input{smallest_with_magnitude, 0, large + 3};
+  const std::valarray<long long> result = std::abs(input);
+  return result.size() != 3 || result[0] != 9223372036854775807LL ||
+         result[1] != 0 || result[2] != large + 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-materializes-representable-magnitudes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-materializes-representable-magnitudes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsReducesWithoutNarrowingRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-reduces-without-narrowing.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> input{-large, -3, large + 5};
+  return std::abs(input).sum() != 2 * large + 8 || std::abs(input).max() != large + 5 ||
+         std::abs(input).min() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-reduces-without-narrowing.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-reduces-without-narrowing" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsIndexesAnImmediateBinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-indexes-an-immediate-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> left{-large, large};
+  const std::valarray<long long> right{-large + 1, -4};
+  return std::abs(left + right)[0] != 2 * large - 1 || std::abs(left + right)[1] != large - 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-indexes-an-immediate-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-indexes-an-immediate-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsAssignsAMaskSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-assigns-a-mask-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> input{-large, 5 - large};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<long long> output{1, 3, 7};
+  output[mask] = std::abs(input);
+  return output[0] != large || output[1] != 3 || output[2] != large - 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-assigns-a-mask-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-assigns-a-mask-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsSizeDoesNotEvaluateElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-size-does-not-evaluate-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long long> input{(-9223372036854775807LL - 1), 7};
+  return std::abs(input).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-size-does-not-evaluate-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-size-does-not-evaluate-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsAssignsThroughItsOwnStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-assigns-through-its-own-storage.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  std::valarray<long long> input{-large, 9};
+  input = std::abs(input - 11LL);
+  return input.size() != 2 || input[0] != large + 11 || input[1] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-assigns-through-its-own-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-assigns-through-its-own-storage" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsRejectsAStoredProxyRejected) {
+  const auto Source = tmpFile("valarray-wide-abs-rejects-a-stored-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long long> input{-7, 9};
+  const auto proxy = std::abs(input);
+  return proxy[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsRejectsASourceSpelledBuiltinRejected) {
+  const auto Source = tmpFile("valarray-wide-abs-rejects-a-source-spelled-builtin.cpp");
+  writeFile(Source, R"r19containers(#define __builtin_llabs __builtin_llabs
+#include <valarray>
+#undef __builtin_llabs
+int main() {
+  const std::valarray<long long> input{-7, 9};
+  return std::abs(input)[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
