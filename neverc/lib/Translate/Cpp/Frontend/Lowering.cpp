@@ -32741,9 +32741,9 @@ class FunctionLowering {
       Part.Call = Node;
       Part.Left = captureValarrayOperands(Proof, Child, Operands, L);
       const auto Parameter = Node->getDirectCallee()->getParamDecl(0)->getType();
-      const auto IndexType = Parameter->getPointeeType().getUnqualifiedType();
+      const auto TableType = A.Context.getRecordType(Selection->TableRecord);
       auto Input = snapshot(argument(Selection->Index, Parameter), L);
-      auto Table = captureValarrayIndexTable(dereference(Input, L), IndexType, false, false, true, L);
+      auto Table = captureValarrayIndexTable(dereference(Input, L), TableType, Selection->Mask, false, true, L);
       const auto Pointer = type(A.Context.getPointerType(A.Context.getSizeType()), L);
       Part.IndexTable = snapshot(valarrayMember(Table, "nct_valarray_begin", L, Pointer), L);
       Part.Count = snapshot(valarraySize(Table, L, Pointer), L);

@@ -28805,7 +28805,9 @@ public:
       auto TraverseOperands = [&](auto &&Self, const CallExpr *Binary) -> bool {
         if (const auto Selection = valarrayExpressionIndexSubscript(Binary, A.Context)) {
           const auto *Child = Proof.nestedOperand(Selection->Receiver, A.Context);
-          return Child && Self(Self, Child) && TraverseStmt(const_cast<Expr *>(Selection->Index));
+          // Mask selection owns an index table even without an explicit source index array.
+          return Child && A.requireUtilityValarray(Selection->TableRecord, Binary->getExprLoc(), 0) &&
+                 Self(Self, Child) && TraverseStmt(const_cast<Expr *>(Selection->Index));
         }
         if (const auto Selection = valarraySliceSubscript(Binary)) {
           const auto *Input = Selection->Receiver;

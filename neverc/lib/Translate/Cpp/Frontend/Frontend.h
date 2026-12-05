@@ -4218,6 +4218,8 @@ const clang::CXXMemberCallExpr *valarrayApplyCall(const clang::CallExpr *Call);
 struct UtilityValarrayIndexSubscript {
   const clang::Expr *Receiver;
   const clang::Expr *Index;
+  const clang::CXXRecordDecl *TableRecord = nullptr;
+  bool Mask = false;
 };
 std::optional<UtilityValarrayIndexSubscript> valarrayExpressionIndexSubscript(
     const clang::CallExpr *Call, const clang::ASTContext &Context);

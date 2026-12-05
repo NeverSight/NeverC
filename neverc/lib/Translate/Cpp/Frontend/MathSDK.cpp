@@ -54525,7 +54525,7 @@ std::optional<ValarrayBinaryOperand> valarrayApplyOperand(
     const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call, const ASTContext &Context,
     unsigned Depth, bool SizeOnly);
 
-std::optional<ValarrayBinaryOperand> valarrayIndirectProxyOperand(
+std::optional<ValarrayBinaryOperand> valarrayIndexedProxyOperand(
     const State &S, const SourceManager &SM, const CallExpr *Call, const CXXBindTemporaryExpr *Bound,
     const UtilityValarrayIndexSubscript &Selection, const ASTContext &Context,
     unsigned Depth, bool SizeOnly);
@@ -54618,7 +54618,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     return std::nullopt;
   if (Bound) {
     const auto Selection = valarrayExpressionIndexSubscript(Operator, Context);
-    return Selection ? valarrayIndirectProxyOperand(S, SM, Operator, Bound, *Selection, Context, Depth, SizeOnly)
+    return Selection ? valarrayIndexedProxyOperand(S, SM, Operator, Bound, *Selection, Context, Depth, SizeOnly)
                      : std::nullopt;
   }
   if (const auto Selection = valarraySliceSubscript(Operator))
@@ -56044,7 +56044,19 @@ const ClassTemplateSpecializationDecl *valarrayConstSliceProxy(
   return valarraySliceExpressionProxy(S, SM, Operand.Subscript->getType(), Owner, Context);
 }
 
-std::optional<ValarrayBinaryOperand> valarrayIndirectProxyOperand(
+bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
+    const Expr *Input, bool TemporaryMask, const ASTContext &Context);
+
+const CXXRecordDecl *valarrayIndexTableRecord(const CXXRecordDecl *Owner) {
+  const auto *Record = Owner ? Owner->getDefinition() : nullptr;
+  if (!Record) return nullptr;
+  for (const auto *Field : Record->fields())
+    if (Field->getIdentifier() && Field->getName() == "__1d_")
+      return Field->getType()->getAsCXXRecordDecl();
+  return nullptr;
+}
+
+std::optional<ValarrayBinaryOperand> valarrayIndexedProxyOperand(
     const State &S, const SourceManager &SM, const CallExpr *Call, const CXXBindTemporaryExpr *Bound,
     const UtilityValarrayIndexSubscript &Selection, const ASTContext &Context,
     unsigned Depth, bool SizeOnly) {
@@ -56062,11 +56074,17 @@ std::optional<ValarrayBinaryOperand> valarrayIndirectProxyOperand(
       !Context.hasSameUnqualifiedType(Input->getType(), Context.getRecordType(Child->Proxy)))
     return std::nullopt;
   const auto Indices = approvedUtilityValarrayStorage(S, SM, Selection.Index->getType()->getAsCXXRecordDecl(), Context);
-  if (!Indices || !Context.hasSameType(Indices->ElementType, Context.getSizeType())) return std::nullopt;
-  const auto Table = Context.getRecordType(Indices->Record);
-  if (!Context.hasSameType(Selection.Index->getType(), Table.withConst()) ||
-      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(Table.withConst())) ||
-      !approvedUtilityValarrayDestructor(S, SM, Indices->Record->getDestructor(), Context))
+  const auto TableOwner = approvedUtilityValarrayStorage(S, SM, Selection.TableRecord, Context);
+  if (!Indices || !TableOwner || !Context.hasSameType(TableOwner->ElementType, Context.getSizeType()) ||
+      !approvedUtilityValarrayDestructor(S, SM, TableOwner->Record->getDestructor(), Context))
+    return std::nullopt;
+  const auto Table = Context.getRecordType(TableOwner->Record);
+  const auto IndexType = Context.getRecordType(Indices->Record).withConst();
+  if (!Context.hasSameType(Selection.Index->getType(), IndexType) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getLValueReferenceType(IndexType)))
+    return std::nullopt;
+  if (Selection.Mask && !valarrayMaskTableBound(S, SM, Selection.Index,
+          valarrayObserverTemporary(Selection.Index, Context) != nullptr, Context))
     return std::nullopt;
 
   const auto &InputTerm = Child->Proxy->getTemplateArgs().get(0);
@@ -56074,7 +56092,8 @@ std::optional<ValarrayBinaryOperand> valarrayIndirectProxyOperand(
   if (!Proxy || InputTerm.getKind() != TemplateArgument::Type) return std::nullopt;
   const auto &Term = Proxy->getTemplateArgs().get(0);
   const auto *Node = Term.getKind() == TemplateArgument::Type ?
-      valarrayExpressionRecord(S, SM, Term.getAsType(), "__indirect_expr", "valarray", 1) : nullptr;
+      valarrayExpressionRecord(S, SM, Term.getAsType(), Selection.Mask ? "__mask_expr" : "__indirect_expr",
+                              "valarray", 1) : nullptr;
   if (!Node) return std::nullopt;
   const auto &Capture = Node->getTemplateArgs().get(0);
   const auto *Destructor = Proxy->getDefinition()->getDestructor();
@@ -56085,7 +56104,8 @@ std::optional<ValarrayBinaryOperand> valarrayIndirectProxyOperand(
       !valarrayExpressionFields(S, SM, Node->getDefinition(), {"__expr_", "__1d_"}, {Capture.getAsType(), Table}, Context) ||
       !Destructor || !Destructor->isImplicit() || Destructor->isDeleted() || Destructor->isTrivial() ||
       !Cleanup || Cleanup->getCanonicalDecl() != Destructor->getCanonicalDecl() ||
-      !valarrayExpressionGraph(S, SM, Method, Context, Child))
+      !valarraySourceGraph(S, SM, Method, Context, Selection.Mask, nullptr, nullptr,
+                           nullptr, nullptr, nullptr, nullptr, Child->Scalars))
     return std::nullopt;
   Child->NestedOperands.insert(Child->NestedOperands.begin(), Child->Call);
   return ValarrayBinaryOperand{Call, Proxy, std::move(Child->NestedOperands),
@@ -56507,15 +56527,7 @@ std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
                                    : (Mask ? "mask_array" : "indirect_array");
   const auto *Proxy = valarrayExpressionRecord(S, SM, Term, ProxyName, "valarray", 1);
   if (!Proxy) return std::nullopt;
-  const FieldDecl *TableField = nullptr;
-  for (const auto *Field : Proxy->getDefinition()->fields()) {
-    if (Field->getIdentifier() && Field->getName() == "__1d_") {
-      TableField = Field;
-      break;
-    }
-  }
-  const auto Table = TableField ? approvedUtilityValarrayStorage(S, SM,
-      TableField->getType()->getAsCXXRecordDecl(), Context) : std::nullopt;
+  const auto Table = approvedUtilityValarrayStorage(S, SM, valarrayIndexTableRecord(Proxy), Context);
   if (!Table || !Context.hasSameType(Table->ElementType, Context.getSizeType())) return std::nullopt;
   const auto ElementType = Owner->ElementType;
   const auto &Element = Proxy->getTemplateArgs().get(0);
@@ -57192,9 +57204,17 @@ std::optional<UtilityValarrayIndexSubscript> valarrayExpressionIndexSubscript(
       Index->getTemplateArgs().size() != 1)
     return std::nullopt;
   const auto &Element = Index->getTemplateArgs().get(0);
-  if (Element.getKind() != TemplateArgument::Type || !Context.hasSameType(Element.getAsType(), Context.getSizeType()))
+  if (Element.getKind() != TemplateArgument::Type) return std::nullopt;
+  const bool Mask = Context.hasSameType(Element.getAsType(), Context.BoolTy);
+  if (!Mask && !Context.hasSameType(Element.getAsType(), Context.getSizeType()))
     return std::nullopt;
-  return Selection;
+  const auto *Wrapper = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Call->getType()->getAsCXXRecordDecl());
+  if (!Wrapper || Wrapper->getTemplateArgs().size() != 1) return std::nullopt;
+  const auto &Term = Wrapper->getTemplateArgs().get(0);
+  const auto *Record = Term.getKind() == TemplateArgument::Type ?
+      valarrayIndexTableRecord(Term.getAsType()->getAsCXXRecordDecl()) : nullptr;
+  if (!Record) return std::nullopt;
+  return UtilityValarrayIndexSubscript{Selection->Receiver, Selection->Index, Record, Mask};
 }
 
 std::optional<UtilityValarrayCall> approvedUtilityValarrayCall(
