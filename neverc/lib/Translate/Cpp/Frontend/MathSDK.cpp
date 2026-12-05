@@ -56563,10 +56563,19 @@ bool valarrayConstructorTableBound(const State &S, const SourceManager &SM,
 
 bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
     const Expr *Input, bool Rvalue, const ASTContext &Context) {
-  const auto *Init = Rvalue ? valarrayObserverTemporary(Input, Context)
-                           : valarrayConstLocalInitializer(S, SM, Input);
+  const Expr *Init = valarrayTableInitializer(Rvalue ? valarrayObserverTemporary(Input, Context)
+                                                     : valarrayConstLocalInitializer(S, SM, Input));
+  // Copy construction preserves the extent of an authenticated const local owner.
+  llvm::DenseSet<const Expr *> Copies;
+  while (const auto *Ctor = dyn_cast_or_null<CXXConstructExpr>(Init)) {
+    if (!Ctor->getConstructor()->isCopyConstructor()) break;
+    const auto Copy = approvedUtilityValarrayConstruction(S, SM, Ctor, Context);
+    if (!Copy || Copy->Kind != UtilityValarrayConstruction::Copy || !Copies.insert(Ctor).second)
+      return false;
+    Init = valarrayTableInitializer(valarrayConstLocalInitializer(S, SM, Ctor->getArg(0)));
+  }
   if (valarrayConstructorTableBound(S, SM, Init, Context)) return true;
-  const auto *Conversion = dyn_cast_or_null<CXXMemberCallExpr>(valarrayTableInitializer(Init));
+  const auto *Conversion = dyn_cast_or_null<CXXMemberCallExpr>(Init);
   const auto *Object = Conversion ? Conversion->getImplicitObjectArgument() : nullptr;
   if (!Object) return false;
   const auto *Temporary = valarrayObserverTemporary(Object, Context);
