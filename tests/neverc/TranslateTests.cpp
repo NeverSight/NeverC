@@ -440280,6 +440280,8630 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayBinaryOperationConsumesTwoCheckedMathOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-operation-consumes-two-checked-math-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{4.0, 25.0};
+  const std::valarray<double> zeros{0.0, 0.0};
+  const std::valarray<double> result = std::sqrt(values) + std::exp(zeros);
+  return result[0] != 3.0 || result[1] != 6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-operation-consumes-two-checked-math-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-operation-consumes-two-checked-math-operands" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPowConsumesAnIntegerSquareRootExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-pow-consumes-an-integer-square-root-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{15, 24};
+  const int exponent = 2;
+  const std::valarray<int> result = std::pow(std::sqrt(values), exponent);
+  return result[0] != 9 || result[1] != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-pow-consumes-an-integer-square-root-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-pow-consumes-an-integer-square-root-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAtan2CompoundWriteConsumesMathOnTheRightRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-atan2-compound-write-consumes-math-on-the-right.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> heights{1, -1};
+  const std::valarray<int> widths{1, 1};
+  std::valarray<int> out{10, 20};
+  const int left = 1;
+  out += std::atan2(left, std::sinh(heights)) + std::abs(widths);
+  return out[0] != 11 || out[1] != 23;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-atan2-compound-write-consumes-math-on-the-right.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-atan2-compound-write-consumes-math-on-the-right" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPredicateComparesFloatMathWithACheckedOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-predicate-compares-float-math-with-a-checked-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> values{0.25f, 4.0f};
+  const std::valarray<bool> result = std::sqrt(values) < values;
+  return result[0] || !result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-predicate-compares-float-math-with-a-checked-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-predicate-compares-float-math-with-a-checked-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySliceCompoundWriteConsumesAMathBinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-slice-compound-write-consumes-a-math-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{4, 9};
+  std::valarray<int> out{10, 20, 30};
+  out[std::slice(0, 2, 2)] += std::sqrt(values) + 1;
+  return out[0] != 13 || out[1] != 20 || out[2] != 34;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-slice-compound-write-consumes-a-math-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-slice-compound-write-consumes-a-math-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMixesThreeImmediateOperatorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mixes-three-immediate-operators.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{-3.0, 4.0};
+  const double exponent = 2.0;
+  return std::sqrt(std::pow(std::abs(values), exponent)).sum() != 7.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mixes-three-immediate-operators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mixes-three-immediate-operators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryMathRejectsASourceSpelledUnaryOperandRejected) {
+  const auto Source = tmpFile("valarray-binary-math-rejects-a-source-spelled-unary-operand.cpp");
+  writeFile(Source, R"r19containers(#define __sqrt_expr __sqrt_expr
+#include <valarray>
+#undef __sqrt_expr
+int main() {
+  const std::valarray<int> values{9};
+  return (std::sqrt(values) + 1).sum() != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryMathRejectsAStoredUnaryOperandRejected) {
+  const auto Source = tmpFile("valarray-binary-math-rejects-a-stored-unary-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{9};
+  const auto saved = std::sqrt(values);
+  return (saved + 1).sum() != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsMaterializesEachTruthValueRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-materializes-each-truth-value.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true, true, false};
+  const std::valarray<bool> result = std::abs(input);
+  return result.size() != 4 || result[0] || !result[1] || !result[2] || result[3];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-materializes-each-truth-value.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-materializes-each-truth-value" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsObservesCurrentInputValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-observes-current-input-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<bool> input{true, true};
+  input[0] = false;
+  return std::abs(input)[0] || !std::abs(input)[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-observes-current-input-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-observes-current-input-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsNestsUnderCheckedUnaryMathRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-nests-under-checked-unary-math.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true};
+  const std::valarray<bool> result = std::asin(std::abs(input));
+  return result[0] || !result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-nests-under-checked-unary-math.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-nests-under-checked-unary-math" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsAssignsAMaskSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-assigns-a-mask-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<bool> out{true, true, false};
+  out[mask] = std::abs(input);
+  return out[0] || !out[1] || !out[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-assigns-a-mask-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-assigns-a-mask-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsIsACheckedBinaryOperandRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-is-a-checked-binary-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{false, true};
+  const std::valarray<bool> compare{false, false};
+  const std::valarray<bool> result = std::abs(input) == compare;
+  return !result[0] || result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-is-a-checked-binary-operand.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-is-a-checked-binary-operand" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsAssignmentResizesToEmptyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-abs-assignment-resizes-to-empty.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input;
+  std::valarray<bool> out{true};
+  auto& same = (out = std::abs(input));
+  return &same != &out || out.size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-abs-assignment-resizes-to-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-abs-assignment-resizes-to-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected) {
+  const auto Source = tmpFile("valarray-bool-abs-rejects-a-source-spelled-functor.cpp");
+  writeFile(Source, R"r19containers(#define __abs_expr __abs_expr
+#include <valarray>
+#undef __abs_expr
+int main() {
+  const std::valarray<bool> input{true};
+  return !std::abs(input)[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected) {
+  const auto Source = tmpFile("valarray-bool-abs-rejects-a-stored-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> input{true};
+  const auto proxy = std::abs(input);
+  const std::valarray<bool> out = proxy;
+  return !out[0];
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryReadsImmediateNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-reads-immediate-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{-4, 3};
+  const std::valarray<int> right{5, 8};
+  const std::valarray<int> result = -left + right;
+  return result.size() != 2 || result[0] != 9 || result[1] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-reads-immediate-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-reads-immediate-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryReadsImmediateBitwiseComplementRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-reads-immediate-bitwise-complement.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{7, 12};
+  const std::valarray<int> right{2, -3};
+  const std::valarray<int> result = left + ~right;
+  return result[0] != 4 || result[1] != 14;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-reads-immediate-bitwise-complement.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-reads-immediate-bitwise-complement" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryUsesLogicalNegationResultTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-uses-logical-negation-result-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{0, 5};
+  const std::valarray<bool> expected{true, false};
+  const std::valarray<bool> result = !input == expected;
+  return !result[0] || !result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-uses-logical-negation-result-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-uses-logical-negation-result-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryScalarBeforeImmediateUnaryPlusRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-scalar-before-immediate-unary-plus.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{2, 4, 7};
+  const int addend = 3;
+  const std::valarray<int> result = addend + (+input);
+  return result.size() != 3 || result[0] != 5 || result[2] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-scalar-before-immediate-unary-plus.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-scalar-before-immediate-unary-plus" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPowReadsImmediateNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-pow-reads-immediate-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{-2.0, -3.0};
+  const std::valarray<double> exponent{2.0, 2.0};
+  const std::valarray<double> result = std::pow(-input, exponent);
+  return result[0] != 4.0 || result[1] != 9.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-pow-reads-immediate-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-pow-reads-immediate-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskedWriteComposesImmediateNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-masked-write-composes-immediate-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{-2, 4};
+  const std::valarray<int> delta{5, 9};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> out{0, 12, 0};
+  out[mask] = -input + delta;
+  return out[0] != 7 || out[1] != 12 || out[2] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-masked-write-composes-immediate-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-masked-write-composes-immediate-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryRejectsSourceSpelledUnaryFunctorRejected) {
+  const auto Source = tmpFile("valarray-binary-rejects-source-spelled-unary-functor.cpp");
+  writeFile(Source, R"r19containers(#define __unary_plus __unary_plus
+#include <valarray>
+#undef __unary_plus
+int main() {
+  const std::valarray<int> input{2, 4};
+  const std::valarray<int> result = (+input) + input;
+  return result[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryRejectsStoredUnaryOperandRejected) {
+  const auto Source = tmpFile("valarray-binary-rejects-stored-unary-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{2, 4};
+  const auto saved = -input;
+  const std::valarray<int> result = saved + input;
+  return result[0] != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsConsumesImmediateOwnerNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-consumes-immediate-owner-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{3, -6, 0};
+  const std::valarray<int> result = std::abs(-source);
+  return result.size() != 3 || result[0] != 3 || result[1] != 6 || result[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-consumes-immediate-owner-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-consumes-immediate-owner-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySqrtConsumesImmediateFloatNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-sqrt-consumes-immediate-float-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> source{-4.0f, -9.0f};
+  return std::sqrt(-source)[0] != 2.0f || std::sqrt(-source)[1] != 3.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-sqrt-consumes-immediate-float-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-sqrt-consumes-immediate-float-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBooleanAbsConsumesImmediateLogicalNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-boolean-abs-consumes-immediate-logical-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{0, 7};
+  const std::valarray<bool> result = std::abs(!source);
+  return !result[0] || result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-boolean-abs-consumes-immediate-logical-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-boolean-abs-consumes-immediate-logical-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathOverUnarySizeDoesNotReadElementRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-over-unary-size-does-not-read-element.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{-2147483647 - 1, 3};
+  return std::abs(-source).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-over-unary-size-does-not-read-element.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-over-unary-size-does-not-read-element" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathOverUnaryWritesMaskedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-over-unary-writes-masked-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{-5, 8};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> out{0, 7, 0};
+  out[mask] = std::abs(-source);
+  return out[0] != 5 || out[1] != 7 || out[2] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-over-unary-writes-masked-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-over-unary-writes-masked-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMathOverUnaryFeedsBinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-math-over-unary-feeds-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4.0, -9.0};
+  const std::valarray<double> addend{1.0, 2.0};
+  const std::valarray<double> result = std::sqrt(std::abs(-source)) + addend;
+  return result[0] != 3.0 || result[1] != 5.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-math-over-unary-feeds-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-math-over-unary-feeds-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathRejectsSourceSpelledUnaryOperandRejected) {
+  const auto Source = tmpFile("valarray-math-rejects-source-spelled-unary-operand.cpp");
+  writeFile(Source, R"r19containers(#define __unary_plus __unary_plus
+#include <valarray>
+#undef __unary_plus
+int main() {
+  const std::valarray<int> source{2, 4};
+  return std::abs(+source)[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathRejectsStoredUnaryOperandRejected) {
+  const auto Source = tmpFile("valarray-math-rejects-stored-unary-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4};
+  const auto stored = -source;
+  return std::abs(stored)[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryNegatesAnImmediateTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-negates-an-immediate-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> result = -std::valarray<int>{2, -5, 0};
+  return result.size() != 3 || result[0] != -2 || result[1] != 5 || result[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-negates-an-immediate-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-negates-an-immediate-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryObserverCapturesReturnedOwnerOnceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-observer-captures-returned-owner-once.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+std::valarray<int> make_input() {
+  ++calls;
+  return std::valarray<int>{7, -9};
+}
+int main() {
+  const int value = (-make_input())[1];
+  return value != 9 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-observer-captures-returned-owner-once.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-observer-captures-returned-owner-once" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnarySizeObservesAReturnedTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-size-observes-a-returned-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+std::valarray<int> make_input() {
+  ++calls;
+  return std::valarray<int>{-2147483647 - 1, 6, 9};
+}
+int main() {
+  const auto size = (-make_input()).size();
+  return size != 3 || calls != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-size-observes-a-returned-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-size-observes-a-returned-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathOverUnaryUsesTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-over-unary-uses-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> result = std::sqrt(-std::valarray<float>{-4.0f, -9.0f});
+  return result[0] != 2.0f || result[1] != 3.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-over-unary-uses-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-over-unary-uses-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryUsesUnaryOnTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-uses-unary-on-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{4, 9};
+  const std::valarray<int> result = left + ~std::valarray<int>{1, -3};
+  return result[0] != 2 || result[1] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-uses-unary-on-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-uses-unary-on-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySelectionWriteConsumesUnaryTemporaryOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-selection-write-consumes-unary-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> result{0, 9, 0};
+  result[mask] = -std::valarray<int>{4, -7};
+  return result[0] != -4 || result[1] != 9 || result[2] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-selection-write-consumes-unary-temporary-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-selection-write-consumes-unary-temporary-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsStoredUnaryProxyAfterTemporaryOwnerRejected) {
+  const auto Source = tmpFile("valarray-rejects-stored-unary-proxy-after-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto stored = -std::valarray<int>{4, 9};
+  return stored.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSourceSpelledUnaryOnTemporaryOwnerRejected) {
+  const auto Source = tmpFile("valarray-rejects-source-spelled-unary-on-temporary-owner.cpp");
+  writeFile(Source, R"r19containers(#define __unary_plus __unary_plus
+#include <valarray>
+#undef __unary_plus
+int main() {
+  const std::valarray<int> result = +std::valarray<int>{4, 9};
+  return result[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNegatesABinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-negates-a-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{2, -5}, right{4, -2};
+  const std::valarray<int> result = -(left + right);
+  return result.size() != 2 || result[0] != -6 || result[1] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-negates-a-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-negates-a-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayLogicalNotOfBinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-logical-not-of-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{2, 5, -4}, right{-2, -2, 4};
+  const std::valarray<bool> result = !(left + right);
+  return result.size() != 3 || !result[0] || result[1] || !result[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-logical-not-of-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-logical-not-of-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryReadsComposedBitwiseUnaryRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-reads-composed-bitwise-unary.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{2, -5}, right{8, 3};
+  return (~(-input) + right)[1] != -3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-reads-composed-bitwise-unary.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-reads-composed-bitwise-unary" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryPlusReducesNamedMathRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-plus-reduces-named-math.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> input{4.0f, 9.0f};
+  return (+std::sqrt(input)).sum() != 5.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-plus-reduces-named-math.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-plus-reduces-named-math" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryOverBinarySizeDoesNotReadElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-over-binary-size-does-not-read-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{-2147483647 - 1, 6}, right{0, 0};
+  return (-(left + right)).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-over-binary-size-does-not-read-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-over-binary-size-does-not-read-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySelectionWriteReadsComposedUnaryRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-selection-write-reads-composed-unary.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{4, -7}, right{3, 1};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> result{0, 9, 0};
+  result[mask] = -(left + right);
+  return result[0] != -7 || result[1] != 9 || result[2] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-selection-write-reads-composed-unary.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-selection-write-reads-composed-unary" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsUnaryOnAStoredExpressionProxyRejected) {
+  const auto Source = tmpFile("valarray-rejects-unary-on-a-stored-expression-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{2, 4};
+  const auto stored = input + input;
+  const std::valarray<int> output = -stored;
+  return output[0] != -4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSourceSpelledUnaryProxyFunctorRejected) {
+  const auto Source = tmpFile("valarray-rejects-source-spelled-unary-proxy-functor.cpp");
+  writeFile(Source, R"r19containers(#define __unary_plus __unary_plus
+#include <valarray>
+#undef __unary_plus
+int main() {
+  const std::valarray<int> input{2, 4};
+  const std::valarray<int> output = +(input + input);
+  return output[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeReadsUnaryOverSquareRootRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-reads-unary-over-square-root.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{-1.0, -4.0};
+  return (-std::sqrt(input)).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-reads-unary-over-square-root.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-reads-unary-over-square-root" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeReadsScalarLeftPowExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-reads-scalar-left-pow-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{2.0, 4.0, 8.0};
+  return std::pow(2.0, input).size() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-reads-scalar-left-pow-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-reads-scalar-left-pow-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeReadsMathOverABinaryCompositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-reads-math-over-a-binary-composition.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> input{-1.0f, -9.0f};
+  return std::abs(std::sqrt(input) + std::sqrt(input)).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-reads-math-over-a-binary-composition.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-reads-math-over-a-binary-composition" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedSizeKeepsOperandEvaluationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-size-keeps-operand-evaluation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int captures;
+std::valarray<int> input(int value) {
+  ++captures;
+  return std::valarray<int>{value, value, value};
+}
+int main() {
+  const auto count = (-(input(4) / input(0))).size();
+  return count != 3 || captures != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-size-keeps-operand-evaluation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-size-keeps-operand-evaluation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizeOfAtan2KeepsTemporaryOwnersRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-of-atan2-keeps-temporary-owners.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int captures;
+std::valarray<float> input(float value) {
+  ++captures;
+  return std::valarray<float>{value, value};
+}
+int main() {
+  const auto count = (+std::atan2(input(-1.0f), input(0.0f))).size();
+  return count != 2 || captures != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-of-atan2-keeps-temporary-owners.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-of-atan2-keeps-temporary-owners" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedMathReductionStillReadsElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-math-reduction-still-reads-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> input{4.0f, 9.0f};
+  return (-std::sqrt(input)).sum() != -5.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-math-reduction-still-reads-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-math-reduction-still-reads-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected) {
+  const auto Source = tmpFile("valarray-rejects-size-after-storing-math-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{1.0, 4.0};
+  const auto proxy = -std::sqrt(input);
+  return proxy.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected) {
+  const auto Source = tmpFile("valarray-rejects-size-through-source-spelled-sqrt-functor.cpp");
+  writeFile(Source, R"r19containers(#define __sqrt_expr __sqrt_expr
+#include <valarray>
+#undef __sqrt_expr
+int main() {
+  const std::valarray<double> input{1.0, 4.0};
+  return (-std::sqrt(input)).size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideListInitializationPreservesBitsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-list-initialization-preserves-bits.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> input{-large, 7, large + 1};
+  return input.size() != 3 || input[0] != -large || input[1] != 7 || input[2] != large + 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-list-initialization-preserves-bits.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-list-initialization-preserves-bits" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideFillAndResizePreserveElementTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-fill-and-resize-preserve-element-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  std::valarray<long long> input(large, 2);
+  if (input[1] != large) return 1;
+  input.resize(3, -large);
+  return input.size() != 3 || input[0] != -large || input[2] != -large;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-fill-and-resize-preserve-element-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-fill-and-resize-preserve-element-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWidePointerConstructionAndCopyOwnTheirElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-pointer-construction-and-copy-own-their-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const long long values[]{-large, large + 4};
+  std::valarray<long long> owner(values, 2);
+  const std::valarray<long long> copy(owner);
+  owner[1] = 2;
+  return copy.size() != 2 || copy[0] != -large || copy[1] != large + 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-pointer-construction-and-copy-own-their-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-pointer-construction-and-copy-own-their-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideCompoundAssignmentPreservesSignedWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-compound-assignment-preserves-signed-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  std::valarray<long long> left{large, -large};
+  const std::valarray<long long> right{large + 5, -large};
+  left += right;
+  return left[0] != (large << 1) + 5 || left[1] != -large * 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-compound-assignment-preserves-signed-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-compound-assignment-preserves-signed-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAssignsAStridedSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-assigns-a-strided-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  std::valarray<long long> output{0, 7, 0};
+  const std::valarray<long long> input{large, -large};
+  output[std::slice(0, 2, 2)] = input;
+  return output[0] != large || output[1] != 7 || output[2] != -large;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-assigns-a-strided-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-assigns-a-strided-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideReductionsPreserveLargeSignedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-reductions-preserve-large-signed-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> input{large + 3, -large, large + 5};
+  return input.sum() != large + 8 || input.min() != -large || input.max() != large + 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-reductions-preserve-large-signed-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-reductions-preserve-large-signed-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayReadsSignedShortOwner) {
+  const auto Source = tmpFile("valarray-rejects-unsupported-narrow-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<short> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-rejects-unsupported-narrow-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-rejects-unsupported-narrow-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideRejectsSourceSpelledStorageFieldRejected) {
+  const auto Source = tmpFile("valarray-wide-rejects-source-spelled-storage-field.cpp");
+  writeFile(Source, R"r19containers(#define __begin_ __begin_
+#include <valarray>
+#undef __begin_
+int main() {
+  const std::valarray<long long> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsMaterializesRepresentableMagnitudesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-materializes-representable-magnitudes.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const long long smallest_with_magnitude = -9223372036854775807LL;
+  const std::valarray<long long> input{smallest_with_magnitude, 0, large + 3};
+  const std::valarray<long long> result = std::abs(input);
+  return result.size() != 3 || result[0] != 9223372036854775807LL ||
+         result[1] != 0 || result[2] != large + 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-materializes-representable-magnitudes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-materializes-representable-magnitudes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsReducesWithoutNarrowingRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-reduces-without-narrowing.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> input{-large, -3, large + 5};
+  return std::abs(input).sum() != 2 * large + 8 || std::abs(input).max() != large + 5 ||
+         std::abs(input).min() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-reduces-without-narrowing.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-reduces-without-narrowing" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsIndexesAnImmediateBinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-indexes-an-immediate-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> left{-large, large};
+  const std::valarray<long long> right{-large + 1, -4};
+  return std::abs(left + right)[0] != 2 * large - 1 || std::abs(left + right)[1] != large - 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-indexes-an-immediate-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-indexes-an-immediate-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsAssignsAMaskSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-assigns-a-mask-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  const std::valarray<long long> input{-large, 5 - large};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<long long> output{1, 3, 7};
+  output[mask] = std::abs(input);
+  return output[0] != large || output[1] != 3 || output[2] != large - 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-assigns-a-mask-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-assigns-a-mask-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsSizeDoesNotEvaluateElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-size-does-not-evaluate-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long long> input{(-9223372036854775807LL - 1), 7};
+  return std::abs(input).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-size-does-not-evaluate-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-size-does-not-evaluate-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsAssignsThroughItsOwnStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wide-abs-assigns-through-its-own-storage.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const long long large = 1LL << 42;
+  std::valarray<long long> input{-large, 9};
+  input = std::abs(input - 11LL);
+  return input.size() != 2 || input[0] != large + 11 || input[1] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wide-abs-assigns-through-its-own-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wide-abs-assigns-through-its-own-storage" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsRejectsAStoredProxyRejected) {
+  const auto Source = tmpFile("valarray-wide-abs-rejects-a-stored-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long long> input{-7, 9};
+  const auto proxy = std::abs(input);
+  return proxy[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWideAbsRejectsASourceSpelledBuiltinRejected) {
+  const auto Source = tmpFile("valarray-wide-abs-rejects-a-source-spelled-builtin.cpp");
+  writeFile(Source, R"r19containers(#define __builtin_llabs __builtin_llabs
+#include <valarray>
+#undef __builtin_llabs
+int main() {
+  const std::valarray<long long> input{-7, 9};
+  return std::abs(input)[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWideListPreservesTheHighBitRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-wide-list-preserves-the-high-bit.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long long high = 1ULL << 63;
+  const std::valarray<unsigned long long> input{high, 23, ~0ULL};
+  return input.size() != 3 || input[0] != high || input[1] != 23 || input[2] != ~0ULL;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-wide-list-preserves-the-high-bit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-wide-list-preserves-the-high-bit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWidePointerAndCopyUseIndependentOwnersRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-wide-pointer-and-copy-use-independent-owners.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long long high = 1ULL << 63;
+  unsigned long long values[]{high + 1, ~0ULL};
+  std::valarray<unsigned long long> input(values, 2);
+  std::valarray<unsigned long long> copy(input);
+  values[0] = 3;
+  input[1] = 5;
+  return copy.size() != 2 || copy[0] != high + 1 || copy[1] != ~0ULL;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-wide-pointer-and-copy-use-independent-owners.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-wide-pointer-and-copy-use-independent-owners" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWideCompoundAdditionWrapsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-wide-compound-addition-wraps.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long long high = 1ULL << 63;
+  std::valarray<unsigned long long> input{~0ULL, high + 3};
+  const std::valarray<unsigned long long> right{2, high + 13};
+  input += right;
+  return input[0] != 1 || input[1] != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-wide-compound-addition-wraps.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-wide-compound-addition-wraps" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWideShiftsOwnTheirResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-wide-shifts-own-their-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long long high = 1ULL << 63;
+  std::valarray<unsigned long long> input{high, 7, ~0ULL};
+  const std::valarray<unsigned long long> shifted = input.shift(1);
+  const std::valarray<unsigned long long> circular = input.cshift(-1);
+  input[2] = 1;
+  return shifted[0] != 7 || shifted[1] != ~0ULL || shifted[2] != 0 ||
+         circular[0] != ~0ULL || circular[1] != high || circular[2] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-wide-shifts-own-their-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-wide-shifts-own-their-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWideMinMaxAndSumUseUnsignedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-wide-min-max-and-sum-use-unsigned-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long long high = 1ULL << 63;
+  const std::valarray<unsigned long long> input{high, high + 17, 3};
+  return input.min() != 3 || input.max() != high + 17 || input.sum() != 20;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-wide-min-max-and-sum-use-unsigned-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-wide-min-max-and-sum-use-unsigned-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWideMaskedWriteWithLazyNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-wide-masked-write-with-lazy-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long long high = 1ULL << 63;
+  const std::valarray<unsigned long long> input{1, high - 2};
+  const std::valarray<bool> selected{true, false, true};
+  std::valarray<unsigned long long> output{7, 11, 17};
+  output[selected] = -input;
+  return output[0] != ~0ULL || output[1] != 11 || output[2] != high + 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-wide-masked-write-with-lazy-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-wide-masked-write-with-lazy-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayReadsUnsignedShortOwner) {
+  const auto Source = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned short> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner" + Optimization);
+    auto Compile = compileGenerated(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-unsigned-wide-rejects-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<unsigned long long> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffCopyAndReductionsRetainSignedWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-ptrdiff-copy-and-reductions-retain-signed-width.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);
+  std::valarray<std::ptrdiff_t> input{-large, 5, large + 7};
+  const std::valarray<std::ptrdiff_t> copy(input);
+  input[0] = 3;
+  return copy[0] != -large || copy.min() != -large || copy.max() != large + 7 || copy.sum() != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-ptrdiff-copy-and-reductions-retain-signed-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-ptrdiff-copy-and-reductions-retain-signed-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsoluteValuesRetainLargeBitsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-ptrdiff-absolute-values-retain-large-bits.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);
+  const std::valarray<std::ptrdiff_t> input{-large, 0, large + 11};
+  const std::valarray<std::ptrdiff_t> result = std::abs(input);
+  return result.size() != 3 || result[0] != large || result[1] != 0 || result[2] != large + 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-ptrdiff-absolute-values-retain-large-bits.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-ptrdiff-absolute-values-retain-large-bits" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsoluteValuesCanObserveAnImmediateBinaryExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-ptrdiff-absolute-values-can-observe-an-immediate-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);
+  const std::valarray<std::ptrdiff_t> left{-large, large};
+  const std::valarray<std::ptrdiff_t> right{large, large - 3};
+  return std::abs(left - right)[0] != large * 2 || std::abs(left - right).sum() != large * 2 + 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-ptrdiff-absolute-values-can-observe-an-immediate-binary-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-ptrdiff-absolute-values-can-observe-an-immediate-binary-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsWritesAStridedSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-ptrdiff-abs-writes-a-strided-selection.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);
+  const std::valarray<std::ptrdiff_t> input{-large, -large + 5};
+  std::valarray<std::ptrdiff_t> output{1, 4, 9};
+  output[std::slice(0, 2, 2)] = std::abs(input);
+  return output[0] != large || output[1] != 4 || output[2] != large - 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-ptrdiff-abs-writes-a-strided-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-ptrdiff-abs-writes-a-strided-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsoluteSizeRemainsLazyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-ptrdiff-absolute-size-remains-lazy.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const auto lowest = -static_cast<std::ptrdiff_t>(9223372036854775807LL) - 1;
+  const std::valarray<std::ptrdiff_t> input{lowest, 7};
+  return std::abs(input).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-ptrdiff-absolute-size-remains-lazy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-ptrdiff-absolute-size-remains-lazy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsCanReadAndReplaceItsOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-ptrdiff-abs-can-read-and-replace-its-owner.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);
+  std::valarray<std::ptrdiff_t> input{-large, 9};
+  input = std::abs(input - static_cast<std::ptrdiff_t>(11));
+  return input.size() != 2 || input[0] != large + 11 || input[1] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-ptrdiff-abs-can-read-and-replace-its-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-ptrdiff-abs-can-read-and-replace-its-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsRejectsAStoredProxyRejected) {
+  const auto Source = tmpFile("valarray-ptrdiff-abs-rejects-a-stored-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <valarray>
+int main() {
+  const std::valarray<std::ptrdiff_t> input{-7, 11};
+  const auto proxy = std::abs(input);
+  return proxy[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPtrdiffAbsRejectsASourceSpelledFunctorRejected) {
+  const auto Source = tmpFile("valarray-ptrdiff-abs-rejects-a-source-spelled-functor.cpp");
+  writeFile(Source, R"r19containers(#define __abs_expr __abs_expr
+#include <cstddef>
+#include <valarray>
+#undef __abs_expr
+int main() {
+  const std::valarray<std::ptrdiff_t> input{-7, 11};
+  return std::abs(input)[0] != 7;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntCopyAndReduceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-copy-and-reduce.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  std::valarray<unsigned int> owner{high, high + 13, 3};
+  const std::valarray<unsigned int> copy(owner);
+  owner[0] = 0;
+  return copy[0] != high || copy.min() != 3 || copy.max() != high + 13 || copy.sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-copy-and-reduce.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-copy-and-reduce" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntBinaryRhsWrapsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-binary-rhs-wraps.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  std::valarray<unsigned int> left{~0U, high + 1};
+  const std::valarray<unsigned int> right{2, high + 3};
+  left = left + right;
+  return left[0] != 1 || left[1] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-binary-rhs-wraps.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-binary-rhs-wraps" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntMaskedNegationWrapsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-masked-negation-wraps.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  const std::valarray<unsigned int> input{1, high - 2};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<unsigned int> output{7, 11, 17};
+  output[mask] = -input;
+  return output[0] != ~0U || output[1] != 11 || output[2] != high + 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-masked-negation-wraps.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-masked-negation-wraps" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntPointerAndShiftPreserveBitsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-pointer-and-shift-preserve-bits.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  unsigned int values[]{high + 9, ~0U, 7};
+  const std::valarray<unsigned int> input(values, 3);
+  values[1] = 0;
+  const std::valarray<unsigned int> shifted = input.shift(1);
+  return input[0] != high + 9 || shifted[0] != ~0U || shifted[1] != 7 || shifted[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-pointer-and-shift-preserve-bits.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-pointer-and-shift-preserve-bits" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntApplyKeepsResultTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-apply-keeps-result-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+unsigned int increase(unsigned int value) { return value + 1U; }
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  const std::valarray<unsigned int> input{~0U, high, 9};
+  const std::valarray<unsigned int> output = input.apply(increase);
+  return output[0] != 0 || output[1] != high + 1 || output[2] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-apply-keeps-result-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-apply-keeps-result-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntSliceCompoundFollowsStrideRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-int-slice-compound-follows-stride.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned int high = ~0U / 2 + 1;
+  std::valarray<unsigned int> output{~0U, 7, high + 4, 11};
+  const std::valarray<unsigned int> input{2, high};
+  output[std::slice(0, 2, 2)] += input;
+  return output[0] != 1 || output[1] != 7 || output[2] != 4 || output[3] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-int-slice-compound-follows-stride.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-int-slice-compound-follows-stride" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntRejectsAStoredBinaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-unsigned-int-rejects-a-stored-binary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned int> input{1, 2};
+  const auto later = input + 3U;
+  return later[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedIntRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-unsigned-int-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<unsigned int> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySignedCharCopyAndReduceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-signed-char-copy-and-reduce.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  signed char values[]{-120, 20, 35};
+  std::valarray<signed char> owner(values, 3);
+  const std::valarray<signed char> copy(owner);
+  values[0] = 3;
+  owner[2] = 1;
+  return copy[0] != -120 || copy.min() != -120 || copy.max() != 35 || copy.sum() != -65;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-signed-char-copy-and-reduce.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-signed-char-copy-and-reduce" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySignedCharSliceCompoundNarrowsResultRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-signed-char-slice-compound-narrows-result.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<signed char> output{-100, 7, 20, 9};
+  const std::valarray<signed char> input{-6, 30};
+  output[std::slice(0, 2, 2)] += input;
+  return output[0] != -106 || output[1] != 7 || output[2] != 50 || output[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-signed-char-slice-compound-narrows-result.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-signed-char-slice-compound-narrows-result" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedCharAdditionAndShiftNarrowResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-char-addition-and-shift-narrow-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<unsigned char> input{250, 128, 0};
+  const std::valarray<unsigned char> right{10, 128, 255};
+  input = input + right;
+  const std::valarray<unsigned char> shifts{1, 2, 1};
+  const std::valarray<unsigned char> shifted = input << shifts;
+  return input[0] != 4 || input[1] != 0 || input[2] != 255 ||
+         shifted[0] != 8 || shifted[1] != 0 || shifted[2] != 254;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-char-addition-and-shift-narrow-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-char-addition-and-shift-narrow-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedCharUnaryComplementNarrowsResultRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-char-unary-complement-narrows-result.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned char> input{0, 128, 255};
+  const std::valarray<unsigned char> output = ~input;
+  return output[0] != 255 || output[1] != 127 || output[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-char-unary-complement-narrows-result.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-char-unary-complement-narrows-result" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySignedCharMaskedNegationPreservesSignRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-signed-char-masked-negation-preserves-sign.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<signed char> input{-100, 90};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<signed char> output{1, 7, 9};
+  output[mask] = -input;
+  return output[0] != 100 || output[1] != 7 || output[2] != -90;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-signed-char-masked-negation-preserves-sign.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-signed-char-masked-negation-preserves-sign" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedCharReductionsUseTheElementTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-char-reductions-use-the-element-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned char> input{255, 128, 4};
+  return input.min() != 4 || input.max() != 255 || input.sum() != 131;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-char-reductions-use-the-element-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-char-reductions-use-the-element-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySignedCharRejectsAStoredUnaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-signed-char-rejects-a-stored-unary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<signed char> input{-2, 4};
+  const auto later = -input;
+  return later[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedCharRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-unsigned-char-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<unsigned char> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShortCopyAndReduceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-short-copy-and-reduce.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  short values[]{-30000, 7000, 10000, -10};
+  std::valarray<short> input(values, 4);
+  const std::valarray<short> copy(input);
+  values[0] = 0;
+  input[1] = 0;
+  return copy[0] != -30000 || copy[1] != 7000 || copy.min() != -30000 ||
+         copy.max() != 10000 || copy.sum() != -13010;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-short-copy-and-reduce.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-short-copy-and-reduce" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShortSliceCompoundKeepsSignedDivisionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-short-slice-compound-keeps-signed-division.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<short> output{-30000, 7, 14000, 9};
+  const std::valarray<short> divisors{3, -7};
+  output[std::slice(0, 2, 2)] /= divisors;
+  return output[0] != -10000 || output[1] != 7 || output[2] != -2000 || output[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-short-slice-compound-keeps-signed-division.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-short-slice-compound-keeps-signed-division" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedShortAdditionAndShiftNarrowResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-short-addition-and-shift-narrow-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<unsigned short> input{65533, 32768, 0};
+  const std::valarray<unsigned short> right{5, 32768, 61441};
+  input = input + right;
+  const std::valarray<unsigned short> shifts{1, 0, 1};
+  const std::valarray<unsigned short> shifted = input << shifts;
+  return input[0] != 2 || input[1] != 0 || input[2] != 61441 ||
+         shifted[0] != 4 || shifted[1] != 0 || shifted[2] != 57346;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-short-addition-and-shift-narrow-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-short-addition-and-shift-narrow-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedShortComplementNarrowsResultRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-short-complement-narrows-result.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned short> input{0, 32768, 65535};
+  const std::valarray<unsigned short> output = ~input;
+  return output[0] != 65535 || output[1] != 32767 || output[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-short-complement-narrows-result.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-short-complement-narrows-result" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShortMaskedNegationPreservesSignRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-short-masked-negation-preserves-sign.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<short> input{-20000, 12001};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<short> output{1, 7, 9};
+  output[mask] = -input;
+  return output[0] != 20000 || output[1] != 7 || output[2] != -12001;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-short-masked-negation-preserves-sign.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-short-masked-negation-preserves-sign" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedShortReductionsUseTheElementTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-short-reductions-use-the-element-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned short> input{65535, 32768, 8};
+  return input.min() != 8 || input.max() != 65535 || input.sum() != 32775;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-short-reductions-use-the-element-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-short-reductions-use-the-element-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShortRejectsAStoredUnaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-short-rejects-a-stored-unary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<short> input{-2, 4};
+  const auto later = -input;
+  return later[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedShortRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-unsigned-short-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<unsigned short> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharCopyPreservesTargetSignednessRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-copy-preserves-target-signedness.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+#if defined(__CHAR_UNSIGNED__)
+  constexpr int expected = 128;
+#else
+  constexpr int expected = -128;
+#endif
+  char values[]{static_cast<char>(128), 2, 3};
+  std::valarray<char> owner(values, 3);
+  const std::valarray<char> copy(owner);
+  owner[0] = 'a';
+  values[0] = 'b';
+  return static_cast<int>(copy[0]) != expected || copy[1] != 2 || copy[2] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-copy-preserves-target-signedness.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-copy-preserves-target-signedness" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharReductionsFollowTargetSignednessRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-reductions-follow-target-signedness.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+#if defined(__CHAR_UNSIGNED__)
+  constexpr int low = 5, high = 128, total = 140;
+#else
+  constexpr int low = -128, high = 7, total = -116;
+#endif
+  const std::valarray<char> input{static_cast<char>(128), 5, 7};
+  return static_cast<int>(input.min()) != low || static_cast<int>(input.max()) != high ||
+         static_cast<int>(input.sum()) != total;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-reductions-follow-target-signedness.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-reductions-follow-target-signedness" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharAdditionAndShiftPromoteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-addition-and-shift-promote.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<char> left{27, 31, 12};
+  const std::valarray<char> right{3, 2, 7};
+  left = left + right;
+  const std::valarray<char> steps{1, 0, 2};
+  const std::valarray<char> shifted = left << steps;
+  return shifted[0] != 60 || shifted[1] != 33 || shifted[2] != 76;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-addition-and-shift-promote.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-addition-and-shift-promote" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharApplyConvertsToCharRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-apply-converts-to-char.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+char next(char value) { return static_cast<char>(value + 1); }
+int main() {
+  const std::valarray<char> input{'a', 'p', 'y'};
+  const std::valarray<char> output = input.apply(next);
+  return output[0] != 'b' || output[1] != 'q' || output[2] != 'z';
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-apply-converts-to-char.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-apply-converts-to-char" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharSliceCompoundFollowsStrideRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-slice-compound-follows-stride.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<char> output{66, 7, 80, 9};
+  const std::valarray<char> operands{6, 8};
+  output[std::slice(0, 2, 2)] /= operands;
+  return output[0] != 11 || output[1] != 7 || output[2] != 10 || output[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-slice-compound-follows-stride.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-slice-compound-follows-stride" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharMaskStoresPromotedComplementRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-mask-stores-promoted-complement.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<char> input{0, 85};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<char> output{3, 7, 11};
+  output[mask] = ~input;
+  return output[0] != static_cast<char>(~0) || output[1] != 7 ||
+         output[2] != static_cast<char>(~85);
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-mask-stores-promoted-complement.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-mask-stores-promoted-complement" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharRejectsAStoredUnaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-plain-char-rejects-a-stored-unary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<char> input{2, 4};
+  const auto later = ~input;
+  return later[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-plain-char-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<char> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar16CopyRetainsCodeUnitAndReductionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char16-copy-retains-code-unit-and-reduction.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  char16_t values[]{65535, 32768, 8};
+  std::valarray<char16_t> owner(values, 3);
+  const std::valarray<char16_t> copy(owner);
+  owner[0] = 0;
+  values[1] = 0;
+  return copy[0] != 65535 || copy[1] != 32768 || copy.min() != 8 ||
+         copy.max() != 65535 || copy.sum() != 32775;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char16-copy-retains-code-unit-and-reduction.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char16-copy-retains-code-unit-and-reduction" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar16BinaryArithmeticPromotesAndNarrowsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char16-binary-arithmetic-promotes-and-narrows.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<char16_t> left{65534, 32768, 3};
+  const std::valarray<char16_t> right{5, 8, 65535};
+  left = left + right;
+  const std::valarray<char16_t> shifts{1, 1, 2};
+  const std::valarray<char16_t> output = left << shifts;
+  return left[0] != 3 || left[1] != 32776 || left[2] != 2 ||
+         output[0] != 6 || output[1] != 16 || output[2] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char16-binary-arithmetic-promotes-and-narrows.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char16-binary-arithmetic-promotes-and-narrows" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar16ApplyAndMaskNarrowToCodeUnitRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char16-apply-and-mask-narrow-to-code-unit.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+char16_t advance(char16_t value) { return static_cast<char16_t>(value + 7); }
+int main() {
+  const std::valarray<char16_t> input{65535, 100};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<char16_t> output{4, 8, 16};
+  output[mask] = input.apply(advance);
+  return output[0] != 6 || output[1] != 8 || output[2] != 107;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char16-apply-and-mask-narrow-to-code-unit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char16-apply-and-mask-narrow-to-code-unit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar32ReductionPreservesHighBitRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char32-reduction-preserves-high-bit.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  char32_t values[]{0xffffffffU, 0x80000000U, 5};
+  const std::valarray<char32_t> input(values, 3);
+  values[1] = 0;
+  const std::valarray<char32_t> shifted = input.shift(1);
+  return input.min() != 5 || input.max() != 0xffffffffU || input.sum() != 0x80000004U ||
+         shifted[0] != 0x80000000U || shifted[1] != 5 || shifted[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char32-reduction-preserves-high-bit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char32-reduction-preserves-high-bit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar32SliceCompoundWrapsInUnsignedTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char32-slice-compound-wraps-in-unsigned-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<char32_t> output{0xffffffffU, 7, 0x80000005U, 9};
+  const std::valarray<char32_t> operands{3, 0x80000000U};
+  output[std::slice(0, 2, 2)] += operands;
+  return output[0] != 2 || output[1] != 7 || output[2] != 5 || output[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char32-slice-compound-wraps-in-unsigned-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char32-slice-compound-wraps-in-unsigned-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar32ComplementAndShiftPreserveWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char32-complement-and-shift-preserve-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<char32_t> input{0, 0x7fffffffU, 0xffffffffU};
+  const std::valarray<char32_t> complement = ~input;
+  const std::valarray<char32_t> shifts{1, 1, 4};
+  const std::valarray<char32_t> output = complement << shifts;
+  return complement[0] != 0xffffffffU || complement[1] != 0x80000000U ||
+         output[0] != 0xfffffffeU || output[1] != 0 || output[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char32-complement-and-shift-preserve-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char32-complement-and-shift-preserve-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar16RejectsAStoredUnaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-char16-rejects-a-stored-unary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<char16_t> input{2, 4};
+  const auto later = ~input;
+  return later[0] != 65533;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar32RejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-char32-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<char32_t> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharCopyKeepsTargetSignednessRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wchar-copy-keeps-target-signedness.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto boundary = static_cast<wchar_t>(-1);
+  wchar_t values[]{boundary, 4, 9};
+  std::valarray<wchar_t> original(values, 3);
+  const std::valarray<wchar_t> copy(original);
+  values[0] = 0;
+  original[0] = 0;
+  const auto minimum = boundary < 0 ? boundary : static_cast<wchar_t>(4);
+  const auto maximum = boundary < 0 ? static_cast<wchar_t>(9) : boundary;
+  return copy[0] != boundary || copy.min() != minimum ||
+         copy.max() != maximum || copy.sum() != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wchar-copy-keeps-target-signedness.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wchar-copy-keeps-target-signedness" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharShiftExpressionNarrowsToTargetWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wchar-shift-expression-narrows-to-target-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<wchar_t> values{32768, 19, 3};
+  const std::valarray<wchar_t> counts{1, 2, 0};
+  const std::valarray<wchar_t> output = values << counts;
+  return output[0] != static_cast<wchar_t>(65536u) ||
+         output[1] != 76 || output[2] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wchar-shift-expression-narrows-to-target-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wchar-shift-expression-narrows-to-target-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharBinaryAndCompoundRetainElementTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wchar-binary-and-compound-retain-element-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto boundary = static_cast<wchar_t>(-1);
+  const std::valarray<wchar_t> left{boundary, 10, 7};
+  const std::valarray<wchar_t> right{4, 20, 9};
+  std::valarray<wchar_t> sum = left + right;
+  sum *= std::valarray<wchar_t>{2, 3, 4};
+  return sum[0] != 6 || sum[1] != 90 || sum[2] != 64;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wchar-binary-and-compound-retain-element-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wchar-binary-and-compound-retain-element-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharApplyMaterializesBeforeMaskWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wchar-apply-materializes-before-mask-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+wchar_t advance(wchar_t value) { return static_cast<wchar_t>(value + 7); }
+int main() {
+  const auto boundary = static_cast<wchar_t>(-1);
+  const std::valarray<wchar_t> input{100, boundary};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<wchar_t> output{14, 8, 16};
+  output[mask] = input.apply(advance);
+  return output[0] != 107 || output[1] != 8 || output[2] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wchar-apply-materializes-before-mask-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wchar-apply-materializes-before-mask-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharSliceCompoundPreservesSkippedSlotsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wchar-slice-compound-preserves-skipped-slots.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto boundary = static_cast<wchar_t>(-1);
+  std::valarray<wchar_t> output{boundary, 7, 32768, 9};
+  const std::valarray<wchar_t> operands{3, 32768};
+  output[std::slice(0, 2, 2)] += operands;
+  return output[0] != 2 || output[1] != 7 ||
+         output[2] != static_cast<wchar_t>(65536u) || output[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wchar-slice-compound-preserves-skipped-slots.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wchar-slice-compound-preserves-skipped-slots" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharMemberShiftPreservesSignedValueRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-wchar-member-shift-preserves-signed-value.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto boundary = static_cast<wchar_t>(-1);
+  const std::valarray<wchar_t> input{3, boundary, 12345};
+  const std::valarray<wchar_t> shifted = input.shift(1);
+  return shifted.size() != 3 || shifted[0] != boundary ||
+         shifted[1] != 12345 || shifted[2] != 0 || input[0] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-wchar-member-shift-preserves-signed-value.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-wchar-member-shift-preserves-signed-value" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharRejectsAStoredUnaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-wchar-rejects-a-stored-unary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<wchar_t> input{2, 4};
+  const auto later = ~input;
+  return later[0] != static_cast<wchar_t>(~2);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayWcharRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-wchar-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<wchar_t> input{2, 4};
+  return input[1] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayLongCopyAndReductionPreserveSignedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-long-copy-and-reduction-preserve-signed-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  long values[]{-2000000000L, 5L, 7L};
+  std::valarray<long> source(values, 3);
+  const std::valarray<long> copy(source);
+  values[0] = 1L;
+  source[0] = 2L;
+  return copy[0] != -2000000000L || copy.min() != -2000000000L ||
+         copy.max() != 7L || copy.sum() != -1999999988L;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-long-copy-and-reduction-preserve-signed-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-long-copy-and-reduction-preserve-signed-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayLongAbsMaterializesTheExactLongOverloadRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-long-abs-materializes-the-exact-long-overload.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long> source{-2000000000L, 8L, -17L};
+  const std::valarray<long> magnitude = std::abs(source);
+  return magnitude[0] != 2000000000L || magnitude[1] != 8L ||
+         magnitude[2] != 17L || source[2] != -17L;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-long-abs-materializes-the-exact-long-overload.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-long-abs-materializes-the-exact-long-overload" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayLongComparisonAndSliceUseSignedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-long-comparison-and-slice-use-signed-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<long> left{-20L, 6L, -30L, 9L};
+  const std::valarray<long> right{-10L, 3L, 0L, 10L};
+  const std::valarray<bool> smaller = left < right;
+  const std::valarray<long> addends{5L, -4L};
+  left[std::slice(0, 2, 2)] += addends;
+  return !smaller[0] || smaller[1] || !smaller[2] || !smaller[3] ||
+         left[0] != -15L || left[1] != 6L || left[2] != -34L || left[3] != 9L;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-long-comparison-and-slice-use-signed-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-long-comparison-and-slice-use-signed-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedLongAdditionWrapsAtTargetWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-long-addition-wraps-at-target-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long top = ~0UL;
+  const std::valarray<unsigned long> left{top, top - 3UL, 2UL};
+  const std::valarray<unsigned long> right{2UL, 5UL, top};
+  const std::valarray<unsigned long> sum = left + right;
+  return sum[0] != 1UL || sum[1] != 1UL || sum[2] != 1UL ||
+         left.max() != top || sum.sum() != 3UL;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-long-addition-wraps-at-target-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-long-addition-wraps-at-target-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedLongShiftsRetainTheTargetHighBitRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-long-shifts-retain-the-target-high-bit.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const unsigned long top = ~0UL;
+  const unsigned long high = top ^ (top >> 1);
+  const std::valarray<unsigned long> input{high, high >> 1, top};
+  const std::valarray<unsigned long> counts{1UL, 1UL, 0UL};
+  const std::valarray<unsigned long> output = input << counts;
+  return output[0] != 0UL || output[1] != high ||
+         output[2] != top || output.min() != 0UL;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-long-shifts-retain-the-target-high-bit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-long-shifts-retain-the-target-high-bit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedLongApplyAndMaskNarrowAtTargetWidthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-long-apply-and-mask-narrow-at-target-width.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+unsigned long advance(unsigned long value) { return value + 4UL; }
+int main() {
+  const std::valarray<unsigned long> source{~0UL, 29UL};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<unsigned long> output{0UL, 15UL, 8UL};
+  output[mask] = source.apply(advance);
+  return output[0] != 3UL || output[1] != 15UL || output[2] != 33UL;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-long-apply-and-mask-narrow-at-target-width.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-long-apply-and-mask-narrow-at-target-width" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayLongRejectsAStoredUnaryExpressionRejected) {
+  const auto Source = tmpFile("valarray-long-rejects-a-stored-unary-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long> source{2L, 4L};
+  const auto later = -source;
+  return later[0] != -2L;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedLongRejectsASourceSpelledEndFieldRejected) {
+  const auto Source = tmpFile("valarray-unsigned-long-rejects-a-source-spelled-end-field.cpp");
+  writeFile(Source, R"r19containers(#define __end_ __end_
+#include <valarray>
+#undef __end_
+int main() {
+  const std::valarray<unsigned long> source{2UL, 4UL};
+  return source[1] != 4UL;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySignedByteAbsPromotesThenNarrowsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-signed-byte-abs-promotes-then-narrows.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<signed char> source{-128, -9, 6};
+  const std::valarray<signed char> out = std::abs(source);
+  return out[0] != static_cast<signed char>(128) ||
+         out[1] != 9 || out[2] != 6 || source[1] != -9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-signed-byte-abs-promotes-then-narrows.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-signed-byte-abs-promotes-then-narrows" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySignedShortAbsSelfAssignmentIsElementwiseRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-signed-short-abs-self-assignment-is-elementwise.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  std::valarray<short> values{-32768, -125, 7, 0};
+  values = std::abs(values);
+  return values[0] != static_cast<short>(32768) ||
+         values[1] != 125 || values[2] != 7 || values[3] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-signed-short-abs-self-assignment-is-elementwise.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-signed-short-abs-self-assignment-is-elementwise" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedByteAbsPreservesTheHighBitRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-byte-abs-preserves-the-high-bit.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned char> source{255, 128, 7};
+  const std::valarray<unsigned char> out = std::abs(source);
+  return out[0] != 255 || out[1] != 128 || out.min() != 7 ||
+         out.max() != 255;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-byte-abs-preserves-the-high-bit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-byte-abs-preserves-the-high-bit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnsignedShortAbsFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unsigned-short-abs-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned short> source{65535, 32768};
+  std::valarray<unsigned short> out{4, 9, 16, 7};
+  out[std::slice(0, 2, 2)] = std::abs(source);
+  return out[0] != 65535 || out[1] != 9 || out[2] != 32768 ||
+         out[3] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unsigned-short-abs-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unsigned-short-abs-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPlainCharAbsFollowsTargetSignednessRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-plain-char-abs-follows-target-signedness.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const auto input = static_cast<char>(-7);
+  const auto expected = static_cast<char>(input < 0 ? -input : input);
+  const std::valarray<char> source{input, 0, 3};
+  const std::valarray<char> out = std::abs(source);
+  return out[0] != expected || out[1] != 0 || out[2] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-plain-char-abs-follows-target-signedness.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-plain-char-abs-follows-target-signedness" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayChar16AbsUsesThePromotedIntCallRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-char16-abs-uses-the-promoted-int-call.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<char16_t> source{65535, 32768, 7};
+  const std::valarray<char16_t> out = std::abs(source);
+  return out[0] != 65535 || out[1] != 32768 || out[2] != 7 ||
+         out.min() != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-char16-abs-uses-the-promoted-int-call.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-char16-abs-uses-the-promoted-int-call" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPromotedAbsRejectsAStoredMathExpressionRejected) {
+  const auto Source = tmpFile("valarray-promoted-abs-rejects-a-stored-math-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<short> source{-2, 4};
+  auto later = std::abs(source);
+  return later[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayPromotedAbsRejectsSourceSpelledCarrierFieldsRejected) {
+  const auto Source = tmpFile("valarray-promoted-abs-rejects-source-spelled-carrier-fields.cpp");
+  writeFile(Source, R"r19containers(#define __begin_ __begin_
+#include <valarray>
+#undef __begin_
+int main() {
+  const std::valarray<signed char> source{-2, 4};
+  const std::valarray<signed char> out = std::abs(source);
+  return out[0] != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSliceScalarLeftKeepsTheSelectionSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-slice-scalar-left-keeps-the-selection-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 7, 5, 9, 11};
+  const std::valarray<int> result = 3 * source[std::slice{0, 3, 2}];
+  return result.size() != 3 || result[0] != 6 || result[1] != 15 ||
+         result[2] != 33 || source[4] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-slice-scalar-left-keeps-the-selection-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-slice-scalar-left-keeps-the-selection-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryOperandsKeepIndependentStridesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-binary-operands-keep-independent-strides.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> left{8, 9, 2, 9, 15};
+  const std::valarray<double> right{6, 1, 4, 5};
+  const std::slice even{0, 3, 2}, tail{1, 3, 1};
+  const std::valarray<double> result = left[even] - right[tail];
+  return result.size() != 3 || result[0] != 7 || result[1] != -2 ||
+         result[2] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-binary-operands-keep-independent-strides.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-binary-operands-keep-independent-strides" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSliceFeedsAComposedUnaryReductionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-slice-feeds-a-composed-unary-reduction.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 20, 4, 40, 6};
+  const std::valarray<int> offset{3, -7, 8};
+  return (-(source[std::slice{0, 3, 2}] + offset)).sum() != -16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-slice-feeds-a-composed-unary-reduction.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-slice-feeds-a-composed-unary-reduction" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayConstSliceFeedsBinaryMathRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-const-slice-feeds-binary-math.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{3, 17, 4};
+  const double exponent = 2;
+  const std::valarray<double> squared = std::pow(source[std::slice{0, 2, 2}], exponent);
+  return squared.size() != 2 || squared[0] != 9 || squared[1] != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-const-slice-feeds-binary-math.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-const-slice-feeds-binary-math" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySelectionCompoundWriteReadsAConstSliceExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-selection-compound-write-reads-a-const-slice-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{3, 17, 4};
+  std::valarray<int> target{10, 20, 30};
+  target[std::slice{0, 2, 2}] += source[std::slice{0, 2, 2}] + 2;
+  return target[0] != 15 || target[1] != 20 || target[2] != 36;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-selection-compound-write-reads-a-const-slice-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-selection-compound-write-reads-a-const-slice-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayEmptySliceExpressionSizeKeepsConstructionEffectsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-empty-slice-expression-size-keeps-construction-effects.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+using Owner = std::valarray<int>;
+const Owner& observed(const Owner& source) { trace = trace * 10 + 1; return source; }
+std::size_t start() { trace = trace * 10 + 2; return 0; }
+int main() {
+  const Owner source;
+  return (3 * observed(source)[std::slice{start(), 0, 1}]).size() != 0 ||
+         trace != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-empty-slice-expression-size-keeps-construction-effects.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-empty-slice-expression-size-keeps-construction-effects" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryExpressionRejectsAStoredConstSliceRejected) {
+  const auto Source = tmpFile("valarray-binary-expression-rejects-a-stored-const-slice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{6, 9};
+  const auto saved = source[std::slice{0, 1, 2}];
+  return (2 * saved).sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBinaryExpressionRejectsSourceSpelledSliceStorageRejected) {
+  const auto Source = tmpFile("valarray-binary-expression-rejects-source-spelled-slice-storage.cpp");
+  writeFile(Source, R"r19containers(#define __stride_ __stride_
+#include <valarray>
+#undef __stride_
+int main() {
+  const std::valarray<int> source{6, 9};
+  return (2 * source[std::slice{0, 1, 2}]).sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySqrtMaterializesAConstFloatSliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-sqrt-materializes-a-const-float-slice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> source{1.0f, 17.0f, 25.0f, 23.0f, 49.0f};
+  const std::valarray<float> result = std::sqrt(source[std::slice{0, 3, 2}]);
+  return result.size() != 3 || result[0] != 1.0f ||
+         result[1] != 5.0f || result[2] != 7.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-sqrt-materializes-a-const-float-slice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-sqrt-materializes-a-const-float-slice" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayAbsOfAConstSliceResizesAnAssignmentTargetRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-abs-of-a-const-slice-resizes-an-assignment-target.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{-4, 7, -1, 6};
+  std::valarray<int> result{8, 9, 10};
+  result = std::abs(source[std::slice{0, 2, 2}]);
+  return result.size() != 2 || result[0] != 4 ||
+         result[1] != 1 || source[0] != -4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-abs-of-a-const-slice-resizes-an-assignment-target.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-abs-of-a-const-slice-resizes-an-assignment-target" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathComposesAndReducesAConstSliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-composes-and-reduces-a-const-slice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{-4, 13, 9, 17, -16};
+  return std::sqrt(std::abs(source[std::slice{0, 3, 2}])).sum() != 9.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-composes-and-reduces-a-const-slice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-composes-and-reduces-a-const-slice" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathOnAConstSliceRetainsCaptureAndSubscriptRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-on-a-const-slice-retains-capture-and-subscript.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int captures;
+std::size_t start() { ++captures; return 1; }
+int main() {
+  const std::valarray<double> source{11, 4, 13, 81};
+  const double result = std::sqrt(source[std::slice{start(), 2, 2}])[1];
+  return result != 9.0 || captures != 1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-on-a-const-slice-retains-capture-and-subscript.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-on-a-const-slice-retains-capture-and-subscript" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathOnAConstSliceFeedsASelectionCompoundWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-on-a-const-slice-feeds-a-selection-compound-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4, 17, 9};
+  std::valarray<double> result{10, 20, 30};
+  result[std::slice{0, 2, 2}] += std::sqrt(source[std::slice{0, 2, 2}]);
+  return result[0] != 12.0 || result[1] != 20.0 || result[2] != 33.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-on-a-const-slice-feeds-a-selection-compound-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-on-a-const-slice-feeds-a-selection-compound-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathSizeOfAnEmptyConstSliceKeepsEffectsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-size-of-an-empty-const-slice-keeps-effects.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+using Owner = std::valarray<double>;
+const Owner& observe(const Owner& owner) { trace = trace * 10 + 1; return owner; }
+std::size_t start() { trace = trace * 10 + 2; return 0; }
+int main() {
+  const Owner source;
+  return std::exp(observe(source)[std::slice{start(), 0, 1}]).size() != 0 ||
+         trace != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-size-of-an-empty-const-slice-keeps-effects.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-size-of-an-empty-const-slice-keeps-effects" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathRejectsAStoredConstSliceRejected) {
+  const auto Source = tmpFile("valarray-math-rejects-a-stored-const-slice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4, 17, 9};
+  const auto saved = source[std::slice{0, 2, 2}];
+  return std::sqrt(saved).sum() != 5.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathRejectsSourceSpelledConstSliceStorageRejected) {
+  const auto Source = tmpFile("valarray-math-rejects-source-spelled-const-slice-storage.cpp");
+  writeFile(Source, R"r19containers(#define __stride_ __stride_
+#include <valarray>
+#undef __stride_
+int main() {
+  const std::valarray<double> source{4, 17, 9};
+  return std::sqrt(source[std::slice{0, 2, 2}]).sum() != 5.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySliceMaterializesPartOfAnArithmeticExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-slice-materializes-part-of-an-arithmetic-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{5, 6, 7, 8};
+  const std::valarray<int> result = (source + 2)[std::slice{1, 2, 2}];
+  return result.size() != 2 || result[0] != 8 || result[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-slice-materializes-part-of-an-arithmetic-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-slice-materializes-part-of-an-arithmetic-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySliceReducesPartOfAMathExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-slice-reduces-part-of-a-math-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4, 81, 9, 121, 16};
+  return std::sqrt(source)[std::slice{0, 3, 2}].max() != 4.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-slice-reduces-part-of-a-math-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-slice-reduces-part-of-a-math-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySlicedExpressionFeedsAnOuterBinaryOperationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-sliced-expression-feeds-an-outer-binary-operation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  const std::valarray<int> offset{3, -1};
+  const std::valarray<int> result = (source + 2)[std::slice{0, 2, 2}] + offset;
+  return result.size() != 2 || result[0] != 9 || result[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-sliced-expression-feeds-an-outer-binary-operation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-sliced-expression-feeds-an-outer-binary-operation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySlicedExpressionFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-sliced-expression-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{3, 17, 5, 19};
+  std::valarray<int> result{10, 20, 30};
+  result[std::slice{0, 2, 2}] = (source * 2)[std::slice{0, 2, 2}];
+  return result[0] != 6 || result[1] != 20 || result[2] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-sliced-expression-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-sliced-expression-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySliceOfASliceAppliesBothIndexMappingsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-slice-of-a-slice-applies-both-index-mappings.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 17, 4, 19, 6, 23, 8};
+  const std::valarray<int> result =
+      source[std::slice{0, 4, 2}][std::slice{1, 2, 2}];
+  return result.size() != 2 || result[0] != 4 || result[1] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-slice-of-a-slice-applies-both-index-mappings.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-slice-of-a-slice-applies-both-index-mappings" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayEmptySliceOfAnExpressionPreservesCaptureOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-empty-slice-of-an-expression-preserves-capture-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+using Owner = std::valarray<int>;
+const Owner& observe(const Owner& owner) { trace = trace * 10 + 1; return owner; }
+std::size_t start() { trace = trace * 10 + 2; return 0; }
+int main() {
+  const Owner source;
+  return (observe(source) + 3)[std::slice{start(), 0, 1}].size() != 0 ||
+         trace != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-empty-slice-of-an-expression-preserves-capture-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-empty-slice-of-an-expression-preserves-capture-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySliceRejectsAnEscapedArithmeticExpressionRejected) {
+  const auto Source = tmpFile("valarray-slice-rejects-an-escaped-arithmetic-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  const int delta = 1;
+  const auto saved = source + delta;
+  return saved[std::slice{0, 2, 2}].sum() != 15;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySliceOfExpressionRejectsSourceSpelledStorageRejected) {
+  const auto Source = tmpFile("valarray-slice-of-expression-rejects-source-spelled-storage.cpp");
+  writeFile(Source, R"r19containers(#define __stride_ __stride_
+#include <valarray>
+#undef __stride_
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  return (source + 1)[std::slice{0, 2, 2}].sum() != 15;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceMaterializesAnArithmeticExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-explicit-slice-materializes-an-arithmetic-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 6, 8};
+  const std::valarray<int> result = (source + 3).operator[](std::slice{1, 2, 2});
+  return result.size() != 2 || result[0] != 7 || result[1] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-explicit-slice-materializes-an-arithmetic-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-explicit-slice-materializes-an-arithmetic-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceReducesMathWithANamedDescriptorRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-explicit-slice-reduces-math-with-a-named-descriptor.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4, 9, 16, 25, 36};
+  const std::slice stride{0, 3, 2};
+  return std::sqrt(source).operator[](stride).max() != 6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-explicit-slice-reduces-math-with-a-named-descriptor.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-explicit-slice-reduces-math-with-a-named-descriptor" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceReducesConstStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-explicit-slice-reduces-const-storage.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 10, 16, 22};
+  return source.operator[](std::slice{1, 2, 2}).sum() != 32;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-explicit-slice-reduces-const-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-explicit-slice-reduces-const-storage" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceAssignsWithTwoExplicitSubscriptsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-explicit-slice-assigns-with-two-explicit-subscripts.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{5, 6, 7, 8};
+  std::valarray<int> target{1, 2, 3, 4};
+  target.operator[](std::slice{1, 2, 2}) =
+      (source - 2).operator[](std::slice{0, 2, 2});
+  return target[0] != 1 || target[1] != 3 || target[2] != 3 || target[3] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-explicit-slice-assigns-with-two-explicit-subscripts.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-explicit-slice-assigns-with-two-explicit-subscripts" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceComposesWithBracketSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-explicit-slice-composes-with-bracket-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4, 5, 6, 7, 8};
+  const std::valarray<int> offset{1, 2};
+  const std::valarray<int> result =
+      (source + 10)[std::slice{0, 4, 2}].operator[](std::slice{1, 2, 2}) + offset;
+  return result.size() != 2 || result[0] != 14 || result[1] != 19;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-explicit-slice-composes-with-bracket-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-explicit-slice-composes-with-bracket-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitEmptySliceEvaluatesTheReceiverFirstRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-explicit-empty-slice-evaluates-the-receiver-first.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+using Owner = std::valarray<int>;
+const Owner& observe(const Owner& owner) { trace = trace * 10 + 1; return owner; }
+std::size_t start() { trace = trace * 10 + 2; return 0; }
+int main() {
+  const Owner source;
+  return (observe(source) + 3).operator[](std::slice{start(), 0, 1}).size() != 0 ||
+         trace != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-explicit-empty-slice-evaluates-the-receiver-first.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-explicit-empty-slice-evaluates-the-receiver-first" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceRejectsAnEscapedExpressionRejected) {
+  const auto Source = tmpFile("valarray-explicit-slice-rejects-an-escaped-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  const auto saved = source + 1;
+  return saved.operator[](std::slice{0, 2, 2}).sum() != 15;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExplicitSliceRejectsSourceSpelledDescriptorStorageRejected) {
+  const auto Source = tmpFile("valarray-explicit-slice-rejects-source-spelled-descriptor-storage.cpp");
+  writeFile(Source, R"r19containers(#define __stride_ __stride_
+#include <valarray>
+#undef __stride_
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  return (source + 1).operator[](std::slice{0, 2, 2}).sum() != 15;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftMaterializesARotationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-cshift-materializes-a-rotation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4};
+  const std::valarray<int> result = (source + 2).cshift(1);
+  return result.size() != 4 || result[0] != 4 || result[1] != 5 ||
+         result[2] != 6 || result[3] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-cshift-materializes-a-rotation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-cshift-materializes-a-rotation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftIndexesANegativeMathRotationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-cshift-indexes-a-negative-math-rotation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4, 9, 16, 25};
+  return std::sqrt(source).cshift(-1)[0] != 5.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-cshift-indexes-a-negative-math-rotation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-cshift-indexes-a-negative-math-rotation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftComposesWithBinaryArithmeticRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-cshift-composes-with-binary-arithmetic.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4};
+  const std::valarray<int> offset{10, 20, 30, 40};
+  const std::valarray<int> result = (source + 1).cshift(6) + offset;
+  return result.size() != 4 || result[0] != 14 || result[1] != 25 ||
+         result[2] != 32 || result[3] != 43;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-cshift-composes-with-binary-arithmetic.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-cshift-composes-with-binary-arithmetic" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftComposesWithASliceAndAnotherRotationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-cshift-composes-with-a-slice-and-another-rotation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 6, 8, 10, 12};
+  const std::valarray<int> result =
+      (source * 2).cshift(2)[std::slice{0, 3, 2}].cshift(-2);
+  return result.size() != 3 || result[0] != 20 || result[1] != 4 || result[2] != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-cshift-composes-with-a-slice-and-another-rotation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-cshift-composes-with-a-slice-and-another-rotation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-cshift-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{9, 11};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1).cshift(-3);
+  return target[0] != 0 || target[1] != 12 || target[2] != 2 || target[3] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-cshift-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-cshift-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftSizePreservesCaptureOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-cshift-size-preserves-capture-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+using Owner = std::valarray<int>;
+const Owner& observe(const Owner& owner) { trace = trace * 10 + 1; return owner; }
+int offset() { trace = trace * 10 + 2; return -1; }
+int main() {
+  const Owner source{1, 2, 3};
+  return (observe(source) + 1).cshift(offset()).size() != 3 || trace != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-cshift-size-preserves-capture-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-cshift-size-preserves-capture-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftRejectsAnEscapedExpressionRejected) {
+  const auto Source = tmpFile("valarray-expression-cshift-rejects-an-escaped-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  const int delta = 1;
+  const auto saved = source + delta;
+  return saved.cshift(-1)[0] != 10;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionCshiftRejectsSourceSpelledProxyStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-cshift-rejects-source-spelled-proxy-storage.cpp");
+  writeFile(Source, R"r19containers(#define __o1_ __o1_
+#include <valarray>
+#undef __o1_
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  return (source + 1).cshift(-1)[0] != 10;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftPadsTheTailRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-shift-pads-the-tail.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4};
+  const std::valarray<int> result = (source + 1).shift(1);
+  return result.size() != 4 || result[0] != 3 || result[1] != 4 ||
+         result[2] != 5 || result[3] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-shift-pads-the-tail.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-shift-pads-the-tail" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftPadsTheHeadRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-shift-pads-the-head.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4};
+  const std::valarray<int> result = (source * 2).shift(-2);
+  return result.size() != 4 || result[0] != 0 || result[1] != 0 ||
+         result[2] != 2 || result[3] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-shift-pads-the-head.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-shift-pads-the-head" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftHandlesTheSmallestIntOffsetRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-shift-handles-the-smallest-int-offset.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<unsigned> source{3u, 5u};
+  return (source + 1u).shift(-2147483647 - 1).max() != 0u;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-shift-handles-the-smallest-int-offset.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-shift-handles-the-smallest-int-offset" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftComposesWithCircularShiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-shift-composes-with-circular-shift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4};
+  const std::valarray<int> result = (source + 1).shift(-1).cshift(1);
+  return result.size() != 4 || result[0] != 2 || result[1] != 3 ||
+         result[2] != 4 || result[3] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-shift-composes-with-circular-shift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-shift-composes-with-circular-shift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-shift-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{9, 11};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1).shift(1);
+  return target[0] != 0 || target[1] != 12 || target[2] != 2 || target[3] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-shift-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-shift-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftPadsPredicateResultsWithFalseRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-shift-pads-predicate-results-with-false.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 2, 3, 4};
+  const std::valarray<bool> result = (source > 1).shift(-1);
+  return result.size() != 4 || result[0] || result[1] || !result[2] || !result[3];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-shift-pads-predicate-results-with-false.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-shift-pads-predicate-results-with-false" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftRejectsAnEscapedExpressionRejected) {
+  const auto Source = tmpFile("valarray-expression-shift-rejects-an-escaped-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  const int delta = 1;
+  const auto saved = source + delta;
+  return saved.shift(-1)[1] != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionShiftRejectsAUserDefinedCharWidthRejected) {
+  const auto Source = tmpFile("valarray-expression-shift-rejects-a-user-defined-char-width.cpp");
+  writeFile(Source, R"r19containers(#undef __CHAR_BIT__
+#define __CHAR_BIT__ 8
+#include <valarray>
+int main() {
+  const std::valarray<int> source{4, 17, 9};
+  return (source + 1).shift(-1)[1] != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyMaterializesValueCallbackResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-apply-materializes-value-callback-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> source{1, 2, 3};
+  const std::valarray<int> result = (source + 1).apply(twice);
+  return result.size() != 3 || result[0] != 4 || result[1] != 6 || result[2] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-apply-materializes-value-callback-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-apply-materializes-value-callback-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyReducesConstReferenceCallbackResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-apply-reduces-const-reference-callback-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+double scale(const double& value) { return value * 2.0; }
+int main() {
+  const std::valarray<double> source{4, 9, 16};
+  return std::sqrt(source).apply(scale).sum() != 18.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-apply-reduces-const-reference-callback-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-apply-reduces-const-reference-callback-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplySizeCapturesWithoutRunningTheCallbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-apply-size-captures-without-running-the-callback.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace, calls;
+using Owner = std::valarray<int>;
+using Function = int (*)(int);
+const Owner& observe(const Owner& owner) { trace = trace * 10 + 1; return owner; }
+int identity(int value) { ++calls; return value; }
+Function choose() { trace = trace * 10 + 2; return identity; }
+int main() {
+  const Owner source{1, 2, 3};
+  return (observe(source) + 1).apply(choose()).size() != 3 || trace != 12 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-apply-size-captures-without-running-the-callback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-apply-size-captures-without-running-the-callback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyFollowsACircularShiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-apply-follows-a-circular-shift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int add(int value) { return value + 2; }
+int main() {
+  const std::valarray<int> source{1, 2, 3};
+  const std::valarray<int> result = (source + 1).cshift(1).apply(add);
+  return result.size() != 3 || result[0] != 5 || result[1] != 6 || result[2] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-apply-follows-a-circular-shift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-apply-follows-a-circular-shift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-apply-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int add(const int& value) { return value + 2; }
+int main() {
+  const std::valarray<int> source{9, 11};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1).apply(add);
+  return target[0] != 0 || target[1] != 12 || target[2] != 2 || target[3] != 14;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-apply-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-apply-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyChainsReferenceAndValueCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-apply-chains-reference-and-value-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+unsigned next(const unsigned& value) { return value + 1u; }
+unsigned twice(unsigned value) { return value * 2u; }
+int main() {
+  const std::valarray<unsigned> source{3u, 6u};
+  const std::valarray<unsigned> result = (source + 1u).apply(next).apply(twice);
+  return result.size() != 2 || result[0] != 10u || result[1] != 16u;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-apply-chains-reference-and-value-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-apply-chains-reference-and-value-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyRejectsAnEscapedExpressionRejected) {
+  const auto Source = tmpFile("valarray-expression-apply-rejects-an-escaped-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> source{1, 2, 3};
+  const int delta = 1;
+  const auto saved = source + delta;
+  return saved.apply(twice)[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionApplyRejectsSourceSpelledCallbackStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-apply-rejects-source-spelled-callback-storage.cpp");
+  writeFile(Source, R"r19containers(#define __f_ __f_
+#include <valarray>
+#undef __f_
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> source{1, 2, 3};
+  return (source + 1).apply(twice)[0] != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectMaterializesReorderedAndDuplicateIndicesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-indirect-materializes-reordered-and-duplicate-indices.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0, 2};
+  const std::valarray<int> result = (source + 1)[indices];
+  return result.size() != 3 || result[0] != 9 || result[1] != 3 || result[2] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-indirect-materializes-reordered-and-duplicate-indices.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-indirect-materializes-reordered-and-duplicate-indices" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectReducesAFloatingExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-indirect-reduces-a-floating-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4.0, 9.0, 16.0};
+  const std::valarray<std::size_t> indices{2, 0, 2};
+  return std::sqrt(source)[indices].sum() != 10.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-indirect-reduces-a-floating-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-indirect-reduces-a-floating-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectKeepsACopyDuringCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-indirect-keeps-a-copy-during-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+std::size_t* rewrite;
+int calls;
+int visit(int value) { ++calls; *rewrite = 0; return value; }
+int main() {
+  const std::valarray<int> source{4, 6, 9};
+  std::valarray<std::size_t> indices{2, 1};
+  rewrite = &indices[1];
+  const int sum = (source + 1).apply(visit)[indices].sum();
+  return sum != 17 || calls != 2 || indices[1] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-indirect-keeps-a-copy-during-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-indirect-keeps-a-copy-during-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectEmptyTableOnlyAsksForSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-indirect-empty-table-only-asks-for-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> source{4, 6, 9};
+  const std::valarray<std::size_t> indices{};
+  return (source + 1).apply(visit)[indices].size() != 0 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-indirect-empty-table-only-asks-for-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-indirect-empty-table-only-asks-for-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectExplicitSubscriptWithTemporaryIndicesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-indirect-explicit-subscript-with-temporary-indices.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 3, 5};
+  return (source + 1).cshift(1).operator[](std::valarray<std::size_t>{2, 1})[0] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-indirect-explicit-subscript-with-temporary-indices.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-indirect-explicit-subscript-with-temporary-indices" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-indirect-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1)[indices];
+  return target[0] != 0 || target[1] != 9 || target[2] != 2 || target[3] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-indirect-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-indirect-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectRejectsASavedReceiverRejected) {
+  const auto Source = tmpFile("valarray-expression-indirect-rejects-a-saved-receiver.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  const int delta = 1;
+  const auto saved = source + delta;
+  return saved[indices][0] != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndirectRejectsSourceSpelledTableStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-indirect-rejects-source-spelled-table-storage.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  return (source + 1)[indices][0] != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskMaterializesSelectedElementsInOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-mask-materializes-selected-elements-in-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 6, 8};
+  const std::valarray<bool> mask{false, true, false, true};
+  const std::valarray<int> selected = (source + 1)[mask];
+  return selected.size() != 2 || selected[0] != 5 || selected[1] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-mask-materializes-selected-elements-in-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-mask-materializes-selected-elements-in-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskReducesAFloatingExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-mask-reduces-a-floating-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{4.0, 9.0, 16.0, 25.0};
+  const std::valarray<bool> mask{true, false, true, false};
+  return std::sqrt(source)[mask].sum() != 6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-mask-reduces-a-floating-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-mask-reduces-a-floating-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskCallsApplyOnlyForSelectedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-mask-calls-apply-only-for-selected-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+int visit(int value) { trace = 10 * trace + value; return value; }
+int main() {
+  const std::valarray<int> source{1, 3, 5};
+  const std::valarray<bool> mask{true, false, true};
+  const int result = (source + 1).apply(visit)[mask].sum();
+  return result != 8 || trace != 26;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-mask-calls-apply-only-for-selected-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-mask-calls-apply-only-for-selected-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskSizeSkipsElementCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-mask-size-skips-element-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> source{1, 3, 5};
+  const std::valarray<bool> mask{false, true, false};
+  return (source + 1).apply(visit)[mask].size() != 1 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-mask-size-skips-element-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-mask-size-skips-element-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskExplicitSubscriptWithATemporaryRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-mask-explicit-subscript-with-a-temporary.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 3, 5};
+  return (source + 1).cshift(1).operator[](std::valarray<bool>{false, true, true})[1] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-mask-explicit-subscript-with-a-temporary.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-mask-explicit-subscript-with-a-temporary" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-mask-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1)[mask];
+  return target[0] != 0 || target[1] != 3 || target[2] != 2 || target[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-mask-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-mask-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskRejectsAnUnverifiedMutableMaskRejected) {
+  const auto Source = tmpFile("valarray-expression-mask-rejects-an-unverified-mutable-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  std::valarray<bool> mask{true, false, true};
+  return (source + 1)[mask].size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionMaskRejectsSourceSpelledTableStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-mask-rejects-source-spelled-table-storage.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<bool> mask{true, false, true};
+  return (source + 1)[mask][1] != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceMaterializesANamedShapeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-gslice-materializes-a-named-shape.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{0, 1, 2, 3, 4, 5};
+  const std::valarray<std::size_t> extents{2, 2}, strides{3, 1};
+  const std::gslice select{1, extents, strides};
+  const std::valarray<int> result = (source + 1)[select];
+  return result.size() != 4 || result[0] != 2 || result[1] != 3 ||
+         result[2] != 5 || result[3] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-gslice-materializes-a-named-shape.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-gslice-materializes-a-named-shape" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceReducesAFloatingExpressionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-gslice-reduces-a-floating-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{1, 4, 9, 16, 25, 36};
+  const std::valarray<std::size_t> extents{2}, strides{3};
+  const std::gslice select{0, extents, strides};
+  return std::sqrt(source)[select].sum() != 5.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-gslice-reduces-a-floating-expression.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-gslice-reduces-a-floating-expression" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceDefaultShapeSkipsElementCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-gslice-default-shape-skips-element-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> source{4, 6, 9};
+  return (source + 1).apply(visit)[std::gslice{}].size() != 0 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-gslice-default-shape-skips-element-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-gslice-default-shape-skips-element-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceExplicitSubscriptWithTemporaryShapeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-gslice-explicit-subscript-with-temporary-shape.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{0, 1, 2, 3, 4, 5};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  return (source + 1).cshift(1).operator[](std::gslice{1, extents, strides})[1] != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-gslice-explicit-subscript-with-temporary-shape.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-gslice-explicit-subscript-with-temporary-shape" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceTraversesANamedSelectionInOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-gslice-traverses-a-named-selection-in-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int trace;
+int visit(int value) { trace = trace * 10 + value; return value; }
+int main() {
+  const std::valarray<int> source{1, 3, 5, 7};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  const std::gslice select{1, extents, strides};
+  const auto sum = (source + 1).apply(visit)[select].sum();
+  return sum != 12 || trace != 48;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-gslice-traverses-a-named-selection-in-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-gslice-traverses-a-named-selection-in-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-gslice-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  const std::gslice select{0, extents, strides};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1)[select];
+  return target[0] != 0 || target[1] != 3 || target[2] != 2 || target[3] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-gslice-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-gslice-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceRejectsASavedReceiverRejected) {
+  const auto Source = tmpFile("valarray-expression-gslice-rejects-a-saved-receiver.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const int offset = 1;
+  const auto saved = source + offset;
+  return saved[std::gslice{}].size() != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionGsliceRejectsSourceSpelledIndexStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-gslice-rejects-source-spelled-index-storage.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  return (source + 1)[std::gslice{}].size() != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceMaterializesReorderedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-slice-materializes-reordered-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{1, 3, 5, 8};
+  const std::valarray<std::size_t> indices{3, 1, 0};
+  const std::valarray<int> result = (source + 1)[indices][std::slice{0, 2, 2}];
+  return result.size() != 2 || result[0] != 9 || result[1] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-slice-materializes-reordered-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-slice-materializes-reordered-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceReducesSelectedMathRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-slice-reduces-selected-math.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> source{1, 4, 9, 16, 25};
+  const std::valarray<bool> mask{false, true, false, true, true};
+  return std::sqrt(source)[mask][std::slice{0, 2, 2}].sum() != 7.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-slice-reduces-selected-math.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-slice-reduces-selected-math" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceSizeSkipsElementCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-slice-size-skips-element-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> source{4, 6, 9};
+  const std::valarray<std::size_t> indices{2, 0, 1};
+  return (source + 1).apply(visit)[indices][std::slice{1, 2, 1}].size() != 2 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-slice-size-skips-element-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-slice-size-skips-element-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceExplicitlySubscriptsAGsliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-slice-explicitly-subscripts-a-gslice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{0, 1, 2, 3, 4, 5};
+  const std::valarray<std::size_t> extents{2, 2}, strides{3, 1};
+  const std::gslice select{1, extents, strides};
+  return (source + 1)[select].operator[](std::slice{1, 2, 2})[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-slice-explicitly-subscripts-a-gslice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-slice-explicitly-subscripts-a-gslice" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceFeedsASelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-slice-feeds-a-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{1, 2, 0};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] = (source + 1)[indices][std::slice{1, 2, 1}];
+  return target[0] != 0 || target[1] != 9 || target[2] != 2 || target[3] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-slice-feeds-a-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-slice-feeds-a-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceCopiesAndReleasesBothTablesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-index-slice-copies-and-releases-both-tables.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* value) noexcept {
+  if (active) ++releases;
+  std::free(value);
+}
+void operator delete(void* value, std::size_t) noexcept { ::operator delete(value); }
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  active = true;
+  const auto count = (source + 1)[indices][std::slice{0, 1, 1}].size();
+  active = false;
+  return count != 1 || allocations != 4 || releases != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-index-slice-copies-and-releases-both-tables.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-index-slice-copies-and-releases-both-tables" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceRejectsASavedSelectionRejected) {
+  const auto Source = tmpFile("valarray-expression-index-slice-rejects-a-saved-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  const int delta = 1;
+  const auto saved = (source + delta)[indices];
+  return saved[std::slice{0, 1, 1}][0] != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionIndexSliceRejectsSourceSpelledSliceStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-index-slice-rejects-source-spelled-slice-storage.cpp");
+  writeFile(Source, R"r19containers(#define __stride_ __stride_
+#include <valarray>
+#undef __stride_
+int main() {
+  const std::valarray<int> source{2, 4, 8};
+  const std::valarray<std::size_t> indices{2, 0};
+  return (source + 1)[indices][std::slice{0, 1, 1}][0] != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftMaterializesReorderedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-shift-materializes-reordered-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const std::valarray<int> result = (values + 1)[order].shift(1);
+  return result.size() != 3 || result[0] != 3 || result[1] != 6 || result[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-shift-materializes-reordered-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-shift-materializes-reordered-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftRotatesAFloatingMaskSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-shift-rotates-a-floating-mask-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{4, 9, 25, 36};
+  const std::valarray<bool> mask{true, false, true, true};
+  return std::sqrt(values)[mask].cshift(-1)[0] != 6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-shift-rotates-a-floating-mask-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-shift-rotates-a-floating-mask-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftEvaluatesThePaddedElementSourceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-shift-evaluates-the-padded-element-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls, trace;
+int visit(int value) { ++calls; trace = value; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const int result = (values + 1).apply(visit)[order].shift(2)[2];
+  return result != 0 || calls != 1 || trace != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-shift-evaluates-the-padded-element-source.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-shift-evaluates-the-padded-element-source" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftRotatesAGsliceForSelectedWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-shift-rotates-a-gslice-for-selected-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{0, 1, 2, 3, 4, 5};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] =
+      (values + 1)[std::gslice{1, extents, strides}].cshift(-3);
+  return target[0] != 0 || target[1] != 4 || target[2] != 2 || target[3] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-shift-rotates-a-gslice-for-selected-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-shift-rotates-a-gslice-for-selected-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftReadsEmptySizeWithoutCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-shift-reads-empty-size-without-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{};
+  return (values + 1).apply(visit)[order].shift(-1).size() != 0 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-shift-reads-empty-size-without-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-shift-reads-empty-size-without-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftCopiesTablesAfterEvaluatingTheOffsetRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-shift-copies-tables-after-evaluating-the-offset.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases, allocations_at_offset;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* memory) noexcept {
+  if (active) ++releases;
+  std::free(memory);
+}
+int offset() { allocations_at_offset = allocations; return 1; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  active = true;
+  const auto count = (values + 1)[order].cshift(offset()).size();
+  active = false;
+  return count != 3 || allocations_at_offset != 2 || allocations != 4 || releases != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-shift-copies-tables-after-evaluating-the-offset.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-shift-copies-tables-after-evaluating-the-offset" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftRejectsASavedSelectionRejected) {
+  const auto Source = tmpFile("valarray-index-expression-shift-rejects-a-saved-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{1};
+  const auto saved = (values + 1)[order];
+  return saved.cshift(1).size() != 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionShiftRejectsSourceSpelledRotationStorageRejected) {
+  const auto Source = tmpFile("valarray-index-expression-shift-rejects-source-spelled-rotation-storage.cpp");
+  writeFile(Source, R"r19containers(#define __o1_ __o1_
+#include <valarray>
+#undef __o1_
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  return (values + 1)[order].cshift(1)[0] != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyMaterializesCallbackResultsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-apply-materializes-callback-results.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const std::valarray<int> result = (values + 1)[order].apply(twice);
+  return result.size() != 3 || result[0] != 18 || result[1] != 6 || result[2] != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-apply-materializes-callback-results.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-apply-materializes-callback-results" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyReducesAFloatingMaskSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-apply-reduces-a-floating-mask-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+double half(const double& value) { return value * 0.5; }
+int main() {
+  const std::valarray<double> values{4, 9, 25, 36};
+  const std::valarray<bool> mask{true, false, true, true};
+  return std::sqrt(values)[mask].apply(half).sum() != 6.5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-apply-reduces-a-floating-mask-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-apply-reduces-a-floating-mask-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyKeepsIndicesDuringCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-apply-keeps-indices-during-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+std::size_t* rewrite;
+int calls;
+int visit(int value) { ++calls; *rewrite = 0; return value; }
+int main() {
+  const std::valarray<int> values{4, 6, 9};
+  std::valarray<std::size_t> indices{2, 1};
+  rewrite = &indices[1];
+  const int sum = (values + 1)[indices].apply(visit).sum();
+  return sum != 17 || calls != 2 || indices[1] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-apply-keeps-indices-during-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-apply-keeps-indices-during-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyFeedsAGsliceCallbackIntoAWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-apply-feeds-a-gslice-callback-into-a-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> values{0, 1, 2, 3, 4};
+  const std::valarray<std::size_t> lengths{2}, strides{2};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] =
+      (values + 1)[std::gslice{1, lengths, strides}].apply(twice);
+  return target[0] != 0 || target[1] != 4 || target[2] != 2 || target[3] != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-apply-feeds-a-gslice-callback-into-a-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-apply-feeds-a-gslice-callback-into-a-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyReadsSizeWithoutInvokingTheCallbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-apply-reads-size-without-invoking-the-callback.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{};
+  return (values + 1)[order].apply(visit).size() != 0 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-apply-reads-size-without-invoking-the-callback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-apply-reads-size-without-invoking-the-callback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyCopiesTablesAfterCapturingTheCallbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-apply-copies-tables-after-capturing-the-callback.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases, allocations_at_callback, captures;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* memory) noexcept {
+  if (active) ++releases;
+  std::free(memory);
+}
+int identity(int value) { return value; }
+using Callback = int (*)(int);
+Callback callback() { ++captures; allocations_at_callback = allocations; return identity; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  active = true;
+  const auto count = (values + 1)[order].apply(callback()).size();
+  active = false;
+  return count != 3 || captures != 1 || allocations_at_callback != 2 ||
+         allocations != 4 || releases != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-apply-copies-tables-after-capturing-the-callback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-apply-copies-tables-after-capturing-the-callback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyRejectsASavedSelectionRejected) {
+  const auto Source = tmpFile("valarray-index-expression-apply-rejects-a-saved-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{1};
+  const auto saved = (values + 1)[order];
+  return saved.apply(twice).size() != 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionApplyRejectsSourceSpelledCallbackStorageRejected) {
+  const auto Source = tmpFile("valarray-index-expression-apply-rejects-source-spelled-callback-storage.cpp");
+  writeFile(Source, R"r19containers(#define __f_ __f_
+#include <valarray>
+#undef __f_
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  return (values + 1)[order].apply(twice)[0] != 18;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainSlicesARotatedIndexedViewRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-chain-slices-a-rotated-indexed-view.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8, 11};
+  const std::valarray<std::size_t> order{2, 0, 3, 1};
+  const std::valarray<int> result = (values + 1)[order].cshift(1)[std::slice{0, 2, 2}];
+  return result.size() != 2 || result[0] != 3 || result[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-chain-slices-a-rotated-indexed-view.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-chain-slices-a-rotated-indexed-view" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainShiftsASlicedIndexedViewRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-chain-shifts-a-sliced-indexed-view.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8, 11};
+  const std::valarray<std::size_t> order{2, 0, 3, 1};
+  const std::valarray<int> result = (values + 1)[order][std::slice{0, 3, 1}].shift(-1);
+  return result.size() != 3 || result[0] != 0 || result[1] != 9 || result[2] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-chain-shifts-a-sliced-indexed-view.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-chain-shifts-a-sliced-indexed-view" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainAppliesAfterAFloatingMaskRotationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-chain-applies-after-a-floating-mask-rotation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+double square(const double& value) { return value * value; }
+int main() {
+  const std::valarray<double> values{4, 9, 25, 36};
+  const std::valarray<bool> mask{true, false, true, true};
+  return std::sqrt(values)[mask].cshift(-1).apply(square)[0] != 36.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-chain-applies-after-a-floating-mask-rotation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-chain-applies-after-a-floating-mask-rotation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainRotatesAGsliceCallbackIntoAWriteRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-chain-rotates-a-gslice-callback-into-a-write.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> values{0, 1, 2, 3, 4};
+  const std::valarray<std::size_t> lengths{2}, strides{2};
+  std::valarray<int> target{0, 1, 2, 3};
+  target[std::slice{1, 2, 2}] =
+      (values + 1)[std::gslice{1, lengths, strides}].apply(twice).cshift(1);
+  return target[0] != 0 || target[1] != 8 || target[2] != 2 || target[3] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-chain-rotates-a-gslice-callback-into-a-write.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-chain-rotates-a-gslice-callback-into-a-write" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainObservesCallbackOrderThroughARotationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-chain-observes-callback-order-through-a-rotation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls, trace;
+int visit(int value) { ++calls; trace = trace * 10 + value; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const int sum = (values + 1)[order].apply(visit).cshift(1).sum();
+  return sum != 18 || calls != 3 || trace != 369;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-chain-observes-callback-order-through-a-rotation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-chain-observes-callback-order-through-a-rotation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainCopiesTheTableOncePerValueCaptureRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-chain-copies-the-table-once-per-value-capture.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases, captures, at_offset, at_callback;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* memory) noexcept {
+  if (active) ++releases;
+  std::free(memory);
+}
+int offset() { at_offset = allocations; return 1; }
+int identity(int value) { return value; }
+using Callback = int (*)(int);
+Callback callback() { ++captures; at_callback = allocations; return identity; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  active = true;
+  const auto count =
+      (values + 1)[order].cshift(offset()).apply(callback())[std::slice{0, 1, 1}].size();
+  active = false;
+  return count != 1 || captures != 1 || at_offset != 2 || at_callback != 4 ||
+         allocations != 8 || releases != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-chain-copies-the-table-once-per-value-capture.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-chain-copies-the-table-once-per-value-capture" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainRejectsASavedRotatedSelectionRejected) {
+  const auto Source = tmpFile("valarray-index-expression-chain-rejects-a-saved-rotated-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int twice(int value) { return value * 2; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const auto saved = (values + 1)[order].cshift(1);
+  return saved.apply(twice)[0] != 6;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionChainRejectsSourceSpelledInnerRotationStorageRejected) {
+  const auto Source = tmpFile("valarray-index-expression-chain-rejects-source-spelled-inner-rotation-storage.cpp");
+  writeFile(Source, R"r19containers(#define __o1_ __o1_
+#include <valarray>
+#undef __o1_
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  return (values + 1)[order].cshift(1)[std::slice{0, 1, 1}][0] != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexMaterializesDuplicateIndexedElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-reindex-materializes-duplicate-indexed-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8, 11};
+  const std::valarray<std::size_t> order{3, 1, 0, 2}, pick{2, 0, 2};
+  const std::valarray<int> result = (values + 1)[order][pick];
+  return result.size() != 3 || result[0] != 3 || result[1] != 12 || result[2] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-reindex-materializes-duplicate-indexed-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-reindex-materializes-duplicate-indexed-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexMasksARotatedFloatingSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-reindex-masks-a-rotated-floating-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{4, 9, 25, 36};
+  const std::valarray<std::size_t> order{3, 1, 0, 2};
+  const std::valarray<bool> mask{true, false, true, false};
+  return std::sqrt(values)[order].cshift(1)[mask].sum() != 8.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-reindex-masks-a-rotated-floating-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-reindex-masks-a-rotated-floating-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexRotatesANamedGsliceOfIndexedValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-reindex-rotates-a-named-gslice-of-indexed-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8, 11};
+  const std::valarray<std::size_t> order{3, 1, 0, 2}, extents{2}, strides{2};
+  const std::gslice select{1, extents, strides};
+  const std::valarray<int> result = (values + 1)[order][select].cshift(1);
+  return result.size() != 2 || result[0] != 9 || result[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-reindex-rotates-a-named-gslice-of-indexed-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-reindex-rotates-a-named-gslice-of-indexed-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexInvokesCallbacksOnlyForTheFinalSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-reindex-invokes-callbacks-only-for-the-final-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls, trace;
+int visit(int value) { ++calls; trace = trace * 10 + value; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1}, pick{1, 0, 1};
+  const int sum = (values + 1)[order].apply(visit)[pick].sum();
+  return sum != 15 || calls != 3 || trace != 393;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-reindex-invokes-callbacks-only-for-the-final-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-reindex-invokes-callbacks-only-for-the-final-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexEmptyMaskOnlyObservesTheFinalSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-reindex-empty-mask-only-observes-the-final-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const std::valarray<bool> mask{false, false, false};
+  return (values + 1)[order].apply(visit)[mask].size() != 0 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-reindex-empty-mask-only-observes-the-final-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-reindex-empty-mask-only-observes-the-final-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexCopiesAndReleasesBothTablesInMemberOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-expression-reindex-copies-and-releases-both-tables-in-member-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases;
+void* addresses[6];
+bool live[6];
+std::size_t capacities[6];
+int release_order[6];
+void* operator new(std::size_t bytes) {
+  void* result = std::malloc(bytes);
+  if (active) {
+    if (allocations < 6) {
+      addresses[allocations] = result;
+      live[allocations] = true;
+      capacities[allocations] = bytes / sizeof(std::size_t);
+    }
+    ++allocations;
+  }
+  return result;
+}
+void operator delete(void* memory) noexcept {
+  if (active) {
+    for (int slot = 0; slot < allocations && slot < 6; ++slot) {
+      if (live[slot] && addresses[slot] == memory) {
+        live[slot] = false;
+        release_order[releases++] = slot;
+        break;
+      }
+    }
+  }
+  std::free(memory);
+}
+int main() {
+  const std::valarray<int> values{2, 5, 8, 11};
+  const std::valarray<std::size_t> order{3, 1, 0}, pick{2, 0};
+  active = true;
+  const auto count = (values + 1)[order][pick].size();
+  active = false;
+  const std::size_t expected_sizes[6]{3, 3, 3, 2, 3, 2};
+  const int expected_release[6]{0, 3, 2, 5, 4, 1};
+  if (count != 2 || allocations != 6 || releases != 6) return 1;
+  for (int slot = 0; slot < 6; ++slot)
+    if (capacities[slot] != expected_sizes[slot] || release_order[slot] != expected_release[slot])
+      return 2;
+  return 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-expression-reindex-copies-and-releases-both-tables-in-member-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-expression-reindex-copies-and-releases-both-tables-in-member-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexRejectsASavedIndexedReceiverRejected) {
+  const auto Source = tmpFile("valarray-expression-reindex-rejects-a-saved-indexed-receiver.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1}, pick{1};
+  const auto saved = (values + 1)[order];
+  return saved[pick][0] != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayExpressionReindexRejectsSourceSpelledInnerIndexStorageRejected) {
+  const auto Source = tmpFile("valarray-expression-reindex-rejects-source-spelled-inner-index-storage.cpp");
+  writeFile(Source, R"r19containers(#define __1d_ __1d_
+#include <valarray>
+#undef __1d_
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1}, pick{1};
+  return (values + 1)[order][pick][0] != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryNegatesAReorderedSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-unary-negates-a-reordered-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const std::valarray<int> result = -((values + 1)[order]);
+  return result.size() != 3 || result[0] != -9 || result[1] != -3 || result[2] != -6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-unary-negates-a-reordered-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-unary-negates-a-reordered-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryComplementsAReindexedSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-unary-complements-a-reindexed-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1}, pick{1, 2};
+  return (~((values + 1)[order][pick]))[0] != ~3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-unary-complements-a-reindexed-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-unary-complements-a-reindexed-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryNegatesAFloatingMaskedRotationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-unary-negates-a-floating-masked-rotation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{4, 9, 25, 36};
+  const std::valarray<bool> mask{true, false, true, true};
+  return (-std::sqrt(values)[mask].cshift(-1))[0] != -6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-unary-negates-a-floating-masked-rotation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-unary-negates-a-floating-masked-rotation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryMaterializesBoolsThroughAGsliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-unary-materializes-bools-through-a-gslice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 2, 8};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  const std::gslice select{0, extents, strides};
+  const std::valarray<bool> result = !((values - 2)[select]);
+  return result.size() != 2 || !result[0] || !result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-unary-materializes-bools-through-a-gslice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-unary-materializes-bools-through-a-gslice" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryReadsSizeWithoutCallingTheOperandRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-unary-reads-size-without-calling-the-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int calls;
+int visit(int value) { ++calls; return value; }
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  return (+((values + 1)[order].apply(visit))).size() != 3 || calls != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-unary-reads-size-without-calling-the-operand.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-unary-reads-size-without-calling-the-operand" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryCopiesEachReindexedTableRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-unary-copies-each-reindexed-table.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases;
+void* operator new(std::size_t bytes) {
+  if (active) ++allocations;
+  return std::malloc(bytes);
+}
+void operator delete(void* memory) noexcept {
+  if (active) ++releases;
+  std::free(memory);
+}
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1}, pick{1, 2};
+  active = true;
+  const auto size = (-((values + 1)[order][pick])).size();
+  active = false;
+  return size != 2 || allocations != 10 || releases != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-unary-copies-each-reindexed-table.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-unary-copies-each-reindexed-table" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryRejectsASavedIndexedExpressionRejected) {
+  const auto Source = tmpFile("valarray-index-expression-unary-rejects-a-saved-indexed-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  const auto saved = (values + 1)[order];
+  return (-saved)[0] != -9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionUnaryRejectsSourceSpelledCaptureStorageRejected) {
+  const auto Source = tmpFile("valarray-index-expression-unary-rejects-source-spelled-capture-storage.cpp");
+  writeFile(Source, R"r19containers(#define __a0_ __a0_
+#include <valarray>
+#undef __a0_
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  return (-((values + 1)[order]))[0] != -9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryAddsTwoIndexedOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-binary-adds-two-indexed-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 5, 8}, b{1, 3, 7};
+  const std::valarray<std::size_t> left{2, 0}, right{0, 2};
+  const std::valarray<int> result = (a + 1)[left] + (b + 1)[right];
+  return result.size() != 2 || result[0] != 11 || result[1] != 11;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-binary-adds-two-indexed-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-binary-adds-two-indexed-operands" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinarySubtractsFromAScalarRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-binary-subtracts-from-a-scalar.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{2, 5, 8};
+  const std::valarray<std::size_t> order{2, 0};
+  const std::valarray<int> result = 10 - (values + 1)[order];
+  return result.size() != 2 || result[0] != 1 || result[1] != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-binary-subtracts-from-a-scalar.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-binary-subtracts-from-a-scalar" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryComparesAnOwnerWithAnIndexedOperandRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-binary-compares-an-owner-with-an-indexed-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> left{3, 6}, values{2, 5, 8};
+  const std::valarray<std::size_t> order{0, 2};
+  const std::valarray<bool> result = left == (values + 1)[order];
+  return result.size() != 2 || !result[0] || result[1];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-binary-compares-an-owner-with-an-indexed-operand.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-binary-compares-an-owner-with-an-indexed-operand" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryAppliesPowToBothSelectedOperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-binary-applies-pow-to-both-selected-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> base{1, 3, 7}, exp{1, 2, 4};
+  const std::valarray<std::size_t> left{0, 1}, right{1, 0};
+  const std::valarray<double> result = std::pow((base + 1.0)[left], (exp + 1.0)[right]);
+  return result.size() != 2 || result[0] != 8.0 || result[1] != 16.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-binary-applies-pow-to-both-selected-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-binary-applies-pow-to-both-selected-operands" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryKeepsBothOperandsThroughAShiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-binary-keeps-both-operands-through-a-shift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 5, 8}, b{1, 3, 7};
+  const std::valarray<std::size_t> left{2, 0}, right{0, 1};
+  return ((a + 1)[left] - (b + 1)[right]).cshift(1)[0] != -1;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-binary-keeps-both-operands-through-a-shift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-binary-keeps-both-operands-through-a-shift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryCopiesTableMembersInFieldOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-binary-copies-table-members-in-field-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases;
+std::size_t capacities[14];
+void* operator new(std::size_t bytes) {
+  if (active) {
+    if (allocations < 14) capacities[allocations] = bytes / sizeof(std::size_t);
+    ++allocations;
+  }
+  return std::malloc(bytes);
+}
+void operator delete(void* memory) noexcept {
+  if (active) ++releases;
+  std::free(memory);
+}
+int main() {
+  const std::valarray<int> a{2, 5, 8}, b{1, 3, 7};
+  const std::valarray<std::size_t> left{2, 0, 1}, pick{1, 0}, right{0, 1};
+  active = true;
+  const auto count = ((a + 1)[left][pick] + (b + 1)[right]).size();
+  active = false;
+  return count != 2 || allocations != 14 || releases != 14 ||
+         capacities[8] != 3 || capacities[9] != 2 || capacities[10] != 2 ||
+         capacities[11] != 3 || capacities[12] != 2 || capacities[13] != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-binary-copies-table-members-in-field-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-binary-copies-table-members-in-field-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryRejectsASavedIndexedOperandRejected) {
+  const auto Source = tmpFile("valarray-index-expression-binary-rejects-a-saved-indexed-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> a{2, 5, 8}, b{1, 3, 7};
+  const std::valarray<std::size_t> order{2, 0};
+  const auto saved = (a + 1)[order];
+  return (saved + (b + 1)[order])[0] != 17;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionBinaryRejectsSourceSpelledBinaryCaptureRejected) {
+  const auto Source = tmpFile("valarray-index-expression-binary-rejects-source-spelled-binary-capture.cpp");
+  writeFile(Source, R"r19containers(#define __a1_ __a1_
+#include <valarray>
+#undef __a1_
+int main() {
+  const std::valarray<int> a{2, 5, 8}, b{1, 3, 7};
+  const std::valarray<std::size_t> order{2, 0};
+  return ((a + 1)[order] + (b + 1)[order])[0] != 17;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftReadsTheSizeOfDoubleElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-reads-the-size-of-double-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{2, 5, 8};
+  return (values + 1.0).shift(-1).size() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-floating-expression-shift-reads-the-size-of-double-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-floating-expression-shift-reads-the-size-of-double-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftPreservesAMaskSelectionSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-preserves-a-mask-selection-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{1, 4, 9};
+  const std::valarray<bool> mask{true, false, true};
+  return std::sqrt(values)[mask].shift(2).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-floating-expression-shift-preserves-a-mask-selection-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-floating-expression-shift-preserves-a-mask-selection-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftEvaluatesTheOffsetWithoutCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-evaluates-the-offset-without-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int offsets, callbacks;
+int offset() { ++offsets; return -1; }
+double visit(const double& value) { ++callbacks; return value; }
+int main() {
+  const std::valarray<double> values{2, 5, 8};
+  const auto count = (values + 1.0).apply(visit).shift(offset()).size();
+  return count != 3 || offsets != 1 || callbacks != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-floating-expression-shift-evaluates-the-offset-without-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-floating-expression-shift-evaluates-the-offset-without-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftKeepsARotatedGeneralizedSliceSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-keeps-a-rotated-generalized-slice-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> values{0, 1, 2, 3, 4};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  const std::gslice select{1, extents, strides};
+  return (values + 1.0f)[select].shift(-5).cshift(1).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-floating-expression-shift-keeps-a-rotated-generalized-slice-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-floating-expression-shift-keeps-a-rotated-generalized-slice-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftObservesAnEmptyMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-observes-an-empty-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{1, 4};
+  const std::valarray<bool> mask{false, false};
+  return std::sqrt(values)[mask].shift(-10).size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-floating-expression-shift-observes-an-empty-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-floating-expression-shift-observes-an-empty-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftObservesABinaryMathResultSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-observes-a-binary-math-result-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{1, 3, 7}, exponent{1, 2, 4};
+  const std::valarray<std::size_t> left{0, 1}, right{1, 0};
+  return std::pow((values + 1.0)[left], (exponent + 1.0)[right]).shift(1).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-floating-expression-shift-observes-a-binary-math-result-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-floating-expression-shift-observes-a-binary-math-result-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftRejectsASavedReceiverRejected) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-rejects-a-saved-receiver.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{2, 5, 8};
+  const auto saved = values + 1.0;
+  return saved.shift(-1).size() != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayFloatingExpressionShiftRejectsSourceSpelledSignStorageRejected) {
+  const auto Source = tmpFile("valarray-floating-expression-shift-rejects-source-spelled-sign-storage.cpp");
+  writeFile(Source, R"r19containers(#define _Np _Np
+#include <valarray>
+#undef _Np
+int main() {
+  const std::valarray<double> values{2, 5, 8};
+  return (values + 1.0).shift(-1).size() != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathMaterializesSquareRootsInIndexOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-math-materializes-square-roots-in-index-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{3, 8, 15};
+  const std::valarray<std::size_t> indices{2, 0};
+  const std::valarray<double> result = std::sqrt((values + 1.0)[indices]);
+  return result.size() != 2 || result[0] != 4.0 || result[1] != 2.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-math-materializes-square-roots-in-index-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-math-materializes-square-roots-in-index-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathReducesTheMaskedIntegerMagnitudesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-math-reduces-the-masked-integer-magnitudes.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{-5, 8, -3};
+  const std::valarray<bool> mask{true, false, true};
+  return std::abs((values + 1)[mask]).sum() != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-math-reduces-the-masked-integer-magnitudes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-math-reduces-the-masked-integer-magnitudes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathNestsTwoSquareRootsOverAGsliceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-math-nests-two-square-roots-over-a-gslice.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{15, 80, 255};
+  const std::valarray<std::size_t> extents{2}, strides{2};
+  const std::gslice selector{0, extents, strides};
+  const auto count = std::sqrt(std::sqrt((values + 1.0)[selector])).size();
+  return count != 2 || std::sqrt(std::sqrt((values + 1.0)[selector]))[1] != 4.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-math-nests-two-square-roots-over-a-gslice.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-math-nests-two-square-roots-over-a-gslice" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathObservesSizeWithoutInvokingApplyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-math-observes-size-without-invoking-apply.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int callbacks;
+int visit(int value) { ++callbacks; return value; }
+int main() {
+  const std::valarray<int> values{-5, 8, -3};
+  const std::valarray<std::size_t> indices{2, 0};
+  return std::abs((values + 1)[indices].apply(visit)).size() != 2 || callbacks != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-math-observes-size-without-invoking-apply.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-math-observes-size-without-invoking-apply" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathCarriesTheSelectionIntoACircularShiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-math-carries-the-selection-into-a-circular-shift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{3, 8, 15};
+  const std::valarray<std::size_t> order{2, 0, 1};
+  return std::sqrt((values + 1.0)[order]).cshift(-1)[0] != 3.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-math-carries-the-selection-into-a-circular-shift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-math-carries-the-selection-into-a-circular-shift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathCopiesAndReleasesTheSelectedTableRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-index-expression-math-copies-and-releases-the-selected-table.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+#include <cstdlib>
+#include <new>
+bool active;
+int allocations, releases;
+void* operator new(std::size_t size) {
+  if (active) ++allocations;
+  return std::malloc(size);
+}
+void operator delete(void* address) noexcept {
+  if (active) ++releases;
+  std::free(address);
+}
+int main() {
+  const std::valarray<int> values{-5, 8, -3};
+  const std::valarray<std::size_t> indices{2, 0};
+  active = true;
+  const auto size = std::abs((values + 1)[indices]).size();
+  active = false;
+  return size != 2 || allocations != 4 || releases != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-index-expression-math-copies-and-releases-the-selected-table.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-index-expression-math-copies-and-releases-the-selected-table" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathRejectsASavedIndexedExpressionRejected) {
+  const auto Source = tmpFile("valarray-index-expression-math-rejects-a-saved-indexed-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{3, 8, 15};
+  const std::valarray<std::size_t> indices{2, 0};
+  const auto saved = (values + 1.0)[indices];
+  return std::sqrt(saved)[0] != 4.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIndexExpressionMathRejectsSourceSpelledCaptureStorageRejected) {
+  const auto Source = tmpFile("valarray-index-expression-math-rejects-source-spelled-capture-storage.cpp");
+  writeFile(Source, R"r19containers(#define __a0_ __a0_
+#include <valarray>
+#undef __a0_
+int main() {
+  const std::valarray<double> values{3, 8, 15};
+  const std::valarray<std::size_t> indices{2, 0};
+  return std::sqrt((values + 1.0)[indices])[0] != 4.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskSelectsInSourceOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-selects-in-source-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5, 2};
+  const std::valarray<int> selected = (values + 1)[values > 2];
+  return selected.size() != 2 || selected[0] != 4 || selected[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-selects-in-source-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-selects-in-source-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskRetainsAConstLocalOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-retains-a-const-local-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5}, limits{0, 4, 4};
+  const std::valarray<bool> mask = values < limits;
+  return (values + 1)[mask].sum() != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-retains-a-const-local-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-retains-a-const-local-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskBindsToAConstValarrayReceiverRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-binds-to-a-const-valarray-receiver.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return values[values >= 3].sum() != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-binds-to-a-const-valarray-receiver.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-binds-to-a-const-valarray-receiver" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskObservesSizeBeforeElementCallsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-observes-size-before-element-calls.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int callbacks;
+int visit(int value) { ++callbacks; return value; }
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const auto size = (values + 1).apply(visit).operator[](2 < values).size();
+  return size != 2 || callbacks != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-observes-size-before-element-calls.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-observes-size-before-element-calls" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskKeepsAnEmptyTableEmptyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-keeps-an-empty-table-empty.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> empty;
+  return (empty + 1)[empty == 2].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-keeps-an-empty-table-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-keeps-an-empty-table-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskProvesAFillConstructorCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-proves-a-fill-constructor-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values(5, 4);
+  return std::abs((values - 7)[values > 2]).sum() != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-proves-a-fill-constructor-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-proves-a-fill-constructor-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskRejectsAMutableSourceOwnerRejected) {
+  const auto Source = tmpFile("valarray-computed-mask-rejects-a-mutable-source-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  std::valarray<int> test{3, 1};
+  test.resize(3, 3);
+  return (values + 1)[test > 2].sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskSelectsZeroValuesInOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-mask-selects-zero-values-in-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{0, 1, 0, 4};
+  const std::valarray<int> offsets{7, 8, 9, 10};
+  const std::valarray<int> selected = (values + offsets)[!values];
+  return selected.size() != 2 || selected[0] != 7 || selected[1] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-mask-selects-zero-values-in-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-mask-selects-zero-values-in-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskRetainsAConstLocalOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-mask-retains-a-const-local-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{0, 1, 0, 4};
+  const std::valarray<bool> mask = !values;
+  return (values + 3)[mask].sum() != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-mask-retains-a-const-local-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-mask-retains-a-const-local-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskSelectsFromAConstOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-mask-selects-from-a-const-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> test{false, true, false};
+  const std::valarray<int> values{3, 5, 7};
+  return values[!test].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-mask-selects-from-a-const-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-mask-selects-from-a-const-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskKeepsEmptySelectionEmptyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-mask-keeps-empty-selection-empty.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> empty;
+  return (empty + 3)[!empty].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-mask-keeps-empty-selection-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-mask-keeps-empty-selection-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskBindsTheFillExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-mask-binds-the-fill-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<long> test(0L, 3);
+  const std::valarray<int> values{1, 2, 3};
+  return (values + 1)[!test].sum() != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-mask-binds-the-fill-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-mask-binds-the-fill-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskBindsThePointerCountExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-unary-mask-binds-the-pointer-count-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const int initial[]{1, 0, 0};
+  const std::valarray<int> test(initial, 3);
+  const std::valarray<int> values{1, 2, 3};
+  return (values + 1)[!test].sum() != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-unary-mask-binds-the-pointer-count-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-unary-mask-binds-the-pointer-count-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskRejectsAMutableOwnerRejected) {
+  const auto Source = tmpFile("valarray-unary-mask-rejects-a-mutable-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{0, 2, 4};
+  std::valarray<int> test{1};
+  test.resize(3, 0);
+  return (values + 1)[!test].sum() != 9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayUnaryMaskRejectsARuntimeCountRejected) {
+  const auto Source = tmpFile("valarray-unary-mask-rejects-a-runtime-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main(int argc, char **) {
+  const std::valarray<int> test(0, static_cast<unsigned>(argc));
+  const std::valarray<int> values{0, 2, 4};
+  return !(values + 1)[!test].size();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskKeepsTheSelectionOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-copied-mask-keeps-the-selection-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5, 2};
+  const std::valarray<bool> mask{false, true, true, false};
+  const std::valarray<bool> copied(mask);
+  const std::valarray<int> result = (values + 1)[copied];
+  return result.size() != 2 || result[0] != 4 || result[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-copied-mask-keeps-the-selection-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-copied-mask-keeps-the-selection-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskKeepsABinaryPredicateBoundRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-copied-mask-keeps-a-binary-predicate-bound.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 2, 5};
+  const std::valarray<bool> original = values > 2;
+  const std::valarray<bool> copied(original);
+  return (values + 1)[copied].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-copied-mask-keeps-a-binary-predicate-bound.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-copied-mask-keeps-a-binary-predicate-bound" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskFollowsTwoCopiesOfAUnaryMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-copied-mask-follows-two-copies-of-a-unary-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> test{0, 1, 0};
+  const std::valarray<int> values{3, 5, 7};
+  const std::valarray<bool> first = !test;
+  const std::valarray<bool> second(first);
+  const std::valarray<bool> third(second);
+  return values[third].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-copied-mask-follows-two-copies-of-a-unary-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-copied-mask-follows-two-copies-of-a-unary-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskKeepsEmptyOwnersEmptyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-copied-mask-keeps-empty-owners-empty.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values;
+  const std::valarray<bool> empty;
+  const std::valarray<bool> copied(empty);
+  return (values + 1)[copied].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-copied-mask-keeps-empty-owners-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-copied-mask-keeps-empty-owners-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskSupportsCopyInitializationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-copied-mask-supports-copy-initialization.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{3, 5, 7};
+  const std::valarray<bool> mask{true, false, true};
+  const std::valarray<bool> copied = mask;
+  return (values + 1)[copied].size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-copied-mask-supports-copy-initialization.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-copied-mask-supports-copy-initialization" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskKeepsAPointerCountBoundRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-copied-mask-keeps-a-pointer-count-bound.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const bool initial[]{false, true, true};
+  const std::valarray<bool> mask(initial, 3);
+  const std::valarray<bool> copied(mask);
+  const std::valarray<int> values{3, 5, 7};
+  return values[copied].sum() != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-copied-mask-keeps-a-pointer-count-bound.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-copied-mask-keeps-a-pointer-count-bound" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskRejectsAResizableSourceRejected) {
+  const auto Source = tmpFile("valarray-copied-mask-rejects-a-resizable-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{3, 5, 7};
+  std::valarray<bool> source{false};
+  source.resize(3, true);
+  const std::valarray<bool> copied(source);
+  return (values + 1)[copied].sum() != 18;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayCopiedMaskRejectsAnUnboundedReferenceSourceRejected) {
+  const auto Source = tmpFile("valarray-copied-mask-rejects-an-unbounded-reference-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int use(const std::valarray<bool>& source) {
+  const std::valarray<int> values{3, 5, 7};
+  const std::valarray<bool> copied(source);
+  return (values + 1)[copied].sum() != 12;
+}
+int main() {
+  const std::valarray<bool> source{true, false, true};
+  return use(source);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskAcceptsAWrittenOwnerTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-accepts-a-written-owner-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{3, 5, 7};
+  const std::valarray<bool> source{true, false, true};
+  return (values + 1)[std::valarray<bool>(source)].sum() != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-copied-mask-accepts-a-written-owner-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-copied-mask-accepts-a-written-owner-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskAcceptsAnOwnerAliasRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-accepts-an-owner-alias.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{3, 5, 7};
+  const Mask source{true, false, true};
+  return (values + 1)[Mask(source)].sum() != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-copied-mask-accepts-an-owner-alias.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-copied-mask-accepts-an-owner-alias" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskKeepsAComputedSourceRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-keeps-a-computed-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> input{0, 1, 0};
+  const Mask source = !input;
+  return (input + 3)[Mask(source)].sum() != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-copied-mask-keeps-a-computed-source.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-copied-mask-keeps-a-computed-source" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskKeepsAnEmptyExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-keeps-an-empty-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> empty;
+  const Mask source;
+  return (empty + 1)[Mask(source)].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-copied-mask-keeps-an-empty-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-copied-mask-keeps-an-empty-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskKeepsTheResultOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-keeps-the-result-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 5, 3, 9};
+  const std::valarray<bool> source{true, false, false, true};
+  const std::valarray<int> selected = (values + 1)[std::valarray<bool>(source)];
+  return selected.size() != 2 || selected[0] != 2 || selected[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-copied-mask-keeps-the-result-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-copied-mask-keeps-the-result-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskKeepsAPointerCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-keeps-a-pointer-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const bool initial[]{false, true, true};
+  const Mask source(initial, 3);
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask(source)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-copied-mask-keeps-a-pointer-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-copied-mask-keeps-a-pointer-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskRejectsAMutableSourceRejected) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-rejects-a-mutable-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  Mask source{false};
+  source.resize(3, true);
+  return (values + 1)[Mask(source)].sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryCopiedMaskRejectsAReferenceWithoutAnExtentRejected) {
+  const auto Source = tmpFile("valarray-temporary-copied-mask-rejects-a-reference-without-an-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int test(const Mask& source) {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask(source)].sum() != 10;
+}
+int main() {
+  const Mask source{false, true, true};
+  return test(source);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastKeepsAnElidedCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-keeps-an-elided-copy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const Mask source{false, true, true};
+  return (values + 1)[Mask(Mask(source))].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-mask-cast-keeps-an-elided-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-mask-cast-keeps-an-elided-copy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastKeepsABinaryPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-keeps-a-binary-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask(values > 2)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-mask-cast-keeps-a-binary-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-mask-cast-keeps-a-binary-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastKeepsALogicalNotPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-keeps-a-logical-not-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> condition{1, 0, 0};
+  return (values + 1)[Mask(!condition)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-mask-cast-keeps-a-logical-not-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-mask-cast-keeps-a-logical-not-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastKeepsAnEmptyElidedCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-keeps-an-empty-elided-copy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> empty;
+  const Mask source;
+  return (empty + 1)[Mask(Mask(Mask(source)))].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-mask-cast-keeps-an-empty-elided-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-mask-cast-keeps-an-empty-elided-copy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastKeepsAWrittenTypesOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-keeps-a-written-types-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 5, 3, 9};
+  const std::valarray<bool> source{true, false, false, true};
+  const std::valarray<int> selected = (values + 1)[std::valarray<bool>(std::valarray<bool>(source))];
+  return selected.size() != 2 || selected[0] != 2 || selected[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-mask-cast-keeps-a-written-types-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-mask-cast-keeps-a-written-types-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastKeepsNestedPredicateSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-keeps-nested-predicate-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 5, 3, 9};
+  const std::valarray<int> result = (values + 1)[Mask(Mask(values > 4))];
+  return result.size() != 2 || result[0] != 6 || result[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-mask-cast-keeps-nested-predicate-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-mask-cast-keeps-nested-predicate-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastRejectsAnUnboundedResizableSourceRejected) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-rejects-an-unbounded-resizable-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  Mask source{false};
+  source.resize(3, true);
+  return (values + 1)[Mask(Mask(source))].sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskCastRejectsAnUnprovenReferenceRejected) {
+  const auto Source = tmpFile("valarray-temporary-mask-cast-rejects-an-unproven-reference.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int test(const Mask& source) {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask(Mask(source))].sum() != 10;
+}
+int main() {
+  const Mask source{false, true, true};
+  return test(source);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskKeepsAnElidedCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-braced-mask-keeps-an-elided-copy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const Mask source{false, true, true};
+  return (values + 1)[Mask{Mask(source)}].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-braced-mask-keeps-an-elided-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-braced-mask-keeps-an-elided-copy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskKeepsABinaryPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-braced-mask-keeps-a-binary-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask{values > 2}].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-braced-mask-keeps-a-binary-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-braced-mask-keeps-a-binary-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskKeepsALogicalNotPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-braced-mask-keeps-a-logical-not-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> condition{1, 0, 0};
+  return (values + 1)[Mask{!condition}].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-braced-mask-keeps-a-logical-not-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-braced-mask-keeps-a-logical-not-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskKeepsAnEmptyTemporaryRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-braced-mask-keeps-an-empty-temporary.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> empty;
+  const Mask source;
+  return (empty + 1)[Mask{Mask{Mask(source)}}].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-braced-mask-keeps-an-empty-temporary.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-braced-mask-keeps-an-empty-temporary" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskKeepsOrderWithAWrittenTypeRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-braced-mask-keeps-order-with-a-written-type.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 5, 3, 9};
+  const std::valarray<bool> source{true, false, false, true};
+  const std::valarray<int> selected =
+      (values + 1)[std::valarray<bool>{std::valarray<bool>(source)}];
+  return selected.size() != 2 || selected[0] != 2 || selected[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-braced-mask-keeps-order-with-a-written-type.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-braced-mask-keeps-order-with-a-written-type" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskKeepsAScalarInitializerListRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-braced-mask-keeps-a-scalar-initializer-list.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask{false, true, true}].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-braced-mask-keeps-a-scalar-initializer-list.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-braced-mask-keeps-a-scalar-initializer-list" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskRejectsAResizedCopySourceRejected) {
+  const auto Source = tmpFile("valarray-braced-mask-rejects-a-resized-copy-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  Mask source{false};
+  source.resize(3, true);
+  return (values + 1)[Mask{Mask(source)}].sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBracedMaskRejectsAReferenceWithoutAnExtentRejected) {
+  const auto Source = tmpFile("valarray-braced-mask-rejects-a-reference-without-an-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int test(const Mask& source) {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[Mask{Mask(source)}].sum() != 10;
+}
+int main() {
+  const Mask source{false, true, true};
+  return test(source);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskKeepsCopySelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-static-cast-mask-keeps-copy-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const Mask original{false, true, true};
+  return (values + 1)[static_cast<Mask>(original)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-static-cast-mask-keeps-copy-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-static-cast-mask-keeps-copy-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskKeepsABinaryPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-static-cast-mask-keeps-a-binary-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[static_cast<Mask>(values > 2)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-static-cast-mask-keeps-a-binary-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-static-cast-mask-keeps-a-binary-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskKeepsALogicalNotPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-static-cast-mask-keeps-a-logical-not-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> condition{1, 0, 0};
+  return (values + 1)[static_cast<Mask>(!condition)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-static-cast-mask-keeps-a-logical-not-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-static-cast-mask-keeps-a-logical-not-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskKeepsAnEmptyOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-static-cast-mask-keeps-an-empty-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values;
+  const Mask source;
+  return (values + 1)[static_cast<Mask>(static_cast<Mask>(source))].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-static-cast-mask-keeps-an-empty-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-static-cast-mask-keeps-an-empty-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskKeepsAWrittenTypesOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-static-cast-mask-keeps-a-written-types-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 5, 3, 9};
+  const std::valarray<bool> source{true, false, false, true};
+  const std::valarray<int> selected = (values + 1)[static_cast<std::valarray<bool>>(source)];
+  return selected.size() != 2 || selected[0] != 2 || selected[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-static-cast-mask-keeps-a-written-types-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-static-cast-mask-keeps-a-written-types-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskComposesWithABracedOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-static-cast-mask-composes-with-a-braced-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 5, 3, 9};
+  const std::valarray<int> selected = (values + 1)[Mask{static_cast<Mask>(values > 4)}];
+  return selected.size() != 2 || selected[0] != 6 || selected[1] != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-static-cast-mask-composes-with-a-braced-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-static-cast-mask-composes-with-a-braced-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskRejectsAResizedSourceRejected) {
+  const auto Source = tmpFile("valarray-static-cast-mask-rejects-a-resized-source.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  Mask source{false};
+  source.resize(3, true);
+  return (values + 1)[static_cast<Mask>(source)].sum() != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayStaticCastMaskRejectsAnUnprovenReferenceRejected) {
+  const auto Source = tmpFile("valarray-static-cast-mask-rejects-an-unproven-reference.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int test(const Mask& source) {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[static_cast<Mask>(source)].sum() != 10;
+}
+int main() {
+  const Mask source{false, true, true};
+  return test(source);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicatePreservesTheLeftOperandExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-preserves-the-left-operand-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[(values + 1) > 3].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-mask-predicate-preserves-the-left-operand-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-mask-predicate-preserves-the-left-operand-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicatePreservesTheScalarLeftOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-preserves-the-scalar-left-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> selected = (values + 1)[3 < (values + 1)];
+  return selected.size() != 2 || selected[0] != 4 || selected[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-mask-predicate-preserves-the-scalar-left-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-mask-predicate-preserves-the-scalar-left-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicateKeepsBothOwnersRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-keeps-both-owners.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> limits{0, 4, 7};
+  return (values + 1)[(values + 1) < (limits + 1)].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-mask-predicate-keeps-both-owners.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-mask-predicate-keeps-both-owners" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicateKeepsANamedCalculatedOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-keeps-a-named-calculated-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<bool> mask = ((values + 1) * 2) > 6;
+  return (values + 1)[mask].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-mask-predicate-keeps-a-named-calculated-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-mask-predicate-keeps-a-named-calculated-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicateKeepsAnEmptyExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-keeps-an-empty-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values;
+  return (values + 1)[(values + 1) > 3].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-mask-predicate-keeps-an-empty-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-mask-predicate-keeps-an-empty-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicateRetainsTheBracedConversionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-retains-the-braced-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+using Mask = std::valarray<bool>;
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> selected = (values + 1)[Mask{(values + 1) > 3}];
+  return selected.size() != 2 || selected[0] != 4 || selected[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-mask-predicate-retains-the-braced-conversion.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-mask-predicate-retains-the-braced-conversion" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicateRejectsAnUnprovenOwnerRejected) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-rejects-an-unproven-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int filter(const std::valarray<int>& values) {
+  return (values + 1)[(values + 1) > 3].sum() != 10;
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return filter(values);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedMaskPredicateRejectsAReindexedExtentRejected) {
+  const auto Source = tmpFile("valarray-nested-mask-predicate-rejects-a-reindexed-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> limits{1, 3};
+  const std::valarray<std::size_t> indices{0, 1, 1};
+  return (values + 1)[(limits + 1)[indices] > 3].sum() != 10;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskUsesTheArithmeticOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-uses-the-arithmetic-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!(values - 3)].sum() != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-logical-mask-uses-the-arithmetic-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-logical-mask-uses-the-arithmetic-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskKeepsTheBracedPredicateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-keeps-the-braced-predicate.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  using Mask = std::valarray<bool>;
+  const std::valarray<int> selected = (values + 1)[Mask{!(values > 3)}];
+  return selected.size() != 2 || selected[0] != 2 || selected[1] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-logical-mask-keeps-the-braced-predicate.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-logical-mask-keeps-the-braced-predicate" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskKeepsScalarLeftOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-keeps-scalar-left-order.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!(3 - values)].sum() != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-logical-mask-keeps-scalar-left-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-logical-mask-keeps-scalar-left-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskKeepsEmptyUnaryExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-keeps-empty-unary-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values;
+  return (values + 1)[!(+(values + 1))].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-logical-mask-keeps-empty-unary-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-logical-mask-keeps-empty-unary-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskKeepsDoubleNegationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-keeps-double-negation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!!(values - 3)].sum() != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-logical-mask-keeps-double-negation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-logical-mask-keeps-double-negation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskWorksAsAPredicateOperandRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-works-as-a-predicate-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<bool> mask = (!(values - 3)) == true;
+  return (values + 1)[mask].sum() != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-composed-logical-mask-works-as-a-predicate-operand.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-composed-logical-mask-works-as-a-predicate-operand" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskRejectsAnUnprovenReferenceRejected) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-rejects-an-unproven-reference.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int filter(const std::valarray<int>& values) {
+  return (values + 1)[!(values - 3)].sum();
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return filter(values);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComposedLogicalMaskRejectsAReindexedOperandRejected) {
+  const auto Source = tmpFile("valarray-composed-logical-mask-rejects-a-reindexed-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> small{1, 3};
+  const std::valarray<std::size_t> indices{0, 1, 1};
+  return (values + 1)[!((small + 1)[indices])].sum() != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskKeepsZeroFillRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-keeps-zero-fill.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!((values - 3).shift(1))].sum() != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-shifted-logical-mask-keeps-zero-fill.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-shifted-logical-mask-keeps-zero-fill" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskKeepsCircularDirectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-keeps-circular-direction.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!((values - 3).cshift(-1))].sum() != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-shifted-logical-mask-keeps-circular-direction.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-shifted-logical-mask-keeps-circular-direction" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskKeepsBracedCircularConversionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-keeps-braced-circular-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  using Mask = std::valarray<bool>;
+  const std::valarray<int> selected = (values + 1)[Mask{!((values > 3).cshift(1))}];
+  return selected.size() != 2 || selected[0] != 2 || selected[1] != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-shifted-logical-mask-keeps-braced-circular-conversion.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-shifted-logical-mask-keeps-braced-circular-conversion" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskKeepsApplyExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-keeps-apply-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int subtract_two(int value) {
+  return value - 2;
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!((values + 1).apply(subtract_two))].sum() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-shifted-logical-mask-keeps-apply-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-shifted-logical-mask-keeps-apply-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskKeepsEmptyExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-keeps-empty-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values;
+  return (values + 1)[!((values + 1).shift(-2).shift(1))].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-shifted-logical-mask-keeps-empty-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-shifted-logical-mask-keeps-empty-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskPreservesNestedOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-preserves-nested-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int subtract_three(int value) {
+  return value - 3;
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<bool> mask = !((values + 0).apply(subtract_three).cshift(-1));
+  return (values + 1)[mask].sum() != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-shifted-logical-mask-preserves-nested-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-shifted-logical-mask-preserves-nested-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskRejectsUnprovenShiftOwnerRejected) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-rejects-unproven-shift-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int filter(const std::valarray<int>& input) {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[!((input - 3).shift(1))].sum();
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return filter(values);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayShiftedLogicalMaskRejectsReindexUnderShiftRejected) {
+  const auto Source = tmpFile("valarray-shifted-logical-mask-rejects-reindex-under-shift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  const std::valarray<int> small{1, 3};
+  const std::valarray<std::size_t> indices{0, 1, 1};
+  return (values + 1)[!((small + 1)[indices].shift(1))].sum() != 6;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskProvesANestedLocalCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-computed-mask-proves-a-nested-local-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[(values + 2) > 4].sum() != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-computed-mask-proves-a-nested-local-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-computed-mask-proves-a-nested-local-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayComputedMaskRejectsANestedParameterCountRejected) {
+  const auto Source = tmpFile("valarray-computed-mask-rejects-a-nested-parameter-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int filter(const std::valarray<int>& input) {
+  const std::valarray<int> values{1, 3, 5};
+  return (values + 1)[(input + 2) > 4].sum() != 10;
+}
+int main() {
+  const std::valarray<int> values{1, 3, 5};
+  return filter(values);
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskUsesAbsoluteValuesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mask-uses-absolute-values.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{-2, 1, -3};
+  return (values + 4)[std::abs(values) > 1].sum() != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mask-uses-absolute-values.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mask-uses-absolute-values" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskKeepsUnaryExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mask-keeps-unary-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{0.0, 4.0, 9.0};
+  return (values + 1.0)[!std::sqrt(values)].sum() != 1.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mask-keeps-unary-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mask-keeps-unary-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskKeepsScalarPowerExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mask-keeps-scalar-power-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{-2.0, 1.0, 2.0};
+  return (values + 3.0)[std::pow(values, 2.0) == 4.0].sum() != 6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mask-keeps-scalar-power-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mask-keeps-scalar-power-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskChecksBothAtan2OperandsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mask-checks-both-atan2-operands.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{-1.0, 0.0, 1.0};
+  const std::valarray<double> base{1.0, 1.0, 1.0};
+  return (values + 5.0)[std::atan2(values, base) > 0.0].sum() != 6.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mask-checks-both-atan2-operands.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mask-checks-both-atan2-operands" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskKeepsNestedMathExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mask-keeps-nested-math-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{-1.0, 0.0, -9.0};
+  return (values + 10.0)[std::sqrt(std::abs(values)) < 2.0].sum() != 19.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mask-keeps-nested-math-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mask-keeps-nested-math-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskKeepsEmptyExtentRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-math-mask-keeps-empty-extent.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values;
+  return (values + 1.0)[std::pow(values, 2.0) > 1.0].size() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-math-mask-keeps-empty-extent.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-math-mask-keeps-empty-extent" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskRejectsUnprovedAtan2OperandRejected) {
+  const auto Source = tmpFile("valarray-math-mask-rejects-unproved-atan2-operand.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+double filter(const std::valarray<double>& base) {
+  const std::valarray<double> values{-1.0, 0.0, 1.0};
+  return (values + 5.0)[std::atan2(values, base) > 0.0].sum();
+}
+int main() {
+  const std::valarray<double> base{1.0, 1.0, 1.0};
+  return filter(base) != 6.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMathMaskRejectsReindexThroughPowerRejected) {
+  const auto Source = tmpFile("valarray-math-mask-rejects-reindex-through-power.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{1.0, 2.0, 3.0};
+  const std::valarray<double> small{2.0, 1.0};
+  const std::valarray<std::size_t> indices{0, 1, 0};
+  return (values + 1.0)[std::pow((small + 0.0)[indices], 2.0) > 2.0].sum() != 6.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

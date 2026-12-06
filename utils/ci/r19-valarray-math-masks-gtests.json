@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-math-mask-uses-absolute-values",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskUsesAbsoluteValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bb3909fc80be7db4849456f1b5f3c966ece6d4b761fc07abc8ab26c8d541f2f8",
+      "original_case_source_sha256": "bb3909fc80be7db4849456f1b5f3c966ece6d4b761fc07abc8ab26c8d541f2f8",
+      "gtest_body_sha256": "c1ca90cb01fdb91f02d22de40d9b2fc657166654e997bbcf166fd3ad844180d4"
+    },
+    {
+      "name": "valarray-math-mask-keeps-unary-extent",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskKeepsUnaryExtentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "909cfd36319fbdfa07b116187e22063f88cc9b6800a5ed6993cf16b144f81501",
+      "original_case_source_sha256": "909cfd36319fbdfa07b116187e22063f88cc9b6800a5ed6993cf16b144f81501",
+      "gtest_body_sha256": "74145977f2145fdc8164007ffa31d9eab0f5c04e115bfcdf7a01ce15d941bd0c"
+    },
+    {
+      "name": "valarray-math-mask-keeps-scalar-power-extent",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskKeepsScalarPowerExtentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "426c2d576ac33537497c07c2e4e52d9165fc22e36cd21d815aedd3c6094de522",
+      "original_case_source_sha256": "426c2d576ac33537497c07c2e4e52d9165fc22e36cd21d815aedd3c6094de522",
+      "gtest_body_sha256": "c955821d8cf22e0dfe05947ada58e21022a87efd9d9121e4e5b59e49102aee69"
+    },
+    {
+      "name": "valarray-math-mask-checks-both-atan2-operands",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskChecksBothAtan2OperandsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7f6604cc812ca02c30002adbd19c0da5d6a9b3722f7094b3163e2b413cfb8d52",
+      "original_case_source_sha256": "7f6604cc812ca02c30002adbd19c0da5d6a9b3722f7094b3163e2b413cfb8d52",
+      "gtest_body_sha256": "06d067e3f0d2bc1ab44d3cc1a0b43e4e1e18114b128b90201365397c5b3bb091"
+    },
+    {
+      "name": "valarray-math-mask-keeps-nested-math-extent",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskKeepsNestedMathExtentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c7da196434190ea1e86a7d2a438e8043cb65a29a2852e8df050e0b9f4c6e257d",
+      "original_case_source_sha256": "c7da196434190ea1e86a7d2a438e8043cb65a29a2852e8df050e0b9f4c6e257d",
+      "gtest_body_sha256": "e3b50a745fe4ffad91082f7136b338b8098bf8aedc621a50ff74cf60b37d8f8a"
+    },
+    {
+      "name": "valarray-math-mask-keeps-empty-extent",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskKeepsEmptyExtentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0f784a1a4096fb663bbc4e469605c0ddc1719301ffaf4e12155ae0b247d9ead8",
+      "original_case_source_sha256": "0f784a1a4096fb663bbc4e469605c0ddc1719301ffaf4e12155ae0b247d9ead8",
+      "gtest_body_sha256": "056d65f7ce2fdc14732bfedbe9f6ad8623e346999e7560aac55fb91096089af4"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-math-mask-rejects-unproved-atan2-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskRejectsUnprovedAtan2OperandRejected",
+      "expected": "reject",
+      "source_sha256": "ed3e6cc91d8d78ec900b17ae349e09c69fe885a30a1db6b3c4ef26e71e2650a2",
+      "original_case_source_sha256": "ed3e6cc91d8d78ec900b17ae349e09c69fe885a30a1db6b3c4ef26e71e2650a2",
+      "gtest_body_sha256": "d79d35423568f59c1c03c1466f2114856d2ee11e210d83460a16cf51c73f53ed"
+    },
+    {
+      "name": "valarray-math-mask-rejects-reindex-through-power",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMaskRejectsReindexThroughPowerRejected",
+      "expected": "reject",
+      "source_sha256": "64ba94c5057d0a8e4ea96ef9b8cfaf3ab598890aeb7fa1ad893174d92c11454f",
+      "original_case_source_sha256": "64ba94c5057d0a8e4ea96ef9b8cfaf3ab598890aeb7fa1ad893174d92c11454f",
+      "gtest_body_sha256": "d8f93980713d2f7e44fdcbbf3944617cd55fb675cf95621412437197061729f0"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-math-mask-uses-absolute-values",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{-2, 1, -3};\n  return (values + 4)[std::abs(values) > 1].sum() != 3;\n}\n",
+      "source_sha256": "bb3909fc80be7db4849456f1b5f3c966ece6d4b761fc07abc8ab26c8d541f2f8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mask-keeps-unary-extent",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{0.0, 4.0, 9.0};\n  return (values + 1.0)[!std::sqrt(values)].sum() != 1.0;\n}\n",
+      "source_sha256": "909cfd36319fbdfa07b116187e22063f88cc9b6800a5ed6993cf16b144f81501",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mask-keeps-scalar-power-extent",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{-2.0, 1.0, 2.0};\n  return (values + 3.0)[std::pow(values, 2.0) == 4.0].sum() != 6.0;\n}\n",
+      "source_sha256": "426c2d576ac33537497c07c2e4e52d9165fc22e36cd21d815aedd3c6094de522",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mask-checks-both-atan2-operands",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{-1.0, 0.0, 1.0};\n  const std::valarray<double> base{1.0, 1.0, 1.0};\n  return (values + 5.0)[std::atan2(values, base) > 0.0].sum() != 6.0;\n}\n",
+      "source_sha256": "7f6604cc812ca02c30002adbd19c0da5d6a9b3722f7094b3163e2b413cfb8d52",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mask-keeps-nested-math-extent",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{-1.0, 0.0, -9.0};\n  return (values + 10.0)[std::sqrt(std::abs(values)) < 2.0].sum() != 19.0;\n}\n",
+      "source_sha256": "c7da196434190ea1e86a7d2a438e8043cb65a29a2852e8df050e0b9f4c6e257d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mask-keeps-empty-extent",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values;\n  return (values + 1.0)[std::pow(values, 2.0) > 1.0].size() != 0;\n}\n",
+      "source_sha256": "0f784a1a4096fb663bbc4e469605c0ddc1719301ffaf4e12155ae0b247d9ead8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mask-rejects-unproved-atan2-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\ndouble filter(const std::valarray<double>& base) {\n  const std::valarray<double> values{-1.0, 0.0, 1.0};\n  return (values + 5.0)[std::atan2(values, base) > 0.0].sum();\n}\nint main() {\n  const std::valarray<double> base{1.0, 1.0, 1.0};\n  return filter(base) != 6.0;\n}\n",
+      "source_sha256": "ed3e6cc91d8d78ec900b17ae349e09c69fe885a30a1db6b3c4ef26e71e2650a2",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-math-mask-rejects-reindex-through-power",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{1.0, 2.0, 3.0};\n  const std::valarray<double> small{2.0, 1.0};\n  const std::valarray<std::size_t> indices{0, 1, 0};\n  return (values + 1.0)[std::pow((small + 0.0)[indices], 2.0) > 2.0].sum() != 6.0;\n}\n",
+      "source_sha256": "64ba94c5057d0a8e4ea96ef9b8cfaf3ab598890aeb7fa1ad893174d92c11454f",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayMathMaskUsesAbsoluteValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMaskKeepsUnaryExtentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMaskKeepsScalarPowerExtentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMaskChecksBothAtan2OperandsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMaskKeepsNestedMathExtentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMaskKeepsEmptyExtentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMaskRejectsUnprovedAtan2OperandRejected",
+    "TranslateTest.CoreV2ValarrayMathMaskRejectsReindexThroughPowerRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10751,
+  "current_python_registry_tests": 544,
+  "registered_source_sha256": "40cd70b42dbcc3073631365720b4916f6d121ba0917a58663e1d094ddfe500e0",
+  "maintained_original_sha256": "d0ce503481f88a49b39fb315331a2a74a8ef145f44a40ea1177ab93372fe3666",
+  "previous_registered_source_sha256": "33de5aa73495aeaba5a335e0c9dc1928f6e6f435b0d4e641f3314fe80e75be56",
+  "restorer_sha256": "dd51e8c8bcd9bfef4b9d6bcbf494e7a5366c17fb1e81ac6d20e3908c2e4889d1",
+  "extractor_sha256": "68f8251d6fb14aba3db1948df30fdfd6df8aadac7bc5d9611406dad27ed07beb",
+  "source_proof_sha256": "2fa27db72c18b6739920dc89e72a4a769f0ba89a25bd5889cc307c35bd25f9e2",
+  "original750_proof_sha256": "41564c4281e39355f6b4cf1868bcf1e38c1c8ad561e031697bf5125f95deac21",
+  "native_reference_proofs": {
+    "valarray-math-masks": "9becbc29b7ecd41ff2335069ba38ec8c4639b210da1b57d36d8365eacbe7b1dc"
+  },
+  "native_reference_sources": {
+    "valarray-math-mask-uses-absolute-values": "bb3909fc80be7db4849456f1b5f3c966ece6d4b761fc07abc8ab26c8d541f2f8",
+    "valarray-math-mask-keeps-unary-extent": "909cfd36319fbdfa07b116187e22063f88cc9b6800a5ed6993cf16b144f81501",
+    "valarray-math-mask-keeps-scalar-power-extent": "426c2d576ac33537497c07c2e4e52d9165fc22e36cd21d815aedd3c6094de522",
+    "valarray-math-mask-checks-both-atan2-operands": "7f6604cc812ca02c30002adbd19c0da5d6a9b3722f7094b3163e2b413cfb8d52",
+    "valarray-math-mask-keeps-nested-math-extent": "c7da196434190ea1e86a7d2a438e8043cb65a29a2852e8df050e0b9f4c6e257d",
+    "valarray-math-mask-keeps-empty-extent": "0f784a1a4096fb663bbc4e469605c0ddc1719301ffaf4e12155ae0b247d9ead8"
+  },
+  "native_reference_authentication_sha256": "fffdebab6cbffb4a82c3a3a940a285259930335c9644eaca7466dedb7b66ffd2"
+}

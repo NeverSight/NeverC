@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-binary-reads-immediate-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryReadsImmediateNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "045b3caf7a90cea2cb2bc6136b3327600482e4041a77c156124a40dae06c65f3",
+      "original_case_source_sha256": "045b3caf7a90cea2cb2bc6136b3327600482e4041a77c156124a40dae06c65f3",
+      "gtest_body_sha256": "8abfeed2d222f8fe2a24cca8d657e2cd94a8b718004dc2e87435f5074eb94801"
+    },
+    {
+      "name": "valarray-binary-reads-immediate-bitwise-complement",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryReadsImmediateBitwiseComplementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "da2225fe46a8554a676ced0f29685d484894b29e4afcf579df652413b60f0af3",
+      "original_case_source_sha256": "da2225fe46a8554a676ced0f29685d484894b29e4afcf579df652413b60f0af3",
+      "gtest_body_sha256": "e19ce50c98f28fa496c3dc65f133be1e701270c3d3c6c64abf66318d3e1d9b04"
+    },
+    {
+      "name": "valarray-binary-uses-logical-negation-result-type",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryUsesLogicalNegationResultTypeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b5098078f9ca72e922ba47c960767cb53dd65498b2b7260ee92b0497b58462d7",
+      "original_case_source_sha256": "b5098078f9ca72e922ba47c960767cb53dd65498b2b7260ee92b0497b58462d7",
+      "gtest_body_sha256": "52eb0f425f9b6efaee103bdd2f8989922115d9042ecd46baf0546d969015c01c"
+    },
+    {
+      "name": "valarray-binary-scalar-before-immediate-unary-plus",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryScalarBeforeImmediateUnaryPlusRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8d4195504ccac6d5f69fbaace3cdf0130fd5f5be2930036a3d2f4c299d4b38f1",
+      "original_case_source_sha256": "8d4195504ccac6d5f69fbaace3cdf0130fd5f5be2930036a3d2f4c299d4b38f1",
+      "gtest_body_sha256": "85ec8cd502d65bd012c2304a7d2f3d2ec17a37e9b84e149886a9c6f9f06be656"
+    },
+    {
+      "name": "valarray-pow-reads-immediate-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPowReadsImmediateNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "210bc68802c75fdde8d0a12a90fef52269f9b5fdb2a0063702943550f06d4ce4",
+      "original_case_source_sha256": "210bc68802c75fdde8d0a12a90fef52269f9b5fdb2a0063702943550f06d4ce4",
+      "gtest_body_sha256": "83d1ecacebb836494cef9980c42da5fd4f017ca6c29d84edff984a616eec0a15"
+    },
+    {
+      "name": "valarray-masked-write-composes-immediate-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskedWriteComposesImmediateNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b5c942b85f8e8416c3ffd7b3db7617904d7ac331b9eb83856ef82e93bb0e8cee",
+      "original_case_source_sha256": "b5c942b85f8e8416c3ffd7b3db7617904d7ac331b9eb83856ef82e93bb0e8cee",
+      "gtest_body_sha256": "544b0b0b508b332d491ed420dd1e2437e2defd84ad0d7e1144aefeb68d16d85e"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-binary-rejects-source-spelled-unary-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryRejectsSourceSpelledUnaryFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "724356254bf64476c69a158780767abac6f2978dc67dbe60fec6c34d9d807dcd",
+      "original_case_source_sha256": "724356254bf64476c69a158780767abac6f2978dc67dbe60fec6c34d9d807dcd",
+      "gtest_body_sha256": "cf07c5b3217317295df12f8473b392a322bcb9d4af9228e6b8af56c268372c93"
+    },
+    {
+      "name": "valarray-binary-rejects-stored-unary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryRejectsStoredUnaryOperandRejected",
+      "expected": "reject",
+      "source_sha256": "5632a0f0bf896781fb286312e746542db0ad21d483aac684355f9a0f2c198c34",
+      "original_case_source_sha256": "5632a0f0bf896781fb286312e746542db0ad21d483aac684355f9a0f2c198c34",
+      "gtest_body_sha256": "42543a7842cdd793ea67cd2d925cf23f8d27f7dc3475837e381fd207592de65f"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-binary-reads-immediate-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{-4, 3};\n  const std::valarray<int> right{5, 8};\n  const std::valarray<int> result = -left + right;\n  return result.size() != 2 || result[0] != 9 || result[1] != 5;\n}\n",
+      "source_sha256": "045b3caf7a90cea2cb2bc6136b3327600482e4041a77c156124a40dae06c65f3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-reads-immediate-bitwise-complement",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{7, 12};\n  const std::valarray<int> right{2, -3};\n  const std::valarray<int> result = left + ~right;\n  return result[0] != 4 || result[1] != 14;\n}\n",
+      "source_sha256": "da2225fe46a8554a676ced0f29685d484894b29e4afcf579df652413b60f0af3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-uses-logical-negation-result-type",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{0, 5};\n  const std::valarray<bool> expected{true, false};\n  const std::valarray<bool> result = !input == expected;\n  return !result[0] || !result[1];\n}\n",
+      "source_sha256": "b5098078f9ca72e922ba47c960767cb53dd65498b2b7260ee92b0497b58462d7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-scalar-before-immediate-unary-plus",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{2, 4, 7};\n  const int addend = 3;\n  const std::valarray<int> result = addend + (+input);\n  return result.size() != 3 || result[0] != 5 || result[2] != 10;\n}\n",
+      "source_sha256": "8d4195504ccac6d5f69fbaace3cdf0130fd5f5be2930036a3d2f4c299d4b38f1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-pow-reads-immediate-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{-2.0, -3.0};\n  const std::valarray<double> exponent{2.0, 2.0};\n  const std::valarray<double> result = std::pow(-input, exponent);\n  return result[0] != 4.0 || result[1] != 9.0;\n}\n",
+      "source_sha256": "210bc68802c75fdde8d0a12a90fef52269f9b5fdb2a0063702943550f06d4ce4",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-masked-write-composes-immediate-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{-2, 4};\n  const std::valarray<int> delta{5, 9};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<int> out{0, 12, 0};\n  out[mask] = -input + delta;\n  return out[0] != 7 || out[1] != 12 || out[2] != 5;\n}\n",
+      "source_sha256": "b5c942b85f8e8416c3ffd7b3db7617904d7ac331b9eb83856ef82e93bb0e8cee",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-rejects-source-spelled-unary-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __unary_plus __unary_plus\n#include <valarray>\n#undef __unary_plus\nint main() {\n  const std::valarray<int> input{2, 4};\n  const std::valarray<int> result = (+input) + input;\n  return result[0] != 4;\n}\n",
+      "source_sha256": "724356254bf64476c69a158780767abac6f2978dc67dbe60fec6c34d9d807dcd",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-binary-rejects-stored-unary-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{2, 4};\n  const auto saved = -input;\n  const std::valarray<int> result = saved + input;\n  return result[0] != 0;\n}\n",
+      "source_sha256": "5632a0f0bf896781fb286312e746542db0ad21d483aac684355f9a0f2c198c34",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayBinaryReadsImmediateNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryReadsImmediateBitwiseComplementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryUsesLogicalNegationResultTypeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryScalarBeforeImmediateUnaryPlusRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPowReadsImmediateNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskedWriteComposesImmediateNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryRejectsSourceSpelledUnaryFunctorRejected",
+    "TranslateTest.CoreV2ValarrayBinaryRejectsStoredUnaryOperandRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10382,
+  "current_python_registry_tests": 516,
+  "registered_source_sha256": "aacff9340927bf3273f6b034160c1634d2fee860d9d17caea73de73e55dd4e02",
+  "maintained_original_sha256": "23243016406221a5d47d77f1cfdfa5c1619c5d784957a435246eb15334c4652f",
+  "previous_registered_source_sha256": "34dcca4cb8d1e6e2fe20ce695459fa017c0e8217d1d5eff83437a02551fa6917",
+  "restorer_sha256": "7d7580343578cb0db35e7c6edee62127e4be415cfedd67ea52499600f21ca541",
+  "extractor_sha256": "abfc4b85b82579550d0509d6d8b8c2e5a9c13aa6f5581662cdc7370847fa28ad",
+  "source_proof_sha256": "ca38569a2d248f6aa1d4b214f6bd26b4fcbc071451eba1740d97252d4513e915",
+  "original750_proof_sha256": "fd54604a5493b1f146442d2ff2ce89c9a373fbf79eb3ca4c87d2464bea469793",
+  "native_reference_proofs": {
+    "valarray-operator-operands-in-binary": "daf715161c37bbefeaf007babe86045e0976b1b06ba1a05498dd78f2ecffee4c"
+  },
+  "native_reference_sources": {
+    "valarray-binary-reads-immediate-negation": "045b3caf7a90cea2cb2bc6136b3327600482e4041a77c156124a40dae06c65f3",
+    "valarray-binary-reads-immediate-bitwise-complement": "da2225fe46a8554a676ced0f29685d484894b29e4afcf579df652413b60f0af3",
+    "valarray-binary-uses-logical-negation-result-type": "b5098078f9ca72e922ba47c960767cb53dd65498b2b7260ee92b0497b58462d7",
+    "valarray-binary-scalar-before-immediate-unary-plus": "8d4195504ccac6d5f69fbaace3cdf0130fd5f5be2930036a3d2f4c299d4b38f1",
+    "valarray-pow-reads-immediate-negation": "210bc68802c75fdde8d0a12a90fef52269f9b5fdb2a0063702943550f06d4ce4",
+    "valarray-masked-write-composes-immediate-negation": "b5c942b85f8e8416c3ffd7b3db7617904d7ac331b9eb83856ef82e93bb0e8cee"
+  },
+  "native_reference_authentication_sha256": "f9a046bfc9b98f42f9430d654e45ac0d23d7cef7132e06ee293eadd22f3c967a"
+}

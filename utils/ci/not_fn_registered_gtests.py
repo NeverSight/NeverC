@@ -5548,6 +5548,346 @@ def restore_valarray_nested_unary_math_history(source, additions):
     return restored
 
 
+R19_VALARRAY_MATH_OPERANDS_IN_BINARY_REGISTERED_SHA256 = '594244757900d93cd4ec199b83713fef8b83a21c4675339ce4004ea348de5c9c'
+R19_VALARRAY_MATH_OPERANDS_IN_BINARY_MAINTAINED_SHA256 = '58a3dc7c79a290cc018929bc7fd1a7008105720d658ca68072919ea82070dce5'
+
+
+def restore_valarray_math_operands_in_binary_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8404
+    assert sha(source[start:stop]) == '5761bffe872fa4acf4b2e7146a8127281c5576bf2228560d3da2b8ef182180d2'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '09f4c6a3f75a8a81222b8653d68459c021ad5e6ec600aa100906b3c4f3f1b8fd'
+    return restored
+
+
+R19_VALARRAY_BOOLEAN_ABS_REGISTERED_SHA256 = '34dcca4cb8d1e6e2fe20ce695459fa017c0e8217d1d5eff83437a02551fa6917'
+R19_VALARRAY_BOOLEAN_ABS_MAINTAINED_SHA256 = '2e434066905b7e1a2c92df28adc22a3406174a21e1cc70fb59cc69c431897115'
+
+
+def restore_valarray_boolean_abs_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_BOOLEAN_ABS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8012
+    assert sha(source[start:stop]) == '982b9c45f52ec460b5669856c50d61470d9f2e3833d1e4886e7f630fab03c1df'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '594244757900d93cd4ec199b83713fef8b83a21c4675339ce4004ea348de5c9c'
+    return restored
+
+
+R19_VALARRAY_OPERATOR_OPERANDS_IN_BINARY_REGISTERED_SHA256 = 'aacff9340927bf3273f6b034160c1634d2fee860d9d17caea73de73e55dd4e02'
+R19_VALARRAY_OPERATOR_OPERANDS_IN_BINARY_MAINTAINED_SHA256 = '23243016406221a5d47d77f1cfdfa5c1619c5d784957a435246eb15334c4652f'
+
+
+def restore_valarray_operator_operands_in_binary_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_OPERATOR_OPERANDS_IN_BINARY_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8284
+    assert sha(source[start:stop]) == '18bd80d36fe65d649ae3a259bd661b762f96d9751a809d83166032c03069170e'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '34dcca4cb8d1e6e2fe20ce695459fa017c0e8217d1d5eff83437a02551fa6917'
+    return restored
+
+
+R19_VALARRAY_MATH_OVER_OPERATOR_REGISTERED_SHA256 = '44f8aa6ef6d8a6fdfef0e8758d3baa431348f53404af9b0193a1e039b36e369b'
+R19_VALARRAY_MATH_OVER_OPERATOR_MAINTAINED_SHA256 = 'a4a5682ba2b1311da5c2b77f321b7a9fc48d1e17df6f28b2fae28ae4d9e82afb'
+
+
+def restore_valarray_math_over_operator_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_MATH_OVER_OPERATOR_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8058
+    assert sha(source[start:stop]) == '27850fa39d341b48e760a8d1656a4212fd8e8694cb34671b5066cf111d8b1241'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'aacff9340927bf3273f6b034160c1634d2fee860d9d17caea73de73e55dd4e02'
+    return restored
+
+
+R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256 = 'abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127'
+R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256 = '4e50672495fa95fdff77b55183a72c547be5964d8a59b4d03794ff3d8803004c'
+
+
+def restore_valarray_temporary_unary_receiver_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8108
+    assert sha(source[start:stop]) == '3750daecb414ca4ee293c1702275986d662b6a5aa476676edd4df87d08a2ec09'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '44f8aa6ef6d8a6fdfef0e8758d3baa431348f53404af9b0193a1e039b36e369b'
+    return restored
+
+
+R19_VALARRAY_UNARY_PROXY_COMPOSITION_REGISTERED_SHA256 = 'eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf'
+R19_VALARRAY_UNARY_PROXY_COMPOSITION_MAINTAINED_SHA256 = '47235806e055c69f612d45049b9b9372e336a5b8ab7aed33d845ff75e8664dda'
+
+
+def restore_valarray_unary_proxy_composition_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_UNARY_PROXY_COMPOSITION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7907
+    assert sha(source[start:stop]) == '0aa303fa9a0e88594a7262e812881cc8e3d7fdc1c4f2830f41cea72d3187a5b1'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127'
+    return restored
+
+
+R19_VALARRAY_COMPOSED_LAZY_SIZE_REGISTERED_SHA256 = 'd4b130cfa007c59f2f924e78197b5ebc6f902c5175d6bd3b17ddd96a73b1e4fb'
+R19_VALARRAY_COMPOSED_LAZY_SIZE_MAINTAINED_SHA256 = 'cc1a6525ea20937cff74230e7ad6287e1d103a91df6823b57de0a0d6b11406e0'
+
+
+def restore_valarray_composed_lazy_size_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_COMPOSED_LAZY_SIZE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7882
+    assert sha(source[start:stop]) == '45c22ea1cc701f94d32b8b8fef5ca700ba5262a7386311fab47e8aec05c13d8f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf'
+    return restored
+
+
+R19_VALARRAY_SIGNED_WIDE_STORAGE_REGISTERED_SHA256 = '3b4e2a85a0aa1cf58382e7388234d156c6b5e6c4202a992038d6f806c2d9d623'
+R19_VALARRAY_SIGNED_WIDE_STORAGE_MAINTAINED_SHA256 = '4ea9447be66ac987f1630b03252d3f8def0b5b9c9e2a6c892bef342d95a7969c'
+
+
+def restore_valarray_signed_wide_storage_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SIGNED_WIDE_STORAGE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8396
+    assert sha(source[start:stop]) == '9b835083cf9de436080c4022a1084c35884851394496d06471040a04aff184c3'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd4b130cfa007c59f2f924e78197b5ebc6f902c5175d6bd3b17ddd96a73b1e4fb'
+    return restored
+
+
+R19_VALARRAY_SIGNED_WIDE_ABS_REGISTERED_SHA256 = '487280e7b8cc9c231d1058ca6e2302bd8a24e8bc304f5dd824edc459f6f0ec0e'
+R19_VALARRAY_SIGNED_WIDE_ABS_MAINTAINED_SHA256 = 'c1c980336722a070561ac363fa0bbafedaf164128fb7bbfae4eae03b007f1f43'
+
+
+def restore_valarray_signed_wide_abs_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SIGNED_WIDE_ABS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8494
+    assert sha(source[start:stop]) == '7ceff40f41e323c4ec9ff6c8b36cd2abb808eeaea1558bcbc48e4648323aa4bf'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '3b4e2a85a0aa1cf58382e7388234d156c6b5e6c4202a992038d6f806c2d9d623'
+    return restored
+
+
+R19_VALARRAY_UNSIGNED_WIDE_STORAGE_REGISTERED_SHA256 = '4095ccbd30e8592d403d8625d61e7f054881891ec980524560ee02b58bec2084'
+R19_VALARRAY_UNSIGNED_WIDE_STORAGE_MAINTAINED_SHA256 = 'ed73cd9ef00b23df3ef03c2e5c83c134b5219af8953755813eba5694dafba7fa'
+
+
+def restore_valarray_unsigned_wide_storage_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_UNSIGNED_WIDE_STORAGE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8765
+    assert sha(source[start:stop]) == '5a15d7413add4b697025da77853e6d3aa95c3d4e9085eb59f00f9d3be90e75c3'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '487280e7b8cc9c231d1058ca6e2302bd8a24e8bc304f5dd824edc459f6f0ec0e'
+    return restored
+
+
+R19_VALARRAY_PTRDIFF_STORAGE_REGISTERED_SHA256 = 'd81f0948c41fec9bd0f54cfcd10c72391156081bb9a0be3d9d365419d9e6a64d'
+R19_VALARRAY_PTRDIFF_STORAGE_MAINTAINED_SHA256 = 'd71e65e3478c9f755025aede54e3e47ba2e1d51e0a14d2db778b1b657eebd903'
+
+
+def restore_valarray_ptrdiff_storage_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_PTRDIFF_STORAGE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8905
+    assert sha(source[start:stop]) == '2af6d8ca70a33104ba3f0e0b3f19a10001c2ec64c9835ae8c143b140742caf3a'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '4095ccbd30e8592d403d8625d61e7f054881891ec980524560ee02b58bec2084'
+    return restored
+
+
+R19_VALARRAY_UNSIGNED_INT_REGISTERED_SHA256 = '66a5898236ca8c38fe5d59da19676d8735194b417f0bc1ecc38be2dcd8236f8b'
+R19_VALARRAY_UNSIGNED_INT_MAINTAINED_SHA256 = '193da4461a052fbee7710af50fde3b4474ec664d50911b38189f7fd6a0a9c6d2'
+
+
+def restore_valarray_unsigned_int_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_UNSIGNED_INT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8604
+    assert sha(source[start:stop]) == 'f431f774549e05d9cd259f0fa7574fd0b8b0c6f32b383ea89d2dbf3157629bdb'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd81f0948c41fec9bd0f54cfcd10c72391156081bb9a0be3d9d365419d9e6a64d'
+    return restored
+
+
+R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_REGISTERED_SHA256 = 'd75bdc62051706c83f0ed7ad2511ad56463dcee9dd5977ca70590964b93d5cf1'
+R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_MAINTAINED_SHA256 = '071df28919f846c9075ad092e591ff46343a634237ab66fa8bd47fb350cc3ec1'
+
+
+def restore_valarray_byte_integer_promotions_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8498
+    assert sha(source[start:stop]) == '0b2421598ce885f65c47e36d8bf673f1ba39c0cf9c08d64b75c1ba7175a49e10'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '66a5898236ca8c38fe5d59da19676d8735194b417f0bc1ecc38be2dcd8236f8b'
+    return restored
+
+
+R19_VALARRAY_SHORT_INTEGERS_REGISTERED_SHA256 = '2ef0fc21f6663ca78874f9a8858cf038456ce8567a186fed36991f127a007a89'
+R19_VALARRAY_SHORT_INTEGERS_MAINTAINED_SHA256 = 'd970d59a2ec091fe5c61262f3c30abf499d4cdf323ad9326d6f4864c49292822'
+
+
+def restore_valarray_short_integers_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_SHORT_INTEGERS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8498
+    assert sha(source[start:stop]) == '8e709bc17866cf6ea251d4603f924f5eece9a7065b4f55a8c50f9f1879281b2c'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ValarrayReadsUnsignedShortOwner) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  const auto Output = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-unsigned-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'TEST_F(TranslateTest, CoreV2ValarrayReadsSignedShortOwner) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  const auto Output = tmpFile("valarray-rejects-unsupported-narrow-owner.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("valarray-rejects-unsupported-narrow-owner" + Optimization);\n    auto Compile = compileGenerated(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2ValarrayRejectsUnsupportedNarrowOwnerRejected) {\n  const auto Source = tmpFile("valarray-rejects-unsupported-narrow-owner.cpp");\n  writeFile(Source, R"r19containers(#include <valarray>\nint main() {\n  const std::valarray<short> input{2, 4};\n  return input[1] != 4;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'd75bdc62051706c83f0ed7ad2511ad56463dcee9dd5977ca70590964b93d5cf1'
+    return restored
+
+
+R19_VALARRAY_PLAIN_CHAR_REGISTERED_SHA256 = '9b0d94f1678cb30eebcdbaa6cb28c2ec9d256baaf9ec4e4a771369c84b546ccc'
+R19_VALARRAY_PLAIN_CHAR_MAINTAINED_SHA256 = '45a54373285e74f9702fd3919663a3034300ee03e639fd1a24e316a3cc806cbe'
+
+
+def restore_valarray_plain_char_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_PLAIN_CHAR_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8738
+    assert sha(source[start:stop]) == '9d1e065d367e597528da503b2dd1100d054bb0b02f7d8d95ff19faf4d0b0e2cb'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '2ef0fc21f6663ca78874f9a8858cf038456ce8567a186fed36991f127a007a89'
+    return restored
+
+
+R19_VALARRAY_VERIFIED_MASKS_REGISTERED_SHA256 = '33de5aa73495aeaba5a335e0c9dc1928f6e6f435b0d4e641f3314fe80e75be56'
+R19_VALARRAY_VERIFIED_MASKS_MAINTAINED_SHA256 = '33f5d9e8704de84fcab1546df76af212cf0e5887effe8351d13baab0d2ecbd09'
+
+
+def restore_valarray_verified_masks_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_VERIFIED_MASKS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 293201
+    assert sha(source[start:stop]) == '7ac98b1775a3803fe626500bb1898e3e4430b937574d17b2bb3ca6f7b9f4023c'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '9b0d94f1678cb30eebcdbaa6cb28c2ec9d256baaf9ec4e4a771369c84b546ccc'
+    return restored
+
+
+R19_VALARRAY_MATH_MASKS_REGISTERED_SHA256 = '40cd70b42dbcc3073631365720b4916f6d121ba0917a58663e1d094ddfe500e0'
+R19_VALARRAY_MATH_MASKS_MAINTAINED_SHA256 = 'd0ce503481f88a49b39fb315331a2a74a8ef145f44a40ea1177ab93372fe3666'
+
+
+def restore_valarray_math_masks_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_MATH_MASKS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7866
+    assert sha(source[start:stop]) == 'aff7b4b3ed0b28877d54a32ec2fcacab50e9537d9c1344d69c2514c6673de25c'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '33de5aa73495aeaba5a335e0c9dc1928f6e6f435b0d4e641f3314fe80e75be56'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5590,6 +5930,125 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_MATH_MASKS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_MATH_MASKS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_MATH_MASKS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_VERIFIED_MASKS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_VERIFIED_MASKS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_VERIFIED_MASKS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_PLAIN_CHAR_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_PLAIN_CHAR_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_PLAIN_CHAR_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_SHORT_INTEGERS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SHORT_INTEGERS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SHORT_INTEGERS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_BYTE_INTEGER_PROMOTIONS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_UNSIGNED_INT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_UNSIGNED_INT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_UNSIGNED_INT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_PTRDIFF_STORAGE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_PTRDIFF_STORAGE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_PTRDIFF_STORAGE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_UNSIGNED_WIDE_STORAGE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_UNSIGNED_WIDE_STORAGE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_UNSIGNED_WIDE_STORAGE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_SIGNED_WIDE_ABS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SIGNED_WIDE_ABS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SIGNED_WIDE_ABS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_SIGNED_WIDE_STORAGE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_SIGNED_WIDE_STORAGE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_SIGNED_WIDE_STORAGE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_COMPOSED_LAZY_SIZE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_COMPOSED_LAZY_SIZE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_COMPOSED_LAZY_SIZE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_UNARY_PROXY_COMPOSITION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_UNARY_PROXY_COMPOSITION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_UNARY_PROXY_COMPOSITION_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_TEMPORARY_UNARY_RECEIVER_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_MATH_OVER_OPERATOR_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_MATH_OVER_OPERATOR_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_MATH_OVER_OPERATOR_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_OPERATOR_OPERANDS_IN_BINARY_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_OPERATOR_OPERANDS_IN_BINARY_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_OPERATOR_OPERANDS_IN_BINARY_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_BOOLEAN_ABS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_BOOLEAN_ABS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_BOOLEAN_ABS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_MATH_OPERANDS_IN_BINARY_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_NESTED_UNARY_MATH_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_NESTED_UNARY_MATH_REGISTERED_SHA256:

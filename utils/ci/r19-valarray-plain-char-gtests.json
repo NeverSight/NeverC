@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-plain-char-copy-preserves-target-signedness",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharCopyPreservesTargetSignednessRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e9ababe166d714e1ccf62aa84093ab2cf587c9d03a81f93df2eb8f99aedb7ac8",
+      "original_case_source_sha256": "e9ababe166d714e1ccf62aa84093ab2cf587c9d03a81f93df2eb8f99aedb7ac8",
+      "gtest_body_sha256": "9bd768f5eff799ba2ba35a463a8686f017b05bf39a26666348eb3beb9784500a"
+    },
+    {
+      "name": "valarray-plain-char-reductions-follow-target-signedness",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharReductionsFollowTargetSignednessRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1aeecf3baf9d4627d8f90a2ddb7fed4e90f56e3a3f9edd9da94e88f064da90b3",
+      "original_case_source_sha256": "1aeecf3baf9d4627d8f90a2ddb7fed4e90f56e3a3f9edd9da94e88f064da90b3",
+      "gtest_body_sha256": "90a0c737fde80aba374fbab30876390b7b5f84e1eb70d6076bfb1d3a51176b39"
+    },
+    {
+      "name": "valarray-plain-char-addition-and-shift-promote",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharAdditionAndShiftPromoteRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cba23b7a462ae37acc76448f28992f5a029983882fba1fd5be209334b3678ef3",
+      "original_case_source_sha256": "cba23b7a462ae37acc76448f28992f5a029983882fba1fd5be209334b3678ef3",
+      "gtest_body_sha256": "2ce3a1037b98a2a1cb601c5e18e499fc924ecec6c95a80faf69fa2d877a6413f"
+    },
+    {
+      "name": "valarray-plain-char-apply-converts-to-char",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharApplyConvertsToCharRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "aa30c5760e2bcdec92194c4e3ae970c245e3bd7e089e71a539637a300860449b",
+      "original_case_source_sha256": "aa30c5760e2bcdec92194c4e3ae970c245e3bd7e089e71a539637a300860449b",
+      "gtest_body_sha256": "20285799eb25897fd60905f2cefbc40076a7d77020bd0b867bcafa08861b0db6"
+    },
+    {
+      "name": "valarray-plain-char-slice-compound-follows-stride",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharSliceCompoundFollowsStrideRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1ef762b8be21a8fdfbb38acfa9403c8afcc9444f8d0ce516f8a1b0df20333a35",
+      "original_case_source_sha256": "1ef762b8be21a8fdfbb38acfa9403c8afcc9444f8d0ce516f8a1b0df20333a35",
+      "gtest_body_sha256": "8672eb65c5366305b08b83ce2caa98876988755c46f65be543758a324472dc77"
+    },
+    {
+      "name": "valarray-plain-char-mask-stores-promoted-complement",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharMaskStoresPromotedComplementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6c4bd510cb8ea2c4945515ad2f06604dcc1ef9122b621bbadaf6ca615828e895",
+      "original_case_source_sha256": "6c4bd510cb8ea2c4945515ad2f06604dcc1ef9122b621bbadaf6ca615828e895",
+      "gtest_body_sha256": "358cd56832673499fb8ec5e78ac00c76abbf22c27a0ab29454610407ab5410f2"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-plain-char-rejects-a-stored-unary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharRejectsAStoredUnaryExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "7106204dc807fa16af0397c8ac8df4639ccbe4acdb43fd94a6f1df243c5c9bbf",
+      "original_case_source_sha256": "7106204dc807fa16af0397c8ac8df4639ccbe4acdb43fd94a6f1df243c5c9bbf",
+      "gtest_body_sha256": "9293085d252c4185189a76240572af90ce4ddcc4ff1e6f855425cdd352be1462"
+    },
+    {
+      "name": "valarray-plain-char-rejects-a-source-spelled-end-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPlainCharRejectsASourceSpelledEndFieldRejected",
+      "expected": "reject",
+      "source_sha256": "621a2f33757a5b0d420ea9f64db23c8deee48f2d67241e61996faa468de5290c",
+      "original_case_source_sha256": "621a2f33757a5b0d420ea9f64db23c8deee48f2d67241e61996faa468de5290c",
+      "gtest_body_sha256": "a4dd79450d290fe22ab8f48df16d846ecd285a9eea4b527c66e6b820a835d64d"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-plain-char-copy-preserves-target-signedness",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n#if defined(__CHAR_UNSIGNED__)\n  constexpr int expected = 128;\n#else\n  constexpr int expected = -128;\n#endif\n  char values[]{static_cast<char>(128), 2, 3};\n  std::valarray<char> owner(values, 3);\n  const std::valarray<char> copy(owner);\n  owner[0] = 'a';\n  values[0] = 'b';\n  return static_cast<int>(copy[0]) != expected || copy[1] != 2 || copy[2] != 3;\n}\n",
+      "source_sha256": "e9ababe166d714e1ccf62aa84093ab2cf587c9d03a81f93df2eb8f99aedb7ac8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-plain-char-reductions-follow-target-signedness",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n#if defined(__CHAR_UNSIGNED__)\n  constexpr int low = 5, high = 128, total = 140;\n#else\n  constexpr int low = -128, high = 7, total = -116;\n#endif\n  const std::valarray<char> input{static_cast<char>(128), 5, 7};\n  return static_cast<int>(input.min()) != low || static_cast<int>(input.max()) != high ||\n         static_cast<int>(input.sum()) != total;\n}\n",
+      "source_sha256": "1aeecf3baf9d4627d8f90a2ddb7fed4e90f56e3a3f9edd9da94e88f064da90b3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-plain-char-addition-and-shift-promote",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<char> left{27, 31, 12};\n  const std::valarray<char> right{3, 2, 7};\n  left = left + right;\n  const std::valarray<char> steps{1, 0, 2};\n  const std::valarray<char> shifted = left << steps;\n  return shifted[0] != 60 || shifted[1] != 33 || shifted[2] != 76;\n}\n",
+      "source_sha256": "cba23b7a462ae37acc76448f28992f5a029983882fba1fd5be209334b3678ef3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-plain-char-apply-converts-to-char",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nchar next(char value) { return static_cast<char>(value + 1); }\nint main() {\n  const std::valarray<char> input{'a', 'p', 'y'};\n  const std::valarray<char> output = input.apply(next);\n  return output[0] != 'b' || output[1] != 'q' || output[2] != 'z';\n}\n",
+      "source_sha256": "aa30c5760e2bcdec92194c4e3ae970c245e3bd7e089e71a539637a300860449b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-plain-char-slice-compound-follows-stride",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<char> output{66, 7, 80, 9};\n  const std::valarray<char> operands{6, 8};\n  output[std::slice(0, 2, 2)] /= operands;\n  return output[0] != 11 || output[1] != 7 || output[2] != 10 || output[3] != 9;\n}\n",
+      "source_sha256": "1ef762b8be21a8fdfbb38acfa9403c8afcc9444f8d0ce516f8a1b0df20333a35",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-plain-char-mask-stores-promoted-complement",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<char> input{0, 85};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<char> output{3, 7, 11};\n  output[mask] = ~input;\n  return output[0] != static_cast<char>(~0) || output[1] != 7 ||\n         output[2] != static_cast<char>(~85);\n}\n",
+      "source_sha256": "6c4bd510cb8ea2c4945515ad2f06604dcc1ef9122b621bbadaf6ca615828e895",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-plain-char-rejects-a-stored-unary-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<char> input{2, 4};\n  const auto later = ~input;\n  return later[0] != 2;\n}\n",
+      "source_sha256": "7106204dc807fa16af0397c8ac8df4639ccbe4acdb43fd94a6f1df243c5c9bbf",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-plain-char-rejects-a-source-spelled-end-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __end_ __end_\n#include <valarray>\n#undef __end_\nint main() {\n  const std::valarray<char> input{2, 4};\n  return input[1] != 4;\n}\n",
+      "source_sha256": "621a2f33757a5b0d420ea9f64db23c8deee48f2d67241e61996faa468de5290c",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayPlainCharCopyPreservesTargetSignednessRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPlainCharReductionsFollowTargetSignednessRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPlainCharAdditionAndShiftPromoteRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPlainCharApplyConvertsToCharRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPlainCharSliceCompoundFollowsStrideRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPlainCharMaskStoresPromotedComplementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPlainCharRejectsAStoredUnaryExpressionRejected",
+    "TranslateTest.CoreV2ValarrayPlainCharRejectsASourceSpelledEndFieldRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10478,
+  "current_python_registry_tests": 540,
+  "registered_source_sha256": "9b0d94f1678cb30eebcdbaa6cb28c2ec9d256baaf9ec4e4a771369c84b546ccc",
+  "maintained_original_sha256": "45a54373285e74f9702fd3919663a3034300ee03e639fd1a24e316a3cc806cbe",
+  "previous_registered_source_sha256": "2ef0fc21f6663ca78874f9a8858cf038456ce8567a186fed36991f127a007a89",
+  "restorer_sha256": "9e23b08755475a7e9cde4fd1d8a2ebcd2a17f0df999862723def8701313d2949",
+  "extractor_sha256": "6fbc2c0b0275ef8c7fb46f60c3ab405de4488910cc6a717f36c6e8cb3eeb3d22",
+  "source_proof_sha256": "54464bb049d05db3767d70ec46a51460061cce841f837ae409fe3ca513ebeeb4",
+  "original750_proof_sha256": "e839c4d488432c5af332189523e876092f6d4ba74e7547aecd1512a7a958c124",
+  "native_reference_proofs": {
+    "valarray-plain-char": "79d84157be0254d9cae75c23c9df6736538d7bddd33d4f68d51c1fcb47c38e1d"
+  },
+  "native_reference_sources": {
+    "valarray-plain-char-copy-preserves-target-signedness": "e9ababe166d714e1ccf62aa84093ab2cf587c9d03a81f93df2eb8f99aedb7ac8",
+    "valarray-plain-char-reductions-follow-target-signedness": "1aeecf3baf9d4627d8f90a2ddb7fed4e90f56e3a3f9edd9da94e88f064da90b3",
+    "valarray-plain-char-addition-and-shift-promote": "cba23b7a462ae37acc76448f28992f5a029983882fba1fd5be209334b3678ef3",
+    "valarray-plain-char-apply-converts-to-char": "aa30c5760e2bcdec92194c4e3ae970c245e3bd7e089e71a539637a300860449b",
+    "valarray-plain-char-slice-compound-follows-stride": "1ef762b8be21a8fdfbb38acfa9403c8afcc9444f8d0ce516f8a1b0df20333a35",
+    "valarray-plain-char-mask-stores-promoted-complement": "6c4bd510cb8ea2c4945515ad2f06604dcc1ef9122b621bbadaf6ca615828e895"
+  },
+  "native_reference_authentication_sha256": "cce59f050de850f9583d346fda0af8bf4a8c8eaea0a146b197a3ddf0c851e7f7"
+}

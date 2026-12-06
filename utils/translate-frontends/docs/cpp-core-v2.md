@@ -19021,3 +19021,7 @@ Integral valarray `std::pow` and `std::atan2` preserve both operand positions an
 ## Nested unary valarray math
 
 Immediate nested unary valarray math evaluates each checked operation from the inner operand outward. The lowering preserves per-operation conversions and lazy size observations.
+
+## Valarray math masks
+
+The checked valarray owners preserve target-specific element types and integral promotions. The cumulative cases cover bounded masks over unary and binary valarray math.

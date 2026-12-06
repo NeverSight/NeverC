@@ -68,7 +68,43 @@ def body_end(source, opening):
 def extract(source, selected_names):
     pattern = re.compile(rb'(?m)^TEST_F\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{')
     matches = list(pattern.finditer(source))
-    if sha(source) == 'edfc730f74afb204d725f7a1608dc64c7a57cfd88d1b19cea1e00b49399f9fd1':
+    if sha(source) == 'd0ce503481f88a49b39fb315331a2a74a8ef145f44a40ea1177ab93372fe3666':
+        expected_count = 10751
+    elif sha(source) == '33f5d9e8704de84fcab1546df76af212cf0e5887effe8351d13baab0d2ecbd09':
+        expected_count = 10743
+    elif sha(source) == '45a54373285e74f9702fd3919663a3034300ee03e639fd1a24e316a3cc806cbe':
+        expected_count = 10478
+    elif sha(source) == 'd970d59a2ec091fe5c61262f3c30abf499d4cdf323ad9326d6f4864c49292822':
+        expected_count = 10470
+    elif sha(source) == '7e8a01b9174f00b9a182a297839974ccbc97d3602c77d5a72f7075bd18c67bed':
+        expected_count = 10470
+    elif sha(source) == '071df28919f846c9075ad092e591ff46343a634237ab66fa8bd47fb350cc3ec1':
+        expected_count = 10462
+    elif sha(source) == '193da4461a052fbee7710af50fde3b4474ec664d50911b38189f7fd6a0a9c6d2':
+        expected_count = 10454
+    elif sha(source) == 'd71e65e3478c9f755025aede54e3e47ba2e1d51e0a14d2db778b1b657eebd903':
+        expected_count = 10446
+    elif sha(source) == 'ed73cd9ef00b23df3ef03c2e5c83c134b5219af8953755813eba5694dafba7fa':
+        expected_count = 10438
+    elif sha(source) == 'c1c980336722a070561ac363fa0bbafedaf164128fb7bbfae4eae03b007f1f43':
+        expected_count = 10430
+    elif sha(source) == '4ea9447be66ac987f1630b03252d3f8def0b5b9c9e2a6c892bef342d95a7969c':
+        expected_count = 10422
+    elif sha(source) == 'cc1a6525ea20937cff74230e7ad6287e1d103a91df6823b57de0a0d6b11406e0':
+        expected_count = 10414
+    elif sha(source) == '47235806e055c69f612d45049b9b9372e336a5b8ab7aed33d845ff75e8664dda':
+        expected_count = 10406
+    elif sha(source) == '4e50672495fa95fdff77b55183a72c547be5964d8a59b4d03794ff3d8803004c':
+        expected_count = 10398
+    elif sha(source) == 'a4a5682ba2b1311da5c2b77f321b7a9fc48d1e17df6f28b2fae28ae4d9e82afb':
+        expected_count = 10390
+    elif sha(source) == '23243016406221a5d47d77f1cfdfa5c1619c5d784957a435246eb15334c4652f':
+        expected_count = 10382
+    elif sha(source) == '2e434066905b7e1a2c92df28adc22a3406174a21e1cc70fb59cc69c431897115':
+        expected_count = 10374
+    elif sha(source) == '58a3dc7c79a290cc018929bc7fd1a7008105720d658ca68072919ea82070dce5':
+        expected_count = 10366
+    elif sha(source) == 'edfc730f74afb204d725f7a1608dc64c7a57cfd88d1b19cea1e00b49399f9fd1':
         expected_count = 10358
     elif sha(source) == '7e5835b3103f7df1abf57d59402cc7945bd477c6240b065dd30bd9a93f2cf90b':
         expected_count = 10350
