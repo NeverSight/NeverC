@@ -29130,9 +29130,10 @@ public:
             ((Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization &&
               Predicate->getOperator() == OO_Exclaim) ||
              (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization &&
-              Proof->ExpressionInput == Predicate && Proof->NestedOperands.empty()))) {
-          // The semantic clause consumes this same written predicate. Its
-          // conversion traversal checks the operands and the selected SDK graph.
+              Proof->ExpressionInput == Predicate &&
+              (Proof->NestedOperands.empty() || !valarrayPredicateFunctor(Predicate->getOperator()).empty())))) {
+          // The semantic conversion checks this same predicate, including all
+          // nested operands authenticated by the selected SDK graph.
           return WalkUpFromInitListExpr(Semantic);
         }
       }

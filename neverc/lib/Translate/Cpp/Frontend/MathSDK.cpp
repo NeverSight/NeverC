@@ -54614,6 +54614,22 @@ std::optional<ValarrayBinaryOperand> valarrayComposedUnaryOperand(
   return ValarrayBinaryOperand{Syntax, Proxy, std::move(Child->NestedOperands), Result, std::move(Child->Scalars)};
 }
 
+StringRef valarrayBinaryOperatorFunctor(OverloadedOperatorKind Kind) {
+  switch (Kind) {
+  case OO_Plus: return "plus";
+  case OO_Minus: return "minus";
+  case OO_Star: return "multiplies";
+  case OO_Slash: return "divides";
+  case OO_Percent: return "modulus";
+  case OO_Amp: return "bit_and";
+  case OO_Pipe: return "bit_or";
+  case OO_Caret: return "bit_xor";
+  case OO_LessLess: return "__bit_shift_left";
+  case OO_GreaterGreater: return "__bit_shift_right";
+  default: return valarrayPredicateFunctor(Kind);
+  }
+}
+
 std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     const State &S, const SourceManager &SM, const Expr *Input, const ASTContext &Context,
     unsigned Depth, bool SizeOnly) {
@@ -54666,28 +54682,12 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
   const auto Math = !Overloaded && Function->getIdentifier() ? Function->getName() : StringRef{};
   if (!Overloaded && Math != "pow" && Math != "atan2") return std::nullopt;
   const auto Kind = Overloaded ? Overloaded->getOperator() : OO_None;
-  StringRef Functor = valarrayPredicateFunctor(Kind);
-  StringRef Header = "__functional/operations.h";
-  const bool Predicate = !Functor.empty();
-  switch (Kind) {
-  case OO_None:
-    Functor = Math == "pow" ? "__pow_expr" : "__atan2_expr";
-    Header = "valarray";
-    break;
-  case OO_Plus: Functor = "plus"; break;
-  case OO_Minus: Functor = "minus"; break;
-  case OO_Star: Functor = "multiplies"; break;
-  case OO_Slash: Functor = "divides"; break;
-  case OO_Percent: Functor = "modulus"; break;
-  case OO_Amp: Functor = "bit_and"; break;
-  case OO_Pipe: Functor = "bit_or"; break;
-  case OO_Caret: Functor = "bit_xor"; break;
-  case OO_LessLess: Functor = "__bit_shift_left"; Header = "valarray"; break;
-  case OO_GreaterGreater: Functor = "__bit_shift_right"; Header = "valarray"; break;
-  default:
-    if (!Predicate) return std::nullopt;
-    break;
-  }
+  const bool Predicate = !valarrayPredicateFunctor(Kind).empty();
+  StringRef Functor = valarrayBinaryOperatorFunctor(Kind);
+  if (!Math.empty()) Functor = Math == "pow" ? "__pow_expr" : "__atan2_expr";
+  if (Functor.empty()) return std::nullopt;
+  const StringRef Header = !Math.empty() || Kind == OO_LessLess || Kind == OO_GreaterGreater
+      ? "valarray" : "__functional/operations.h";
   auto ScalarParameter = [&](QualType Parameter) {
     if (!Parameter->isLValueReferenceType()) return false;
     const auto Referred = Parameter->getPointeeType();
@@ -56602,6 +56602,23 @@ bool valarrayConstructorTableBound(const State &S, const SourceManager &SM,
   }
 }
 
+bool valarrayBinaryTableBound(const State &S, const SourceManager &SM,
+    const CXXOperatorCallExpr *Operator, const ASTContext &Context, unsigned Depth = 0) {
+  if (!Operator || Depth == 64 || Operator->getNumArgs() != 2 ||
+      valarrayBinaryOperatorFunctor(Operator->getOperator()).empty())
+    return false;
+  // A pinned binary operator takes its extent from an array operand. Bound
+  // every possible owner before validating the materialization call graph.
+  return llvm::all_of(Operator->arguments(), [&](const Expr *Argument) {
+    if (!Argument->getType()->isRecordType()) return true;
+    if (const auto *Temporary = valarrayObserverTemporary(Argument, Context)) {
+      const auto *Child = dyn_cast_or_null<CXXOperatorCallExpr>(valarrayTableInitializer(Temporary));
+      return valarrayBinaryTableBound(S, SM, Child, Context, Depth + 1);
+    }
+    return valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context);
+  });
+}
+
 bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
     const Expr *Input, bool Rvalue, const ASTContext &Context) {
   const Expr *Init = valarrayTableInitializer(Rvalue ? valarrayObserverTemporary(Input, Context)
@@ -56629,21 +56646,11 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
     return valarrayConstructorTableBound(S, SM, OwnerInit, Context) &&
            valarrayUnaryMaterialization(S, SM, Conversion, Context).has_value();
   }
-  if (Operator->getNumArgs() != 2 || valarrayPredicateFunctor(Operator->getOperator()).empty())
+  if (valarrayPredicateFunctor(Operator->getOperator()).empty() ||
+      !valarrayBinaryTableBound(S, SM, Operator, Context))
     return false;
-
-  // A flat predicate keeps an operand's extent. Prove each possible owner before
-  // using the number of true elements to allocate a size_t table.
-  bool HasOwner = false;
-  for (const auto *Argument : Operator->arguments()) {
-    if (!Argument->getType()->isRecordType()) continue;
-    if (!valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context))
-      return false;
-    HasOwner = true;
-  }
-  if (!HasOwner) return false;
   const auto Predicate = valarrayBinaryMaterialization(S, SM, Conversion, Context);
-  return Predicate && Predicate->ExpressionInput == Operator && Predicate->NestedOperands.empty();
+  return Predicate && Predicate->ExpressionInput == Operator;
 }
 
 std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
