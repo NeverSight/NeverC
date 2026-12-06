@@ -54478,6 +54478,10 @@ bool valarrayBorrowedOperand(const Expr *Input, const ASTContext &Context) {
 const FunctionDecl *valarrayMathTarget(const State &S, const SourceManager &SM,
     const CXXRecordDecl *Functor, QualType Element, const ASTContext &Context, StringRef Name, unsigned Arity = 1);
 
+bool valarrayBinaryMathName(StringRef Name) {
+  return Name == "pow" || Name == "atan2";
+}
+
 struct ValarrayBinaryOperand {
   const CallExpr *Call;
   const ClassTemplateSpecializationDecl *Proxy;
@@ -54680,7 +54684,7 @@ std::optional<ValarrayBinaryOperand> valarrayBinaryOperand(
     return std::nullopt;
 
   const auto Math = !Overloaded && Function->getIdentifier() ? Function->getName() : StringRef{};
-  if (!Overloaded && Math != "pow" && Math != "atan2") return std::nullopt;
+  if (!Overloaded && !valarrayBinaryMathName(Math)) return std::nullopt;
   const auto Kind = Overloaded ? Overloaded->getOperator() : OO_None;
   const bool Predicate = !valarrayPredicateFunctor(Kind).empty();
   StringRef Functor = valarrayBinaryOperatorFunctor(Kind);
@@ -56618,19 +56622,29 @@ bool valarrayExpressionTableBound(const State &S, const SourceManager &SM,
     return BoundOwner(Shift->getImplicitObjectArgument());
   if (const auto *Apply = valarrayApplyCall(Call))
     return BoundOwner(Apply->getImplicitObjectArgument());
-  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
-  if (!Operator) return false;
-  const auto Kind = Operator->getOperator();
-  const auto Arguments = Operator->getNumArgs();
-  if (Arguments == 1) {
-    if (Kind != OO_Plus && Kind != OO_Minus && Kind != OO_Tilde && Kind != OO_Exclaim)
+  const auto Arguments = Call->getNumArgs();
+  if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call)) {
+    const auto Kind = Operator->getOperator();
+    if (Arguments == 1) {
+      if (Kind != OO_Plus && Kind != OO_Minus && Kind != OO_Tilde && Kind != OO_Exclaim)
+        return false;
+    } else if (Arguments != 2 || valarrayBinaryOperatorFunctor(Kind).empty()) {
       return false;
-  } else if (Arguments != 2 || valarrayBinaryOperatorFunctor(Kind).empty()) {
-    return false;
+    }
+  } else {
+    const auto *Function = Call->getDirectCallee();
+    if (!Function || isa<CXXMethodDecl>(Function) || !Function->getIdentifier() ||
+        !valarrayStandardNamespace(Function->getDeclContext()))
+      return false;
+    const auto Name = Function->getName();
+    if (Arguments == 1)
+      return valarrayUnaryMathName(Name) && BoundOwner(Call->getArg(0));
+    if (Arguments != 2 || !valarrayBinaryMathName(Name))
+      return false;
   }
-  // The pinned arithmetic and predicate nodes take their extent from an
-  // array operand. Bound each owner before validating materialization.
-  return llvm::all_of(Operator->arguments(), [&](const Expr *Argument) {
+  // Expression nodes take their extent from an array operand. Bound each
+  // owner before checking the selected SDK declarations and materialization.
+  return llvm::all_of(Call->arguments(), [&](const Expr *Argument) {
     if (!Argument->getType()->isRecordType()) return Arguments == 2;
     return BoundOwner(Argument);
   });
