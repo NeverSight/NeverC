@@ -28817,8 +28817,26 @@ public:
         Proof.Operation == UtilityValarrayScalarOperation::MathBinaryAssignment ||
         Proof.Operation == UtilityValarrayScalarOperation::BinaryObserver) {
       auto TraverseOperands = [&](auto &&Self, const CallExpr *Binary) -> bool {
+        if (const auto Selection = valarrayExpressionIndexSubscript(Binary, A.Context)) {
+          const auto *Child = Proof.nestedOperand(Selection->Receiver, A.Context);
+          // Mask selection owns an index table even without an explicit source index array.
+          return Child && A.requireUtilityValarray(Selection->TableRecord, Binary->getExprLoc(), 0) &&
+                 Self(Self, Child) && TraverseStmt(const_cast<Expr *>(Selection->Index));
+        }
+        if (const auto Selection = valarraySliceSubscript(Binary)) {
+          const auto *Input = Selection->Receiver;
+          const auto *Child = Proof.nestedOperand(Input, A.Context);
+          return (Child ? Self(Self, Child) : TraverseStmt(const_cast<Expr *>(Input))) &&
+                 traverseValarrayGSliceArguments(Selection->Descriptor, nullptr);
+        }
+        const auto *Member = valarrayShiftCall(Binary);
+        if (!Member) Member = valarrayApplyCall(Binary);
+        if (Member) {
+          const auto *Child = Proof.nestedOperand(Member->getImplicitObjectArgument(), A.Context);
+          return Child && Self(Self, Child) && TraverseStmt(const_cast<Expr *>(Member->getArg(0)));
+        }
         for (const auto *Operand : Binary->arguments()) {
-          if (const auto *Child = Proof.nestedOperand(Operand)) {
+          if (const auto *Child = Proof.nestedOperand(Operand, A.Context)) {
             if (!Self(Self, Child)) return false;
           } else if (!TraverseStmt(const_cast<Expr *>(Operand))) {
             return false;
@@ -28871,7 +28889,8 @@ public:
     if (Proof.SliceSource)
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput)) &&
              traverseValarrayGSliceArguments(Proof.SliceSource, nullptr);
-    if (!Proof.ElementMath.empty() && Proof.Function->getNumParams() == 1)
+    if (!Proof.ElementMath.empty() && Proof.Function->getNumParams() == 1 &&
+        !isa<CXXMethodDecl>(Proof.Function))
       return TraverseStmt(const_cast<Expr *>(Proof.ExpressionInput));
     return traverseValarrayExpressionInput(Proof);
   }
@@ -29090,6 +29109,53 @@ public:
       return !Dimension || TraverseStmt(Dimension);
     });
   }
+  bool TraverseInitListExpr(InitListExpr *List, DataRecursionQueue *Queue = nullptr) {
+    auto *Semantic = List->isSemanticForm() ? List : List->getSemanticForm();
+    const auto *Written = List->isSyntacticForm() ? List : List->getSyntacticForm();
+    if (A.S.coreV2() && Semantic && Written && Semantic != Written &&
+        A.S.owns(A.Sources, Written->getBeginLoc()) &&
+        Semantic->getSourceRange() == Written->getSourceRange() &&
+        Semantic->isPRValue() && Semantic->isTransparent() &&
+        Semantic->getNumInits() == 1 && Written->getNumInits() == 1 &&
+        !Semantic->hasArrayFiller() && !Semantic->hasDesignatedInit() &&
+        !Semantic->getInitializedFieldInUnion()) {
+      const auto StripTemporary = [](const Expr *E) {
+        if (!E) return E;
+        E = E->IgnoreParenImpCasts();
+        if (const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(E))
+          E = Temporary->getSubExpr()->IgnoreParenImpCasts();
+        if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(E))
+          E = Bound->getSubExpr()->IgnoreParenImpCasts();
+        return E;
+      };
+      const auto *Conversion =
+          dyn_cast_or_null<CXXMemberCallExpr>(StripTemporary(Semantic->getInit(0)));
+      const auto *Predicate =
+          dyn_cast_or_null<CXXOperatorCallExpr>(StripTemporary(Written->getInit(0)));
+      if (Conversion && Predicate &&
+          StripTemporary(Conversion->getImplicitObjectArgument()) == Predicate &&
+          A.Context.hasSameType(Conversion->getType(), Semantic->getType())) {
+        const auto Owner = approvedUtilityValarrayStorage(
+            A.S, A.Sources, Conversion->getType()->getAsCXXRecordDecl(), A.Context);
+        const auto Proof = Owner && A.Context.hasSameType(Owner->ElementType, A.Context.BoolTy)
+            ? approvedUtilityValarrayCall(A.S, A.Sources, Conversion, A.Context)
+            : std::nullopt;
+        const auto Kind = Predicate->getOperator();
+        const bool LogicalNot = Kind == OO_Exclaim && Predicate->getNumArgs() == 1;
+        if (Proof &&
+            ((Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization && LogicalNot) ||
+             (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization &&
+              Proof->ExpressionInput == Predicate &&
+              (Proof->NestedOperands.empty() || LogicalNot || !valarrayPredicateFunctor(Kind).empty())))) {
+          // The semantic conversion checks this same predicate, including all
+          // nested operands authenticated by the selected SDK graph.
+          return WalkUpFromInitListExpr(Semantic);
+        }
+      }
+    }
+    return RecursiveASTVisitor<Allowlist>::TraverseInitListExpr(List, Queue);
+  }
+
   bool TraverseMaterializeTemporaryExpr(MaterializeTemporaryExpr *Temporary) {
     if (!A.S.coreV2())
       return RecursiveASTVisitor<Allowlist>::TraverseMaterializeTemporaryExpr(Temporary);

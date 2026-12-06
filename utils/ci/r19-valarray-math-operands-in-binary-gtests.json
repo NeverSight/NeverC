@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-binary-operation-consumes-two-checked-math-operands",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryOperationConsumesTwoCheckedMathOperandsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dfe5567cb43659dfc1ab5432725c606d0aff30c43c9d19630b2de0f4f34cd97d",
+      "original_case_source_sha256": "dfe5567cb43659dfc1ab5432725c606d0aff30c43c9d19630b2de0f4f34cd97d",
+      "gtest_body_sha256": "0b1967150417945d16ad23a6aea801530ccd6919f05f4a978a428a4708abdbbb"
+    },
+    {
+      "name": "valarray-pow-consumes-an-integer-square-root-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPowConsumesAnIntegerSquareRootExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "562599bf97bbedc6220680e07e1af6fd8abf4e02499e4379a8d12e027668ae02",
+      "original_case_source_sha256": "562599bf97bbedc6220680e07e1af6fd8abf4e02499e4379a8d12e027668ae02",
+      "gtest_body_sha256": "b07070461f30fe4c3c54c22d1ac6451a73faec60769afffec74f2af4c787a337"
+    },
+    {
+      "name": "valarray-atan2-compound-write-consumes-math-on-the-right",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayAtan2CompoundWriteConsumesMathOnTheRightRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "31e20ac5191d8ed79edfd86cdda08be856ed83750a732982040d8ed3b830f9b7",
+      "original_case_source_sha256": "31e20ac5191d8ed79edfd86cdda08be856ed83750a732982040d8ed3b830f9b7",
+      "gtest_body_sha256": "17eb5e64f4582eceda9145e019290839ad428befffe8182667985241d477c629"
+    },
+    {
+      "name": "valarray-predicate-compares-float-math-with-a-checked-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPredicateComparesFloatMathWithACheckedOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "44a6616d3bcb14aaf7e7a1c1f0ac2422a7a8e9038df51004c796c667c5dabbd2",
+      "original_case_source_sha256": "44a6616d3bcb14aaf7e7a1c1f0ac2422a7a8e9038df51004c796c667c5dabbd2",
+      "gtest_body_sha256": "74fc2bfadb70b2ebc90d53aa4720c6020c8073877f18c6e69bceec1552c8f3e9"
+    },
+    {
+      "name": "valarray-slice-compound-write-consumes-a-math-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySliceCompoundWriteConsumesAMathBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "079051964111817ae58d6d83698d6923ddd12ff91cd4028f589c0f5826df1aed",
+      "original_case_source_sha256": "079051964111817ae58d6d83698d6923ddd12ff91cd4028f589c0f5826df1aed",
+      "gtest_body_sha256": "7d7748530d29f80cb280b3663bf14b5c19060060131e4eac8bed77bc81a04038"
+    },
+    {
+      "name": "valarray-math-mixes-three-immediate-operators",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathMixesThreeImmediateOperatorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b2b219909af16bfe0e0cbed4e2ab8c7ebb7781cfa8cff4f2bc3bcdd7a2fcfee7",
+      "original_case_source_sha256": "b2b219909af16bfe0e0cbed4e2ab8c7ebb7781cfa8cff4f2bc3bcdd7a2fcfee7",
+      "gtest_body_sha256": "f4fce94cb8797439f167a09100f101a7ce5eb853ed86b0993b97d1470417dbcc"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-binary-math-rejects-a-source-spelled-unary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryMathRejectsASourceSpelledUnaryOperandRejected",
+      "expected": "reject",
+      "source_sha256": "c92d17aea80373d12742cefa5661d97cd246940173c8835d6c0093b77e509439",
+      "original_case_source_sha256": "c92d17aea80373d12742cefa5661d97cd246940173c8835d6c0093b77e509439",
+      "gtest_body_sha256": "fe083fa96025bb00b03f5aa207a4dec1306c25284a589e1d570609b84c131466"
+    },
+    {
+      "name": "valarray-binary-math-rejects-a-stored-unary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryMathRejectsAStoredUnaryOperandRejected",
+      "expected": "reject",
+      "source_sha256": "3fd816e1911295658dd4416e657a792db99f6ae05bb04720ab6da85cc4579ffd",
+      "original_case_source_sha256": "3fd816e1911295658dd4416e657a792db99f6ae05bb04720ab6da85cc4579ffd",
+      "gtest_body_sha256": "06cfa57dd6a3473af19f72c5286a24e8fc9780a9fcecebe80b186ba6300d1ddb"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-binary-operation-consumes-two-checked-math-operands",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{4.0, 25.0};\n  const std::valarray<double> zeros{0.0, 0.0};\n  const std::valarray<double> result = std::sqrt(values) + std::exp(zeros);\n  return result[0] != 3.0 || result[1] != 6.0;\n}\n",
+      "source_sha256": "dfe5567cb43659dfc1ab5432725c606d0aff30c43c9d19630b2de0f4f34cd97d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-pow-consumes-an-integer-square-root-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{15, 24};\n  const int exponent = 2;\n  const std::valarray<int> result = std::pow(std::sqrt(values), exponent);\n  return result[0] != 9 || result[1] != 16;\n}\n",
+      "source_sha256": "562599bf97bbedc6220680e07e1af6fd8abf4e02499e4379a8d12e027668ae02",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-atan2-compound-write-consumes-math-on-the-right",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> heights{1, -1};\n  const std::valarray<int> widths{1, 1};\n  std::valarray<int> out{10, 20};\n  const int left = 1;\n  out += std::atan2(left, std::sinh(heights)) + std::abs(widths);\n  return out[0] != 11 || out[1] != 23;\n}\n",
+      "source_sha256": "31e20ac5191d8ed79edfd86cdda08be856ed83750a732982040d8ed3b830f9b7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-predicate-compares-float-math-with-a-checked-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> values{0.25f, 4.0f};\n  const std::valarray<bool> result = std::sqrt(values) < values;\n  return result[0] || !result[1];\n}\n",
+      "source_sha256": "44a6616d3bcb14aaf7e7a1c1f0ac2422a7a8e9038df51004c796c667c5dabbd2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-slice-compound-write-consumes-a-math-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{4, 9};\n  std::valarray<int> out{10, 20, 30};\n  out[std::slice(0, 2, 2)] += std::sqrt(values) + 1;\n  return out[0] != 13 || out[1] != 20 || out[2] != 34;\n}\n",
+      "source_sha256": "079051964111817ae58d6d83698d6923ddd12ff91cd4028f589c0f5826df1aed",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-mixes-three-immediate-operators",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{-3.0, 4.0};\n  const double exponent = 2.0;\n  return std::sqrt(std::pow(std::abs(values), exponent)).sum() != 7.0;\n}\n",
+      "source_sha256": "b2b219909af16bfe0e0cbed4e2ab8c7ebb7781cfa8cff4f2bc3bcdd7a2fcfee7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-math-rejects-a-source-spelled-unary-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __sqrt_expr __sqrt_expr\n#include <valarray>\n#undef __sqrt_expr\nint main() {\n  const std::valarray<int> values{9};\n  return (std::sqrt(values) + 1).sum() != 4;\n}\n",
+      "source_sha256": "c92d17aea80373d12742cefa5661d97cd246940173c8835d6c0093b77e509439",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-binary-math-rejects-a-stored-unary-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{9};\n  const auto saved = std::sqrt(values);\n  return (saved + 1).sum() != 4;\n}\n",
+      "source_sha256": "3fd816e1911295658dd4416e657a792db99f6ae05bb04720ab6da85cc4579ffd",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayBinaryOperationConsumesTwoCheckedMathOperandsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPowConsumesAnIntegerSquareRootExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayAtan2CompoundWriteConsumesMathOnTheRightRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPredicateComparesFloatMathWithACheckedOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySliceCompoundWriteConsumesAMathBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathMixesThreeImmediateOperatorsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryMathRejectsASourceSpelledUnaryOperandRejected",
+    "TranslateTest.CoreV2ValarrayBinaryMathRejectsAStoredUnaryOperandRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10366,
+  "current_python_registry_tests": 512,
+  "registered_source_sha256": "594244757900d93cd4ec199b83713fef8b83a21c4675339ce4004ea348de5c9c",
+  "maintained_original_sha256": "58a3dc7c79a290cc018929bc7fd1a7008105720d658ca68072919ea82070dce5",
+  "previous_registered_source_sha256": "09f4c6a3f75a8a81222b8653d68459c021ad5e6ec600aa100906b3c4f3f1b8fd",
+  "restorer_sha256": "80b505c477730bb72b4fbdb6905531598579e7f099ab16c397e99e536fc1e7ba",
+  "extractor_sha256": "758b7ba59d1dff53c47fa6029156a98a80596164839c0532e36cfe5fe40a8897",
+  "source_proof_sha256": "9f1d1999a6a197da7d8905c6a734d5a3e80ded6aff717836a4c072b36bf20477",
+  "original750_proof_sha256": "3406a32cd971db9206d250b97f09747cfaaff000d8f7a1d4c4faca568a445a09",
+  "native_reference_proofs": {
+    "valarray-math-operands-in-binary": "7cc94fe4b36d4127d12ef2d583c6ea54f94f1a93aabfda4c331a69db5881fb6c"
+  },
+  "native_reference_sources": {
+    "valarray-binary-operation-consumes-two-checked-math-operands": "dfe5567cb43659dfc1ab5432725c606d0aff30c43c9d19630b2de0f4f34cd97d",
+    "valarray-pow-consumes-an-integer-square-root-expression": "562599bf97bbedc6220680e07e1af6fd8abf4e02499e4379a8d12e027668ae02",
+    "valarray-atan2-compound-write-consumes-math-on-the-right": "31e20ac5191d8ed79edfd86cdda08be856ed83750a732982040d8ed3b830f9b7",
+    "valarray-predicate-compares-float-math-with-a-checked-owner": "44a6616d3bcb14aaf7e7a1c1f0ac2422a7a8e9038df51004c796c667c5dabbd2",
+    "valarray-slice-compound-write-consumes-a-math-binary-expression": "079051964111817ae58d6d83698d6923ddd12ff91cd4028f589c0f5826df1aed",
+    "valarray-math-mixes-three-immediate-operators": "b2b219909af16bfe0e0cbed4e2ab8c7ebb7781cfa8cff4f2bc3bcdd7a2fcfee7"
+  },
+  "native_reference_authentication_sha256": "e7ddf836dd18b633416403aada044f1f7947a0c19a2a05e458fcf7b36c369694"
+}

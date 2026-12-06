@@ -4198,7 +4198,7 @@ struct UtilityValarrayCall {
   std::vector<llvm::StringRef> ElementMath{};
   std::optional<UtilityValarrayIndexedOperand> IndexedOperand;
 
-  const clang::CallExpr *nestedOperand(const clang::Expr *Input) const;
+  const clang::CallExpr *nestedOperand(const clang::Expr *Input, const clang::ASTContext &Context) const;
   const clang::CXXConstructExpr *GSlice = nullptr;
   const clang::Expr *StoredGSlice = nullptr;
   std::optional<UtilityValarrayGSliceOperand> GSliceSource;
@@ -4206,6 +4206,24 @@ struct UtilityValarrayCall {
   std::optional<UtilityValarrayIndexedOperand> IndexedSource;
 };
 llvm::StringRef valarrayPredicateFunctor(clang::OverloadedOperatorKind Operation);
+
+struct UtilityValarraySliceSubscript {
+  const clang::Expr *Receiver;
+  const clang::CXXConstructExpr *Descriptor;
+};
+std::optional<UtilityValarraySliceSubscript> valarraySliceSubscript(const clang::CallExpr *Call);
+const clang::CXXMemberCallExpr *valarrayShiftCall(const clang::CallExpr *Call);
+const clang::CXXMemberCallExpr *valarrayApplyCall(const clang::CallExpr *Call);
+
+struct UtilityValarrayIndexSubscript {
+  const clang::Expr *Receiver;
+  const clang::Expr *Index;
+  const clang::CXXRecordDecl *TableRecord = nullptr;
+  bool Mask = false;
+  bool Generalized = false;
+};
+std::optional<UtilityValarrayIndexSubscript> valarrayExpressionIndexSubscript(
+    const clang::CallExpr *Call, const clang::ASTContext &Context);
 
 struct UtilityValarrayConstructionProof {
   UtilityValarrayConstruction Kind;

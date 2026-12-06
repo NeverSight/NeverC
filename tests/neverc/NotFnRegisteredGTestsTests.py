@@ -44,6 +44,125 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_math_masks_registered = cls.registered
+        cls.valarray_math_masks_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_math_masks_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_math_masks_suffix)
+        cls.valarray_math_masks_predecessor = cls.adapter.restore_valarray_math_masks_history(
+            cls.registered, cls.valarray_math_masks_suffix)
+        cls.registered = cls.valarray_math_masks_predecessor
+        cls.valarray_verified_masks_registered = cls.registered
+        cls.valarray_verified_masks_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_verified_masks_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_verified_masks_suffix)
+        cls.valarray_verified_masks_predecessor = cls.adapter.restore_valarray_verified_masks_history(
+            cls.registered, cls.valarray_verified_masks_suffix)
+        cls.registered = cls.valarray_verified_masks_predecessor
+        cls.valarray_plain_char_registered = cls.registered
+        cls.valarray_plain_char_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_plain_char_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_plain_char_suffix)
+        cls.valarray_plain_char_predecessor = cls.adapter.restore_valarray_plain_char_history(
+            cls.registered, cls.valarray_plain_char_suffix)
+        cls.registered = cls.valarray_plain_char_predecessor
+        cls.valarray_short_integers_registered = cls.registered
+        cls.valarray_short_integers_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_short_integers_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_short_integers_suffix)
+        cls.valarray_short_integers_predecessor = cls.adapter.restore_valarray_short_integers_history(
+            cls.registered, cls.valarray_short_integers_suffix)
+        cls.registered = cls.valarray_short_integers_predecessor
+        cls.valarray_byte_integer_promotions_registered = cls.registered
+        cls.valarray_byte_integer_promotions_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_byte_integer_promotions_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_byte_integer_promotions_suffix)
+        cls.valarray_byte_integer_promotions_predecessor = cls.adapter.restore_valarray_byte_integer_promotions_history(
+            cls.registered, cls.valarray_byte_integer_promotions_suffix)
+        cls.registered = cls.valarray_byte_integer_promotions_predecessor
+        cls.valarray_unsigned_int_registered = cls.registered
+        cls.valarray_unsigned_int_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_unsigned_int_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_unsigned_int_suffix)
+        cls.valarray_unsigned_int_predecessor = cls.adapter.restore_valarray_unsigned_int_history(
+            cls.registered, cls.valarray_unsigned_int_suffix)
+        cls.registered = cls.valarray_unsigned_int_predecessor
+        cls.valarray_ptrdiff_storage_registered = cls.registered
+        cls.valarray_ptrdiff_storage_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_ptrdiff_storage_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_ptrdiff_storage_suffix)
+        cls.valarray_ptrdiff_storage_predecessor = cls.adapter.restore_valarray_ptrdiff_storage_history(
+            cls.registered, cls.valarray_ptrdiff_storage_suffix)
+        cls.registered = cls.valarray_ptrdiff_storage_predecessor
+        cls.valarray_unsigned_wide_storage_registered = cls.registered
+        cls.valarray_unsigned_wide_storage_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_unsigned_wide_storage_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_unsigned_wide_storage_suffix)
+        cls.valarray_unsigned_wide_storage_predecessor = cls.adapter.restore_valarray_unsigned_wide_storage_history(
+            cls.registered, cls.valarray_unsigned_wide_storage_suffix)
+        cls.registered = cls.valarray_unsigned_wide_storage_predecessor
+        cls.valarray_signed_wide_abs_registered = cls.registered
+        cls.valarray_signed_wide_abs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_signed_wide_abs_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_signed_wide_abs_suffix)
+        cls.valarray_signed_wide_abs_predecessor = cls.adapter.restore_valarray_signed_wide_abs_history(
+            cls.registered, cls.valarray_signed_wide_abs_suffix)
+        cls.registered = cls.valarray_signed_wide_abs_predecessor
+        cls.valarray_signed_wide_storage_registered = cls.registered
+        cls.valarray_signed_wide_storage_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_signed_wide_storage_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_signed_wide_storage_suffix)
+        cls.valarray_signed_wide_storage_predecessor = cls.adapter.restore_valarray_signed_wide_storage_history(
+            cls.registered, cls.valarray_signed_wide_storage_suffix)
+        cls.registered = cls.valarray_signed_wide_storage_predecessor
+        cls.valarray_composed_lazy_size_registered = cls.registered
+        cls.valarray_composed_lazy_size_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_composed_lazy_size_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_composed_lazy_size_suffix)
+        cls.valarray_composed_lazy_size_predecessor = cls.adapter.restore_valarray_composed_lazy_size_history(
+            cls.registered, cls.valarray_composed_lazy_size_suffix)
+        cls.registered = cls.valarray_composed_lazy_size_predecessor
+        cls.valarray_unary_proxy_composition_registered = cls.registered
+        cls.valarray_unary_proxy_composition_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_unary_proxy_composition_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_unary_proxy_composition_suffix)
+        cls.valarray_unary_proxy_composition_predecessor = cls.adapter.restore_valarray_unary_proxy_composition_history(
+            cls.registered, cls.valarray_unary_proxy_composition_suffix)
+        cls.registered = cls.valarray_unary_proxy_composition_predecessor
+        cls.valarray_temporary_unary_receiver_registered = cls.registered
+        cls.valarray_temporary_unary_receiver_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_temporary_unary_receiver_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_temporary_unary_receiver_suffix)
+        cls.valarray_temporary_unary_receiver_predecessor = cls.adapter.restore_valarray_temporary_unary_receiver_history(
+            cls.registered, cls.valarray_temporary_unary_receiver_suffix)
+        cls.registered = cls.valarray_temporary_unary_receiver_predecessor
+        cls.valarray_math_over_operator_registered = cls.registered
+        cls.valarray_math_over_operator_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_math_over_operator_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_math_over_operator_suffix)
+        cls.valarray_math_over_operator_predecessor = cls.adapter.restore_valarray_math_over_operator_history(
+            cls.registered, cls.valarray_math_over_operator_suffix)
+        cls.registered = cls.valarray_math_over_operator_predecessor
+        cls.valarray_operator_operands_in_binary_registered = cls.registered
+        cls.valarray_operator_operands_in_binary_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_operator_operands_in_binary_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_operator_operands_in_binary_suffix)
+        cls.valarray_operator_operands_in_binary_predecessor = cls.adapter.restore_valarray_operator_operands_in_binary_history(
+            cls.registered, cls.valarray_operator_operands_in_binary_suffix)
+        cls.registered = cls.valarray_operator_operands_in_binary_predecessor
+        cls.valarray_boolean_abs_registered = cls.registered
+        cls.valarray_boolean_abs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_boolean_abs_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_boolean_abs_suffix)
+        cls.valarray_boolean_abs_predecessor = cls.adapter.restore_valarray_boolean_abs_history(
+            cls.registered, cls.valarray_boolean_abs_suffix)
+        cls.registered = cls.valarray_boolean_abs_predecessor
+        cls.valarray_math_operands_in_binary_registered = cls.registered
+        cls.valarray_math_operands_in_binary_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_math_operands_in_binary_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_math_operands_in_binary_suffix)
+        cls.valarray_math_operands_in_binary_predecessor = cls.adapter.restore_valarray_math_operands_in_binary_history(
+            cls.registered, cls.valarray_math_operands_in_binary_suffix)
+        cls.registered = cls.valarray_math_operands_in_binary_predecessor
         cls.valarray_nested_unary_math_registered = cls.registered
         cls.valarray_nested_unary_math_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_nested_unary_math_maintained = cls.adapter.restore_original_gtests(
@@ -6214,6 +6333,265 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_nested_unary_math_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10358)
+
+
+    def test_valarray_math_operands_in_binary_preserves_previous_source(self):
+        self.assertEqual(self.valarray_math_operands_in_binary_maintained + self.valarray_math_operands_in_binary_suffix,
+                         self.valarray_math_operands_in_binary_registered)
+        self.assertEqual(self.adapter.restore_valarray_math_operands_in_binary_history(
+            self.valarray_math_operands_in_binary_registered, self.valarray_math_operands_in_binary_suffix),
+            self.valarray_math_operands_in_binary_predecessor)
+
+    def test_valarray_math_operands_in_binary_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBinaryOperationConsumesTwoCheckedMathOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPowConsumesAnIntegerSquareRootExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAtan2CompoundWriteConsumesMathOnTheRightRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPredicateComparesFloatMathWithACheckedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceCompoundWriteConsumesAMathBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMixesThreeImmediateOperatorsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryMathRejectsASourceSpelledUnaryOperandRejected', 'TranslateTest.CoreV2ValarrayBinaryMathRejectsAStoredUnaryOperandRejected']
+        extractor = module('extract_valarray_math_operands_in_binary_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_math_operands_in_binary_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10366)
+
+
+    def test_valarray_boolean_abs_preserves_previous_source(self):
+        self.assertEqual(self.valarray_boolean_abs_maintained + self.valarray_boolean_abs_suffix,
+                         self.valarray_boolean_abs_registered)
+        self.assertEqual(self.adapter.restore_valarray_boolean_abs_history(
+            self.valarray_boolean_abs_registered, self.valarray_boolean_abs_suffix),
+            self.valarray_boolean_abs_predecessor)
+
+    def test_valarray_boolean_abs_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBoolAbsMaterializesEachTruthValueRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsObservesCurrentInputValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsNestsUnderCheckedUnaryMathRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsAssignsAMaskSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsIsACheckedBinaryOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsAssignmentResizesToEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected', 'TranslateTest.CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected']
+        extractor = module('extract_valarray_boolean_abs_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_boolean_abs_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10374)
+
+
+    def test_valarray_operator_operands_in_binary_preserves_previous_source(self):
+        self.assertEqual(self.valarray_operator_operands_in_binary_maintained + self.valarray_operator_operands_in_binary_suffix,
+                         self.valarray_operator_operands_in_binary_registered)
+        self.assertEqual(self.adapter.restore_valarray_operator_operands_in_binary_history(
+            self.valarray_operator_operands_in_binary_registered, self.valarray_operator_operands_in_binary_suffix),
+            self.valarray_operator_operands_in_binary_predecessor)
+
+    def test_valarray_operator_operands_in_binary_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayBinaryReadsImmediateNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryReadsImmediateBitwiseComplementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryUsesLogicalNegationResultTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryScalarBeforeImmediateUnaryPlusRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPowReadsImmediateNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskedWriteComposesImmediateNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryRejectsSourceSpelledUnaryFunctorRejected', 'TranslateTest.CoreV2ValarrayBinaryRejectsStoredUnaryOperandRejected']
+        extractor = module('extract_valarray_operator_operands_in_binary_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_operator_operands_in_binary_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10382)
+
+
+    def test_valarray_math_over_operator_preserves_previous_source(self):
+        self.assertEqual(self.valarray_math_over_operator_maintained + self.valarray_math_over_operator_suffix,
+                         self.valarray_math_over_operator_registered)
+        self.assertEqual(self.adapter.restore_valarray_math_over_operator_history(
+            self.valarray_math_over_operator_registered, self.valarray_math_over_operator_suffix),
+            self.valarray_math_over_operator_predecessor)
+
+    def test_valarray_math_over_operator_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayAbsConsumesImmediateOwnerNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySqrtConsumesImmediateFloatNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBooleanAbsConsumesImmediateLogicalNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathOverUnarySizeDoesNotReadElementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathOverUnaryWritesMaskedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMathOverUnaryFeedsBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathRejectsSourceSpelledUnaryOperandRejected', 'TranslateTest.CoreV2ValarrayMathRejectsStoredUnaryOperandRejected']
+        extractor = module('extract_valarray_math_over_operator_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_math_over_operator_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10390)
+
+
+    def test_valarray_temporary_unary_receiver_preserves_previous_source(self):
+        self.assertEqual(self.valarray_temporary_unary_receiver_maintained + self.valarray_temporary_unary_receiver_suffix,
+                         self.valarray_temporary_unary_receiver_registered)
+        self.assertEqual(self.adapter.restore_valarray_temporary_unary_receiver_history(
+            self.valarray_temporary_unary_receiver_registered, self.valarray_temporary_unary_receiver_suffix),
+            self.valarray_temporary_unary_receiver_predecessor)
+
+    def test_valarray_temporary_unary_receiver_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayUnaryNegatesAnImmediateTemporaryOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryObserverCapturesReturnedOwnerOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnarySizeObservesAReturnedTemporaryOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathOverUnaryUsesTemporaryOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryUsesUnaryOnTemporaryOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySelectionWriteConsumesUnaryTemporaryOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsStoredUnaryProxyAfterTemporaryOwnerRejected', 'TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryOnTemporaryOwnerRejected']
+        extractor = module('extract_valarray_temporary_unary_receiver_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_temporary_unary_receiver_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10398)
+
+
+    def test_valarray_unary_proxy_composition_preserves_previous_source(self):
+        self.assertEqual(self.valarray_unary_proxy_composition_maintained + self.valarray_unary_proxy_composition_suffix,
+                         self.valarray_unary_proxy_composition_registered)
+        self.assertEqual(self.adapter.restore_valarray_unary_proxy_composition_history(
+            self.valarray_unary_proxy_composition_registered, self.valarray_unary_proxy_composition_suffix),
+            self.valarray_unary_proxy_composition_predecessor)
+
+    def test_valarray_unary_proxy_composition_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayNegatesABinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayLogicalNotOfBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryReadsComposedBitwiseUnaryRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryPlusReducesNamedMathRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryOverBinarySizeDoesNotReadElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySelectionWriteReadsComposedUnaryRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsUnaryOnAStoredExpressionProxyRejected', 'TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryProxyFunctorRejected']
+        extractor = module('extract_valarray_unary_proxy_composition_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_unary_proxy_composition_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10406)
+
+
+    def test_valarray_composed_lazy_size_preserves_previous_source(self):
+        self.assertEqual(self.valarray_composed_lazy_size_maintained + self.valarray_composed_lazy_size_suffix,
+                         self.valarray_composed_lazy_size_registered)
+        self.assertEqual(self.adapter.restore_valarray_composed_lazy_size_history(
+            self.valarray_composed_lazy_size_registered, self.valarray_composed_lazy_size_suffix),
+            self.valarray_composed_lazy_size_predecessor)
+
+    def test_valarray_composed_lazy_size_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySizeReadsUnaryOverSquareRootRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeReadsScalarLeftPowExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeReadsMathOverABinaryCompositionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedSizeKeepsOperandEvaluationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySizeOfAtan2KeepsTemporaryOwnersRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedMathReductionStillReadsElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsSizeAfterStoringMathProxyRejected', 'TranslateTest.CoreV2ValarrayRejectsSizeThroughSourceSpelledSqrtFunctorRejected']
+        extractor = module('extract_valarray_composed_lazy_size_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_composed_lazy_size_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10414)
+
+
+    def test_valarray_signed_wide_storage_preserves_previous_source(self):
+        self.assertEqual(self.valarray_signed_wide_storage_maintained + self.valarray_signed_wide_storage_suffix,
+                         self.valarray_signed_wide_storage_registered)
+        self.assertEqual(self.adapter.restore_valarray_signed_wide_storage_history(
+            self.valarray_signed_wide_storage_registered, self.valarray_signed_wide_storage_suffix),
+            self.valarray_signed_wide_storage_predecessor)
+
+    def test_valarray_signed_wide_storage_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayWideListInitializationPreservesBitsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideFillAndResizePreserveElementTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWidePointerConstructionAndCopyOwnTheirElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideCompoundAssignmentPreservesSignedWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAssignsAStridedSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideReductionsPreserveLargeSignedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsUnsupportedNarrowOwnerRejected', 'TranslateTest.CoreV2ValarrayWideRejectsSourceSpelledStorageFieldRejected']
+        extractor = module('extract_valarray_signed_wide_storage_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_signed_wide_storage_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10422)
+
+
+    def test_valarray_signed_wide_abs_preserves_previous_source(self):
+        self.assertEqual(self.valarray_signed_wide_abs_maintained + self.valarray_signed_wide_abs_suffix,
+                         self.valarray_signed_wide_abs_registered)
+        self.assertEqual(self.adapter.restore_valarray_signed_wide_abs_history(
+            self.valarray_signed_wide_abs_registered, self.valarray_signed_wide_abs_suffix),
+            self.valarray_signed_wide_abs_predecessor)
+
+    def test_valarray_signed_wide_abs_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayWideAbsMaterializesRepresentableMagnitudesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAbsReducesWithoutNarrowingRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAbsIndexesAnImmediateBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAbsAssignsAMaskSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAbsSizeDoesNotEvaluateElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAbsAssignsThroughItsOwnStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWideAbsRejectsAStoredProxyRejected', 'TranslateTest.CoreV2ValarrayWideAbsRejectsASourceSpelledBuiltinRejected']
+        extractor = module('extract_valarray_signed_wide_abs_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_signed_wide_abs_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10430)
+
+
+    def test_valarray_unsigned_wide_storage_preserves_previous_source(self):
+        self.assertEqual(self.valarray_unsigned_wide_storage_maintained + self.valarray_unsigned_wide_storage_suffix,
+                         self.valarray_unsigned_wide_storage_registered)
+        self.assertEqual(self.adapter.restore_valarray_unsigned_wide_storage_history(
+            self.valarray_unsigned_wide_storage_registered, self.valarray_unsigned_wide_storage_suffix),
+            self.valarray_unsigned_wide_storage_predecessor)
+
+    def test_valarray_unsigned_wide_storage_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayUnsignedWideListPreservesTheHighBitRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedWidePointerAndCopyUseIndependentOwnersRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedWideCompoundAdditionWrapsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedWideShiftsOwnTheirResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedWideMinMaxAndSumUseUnsignedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedWideMaskedWriteWithLazyNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayRejectsUnsupportedUnsignedNarrowOwnerRejected', 'TranslateTest.CoreV2ValarrayUnsignedWideRejectsSourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_unsigned_wide_storage_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_unsigned_wide_storage_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10438)
+
+
+    def test_valarray_ptrdiff_storage_preserves_previous_source(self):
+        self.assertEqual(self.valarray_ptrdiff_storage_maintained + self.valarray_ptrdiff_storage_suffix,
+                         self.valarray_ptrdiff_storage_registered)
+        self.assertEqual(self.adapter.restore_valarray_ptrdiff_storage_history(
+            self.valarray_ptrdiff_storage_registered, self.valarray_ptrdiff_storage_suffix),
+            self.valarray_ptrdiff_storage_predecessor)
+
+    def test_valarray_ptrdiff_storage_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayPtrdiffCopyAndReductionsRetainSignedWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPtrdiffAbsoluteValuesRetainLargeBitsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPtrdiffAbsoluteValuesCanObserveAnImmediateBinaryExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPtrdiffAbsWritesAStridedSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPtrdiffAbsoluteSizeRemainsLazyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPtrdiffAbsCanReadAndReplaceItsOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPtrdiffAbsRejectsAStoredProxyRejected', 'TranslateTest.CoreV2ValarrayPtrdiffAbsRejectsASourceSpelledFunctorRejected']
+        extractor = module('extract_valarray_ptrdiff_storage_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_ptrdiff_storage_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10446)
+
+
+    def test_valarray_unsigned_int_preserves_previous_source(self):
+        self.assertEqual(self.valarray_unsigned_int_maintained + self.valarray_unsigned_int_suffix,
+                         self.valarray_unsigned_int_registered)
+        self.assertEqual(self.adapter.restore_valarray_unsigned_int_history(
+            self.valarray_unsigned_int_registered, self.valarray_unsigned_int_suffix),
+            self.valarray_unsigned_int_predecessor)
+
+    def test_valarray_unsigned_int_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayUnsignedIntCopyAndReduceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedIntBinaryRhsWrapsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedIntMaskedNegationWrapsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedIntPointerAndShiftPreserveBitsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedIntApplyKeepsResultTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedIntSliceCompoundFollowsStrideRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedIntRejectsAStoredBinaryExpressionRejected', 'TranslateTest.CoreV2ValarrayUnsignedIntRejectsASourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_unsigned_int_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_unsigned_int_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10454)
+
+
+    def test_valarray_byte_integer_promotions_preserves_previous_source(self):
+        self.assertEqual(self.valarray_byte_integer_promotions_maintained + self.valarray_byte_integer_promotions_suffix,
+                         self.valarray_byte_integer_promotions_registered)
+        self.assertEqual(self.adapter.restore_valarray_byte_integer_promotions_history(
+            self.valarray_byte_integer_promotions_registered, self.valarray_byte_integer_promotions_suffix),
+            self.valarray_byte_integer_promotions_predecessor)
+
+    def test_valarray_byte_integer_promotions_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarraySignedCharCopyAndReduceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedCharSliceCompoundNarrowsResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedCharAdditionAndShiftNarrowResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedCharUnaryComplementNarrowsResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedCharMaskedNegationPreservesSignRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedCharReductionsUseTheElementTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedCharRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayUnsignedCharRejectsASourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_byte_integer_promotions_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_byte_integer_promotions_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10462)
+
+
+    def test_valarray_short_integers_preserves_previous_source(self):
+        self.assertEqual(self.valarray_short_integers_maintained + self.valarray_short_integers_suffix,
+                         self.valarray_short_integers_registered)
+        self.assertEqual(self.adapter.restore_valarray_short_integers_history(
+            self.valarray_short_integers_registered, self.valarray_short_integers_suffix),
+            self.valarray_short_integers_predecessor)
+
+    def test_valarray_short_integers_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayShortCopyAndReduceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShortSliceCompoundKeepsSignedDivisionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortAdditionAndShiftNarrowResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortComplementNarrowsResultRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShortMaskedNegationPreservesSignRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortReductionsUseTheElementTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShortRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayUnsignedShortRejectsASourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_short_integers_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_short_integers_maintained, selected)
+        promoted = ['TranslateTest.CoreV2ValarrayReadsSignedShortOwner', 'TranslateTest.CoreV2ValarrayReadsUnsignedShortOwner']
+        _, promoted_report = extractor.extract(self.valarray_short_integers_maintained, promoted)
+        self.assertEqual(promoted_report['selected_count'], len(promoted))
+        self.assertFalse(promoted_report['selected_bodies_modified'])
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10470)
+
+
+    def test_valarray_plain_char_preserves_previous_source(self):
+        self.assertEqual(self.valarray_plain_char_maintained + self.valarray_plain_char_suffix,
+                         self.valarray_plain_char_registered)
+        self.assertEqual(self.adapter.restore_valarray_plain_char_history(
+            self.valarray_plain_char_registered, self.valarray_plain_char_suffix),
+            self.valarray_plain_char_predecessor)
+
+    def test_valarray_plain_char_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayPlainCharCopyPreservesTargetSignednessRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharReductionsFollowTargetSignednessRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharAdditionAndShiftPromoteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharApplyConvertsToCharRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharSliceCompoundFollowsStrideRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharMaskStoresPromotedComplementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayPlainCharRejectsASourceSpelledEndFieldRejected']
+        extractor = module('extract_valarray_plain_char_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_plain_char_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10478)
+
+
+    def test_valarray_verified_masks_preserves_previous_source(self):
+        self.assertEqual(self.valarray_verified_masks_maintained + self.valarray_verified_masks_suffix,
+                         self.valarray_verified_masks_registered)
+        self.assertEqual(self.adapter.restore_valarray_verified_masks_history(
+            self.valarray_verified_masks_registered, self.valarray_verified_masks_suffix),
+            self.valarray_verified_masks_predecessor)
+
+    def test_valarray_verified_masks_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayChar16CopyRetainsCodeUnitAndReductionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar16BinaryArithmeticPromotesAndNarrowsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar16ApplyAndMaskNarrowToCodeUnitRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar32ReductionPreservesHighBitRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar32SliceCompoundWrapsInUnsignedTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar32ComplementAndShiftPreserveWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWcharCopyKeepsTargetSignednessRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWcharShiftExpressionNarrowsToTargetWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWcharBinaryAndCompoundRetainElementTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWcharApplyMaterializesBeforeMaskWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWcharSliceCompoundPreservesSkippedSlotsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayWcharMemberShiftPreservesSignedValueRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayLongCopyAndReductionPreserveSignedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayLongAbsMaterializesTheExactLongOverloadRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayLongComparisonAndSliceUseSignedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedLongAdditionWrapsAtTargetWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedLongShiftsRetainTheTargetHighBitRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedLongApplyAndMaskNarrowAtTargetWidthRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedByteAbsPromotesThenNarrowsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySignedShortAbsSelfAssignmentIsElementwiseRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedByteAbsPreservesTheHighBitRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnsignedShortAbsFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayPlainCharAbsFollowsTargetSignednessRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar16AbsUsesThePromotedIntCallRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceScalarLeftKeepsTheSelectionSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBinaryOperandsKeepIndependentStridesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceFeedsAComposedUnaryReductionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayConstSliceFeedsBinaryMathRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySelectionCompoundWriteReadsAConstSliceExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptySliceExpressionSizeKeepsConstructionEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySqrtMaterializesAConstFloatSliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayAbsOfAConstSliceResizesAnAssignmentTargetRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathComposesAndReducesAConstSliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathOnAConstSliceRetainsCaptureAndSubscriptRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathOnAConstSliceFeedsASelectionCompoundWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathSizeOfAnEmptyConstSliceKeepsEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceMaterializesPartOfAnArithmeticExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceReducesPartOfAMathExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySlicedExpressionFeedsAnOuterBinaryOperationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySlicedExpressionFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarraySliceOfASliceAppliesBothIndexMappingsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayEmptySliceOfAnExpressionPreservesCaptureOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitSliceMaterializesAnArithmeticExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitSliceReducesMathWithANamedDescriptorRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitSliceReducesConstStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitSliceAssignsWithTwoExplicitSubscriptsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitSliceComposesWithBracketSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExplicitEmptySliceEvaluatesTheReceiverFirstRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionCshiftMaterializesARotationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionCshiftIndexesANegativeMathRotationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionCshiftComposesWithBinaryArithmeticRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionCshiftComposesWithASliceAndAnotherRotationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionCshiftFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionCshiftSizePreservesCaptureOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionShiftPadsTheTailRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionShiftPadsTheHeadRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionShiftHandlesTheSmallestIntOffsetRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionShiftComposesWithCircularShiftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionShiftFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionShiftPadsPredicateResultsWithFalseRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionApplyMaterializesValueCallbackResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionApplyReducesConstReferenceCallbackResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionApplySizeCapturesWithoutRunningTheCallbackRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionApplyFollowsACircularShiftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionApplyFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionApplyChainsReferenceAndValueCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndirectMaterializesReorderedAndDuplicateIndicesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndirectReducesAFloatingExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndirectKeepsACopyDuringCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndirectEmptyTableOnlyAsksForSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndirectExplicitSubscriptWithTemporaryIndicesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndirectFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionMaskMaterializesSelectedElementsInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionMaskReducesAFloatingExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionMaskCallsApplyOnlyForSelectedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionMaskSizeSkipsElementCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionMaskExplicitSubscriptWithATemporaryRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionMaskFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionGsliceMaterializesANamedShapeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionGsliceReducesAFloatingExpressionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionGsliceDefaultShapeSkipsElementCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionGsliceExplicitSubscriptWithTemporaryShapeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionGsliceTraversesANamedSelectionInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionGsliceFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceMaterializesReorderedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceReducesSelectedMathRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceSizeSkipsElementCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceExplicitlySubscriptsAGsliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceFeedsASelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceCopiesAndReleasesBothTablesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftMaterializesReorderedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftRotatesAFloatingMaskSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftEvaluatesThePaddedElementSourceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftRotatesAGsliceForSelectedWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftReadsEmptySizeWithoutCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftCopiesTablesAfterEvaluatingTheOffsetRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyMaterializesCallbackResultsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyReducesAFloatingMaskSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyKeepsIndicesDuringCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyFeedsAGsliceCallbackIntoAWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyReadsSizeWithoutInvokingTheCallbackRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyCopiesTablesAfterCapturingTheCallbackRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionChainSlicesARotatedIndexedViewRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionChainShiftsASlicedIndexedViewRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionChainAppliesAfterAFloatingMaskRotationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionChainRotatesAGsliceCallbackIntoAWriteRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionChainObservesCallbackOrderThroughARotationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionChainCopiesTheTableOncePerValueCaptureRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionReindexMaterializesDuplicateIndexedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionReindexMasksARotatedFloatingSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionReindexRotatesANamedGsliceOfIndexedValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionReindexInvokesCallbacksOnlyForTheFinalSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionReindexEmptyMaskOnlyObservesTheFinalSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayExpressionReindexCopiesAndReleasesBothTablesInMemberOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryNegatesAReorderedSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryComplementsAReindexedSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryNegatesAFloatingMaskedRotationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryMaterializesBoolsThroughAGsliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryReadsSizeWithoutCallingTheOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryCopiesEachReindexedTableRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryAddsTwoIndexedOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionBinarySubtractsFromAScalarRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryComparesAnOwnerWithAnIndexedOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryAppliesPowToBothSelectedOperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryKeepsBothOperandsThroughAShiftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryCopiesTableMembersInFieldOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftReadsTheSizeOfDoubleElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftPreservesAMaskSelectionSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftEvaluatesTheOffsetWithoutCallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftKeepsARotatedGeneralizedSliceSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftObservesAnEmptyMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftObservesABinaryMathResultSizeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionMathMaterializesSquareRootsInIndexOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionMathReducesTheMaskedIntegerMagnitudesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionMathNestsTwoSquareRootsOverAGsliceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionMathObservesSizeWithoutInvokingApplyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionMathCarriesTheSelectionIntoACircularShiftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayIndexExpressionMathCopiesAndReleasesTheSelectedTableRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskSelectsInSourceOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskRetainsAConstLocalOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskBindsToAConstValarrayReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskObservesSizeBeforeElementCallsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskKeepsAnEmptyTableEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskProvesAFillConstructorCountRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaskSelectsZeroValuesInOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaskRetainsAConstLocalOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaskSelectsFromAConstOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaskKeepsEmptySelectionEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaskBindsTheFillExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayUnaryMaskBindsThePointerCountExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCopiedMaskKeepsTheSelectionOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCopiedMaskKeepsABinaryPredicateBoundRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCopiedMaskFollowsTwoCopiesOfAUnaryMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCopiedMaskKeepsEmptyOwnersEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCopiedMaskSupportsCopyInitializationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayCopiedMaskKeepsAPointerCountBoundRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskAcceptsAWrittenOwnerTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskAcceptsAnOwnerAliasRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskKeepsAComputedSourceRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskKeepsAnEmptyExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskKeepsTheResultOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskKeepsAPointerCountRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastKeepsAnElidedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastKeepsABinaryPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastKeepsALogicalNotPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastKeepsAnEmptyElidedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastKeepsAWrittenTypesOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastKeepsNestedPredicateSelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBracedMaskKeepsAnElidedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBracedMaskKeepsABinaryPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBracedMaskKeepsALogicalNotPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBracedMaskKeepsAnEmptyTemporaryRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBracedMaskKeepsOrderWithAWrittenTypeRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayBracedMaskKeepsAScalarInitializerListRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayStaticCastMaskKeepsCopySelectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayStaticCastMaskKeepsABinaryPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayStaticCastMaskKeepsALogicalNotPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayStaticCastMaskKeepsAnEmptyOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayStaticCastMaskKeepsAWrittenTypesOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayStaticCastMaskComposesWithABracedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMaskPredicatePreservesTheLeftOperandExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMaskPredicatePreservesTheScalarLeftOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMaskPredicateKeepsBothOwnersRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMaskPredicateKeepsANamedCalculatedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMaskPredicateKeepsAnEmptyExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNestedMaskPredicateRetainsTheBracedConversionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskUsesTheArithmeticOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskKeepsTheBracedPredicateRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskKeepsScalarLeftOrderRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskKeepsEmptyUnaryExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskKeepsDoubleNegationRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskWorksAsAPredicateOperandRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskKeepsZeroFillRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskKeepsCircularDirectionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskKeepsBracedCircularConversionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskKeepsApplyExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskKeepsEmptyExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskPreservesNestedOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayComputedMaskProvesANestedLocalCountRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayChar16RejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayChar32RejectsASourceSpelledEndFieldRejected', 'TranslateTest.CoreV2ValarrayWcharRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayWcharRejectsASourceSpelledEndFieldRejected', 'TranslateTest.CoreV2ValarrayLongRejectsAStoredUnaryExpressionRejected', 'TranslateTest.CoreV2ValarrayUnsignedLongRejectsASourceSpelledEndFieldRejected', 'TranslateTest.CoreV2ValarrayPromotedAbsRejectsAStoredMathExpressionRejected', 'TranslateTest.CoreV2ValarrayPromotedAbsRejectsSourceSpelledCarrierFieldsRejected', 'TranslateTest.CoreV2ValarrayBinaryExpressionRejectsAStoredConstSliceRejected', 'TranslateTest.CoreV2ValarrayBinaryExpressionRejectsSourceSpelledSliceStorageRejected', 'TranslateTest.CoreV2ValarrayMathRejectsAStoredConstSliceRejected', 'TranslateTest.CoreV2ValarrayMathRejectsSourceSpelledConstSliceStorageRejected', 'TranslateTest.CoreV2ValarraySliceRejectsAnEscapedArithmeticExpressionRejected', 'TranslateTest.CoreV2ValarraySliceOfExpressionRejectsSourceSpelledStorageRejected', 'TranslateTest.CoreV2ValarrayExplicitSliceRejectsAnEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayExplicitSliceRejectsSourceSpelledDescriptorStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionCshiftRejectsAnEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayExpressionCshiftRejectsSourceSpelledProxyStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionShiftRejectsAnEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayExpressionShiftRejectsAUserDefinedCharWidthRejected', 'TranslateTest.CoreV2ValarrayExpressionApplyRejectsAnEscapedExpressionRejected', 'TranslateTest.CoreV2ValarrayExpressionApplyRejectsSourceSpelledCallbackStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionIndirectRejectsASavedReceiverRejected', 'TranslateTest.CoreV2ValarrayExpressionIndirectRejectsSourceSpelledTableStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionMaskRejectsAnUnverifiedMutableMaskRejected', 'TranslateTest.CoreV2ValarrayExpressionMaskRejectsSourceSpelledTableStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionGsliceRejectsASavedReceiverRejected', 'TranslateTest.CoreV2ValarrayExpressionGsliceRejectsSourceSpelledIndexStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceRejectsASavedSelectionRejected', 'TranslateTest.CoreV2ValarrayExpressionIndexSliceRejectsSourceSpelledSliceStorageRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftRejectsASavedSelectionRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionShiftRejectsSourceSpelledRotationStorageRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyRejectsASavedSelectionRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionApplyRejectsSourceSpelledCallbackStorageRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionChainRejectsASavedRotatedSelectionRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionChainRejectsSourceSpelledInnerRotationStorageRejected', 'TranslateTest.CoreV2ValarrayExpressionReindexRejectsASavedIndexedReceiverRejected', 'TranslateTest.CoreV2ValarrayExpressionReindexRejectsSourceSpelledInnerIndexStorageRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryRejectsASavedIndexedExpressionRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionUnaryRejectsSourceSpelledCaptureStorageRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryRejectsASavedIndexedOperandRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionBinaryRejectsSourceSpelledBinaryCaptureRejected', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftRejectsASavedReceiverRejected', 'TranslateTest.CoreV2ValarrayFloatingExpressionShiftRejectsSourceSpelledSignStorageRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionMathRejectsASavedIndexedExpressionRejected', 'TranslateTest.CoreV2ValarrayIndexExpressionMathRejectsSourceSpelledCaptureStorageRejected', 'TranslateTest.CoreV2ValarrayComputedMaskRejectsAMutableSourceOwnerRejected', 'TranslateTest.CoreV2ValarrayUnaryMaskRejectsAMutableOwnerRejected', 'TranslateTest.CoreV2ValarrayUnaryMaskRejectsARuntimeCountRejected', 'TranslateTest.CoreV2ValarrayCopiedMaskRejectsAResizableSourceRejected', 'TranslateTest.CoreV2ValarrayCopiedMaskRejectsAnUnboundedReferenceSourceRejected', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskRejectsAMutableSourceRejected', 'TranslateTest.CoreV2ValarrayTemporaryCopiedMaskRejectsAReferenceWithoutAnExtentRejected', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastRejectsAnUnboundedResizableSourceRejected', 'TranslateTest.CoreV2ValarrayTemporaryMaskCastRejectsAnUnprovenReferenceRejected', 'TranslateTest.CoreV2ValarrayBracedMaskRejectsAResizedCopySourceRejected', 'TranslateTest.CoreV2ValarrayBracedMaskRejectsAReferenceWithoutAnExtentRejected', 'TranslateTest.CoreV2ValarrayStaticCastMaskRejectsAResizedSourceRejected', 'TranslateTest.CoreV2ValarrayStaticCastMaskRejectsAnUnprovenReferenceRejected', 'TranslateTest.CoreV2ValarrayNestedMaskPredicateRejectsAnUnprovenOwnerRejected', 'TranslateTest.CoreV2ValarrayNestedMaskPredicateRejectsAReindexedExtentRejected', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskRejectsAnUnprovenReferenceRejected', 'TranslateTest.CoreV2ValarrayComposedLogicalMaskRejectsAReindexedOperandRejected', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskRejectsUnprovenShiftOwnerRejected', 'TranslateTest.CoreV2ValarrayShiftedLogicalMaskRejectsReindexUnderShiftRejected', 'TranslateTest.CoreV2ValarrayComputedMaskRejectsANestedParameterCountRejected']
+        extractor = module('extract_valarray_verified_masks_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_verified_masks_maintained, selected)
+        self.assertEqual(report['selected_count'], 265)
+        self.assertEqual(report['original_test_names'], 10743)
+
+
+    def test_valarray_math_masks_preserves_previous_source(self):
+        self.assertEqual(self.valarray_math_masks_maintained + self.valarray_math_masks_suffix,
+                         self.valarray_math_masks_registered)
+        self.assertEqual(self.adapter.restore_valarray_math_masks_history(
+            self.valarray_math_masks_registered, self.valarray_math_masks_suffix),
+            self.valarray_math_masks_predecessor)
+
+    def test_valarray_math_masks_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayMathMaskUsesAbsoluteValuesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMaskKeepsUnaryExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMaskKeepsScalarPowerExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMaskChecksBothAtan2OperandsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMaskKeepsNestedMathExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMaskKeepsEmptyExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMathMaskRejectsUnprovedAtan2OperandRejected', 'TranslateTest.CoreV2ValarrayMathMaskRejectsReindexThroughPowerRejected']
+        extractor = module('extract_valarray_math_masks_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_math_masks_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10751)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

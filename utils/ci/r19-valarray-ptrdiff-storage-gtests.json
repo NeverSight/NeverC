@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-ptrdiff-copy-and-reductions-retain-signed-width",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffCopyAndReductionsRetainSignedWidthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5827aa089e87202f01c98e5daecb12efdb9b8936a3ef332a6add64e39ead540a",
+      "original_case_source_sha256": "5827aa089e87202f01c98e5daecb12efdb9b8936a3ef332a6add64e39ead540a",
+      "gtest_body_sha256": "cf379ba4d94cd2a3989d4fb9204ba3d5f99ddcae21dcf13eff24c37fcb93cdba"
+    },
+    {
+      "name": "valarray-ptrdiff-absolute-values-retain-large-bits",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsoluteValuesRetainLargeBitsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4dccc4229ab325701ceaff4ff0a3df2e0ad38ac3f1b54a70927ecaf757d58234",
+      "original_case_source_sha256": "4dccc4229ab325701ceaff4ff0a3df2e0ad38ac3f1b54a70927ecaf757d58234",
+      "gtest_body_sha256": "e779d41e0e7cbd1ca312167b4c94925c4da9bb14ef29e7b7833d263a18935c4f"
+    },
+    {
+      "name": "valarray-ptrdiff-absolute-values-can-observe-an-immediate-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsoluteValuesCanObserveAnImmediateBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b74a2d6b42acaea6124463e35721f86e715a56ade340720fb8eb5a399e18c0f3",
+      "original_case_source_sha256": "b74a2d6b42acaea6124463e35721f86e715a56ade340720fb8eb5a399e18c0f3",
+      "gtest_body_sha256": "374d24966a8b0b5aa81f5dfd1e44bfded28e704513161030ed021d44a9f1ceca"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-writes-a-strided-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsWritesAStridedSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "19e92bcc09a8b2d2db665f08a300953d51631869bb3c605906482e6b390ae452",
+      "original_case_source_sha256": "19e92bcc09a8b2d2db665f08a300953d51631869bb3c605906482e6b390ae452",
+      "gtest_body_sha256": "dedbbb1acc348deece9eba0ad78e5dbdcdee1cffbc4d7fd2e6ca87e2a84607fe"
+    },
+    {
+      "name": "valarray-ptrdiff-absolute-size-remains-lazy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsoluteSizeRemainsLazyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "11a6a95fb07154500fe76c946dc15dfad686242eead79aeb719cf7208ea26260",
+      "original_case_source_sha256": "11a6a95fb07154500fe76c946dc15dfad686242eead79aeb719cf7208ea26260",
+      "gtest_body_sha256": "ebedfa44dd473ac2f44cbc62380bf7140ba49f4f0a27513bb109f07e55e688f9"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-can-read-and-replace-its-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsCanReadAndReplaceItsOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8275aed0992fe499b105bbd16f5887ff17354f556243bcfa1505462dfee0cf25",
+      "original_case_source_sha256": "8275aed0992fe499b105bbd16f5887ff17354f556243bcfa1505462dfee0cf25",
+      "gtest_body_sha256": "672196ea6e22e7f75cbada217d6e11bf91d8cd6213c29ec731b1922ffd4f6140"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-ptrdiff-abs-rejects-a-stored-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsRejectsAStoredProxyRejected",
+      "expected": "reject",
+      "source_sha256": "dcbc5a5825d8e8936d94a084b853adc41d128a98cf52a660e261c228e2a59120",
+      "original_case_source_sha256": "dcbc5a5825d8e8936d94a084b853adc41d128a98cf52a660e261c228e2a59120",
+      "gtest_body_sha256": "73779a05a4d718c3b2f013be0f29db2fe89be0656fb927d905099e97a9b54ca0"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-rejects-a-source-spelled-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayPtrdiffAbsRejectsASourceSpelledFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "2190603e7076f812a65c5195ee247c9f74b21415ad6abbe8f030eb24d84f3998",
+      "original_case_source_sha256": "2190603e7076f812a65c5195ee247c9f74b21415ad6abbe8f030eb24d84f3998",
+      "gtest_body_sha256": "a5c3b23944c42202a37e7497831a2ca866b82905b13fa201ae896680f02f8241"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-ptrdiff-copy-and-reductions-retain-signed-width",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);\n  std::valarray<std::ptrdiff_t> input{-large, 5, large + 7};\n  const std::valarray<std::ptrdiff_t> copy(input);\n  input[0] = 3;\n  return copy[0] != -large || copy.min() != -large || copy.max() != large + 7 || copy.sum() != 12;\n}\n",
+      "source_sha256": "5827aa089e87202f01c98e5daecb12efdb9b8936a3ef332a6add64e39ead540a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-ptrdiff-absolute-values-retain-large-bits",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);\n  const std::valarray<std::ptrdiff_t> input{-large, 0, large + 11};\n  const std::valarray<std::ptrdiff_t> result = std::abs(input);\n  return result.size() != 3 || result[0] != large || result[1] != 0 || result[2] != large + 11;\n}\n",
+      "source_sha256": "4dccc4229ab325701ceaff4ff0a3df2e0ad38ac3f1b54a70927ecaf757d58234",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-ptrdiff-absolute-values-can-observe-an-immediate-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);\n  const std::valarray<std::ptrdiff_t> left{-large, large};\n  const std::valarray<std::ptrdiff_t> right{large, large - 3};\n  return std::abs(left - right)[0] != large * 2 || std::abs(left - right).sum() != large * 2 + 3;\n}\n",
+      "source_sha256": "b74a2d6b42acaea6124463e35721f86e715a56ade340720fb8eb5a399e18c0f3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-writes-a-strided-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);\n  const std::valarray<std::ptrdiff_t> input{-large, -large + 5};\n  std::valarray<std::ptrdiff_t> output{1, 4, 9};\n  output[std::slice(0, 2, 2)] = std::abs(input);\n  return output[0] != large || output[1] != 4 || output[2] != large - 5;\n}\n",
+      "source_sha256": "19e92bcc09a8b2d2db665f08a300953d51631869bb3c605906482e6b390ae452",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-ptrdiff-absolute-size-remains-lazy",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const auto lowest = -static_cast<std::ptrdiff_t>(9223372036854775807LL) - 1;\n  const std::valarray<std::ptrdiff_t> input{lowest, 7};\n  return std::abs(input).size() != 2;\n}\n",
+      "source_sha256": "11a6a95fb07154500fe76c946dc15dfad686242eead79aeb719cf7208ea26260",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-can-read-and-replace-its-owner",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const auto large = static_cast<std::ptrdiff_t>(1LL << 42);\n  std::valarray<std::ptrdiff_t> input{-large, 9};\n  input = std::abs(input - static_cast<std::ptrdiff_t>(11));\n  return input.size() != 2 || input[0] != large + 11 || input[1] != 2;\n}\n",
+      "source_sha256": "8275aed0992fe499b105bbd16f5887ff17354f556243bcfa1505462dfee0cf25",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-rejects-a-stored-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <cstddef>\n#include <valarray>\nint main() {\n  const std::valarray<std::ptrdiff_t> input{-7, 11};\n  const auto proxy = std::abs(input);\n  return proxy[0] != 7;\n}\n",
+      "source_sha256": "dcbc5a5825d8e8936d94a084b853adc41d128a98cf52a660e261c228e2a59120",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-ptrdiff-abs-rejects-a-source-spelled-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __abs_expr __abs_expr\n#include <cstddef>\n#include <valarray>\n#undef __abs_expr\nint main() {\n  const std::valarray<std::ptrdiff_t> input{-7, 11};\n  return std::abs(input)[0] != 7;\n}\n",
+      "source_sha256": "2190603e7076f812a65c5195ee247c9f74b21415ad6abbe8f030eb24d84f3998",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayPtrdiffCopyAndReductionsRetainSignedWidthRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsoluteValuesRetainLargeBitsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsoluteValuesCanObserveAnImmediateBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsWritesAStridedSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsoluteSizeRemainsLazyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsCanReadAndReplaceItsOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsRejectsAStoredProxyRejected",
+    "TranslateTest.CoreV2ValarrayPtrdiffAbsRejectsASourceSpelledFunctorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10446,
+  "current_python_registry_tests": 532,
+  "registered_source_sha256": "d81f0948c41fec9bd0f54cfcd10c72391156081bb9a0be3d9d365419d9e6a64d",
+  "maintained_original_sha256": "d71e65e3478c9f755025aede54e3e47ba2e1d51e0a14d2db778b1b657eebd903",
+  "previous_registered_source_sha256": "4095ccbd30e8592d403d8625d61e7f054881891ec980524560ee02b58bec2084",
+  "restorer_sha256": "7c81ca90c1e4caaf26902efeefa07f04a30421098535bf4b221d2dedfb1df72a",
+  "extractor_sha256": "d874c6401270d28a33f80fa0bc3c8a665375406749f209fee93d123143f722ca",
+  "source_proof_sha256": "fe8b345a1d041990f115938bde997e0e4b76182c8d0077e20367088e6787d6b6",
+  "original750_proof_sha256": "6400e920d1854fd2289ba841d499e4bdc600e84f371d77a88eea31f1614ae274",
+  "native_reference_proofs": {
+    "valarray-ptrdiff-storage": "8316b31b2521648712faa2b1ef389a2c986bbd95ee193e57368dc5c1f6001593"
+  },
+  "native_reference_sources": {
+    "valarray-ptrdiff-copy-and-reductions-retain-signed-width": "5827aa089e87202f01c98e5daecb12efdb9b8936a3ef332a6add64e39ead540a",
+    "valarray-ptrdiff-absolute-values-retain-large-bits": "4dccc4229ab325701ceaff4ff0a3df2e0ad38ac3f1b54a70927ecaf757d58234",
+    "valarray-ptrdiff-absolute-values-can-observe-an-immediate-binary-expression": "b74a2d6b42acaea6124463e35721f86e715a56ade340720fb8eb5a399e18c0f3",
+    "valarray-ptrdiff-abs-writes-a-strided-selection": "19e92bcc09a8b2d2db665f08a300953d51631869bb3c605906482e6b390ae452",
+    "valarray-ptrdiff-absolute-size-remains-lazy": "11a6a95fb07154500fe76c946dc15dfad686242eead79aeb719cf7208ea26260",
+    "valarray-ptrdiff-abs-can-read-and-replace-its-owner": "8275aed0992fe499b105bbd16f5887ff17354f556243bcfa1505462dfee0cf25"
+  },
+  "native_reference_authentication_sha256": "51934f449084642055af7c4c3d48a2139f151f0a7606690c47a8818d9ec72139"
+}

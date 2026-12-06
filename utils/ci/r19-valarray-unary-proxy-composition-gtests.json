@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-negates-a-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNegatesABinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "15227fd6a72def610e283a71db959347cca60175db77070cd0157ea0cec36e18",
+      "original_case_source_sha256": "15227fd6a72def610e283a71db959347cca60175db77070cd0157ea0cec36e18",
+      "gtest_body_sha256": "07bc4cd7994ef79b737e5c383212736116a160de2b4002172976340030398481"
+    },
+    {
+      "name": "valarray-logical-not-of-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotOfBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a3a531e48971cbb1aa9f9d1102b81291208151edbe49c68b0a096b4c443e79a9",
+      "original_case_source_sha256": "a3a531e48971cbb1aa9f9d1102b81291208151edbe49c68b0a096b4c443e79a9",
+      "gtest_body_sha256": "010773f5c217642a0358e886fdbb656e3e8f15a1e12741187b3c1728957d27fc"
+    },
+    {
+      "name": "valarray-binary-reads-composed-bitwise-unary",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBinaryReadsComposedBitwiseUnaryRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ead068c8d216a096a40d437b125a2a9d81091bb3dd086c67be06e19dbe31a3a2",
+      "original_case_source_sha256": "ead068c8d216a096a40d437b125a2a9d81091bb3dd086c67be06e19dbe31a3a2",
+      "gtest_body_sha256": "2cd91991ecbfc0c496196308f06583f810f1b6fcda1ec671dfba41460e87d1b6"
+    },
+    {
+      "name": "valarray-unary-plus-reduces-named-math",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnaryPlusReducesNamedMathRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "49f856d18b43f0ca66eba99b9776855c0137e9ea9d19794dc8b5d9ed800a27fe",
+      "original_case_source_sha256": "49f856d18b43f0ca66eba99b9776855c0137e9ea9d19794dc8b5d9ed800a27fe",
+      "gtest_body_sha256": "a1a237257e108f7d18ee4920e4edb603b02935b12718d3cf12108336b065dc00"
+    },
+    {
+      "name": "valarray-unary-over-binary-size-does-not-read-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnaryOverBinarySizeDoesNotReadElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dfc9614ca611de51fe8256799dbe3f9cd09cf352ac5237bbd749d6fcf1e306bb",
+      "original_case_source_sha256": "dfc9614ca611de51fe8256799dbe3f9cd09cf352ac5237bbd749d6fcf1e306bb",
+      "gtest_body_sha256": "38bf448bbdd6c06184644f8897fe3cf054e91b8d628932714a372b7cbd793ce9"
+    },
+    {
+      "name": "valarray-selection-write-reads-composed-unary",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySelectionWriteReadsComposedUnaryRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "014d5149b9e3a622bfc0a3221aefa883b723cdf00269c8f88b5b0f8d70f86258",
+      "original_case_source_sha256": "014d5149b9e3a622bfc0a3221aefa883b723cdf00269c8f88b5b0f8d70f86258",
+      "gtest_body_sha256": "63a9813fa306d579813effc9fbce4f87f4cf70224bd5482b3405cd235d7aeff7"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-rejects-unary-on-a-stored-expression-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsUnaryOnAStoredExpressionProxyRejected",
+      "expected": "reject",
+      "source_sha256": "592fb042185f029485e4ef4ab03519297674c647bdc092360e3419323e752704",
+      "original_case_source_sha256": "592fb042185f029485e4ef4ab03519297674c647bdc092360e3419323e752704",
+      "gtest_body_sha256": "80719f6b24b6dfcc7f12fa1b3a34228d72b60ce6ab502f442b2ef288d53690ab"
+    },
+    {
+      "name": "valarray-rejects-source-spelled-unary-proxy-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryProxyFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "28983223a906d2c203ebcfd4753c96629abc9f2f1804b3a1f268408ac0e170ea",
+      "original_case_source_sha256": "28983223a906d2c203ebcfd4753c96629abc9f2f1804b3a1f268408ac0e170ea",
+      "gtest_body_sha256": "8d14fe04edfca5e3b445a6a3e92c3081eec9b46b9a6baf37b7689dc63d7eea3e"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-negates-a-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{2, -5}, right{4, -2};\n  const std::valarray<int> result = -(left + right);\n  return result.size() != 2 || result[0] != -6 || result[1] != 7;\n}\n",
+      "source_sha256": "15227fd6a72def610e283a71db959347cca60175db77070cd0157ea0cec36e18",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-of-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{2, 5, -4}, right{-2, -2, 4};\n  const std::valarray<bool> result = !(left + right);\n  return result.size() != 3 || !result[0] || result[1] || !result[2];\n}\n",
+      "source_sha256": "a3a531e48971cbb1aa9f9d1102b81291208151edbe49c68b0a096b4c443e79a9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-binary-reads-composed-bitwise-unary",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{2, -5}, right{8, 3};\n  return (~(-input) + right)[1] != -3;\n}\n",
+      "source_sha256": "ead068c8d216a096a40d437b125a2a9d81091bb3dd086c67be06e19dbe31a3a2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unary-plus-reduces-named-math",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> input{4.0f, 9.0f};\n  return (+std::sqrt(input)).sum() != 5.0f;\n}\n",
+      "source_sha256": "49f856d18b43f0ca66eba99b9776855c0137e9ea9d19794dc8b5d9ed800a27fe",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unary-over-binary-size-does-not-read-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{-2147483647 - 1, 6}, right{0, 0};\n  return (-(left + right)).size() != 2;\n}\n",
+      "source_sha256": "dfc9614ca611de51fe8256799dbe3f9cd09cf352ac5237bbd749d6fcf1e306bb",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-selection-write-reads-composed-unary",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> left{4, -7}, right{3, 1};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<int> result{0, 9, 0};\n  result[mask] = -(left + right);\n  return result[0] != -7 || result[1] != 9 || result[2] != 6;\n}\n",
+      "source_sha256": "014d5149b9e3a622bfc0a3221aefa883b723cdf00269c8f88b5b0f8d70f86258",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-rejects-unary-on-a-stored-expression-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{2, 4};\n  const auto stored = input + input;\n  const std::valarray<int> output = -stored;\n  return output[0] != -4;\n}\n",
+      "source_sha256": "592fb042185f029485e4ef4ab03519297674c647bdc092360e3419323e752704",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-rejects-source-spelled-unary-proxy-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __unary_plus __unary_plus\n#include <valarray>\n#undef __unary_plus\nint main() {\n  const std::valarray<int> input{2, 4};\n  const std::valarray<int> output = +(input + input);\n  return output[0] != 4;\n}\n",
+      "source_sha256": "28983223a906d2c203ebcfd4753c96629abc9f2f1804b3a1f268408ac0e170ea",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayNegatesABinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotOfBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBinaryReadsComposedBitwiseUnaryRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnaryPlusReducesNamedMathRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnaryOverBinarySizeDoesNotReadElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySelectionWriteReadsComposedUnaryRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayRejectsUnaryOnAStoredExpressionProxyRejected",
+    "TranslateTest.CoreV2ValarrayRejectsSourceSpelledUnaryProxyFunctorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10406,
+  "current_python_registry_tests": 522,
+  "registered_source_sha256": "eeaa14882f6d59ad2a48c943e76b50368ab0448b8ac4318bf5580c10da2142cf",
+  "maintained_original_sha256": "47235806e055c69f612d45049b9b9372e336a5b8ab7aed33d845ff75e8664dda",
+  "previous_registered_source_sha256": "abdf1b80e04b1f8e751446454adf39b27ec874a3b361f36cc25060a17536d127",
+  "restorer_sha256": "d10171c1c64e34e1fcd8e0e8a36115b53401f0f65f3637deda5b91f81718dd7d",
+  "extractor_sha256": "8343d8270a727307e9433aae216145f79cc15b621718d6220f34e68ee3842e6b",
+  "source_proof_sha256": "2a469164db137546bfbcf7b6a7ba93418e63000210ea0658c032b8f4b5b4e992",
+  "original750_proof_sha256": "2bb7296a2cb19672a5c0383b8f60dc3f4fbe248ab14018f5d9c04b286afd3a54",
+  "native_reference_proofs": {
+    "valarray-unary-proxy-composition": "3aa263cfde415749cc04d5bf0c24450e42caa3a1a788d65e128fd3d2e6bb3de9"
+  },
+  "native_reference_sources": {
+    "valarray-negates-a-binary-expression": "15227fd6a72def610e283a71db959347cca60175db77070cd0157ea0cec36e18",
+    "valarray-logical-not-of-binary-expression": "a3a531e48971cbb1aa9f9d1102b81291208151edbe49c68b0a096b4c443e79a9",
+    "valarray-binary-reads-composed-bitwise-unary": "ead068c8d216a096a40d437b125a2a9d81091bb3dd086c67be06e19dbe31a3a2",
+    "valarray-unary-plus-reduces-named-math": "49f856d18b43f0ca66eba99b9776855c0137e9ea9d19794dc8b5d9ed800a27fe",
+    "valarray-unary-over-binary-size-does-not-read-elements": "dfc9614ca611de51fe8256799dbe3f9cd09cf352ac5237bbd749d6fcf1e306bb",
+    "valarray-selection-write-reads-composed-unary": "014d5149b9e3a622bfc0a3221aefa883b723cdf00269c8f88b5b0f8d70f86258"
+  },
+  "native_reference_authentication_sha256": "027dfa3f15c1c23111c4694ce33d9b8d5e7393942b2f4e3bb4a5950232434110"
+}

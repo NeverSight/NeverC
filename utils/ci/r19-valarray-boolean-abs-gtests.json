@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-bool-abs-materializes-each-truth-value",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsMaterializesEachTruthValueRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dd2a921e99c4017131625c8925b15220dda1903e0dc95cfbd90a848fab666681",
+      "original_case_source_sha256": "dd2a921e99c4017131625c8925b15220dda1903e0dc95cfbd90a848fab666681",
+      "gtest_body_sha256": "dcea28d813c8d169429d2fa865dcb607b6b30e5ec70f06415a41a73a0f93a3bd"
+    },
+    {
+      "name": "valarray-bool-abs-observes-current-input-values",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsObservesCurrentInputValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5a5ed615704c0374e3ecde461cca077ff8507952bcdf7a8461ebdf1b046c849e",
+      "original_case_source_sha256": "5a5ed615704c0374e3ecde461cca077ff8507952bcdf7a8461ebdf1b046c849e",
+      "gtest_body_sha256": "a8d1ff1972a0e1e42649be68720cee1749f36e0f284c3023be220a47e4c5f6d4"
+    },
+    {
+      "name": "valarray-bool-abs-nests-under-checked-unary-math",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsNestsUnderCheckedUnaryMathRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6eead20b9c3f24c77d41d991c7aecb4ee4e9cde294d9f34098c594a47266b609",
+      "original_case_source_sha256": "6eead20b9c3f24c77d41d991c7aecb4ee4e9cde294d9f34098c594a47266b609",
+      "gtest_body_sha256": "1dee1488a4a420d7dd5e6603aaed3114dea2eeca6afa22c5a0f6ccb8443d78bf"
+    },
+    {
+      "name": "valarray-bool-abs-assigns-a-mask-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsAssignsAMaskSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "98b07bbc537928d760245774af5693d208bb7720005c18c0e9e8e502aaff6b83",
+      "original_case_source_sha256": "98b07bbc537928d760245774af5693d208bb7720005c18c0e9e8e502aaff6b83",
+      "gtest_body_sha256": "4d2108f81bc9e0a99fad2fe2bf8580da500d4a22501260f46caf126e4056c565"
+    },
+    {
+      "name": "valarray-bool-abs-is-a-checked-binary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsIsACheckedBinaryOperandRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7a784acda25632af665c4914218183a921b376fbf44eb3cc4e74a686e5c74f78",
+      "original_case_source_sha256": "7a784acda25632af665c4914218183a921b376fbf44eb3cc4e74a686e5c74f78",
+      "gtest_body_sha256": "fb032cc13a7983389058d529c249a57e14f74ff809b5b5be4086c9daeb1cb8d7"
+    },
+    {
+      "name": "valarray-bool-abs-assignment-resizes-to-empty",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsAssignmentResizesToEmptyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e0ca19b92617593b1d3a8b615b9f0b23ad0f30646239fcc551a0b4a7bae96dbc",
+      "original_case_source_sha256": "e0ca19b92617593b1d3a8b615b9f0b23ad0f30646239fcc551a0b4a7bae96dbc",
+      "gtest_body_sha256": "3a3b6739545102c5d9d271331f407f72202e55f421c4fc6dc35cee9926c3e683"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-bool-abs-rejects-a-source-spelled-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "681dba9d9fcdeb5a18d10abdc7dc7f1f3ed9f94384c6a1d733118829e6d273b5",
+      "original_case_source_sha256": "681dba9d9fcdeb5a18d10abdc7dc7f1f3ed9f94384c6a1d733118829e6d273b5",
+      "gtest_body_sha256": "b9c07fe43bfa1328169278cedd84270c0bc6a7cbde4a177b45eb4f4fd9d7ecf6"
+    },
+    {
+      "name": "valarray-bool-abs-rejects-a-stored-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected",
+      "expected": "reject",
+      "source_sha256": "ab1a01f9aa0f416f4992f04cf468a912e5b230715f61b660adf04339ed2d9383",
+      "original_case_source_sha256": "ab1a01f9aa0f416f4992f04cf468a912e5b230715f61b660adf04339ed2d9383",
+      "gtest_body_sha256": "3c13230d5662fd756d5cafcc9dd5cd26242cb9805520f9396cc92590bf66e94a"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-bool-abs-materializes-each-truth-value",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input{false, true, true, false};\n  const std::valarray<bool> result = std::abs(input);\n  return result.size() != 4 || result[0] || !result[1] || !result[2] || result[3];\n}\n",
+      "source_sha256": "dd2a921e99c4017131625c8925b15220dda1903e0dc95cfbd90a848fab666681",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-abs-observes-current-input-values",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<bool> input{true, true};\n  input[0] = false;\n  return std::abs(input)[0] || !std::abs(input)[1];\n}\n",
+      "source_sha256": "5a5ed615704c0374e3ecde461cca077ff8507952bcdf7a8461ebdf1b046c849e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-abs-nests-under-checked-unary-math",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input{false, true};\n  const std::valarray<bool> result = std::asin(std::abs(input));\n  return result[0] || !result[1];\n}\n",
+      "source_sha256": "6eead20b9c3f24c77d41d991c7aecb4ee4e9cde294d9f34098c594a47266b609",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-abs-assigns-a-mask-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input{false, true};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<bool> out{true, true, false};\n  out[mask] = std::abs(input);\n  return out[0] || !out[1] || !out[2];\n}\n",
+      "source_sha256": "98b07bbc537928d760245774af5693d208bb7720005c18c0e9e8e502aaff6b83",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-abs-is-a-checked-binary-operand",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input{false, true};\n  const std::valarray<bool> compare{false, false};\n  const std::valarray<bool> result = std::abs(input) == compare;\n  return !result[0] || result[1];\n}\n",
+      "source_sha256": "7a784acda25632af665c4914218183a921b376fbf44eb3cc4e74a686e5c74f78",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-abs-assignment-resizes-to-empty",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input;\n  std::valarray<bool> out{true};\n  auto& same = (out = std::abs(input));\n  return &same != &out || out.size() != 0;\n}\n",
+      "source_sha256": "e0ca19b92617593b1d3a8b615b9f0b23ad0f30646239fcc551a0b4a7bae96dbc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-bool-abs-rejects-a-source-spelled-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __abs_expr __abs_expr\n#include <valarray>\n#undef __abs_expr\nint main() {\n  const std::valarray<bool> input{true};\n  return !std::abs(input)[0];\n}\n",
+      "source_sha256": "681dba9d9fcdeb5a18d10abdc7dc7f1f3ed9f94384c6a1d733118829e6d273b5",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-bool-abs-rejects-a-stored-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> input{true};\n  const auto proxy = std::abs(input);\n  const std::valarray<bool> out = proxy;\n  return !out[0];\n}\n",
+      "source_sha256": "ab1a01f9aa0f416f4992f04cf468a912e5b230715f61b660adf04339ed2d9383",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayBoolAbsMaterializesEachTruthValueRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolAbsObservesCurrentInputValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolAbsNestsUnderCheckedUnaryMathRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolAbsAssignsAMaskSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolAbsIsACheckedBinaryOperandRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolAbsAssignmentResizesToEmptyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBoolAbsRejectsASourceSpelledFunctorRejected",
+    "TranslateTest.CoreV2ValarrayBoolAbsRejectsAStoredProxyRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10374,
+  "current_python_registry_tests": 514,
+  "registered_source_sha256": "34dcca4cb8d1e6e2fe20ce695459fa017c0e8217d1d5eff83437a02551fa6917",
+  "maintained_original_sha256": "2e434066905b7e1a2c92df28adc22a3406174a21e1cc70fb59cc69c431897115",
+  "previous_registered_source_sha256": "594244757900d93cd4ec199b83713fef8b83a21c4675339ce4004ea348de5c9c",
+  "restorer_sha256": "ad1f4f077227c3edaabeedad1ec6d7700898db4c5ecc06637daca6746ee26e3f",
+  "extractor_sha256": "3476931e665d9714fcbff56f31383bba50c1dc7437f0231b01bff97e2b3c1d4f",
+  "source_proof_sha256": "d691abccc2c2d937aeb11a3e9ed446f147f5ef6023100be0b59bc59377e84542",
+  "original750_proof_sha256": "f9c11fe0b835f4fa89f9cfb08b41c894fab89259759ccac5ada2ec10f16aa079",
+  "native_reference_proofs": {
+    "valarray-boolean-abs": "7f9762389c2a1b19187bf39172f4c3c8a358a0b80fd18cf971dd8ef0d805c4b0"
+  },
+  "native_reference_sources": {
+    "valarray-bool-abs-materializes-each-truth-value": "dd2a921e99c4017131625c8925b15220dda1903e0dc95cfbd90a848fab666681",
+    "valarray-bool-abs-observes-current-input-values": "5a5ed615704c0374e3ecde461cca077ff8507952bcdf7a8461ebdf1b046c849e",
+    "valarray-bool-abs-nests-under-checked-unary-math": "6eead20b9c3f24c77d41d991c7aecb4ee4e9cde294d9f34098c594a47266b609",
+    "valarray-bool-abs-assigns-a-mask-selection": "98b07bbc537928d760245774af5693d208bb7720005c18c0e9e8e502aaff6b83",
+    "valarray-bool-abs-is-a-checked-binary-operand": "7a784acda25632af665c4914218183a921b376fbf44eb3cc4e74a686e5c74f78",
+    "valarray-bool-abs-assignment-resizes-to-empty": "e0ca19b92617593b1d3a8b615b9f0b23ad0f30646239fcc551a0b4a7bae96dbc"
+  },
+  "native_reference_authentication_sha256": "bdbc1d2dbef8a18d0d6bfa6736c42acd8d5eaf76bd1c6975a85fd113bb912922"
+}

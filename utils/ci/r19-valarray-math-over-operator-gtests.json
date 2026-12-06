@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-abs-consumes-immediate-owner-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayAbsConsumesImmediateOwnerNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "09e4dfb7302625f017bd4957c7051a36a45665c8ad400028616d57cfaaf1f877",
+      "original_case_source_sha256": "09e4dfb7302625f017bd4957c7051a36a45665c8ad400028616d57cfaaf1f877",
+      "gtest_body_sha256": "d2e85c0d5a09bfbd52adadbe4dff2145a7d81bdd58c462b8151022b7eaf01f2c"
+    },
+    {
+      "name": "valarray-sqrt-consumes-immediate-float-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarraySqrtConsumesImmediateFloatNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a6c7cf84d07291f9c10abc5533105a563185c965c9a3827139ae786546b7c5e6",
+      "original_case_source_sha256": "a6c7cf84d07291f9c10abc5533105a563185c965c9a3827139ae786546b7c5e6",
+      "gtest_body_sha256": "60bacdb48143279767ee22fd1bf152e483ba5a32b492041fb689d9e391647015"
+    },
+    {
+      "name": "valarray-boolean-abs-consumes-immediate-logical-negation",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayBooleanAbsConsumesImmediateLogicalNegationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "42b92fd36d3deb853ff9fa0ebf0ab135217553a9e33b5e045e385c854b835100",
+      "original_case_source_sha256": "42b92fd36d3deb853ff9fa0ebf0ab135217553a9e33b5e045e385c854b835100",
+      "gtest_body_sha256": "fac8019078c680abbb082c79c4e79fc76898c3b94aefb7bd45f450717636b109"
+    },
+    {
+      "name": "valarray-math-over-unary-size-does-not-read-element",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathOverUnarySizeDoesNotReadElementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "94dc00c47f2a0454b08e90753d87f874ea7dd49f368bd587d6378bcc32ba220a",
+      "original_case_source_sha256": "94dc00c47f2a0454b08e90753d87f874ea7dd49f368bd587d6378bcc32ba220a",
+      "gtest_body_sha256": "5ea1cf6c4d6494fd90fc02dbedcc47cb56b547939b86e03d795333d943cd332c"
+    },
+    {
+      "name": "valarray-math-over-unary-writes-masked-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathOverUnaryWritesMaskedElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "23e7051ae664400c4192701fd360988eb3b58b1b659c54c18c98334f2ab63709",
+      "original_case_source_sha256": "23e7051ae664400c4192701fd360988eb3b58b1b659c54c18c98334f2ab63709",
+      "gtest_body_sha256": "a80654f40129ee314fa965f03e23407a2399d98034cb0941bc2bf3b9a09f5bb6"
+    },
+    {
+      "name": "valarray-nested-math-over-unary-feeds-binary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedMathOverUnaryFeedsBinaryExpressionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c6bd0d940627ea9047ac8072f1f4c6258b9be5682806247e44b71020eb87ba34",
+      "original_case_source_sha256": "c6bd0d940627ea9047ac8072f1f4c6258b9be5682806247e44b71020eb87ba34",
+      "gtest_body_sha256": "29d6b53fcd405351a42cd73d17f2396f3ca40b6dfc80b7441ff7505ea6fe19cc"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-math-rejects-source-spelled-unary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathRejectsSourceSpelledUnaryOperandRejected",
+      "expected": "reject",
+      "source_sha256": "eb248ebca952081772219aa35cd8f240612d2c24a404f70b714aeb0b7e2fbac3",
+      "original_case_source_sha256": "eb248ebca952081772219aa35cd8f240612d2c24a404f70b714aeb0b7e2fbac3",
+      "gtest_body_sha256": "0f6afc7d95f503064a1c00088a2b486371eb5cd4ac41e0fff89239888e0080ab"
+    },
+    {
+      "name": "valarray-math-rejects-stored-unary-operand",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMathRejectsStoredUnaryOperandRejected",
+      "expected": "reject",
+      "source_sha256": "4f6f404df5560840e64df4f4be82aa9909e32ed080a65583e5338cf69b50c7ed",
+      "original_case_source_sha256": "4f6f404df5560840e64df4f4be82aa9909e32ed080a65583e5338cf69b50c7ed",
+      "gtest_body_sha256": "faad6e133ee2acbdba09d2fd6fcdc369d1eda8b0cb9cda5b2833d5b5f734b925"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-abs-consumes-immediate-owner-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{3, -6, 0};\n  const std::valarray<int> result = std::abs(-source);\n  return result.size() != 3 || result[0] != 3 || result[1] != 6 || result[2] != 0;\n}\n",
+      "source_sha256": "09e4dfb7302625f017bd4957c7051a36a45665c8ad400028616d57cfaaf1f877",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-sqrt-consumes-immediate-float-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> source{-4.0f, -9.0f};\n  return std::sqrt(-source)[0] != 2.0f || std::sqrt(-source)[1] != 3.0f;\n}\n",
+      "source_sha256": "a6c7cf84d07291f9c10abc5533105a563185c965c9a3827139ae786546b7c5e6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-boolean-abs-consumes-immediate-logical-negation",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{0, 7};\n  const std::valarray<bool> result = std::abs(!source);\n  return !result[0] || result[1];\n}\n",
+      "source_sha256": "42b92fd36d3deb853ff9fa0ebf0ab135217553a9e33b5e045e385c854b835100",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-over-unary-size-does-not-read-element",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{-2147483647 - 1, 3};\n  return std::abs(-source).size() != 2;\n}\n",
+      "source_sha256": "94dc00c47f2a0454b08e90753d87f874ea7dd49f368bd587d6378bcc32ba220a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-over-unary-writes-masked-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{-5, 8};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<int> out{0, 7, 0};\n  out[mask] = std::abs(-source);\n  return out[0] != 5 || out[1] != 7 || out[2] != 8;\n}\n",
+      "source_sha256": "23e7051ae664400c4192701fd360988eb3b58b1b659c54c18c98334f2ab63709",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-math-over-unary-feeds-binary-expression",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> source{4.0, -9.0};\n  const std::valarray<double> addend{1.0, 2.0};\n  const std::valarray<double> result = std::sqrt(std::abs(-source)) + addend;\n  return result[0] != 3.0 || result[1] != 5.0;\n}\n",
+      "source_sha256": "c6bd0d940627ea9047ac8072f1f4c6258b9be5682806247e44b71020eb87ba34",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-math-rejects-source-spelled-unary-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __unary_plus __unary_plus\n#include <valarray>\n#undef __unary_plus\nint main() {\n  const std::valarray<int> source{2, 4};\n  return std::abs(+source)[0] != 2;\n}\n",
+      "source_sha256": "eb248ebca952081772219aa35cd8f240612d2c24a404f70b714aeb0b7e2fbac3",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-math-rejects-stored-unary-operand",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> source{2, 4};\n  const auto stored = -source;\n  return std::abs(stored)[0] != 2;\n}\n",
+      "source_sha256": "4f6f404df5560840e64df4f4be82aa9909e32ed080a65583e5338cf69b50c7ed",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayAbsConsumesImmediateOwnerNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarraySqrtConsumesImmediateFloatNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayBooleanAbsConsumesImmediateLogicalNegationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathOverUnarySizeDoesNotReadElementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathOverUnaryWritesMaskedElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedMathOverUnaryFeedsBinaryExpressionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMathRejectsSourceSpelledUnaryOperandRejected",
+    "TranslateTest.CoreV2ValarrayMathRejectsStoredUnaryOperandRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10390,
+  "current_python_registry_tests": 518,
+  "registered_source_sha256": "44f8aa6ef6d8a6fdfef0e8758d3baa431348f53404af9b0193a1e039b36e369b",
+  "maintained_original_sha256": "a4a5682ba2b1311da5c2b77f321b7a9fc48d1e17df6f28b2fae28ae4d9e82afb",
+  "previous_registered_source_sha256": "aacff9340927bf3273f6b034160c1634d2fee860d9d17caea73de73e55dd4e02",
+  "restorer_sha256": "364f9427e390bc052e60b965e24052061c6079fadccaf76f31a18ca223d8cdd8",
+  "extractor_sha256": "0132d3e55414309dcd1c8f0a9e3c51b7588eb9f7010b6897bcaf54dcf28c44ef",
+  "source_proof_sha256": "04c443ce5696118032db03d5583f4b94c0e54d423a998fd6b268981d06de6782",
+  "original750_proof_sha256": "a0e3102a80cbbbc6251cb26136a5f5f03d5beeb9fca87d62732ebc922f07b234",
+  "native_reference_proofs": {
+    "valarray-math-over-operator": "646dcb55b50624ab1a4ee7b076f71702352613d7b49fa63e8bab0d1a9ca55cc2"
+  },
+  "native_reference_sources": {
+    "valarray-abs-consumes-immediate-owner-negation": "09e4dfb7302625f017bd4957c7051a36a45665c8ad400028616d57cfaaf1f877",
+    "valarray-sqrt-consumes-immediate-float-negation": "a6c7cf84d07291f9c10abc5533105a563185c965c9a3827139ae786546b7c5e6",
+    "valarray-boolean-abs-consumes-immediate-logical-negation": "42b92fd36d3deb853ff9fa0ebf0ab135217553a9e33b5e045e385c854b835100",
+    "valarray-math-over-unary-size-does-not-read-element": "94dc00c47f2a0454b08e90753d87f874ea7dd49f368bd587d6378bcc32ba220a",
+    "valarray-math-over-unary-writes-masked-elements": "23e7051ae664400c4192701fd360988eb3b58b1b659c54c18c98334f2ab63709",
+    "valarray-nested-math-over-unary-feeds-binary-expression": "c6bd0d940627ea9047ac8072f1f4c6258b9be5682806247e44b71020eb87ba34"
+  },
+  "native_reference_authentication_sha256": "fe73849cf792dd20ab4fad7ce4612eb3900707803c05e35c60175dca023cff58"
+}

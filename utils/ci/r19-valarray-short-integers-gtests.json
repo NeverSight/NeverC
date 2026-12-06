@@ -1,0 +1,172 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-short-copy-and-reduce",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShortCopyAndReduceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "508e664c45c318f20199cf80737ab69a13f1d73242d7e4493c071e24060562f0",
+      "original_case_source_sha256": "508e664c45c318f20199cf80737ab69a13f1d73242d7e4493c071e24060562f0",
+      "gtest_body_sha256": "ec319e0719073330cbb9bca14712596529b057b9eef910851242896fce451be7"
+    },
+    {
+      "name": "valarray-short-slice-compound-keeps-signed-division",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShortSliceCompoundKeepsSignedDivisionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bec4a21b932a95b0dae57ed84203ae55f5c4d683257cb9442dbee9926e672dfa",
+      "original_case_source_sha256": "bec4a21b932a95b0dae57ed84203ae55f5c4d683257cb9442dbee9926e672dfa",
+      "gtest_body_sha256": "87b4cb2d226717e46990118e9176dd1759dc5d2722b98d330a5ca28d7ccfba4c"
+    },
+    {
+      "name": "valarray-unsigned-short-addition-and-shift-narrow-results",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedShortAdditionAndShiftNarrowResultsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2664a75e7978a89a617236a92278dbb92d472944817f4125f9a05e1c113f5336",
+      "original_case_source_sha256": "2664a75e7978a89a617236a92278dbb92d472944817f4125f9a05e1c113f5336",
+      "gtest_body_sha256": "e833d28912c39b98a7b5b40c8a81bef595b665fca643fd300b20f9b819665357"
+    },
+    {
+      "name": "valarray-unsigned-short-complement-narrows-result",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedShortComplementNarrowsResultRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9b2b6274f92494ee6a8d3bc9010b756f6c3e8f2c7432265dc5978521027ebce4",
+      "original_case_source_sha256": "9b2b6274f92494ee6a8d3bc9010b756f6c3e8f2c7432265dc5978521027ebce4",
+      "gtest_body_sha256": "28b98ef0ac9189e2c9f288cec1cdcb1938804788ce3511438d6bbfe5c6047b25"
+    },
+    {
+      "name": "valarray-short-masked-negation-preserves-sign",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShortMaskedNegationPreservesSignRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8f8e978403288d00adbeddca8ee66ef88a7aac99594822cc7011259ad7e0f8c8",
+      "original_case_source_sha256": "8f8e978403288d00adbeddca8ee66ef88a7aac99594822cc7011259ad7e0f8c8",
+      "gtest_body_sha256": "7d322432d4d67370775c52385872af4e819a26f33487fe54a41849de69f887dc"
+    },
+    {
+      "name": "valarray-unsigned-short-reductions-use-the-element-type",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedShortReductionsUseTheElementTypeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f100d2d61070b6dc6266b1f41a35878c5c57cd0080fd880015ec8f5119a826e9",
+      "original_case_source_sha256": "f100d2d61070b6dc6266b1f41a35878c5c57cd0080fd880015ec8f5119a826e9",
+      "gtest_body_sha256": "5090e19c8403980f6a981e1a717334e5f59913b627688534b892efc7c140e59e"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-short-rejects-a-stored-unary-expression",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayShortRejectsAStoredUnaryExpressionRejected",
+      "expected": "reject",
+      "source_sha256": "6cf5b87077ad15e74b9c9be48fb008adbe562e94d253b886726663320cd3128c",
+      "original_case_source_sha256": "6cf5b87077ad15e74b9c9be48fb008adbe562e94d253b886726663320cd3128c",
+      "gtest_body_sha256": "be7747ddd2cebb3e85cf004e16b2ce9e172201f3341a503346c162c67be3b2fd"
+    },
+    {
+      "name": "valarray-unsigned-short-rejects-a-source-spelled-end-field",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayUnsignedShortRejectsASourceSpelledEndFieldRejected",
+      "expected": "reject",
+      "source_sha256": "29b466b5d28a44ae776d5dc3252e2c3e8115750664cf742b898c64512d8a83eb",
+      "original_case_source_sha256": "29b466b5d28a44ae776d5dc3252e2c3e8115750664cf742b898c64512d8a83eb",
+      "gtest_body_sha256": "6f49a4dc8c4d9442b6c102342a981784fab4eaaa4b27bb79a4d069bc7f982382"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-short-copy-and-reduce",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  short values[]{-30000, 7000, 10000, -10};\n  std::valarray<short> input(values, 4);\n  const std::valarray<short> copy(input);\n  values[0] = 0;\n  input[1] = 0;\n  return copy[0] != -30000 || copy[1] != 7000 || copy.min() != -30000 ||\n         copy.max() != 10000 || copy.sum() != -13010;\n}\n",
+      "source_sha256": "508e664c45c318f20199cf80737ab69a13f1d73242d7e4493c071e24060562f0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-short-slice-compound-keeps-signed-division",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<short> output{-30000, 7, 14000, 9};\n  const std::valarray<short> divisors{3, -7};\n  output[std::slice(0, 2, 2)] /= divisors;\n  return output[0] != -10000 || output[1] != 7 || output[2] != -2000 || output[3] != 9;\n}\n",
+      "source_sha256": "bec4a21b932a95b0dae57ed84203ae55f5c4d683257cb9442dbee9926e672dfa",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-short-addition-and-shift-narrow-results",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  std::valarray<unsigned short> input{65533, 32768, 0};\n  const std::valarray<unsigned short> right{5, 32768, 61441};\n  input = input + right;\n  const std::valarray<unsigned short> shifts{1, 0, 1};\n  const std::valarray<unsigned short> shifted = input << shifts;\n  return input[0] != 2 || input[1] != 0 || input[2] != 61441 ||\n         shifted[0] != 4 || shifted[1] != 0 || shifted[2] != 57346;\n}\n",
+      "source_sha256": "2664a75e7978a89a617236a92278dbb92d472944817f4125f9a05e1c113f5336",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-short-complement-narrows-result",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{0, 32768, 65535};\n  const std::valarray<unsigned short> output = ~input;\n  return output[0] != 65535 || output[1] != 32767 || output[2] != 0;\n}\n",
+      "source_sha256": "9b2b6274f92494ee6a8d3bc9010b756f6c3e8f2c7432265dc5978521027ebce4",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-short-masked-negation-preserves-sign",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<short> input{-20000, 12001};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<short> output{1, 7, 9};\n  output[mask] = -input;\n  return output[0] != 20000 || output[1] != 7 || output[2] != -12001;\n}\n",
+      "source_sha256": "8f8e978403288d00adbeddca8ee66ef88a7aac99594822cc7011259ad7e0f8c8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-unsigned-short-reductions-use-the-element-type",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<unsigned short> input{65535, 32768, 8};\n  return input.min() != 8 || input.max() != 65535 || input.sum() != 32775;\n}\n",
+      "source_sha256": "f100d2d61070b6dc6266b1f41a35878c5c57cd0080fd880015ec8f5119a826e9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-short-rejects-a-stored-unary-expression",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<short> input{-2, 4};\n  const auto later = -input;\n  return later[0] != 2;\n}\n",
+      "source_sha256": "6cf5b87077ad15e74b9c9be48fb008adbe562e94d253b886726663320cd3128c",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-unsigned-short-rejects-a-source-spelled-end-field",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __end_ __end_\n#include <valarray>\n#undef __end_\nint main() {\n  const std::valarray<unsigned short> input{2, 4};\n  return input[1] != 4;\n}\n",
+      "source_sha256": "29b466b5d28a44ae776d5dc3252e2c3e8115750664cf742b898c64512d8a83eb",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayShortCopyAndReduceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShortSliceCompoundKeepsSignedDivisionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedShortAdditionAndShiftNarrowResultsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedShortComplementNarrowsResultRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShortMaskedNegationPreservesSignRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayUnsignedShortReductionsUseTheElementTypeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayShortRejectsAStoredUnaryExpressionRejected",
+    "TranslateTest.CoreV2ValarrayUnsignedShortRejectsASourceSpelledEndFieldRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10470,
+  "current_python_registry_tests": 538,
+  "registered_source_sha256": "2ef0fc21f6663ca78874f9a8858cf038456ce8567a186fed36991f127a007a89",
+  "maintained_original_sha256": "d970d59a2ec091fe5c61262f3c30abf499d4cdf323ad9326d6f4864c49292822",
+  "previous_registered_source_sha256": "d75bdc62051706c83f0ed7ad2511ad56463dcee9dd5977ca70590964b93d5cf1",
+  "restorer_sha256": "5c7796cee52ab7fc90ad37455a101eb7f860123ad8d657a0497029d11c6a77e5",
+  "extractor_sha256": "13de04da232c9dab7ade557c08286aaa7b743e3e5f52b49c5f67d39d3078fcbd",
+  "promoted_short_owner_sources": {
+    "valarray-rejects-unsupported-narrow-owner": "ffaf3be25cdbdbad8a65f7dafcc92984f936216f9f73b62d77b4f0b6b4f9992a",
+    "valarray-rejects-unsupported-unsigned-narrow-owner": "52e329445f2a1685939a96da2a3215c49ee93d8481ea6655b0107e13898d3fd4"
+  },
+  "source_proof_sha256": "e2e61da4fde66c813531c26f133035b7db6ed73ec41862cee4d9f51cddbc9053",
+  "original750_proof_sha256": "6f8ea2736504a95bae83a7f32a159b67b66f09f57e6af683082d4a4fa2d8453a",
+  "native_reference_proofs": {
+    "valarray-short-integers": "105ff9e37cabe57e85cf2400bfea9ba6620cdd149ccd9595bfa479ca8d155c36"
+  },
+  "native_reference_sources": {
+    "valarray-short-copy-and-reduce": "508e664c45c318f20199cf80737ab69a13f1d73242d7e4493c071e24060562f0",
+    "valarray-short-slice-compound-keeps-signed-division": "bec4a21b932a95b0dae57ed84203ae55f5c4d683257cb9442dbee9926e672dfa",
+    "valarray-unsigned-short-addition-and-shift-narrow-results": "2664a75e7978a89a617236a92278dbb92d472944817f4125f9a05e1c113f5336",
+    "valarray-unsigned-short-complement-narrows-result": "9b2b6274f92494ee6a8d3bc9010b756f6c3e8f2c7432265dc5978521027ebce4",
+    "valarray-short-masked-negation-preserves-sign": "8f8e978403288d00adbeddca8ee66ef88a7aac99594822cc7011259ad7e0f8c8",
+    "valarray-unsigned-short-reductions-use-the-element-type": "f100d2d61070b6dc6266b1f41a35878c5c57cd0080fd880015ec8f5119a826e9"
+  },
+  "native_reference_authentication_sha256": "c20c00d2af9a317a80aa09e8cbe30c8fa0806ba04252105fae1bf87952e2d696"
+}
