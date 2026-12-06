@@ -19017,3 +19017,7 @@ Immediate unary math on valarray int, bool and 64-bit size_t elements follows th
 ## Integral binary valarray math
 
 Integral valarray `std::pow` and `std::atan2` preserve both operand positions and pinned conversions. The scalar overloads evaluate in double before conversion back to the element type.
+
+## Nested unary valarray math
+
+Immediate nested unary valarray math evaluates each checked operation from the inner operand outward. The lowering preserves per-operation conversions and lazy size observations.

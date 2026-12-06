@@ -440113,6 +440113,173 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryFloatMathMaterializesRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-unary-float-math-materializes.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<float> input{-9.0f, 16.0f, -25.0f};
+  const std::valarray<float> result = std::sqrt(std::abs(input));
+  return result.size() != 3 || result[0] != 3.0f || result[1] != 4.0f || result[2] != 5.0f;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-unary-float-math-materializes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-unary-float-math-materializes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryDoubleMathObservesElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-unary-double-math-observes-elements.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{0.0, 1.0};
+  const double first = std::cos(std::sin(input))[0];
+  const double second = std::cos(std::sin(input))[1];
+  return first != 1.0 || second < 0.66 || second > 0.67;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-unary-double-math-observes-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-unary-double-math-observes-elements" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryIntegralMathConvertsBetweenOperationsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-unary-integral-math-converts-between-operations.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{3, 8};
+  const std::valarray<int> result = std::sinh(std::sqrt(input));
+  return result[0] != 1 || result[1] != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-unary-integral-math-converts-between-operations.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-unary-integral-math-converts-between-operations" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryMathWrapsABinaryOwnerUpdateRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-unary-math-wraps-a-binary-owner-update.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{-5.0, 3.0};
+  std::valarray<double> out{10.0, 20.0};
+  auto* data = &out[0];
+  out += std::sqrt(std::abs(input + 1.0));
+  return &out[0] != data || out[0] != 12.0 || out[1] != 22.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-unary-math-wraps-a-binary-owner-update.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-unary-math-wraps-a-binary-owner-update" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryMathWritesAMaskedSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-unary-math-writes-a-masked-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{-9, 16};
+  const std::valarray<bool> mask{true, false, true};
+  std::valarray<int> out{10, 20, 30};
+  out[mask] += std::sqrt(std::abs(input));
+  return out[0] != 13 || out[1] != 20 || out[2] != 34;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-unary-math-writes-a-masked-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-unary-math-writes-a-masked-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryMathSizeKeepsEvaluationLazyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-nested-unary-math-size-keeps-evaluation-lazy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> input{-1, -4};
+  return std::sqrt(std::log(input)).size() != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-nested-unary-math-size-keeps-evaluation-lazy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-nested-unary-math-size-keeps-evaluation-lazy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryMathRejectsASourceSpelledInnerFunctorRejected) {
+  const auto Source = tmpFile("valarray-nested-unary-math-rejects-a-source-spelled-inner-functor.cpp");
+  writeFile(Source, R"r19containers(#define __sin_expr __sin_expr
+#include <valarray>
+#undef __sin_expr
+int main() {
+  const std::valarray<double> input{0.25};
+  return std::cos(std::sin(input)).sum() < 0.9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNestedUnaryMathRejectsAStoredInnerProxyRejected) {
+  const auto Source = tmpFile("valarray-nested-unary-math-rejects-a-stored-inner-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> input{0.25};
+  const auto saved = std::sin(input);
+  return std::cos(saved).sum() < 0.9;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
