@@ -439937,6 +439937,182 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayIntegerPowConvertsTheResultAfterEvaluationRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-integer-pow-converts-the-result-after-evaluation.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> base{-2, 3, 4};
+  const std::valarray<int> exponent{3, 2, -1};
+  const std::valarray<int> result = std::pow(base, exponent);
+  return result.size() != 3 || result[0] != -8 || result[1] != 9 || result[2] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-integer-pow-converts-the-result-after-evaluation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-integer-pow-converts-the-result-after-evaluation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIntegerAtan2PreservesQuadrantBeforeConversionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-integer-atan2-preserves-quadrant-before-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> y{1, -1, 1, -1};
+  const std::valarray<int> x{-1, -1, 1, 1};
+  const std::valarray<int> angle = std::atan2(y, x);
+  return angle[0] != 2 || angle[1] != -2 || angle[2] != 0 || angle[3] != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-integer-atan2-preserves-quadrant-before-conversion.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-integer-atan2-preserves-quadrant-before-conversion" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIntegerPowWritesAMaskedSelectionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-integer-pow-writes-a-masked-selection.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> mask{true, false, true};
+  const std::valarray<int> base{2, 4};
+  const int exponent = 2;
+  std::valarray<int> result{10, 20, 30};
+  result[mask] += std::pow(base + 1, exponent);
+  return result[0] != 19 || result[1] != 20 || result[2] != 55;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-integer-pow-writes-a-masked-selection.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-integer-pow-writes-a-masked-selection" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayBoolBinaryMathConvertsByTruthRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-bool-binary-math-converts-by-truth.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> base{false, false, true};
+  const std::valarray<bool> exponent{false, true, true};
+  const std::valarray<bool> result = std::pow(base, exponent);
+  const bool origin = false;
+  const std::valarray<bool> angle = std::atan2(base, origin);
+  return !result[0] || result[1] || !result[2] || angle[0] || angle[1] || !angle[2];
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-bool-binary-math-converts-by-truth.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-bool-binary-math-converts-by-truth" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarraySizePowRetainsAWideResultRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-size-pow-retains-a-wide-result.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  using Size = decltype(sizeof(0));
+  const std::valarray<Size> base{Size{1048576}, Size{1024}};
+  const Size exponent = 2;
+  const std::valarray<Size> result = std::pow(base, exponent);
+  return result[0] != Size{1099511627776} || result[1] != Size{1048576};
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-size-pow-retains-a-wide-result.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-size-pow-retains-a-wide-result" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIntegerPowBorrowsAScalarBaseRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-integer-pow-borrows-a-scalar-base.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const int base = 2;
+  const std::valarray<int> exponents{0, 1, 2};
+  return std::pow(base, exponents + 1).sum() != 14;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-integer-pow-borrows-a-scalar-base.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-integer-pow-borrows-a-scalar-base" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIntegerBinaryMathRejectsASourceSpelledFunctorRejected) {
+  const auto Source = tmpFile("valarray-integer-binary-math-rejects-a-source-spelled-functor.cpp");
+  writeFile(Source, R"r19containers(#define __atan2_expr __atan2_expr
+#include <valarray>
+#undef __atan2_expr
+int main() {
+  const std::valarray<int> y{1};
+  const std::valarray<int> x{-1};
+  return std::atan2(y, x).sum() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayIntegerBinaryMathRejectsAStoredExpressionRejected) {
+  const auto Source = tmpFile("valarray-integer-binary-math-rejects-a-stored-expression.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> base{4};
+  const int exponent = 2;
+  const auto saved = std::pow(base, exponent);
+  const std::valarray<int> result = saved;
+  return result[0] != 16;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

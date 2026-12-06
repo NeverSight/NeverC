@@ -19013,3 +19013,7 @@ Float and double valarray expressions support the checked `std::pow` and `std::a
 ## Integral unary valarray math
 
 Immediate unary math on valarray int, bool and 64-bit size_t elements follows the pinned conversion. It evaluates the checked double overload and converts each result to the element type.
+
+## Integral binary valarray math
+
+Integral valarray `std::pow` and `std::atan2` preserve both operand positions and pinned conversions. The scalar overloads evaluate in double before conversion back to the element type.
