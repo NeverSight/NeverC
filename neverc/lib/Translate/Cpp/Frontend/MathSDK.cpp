@@ -56603,8 +56603,23 @@ bool valarrayConstructorTableBound(const State &S, const SourceManager &SM,
 }
 
 bool valarrayExpressionTableBound(const State &S, const SourceManager &SM,
-    const CXXOperatorCallExpr *Operator, const ASTContext &Context, unsigned Depth = 0) {
-  if (!Operator || Depth == 64) return false;
+    const CallExpr *Call, const ASTContext &Context, unsigned Depth = 0) {
+  if (!Call || Depth == 64) return false;
+  auto BoundOwner = [&](const Expr *Argument) {
+    if (const auto *Temporary = valarrayObserverTemporary(Argument, Context)) {
+      const auto *Child = dyn_cast_or_null<CallExpr>(valarrayTableInitializer(Temporary));
+      return valarrayExpressionTableBound(S, SM, Child, Context, Depth + 1);
+    }
+    return valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context);
+  };
+  // These calls preserve the operand extent. Materialization still checks
+  // the exact selected SDK declarations and the complete expression graph.
+  if (const auto *Shift = valarrayShiftCall(Call))
+    return BoundOwner(Shift->getImplicitObjectArgument());
+  if (const auto *Apply = valarrayApplyCall(Call))
+    return BoundOwner(Apply->getImplicitObjectArgument());
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  if (!Operator) return false;
   const auto Kind = Operator->getOperator();
   const auto Arguments = Operator->getNumArgs();
   if (Arguments == 1) {
@@ -56617,11 +56632,7 @@ bool valarrayExpressionTableBound(const State &S, const SourceManager &SM,
   // array operand. Bound each owner before validating materialization.
   return llvm::all_of(Operator->arguments(), [&](const Expr *Argument) {
     if (!Argument->getType()->isRecordType()) return Arguments == 2;
-    if (const auto *Temporary = valarrayObserverTemporary(Argument, Context)) {
-      const auto *Child = dyn_cast_or_null<CXXOperatorCallExpr>(valarrayTableInitializer(Temporary));
-      return valarrayExpressionTableBound(S, SM, Child, Context, Depth + 1);
-    }
-    return valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context);
+    return BoundOwner(Argument);
   });
 }
 
