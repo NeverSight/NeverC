@@ -29126,12 +29126,13 @@ public:
         const auto Proof = Owner && A.Context.hasSameType(Owner->ElementType, A.Context.BoolTy)
             ? approvedUtilityValarrayCall(A.S, A.Sources, Conversion, A.Context)
             : std::nullopt;
+        const auto Kind = Predicate->getOperator();
+        const bool LogicalNot = Kind == OO_Exclaim && Predicate->getNumArgs() == 1;
         if (Proof &&
-            ((Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization &&
-              Predicate->getOperator() == OO_Exclaim) ||
+            ((Proof->Operation == UtilityValarrayScalarOperation::UnaryMaterialization && LogicalNot) ||
              (Proof->Operation == UtilityValarrayScalarOperation::BinaryMaterialization &&
               Proof->ExpressionInput == Predicate &&
-              (Proof->NestedOperands.empty() || !valarrayPredicateFunctor(Predicate->getOperator()).empty())))) {
+              (Proof->NestedOperands.empty() || LogicalNot || !valarrayPredicateFunctor(Kind).empty())))) {
           // The semantic conversion checks this same predicate, including all
           // nested operands authenticated by the selected SDK graph.
           return WalkUpFromInitListExpr(Semantic);

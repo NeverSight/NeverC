@@ -56602,18 +56602,24 @@ bool valarrayConstructorTableBound(const State &S, const SourceManager &SM,
   }
 }
 
-bool valarrayBinaryTableBound(const State &S, const SourceManager &SM,
+bool valarrayExpressionTableBound(const State &S, const SourceManager &SM,
     const CXXOperatorCallExpr *Operator, const ASTContext &Context, unsigned Depth = 0) {
-  if (!Operator || Depth == 64 || Operator->getNumArgs() != 2 ||
-      valarrayBinaryOperatorFunctor(Operator->getOperator()).empty())
+  if (!Operator || Depth == 64) return false;
+  const auto Kind = Operator->getOperator();
+  const auto Arguments = Operator->getNumArgs();
+  if (Arguments == 1) {
+    if (Kind != OO_Plus && Kind != OO_Minus && Kind != OO_Tilde && Kind != OO_Exclaim)
+      return false;
+  } else if (Arguments != 2 || valarrayBinaryOperatorFunctor(Kind).empty()) {
     return false;
-  // A pinned binary operator takes its extent from an array operand. Bound
-  // every possible owner before validating the materialization call graph.
+  }
+  // The pinned arithmetic and predicate nodes take their extent from an
+  // array operand. Bound each owner before validating materialization.
   return llvm::all_of(Operator->arguments(), [&](const Expr *Argument) {
-    if (!Argument->getType()->isRecordType()) return true;
+    if (!Argument->getType()->isRecordType()) return Arguments == 2;
     if (const auto *Temporary = valarrayObserverTemporary(Argument, Context)) {
       const auto *Child = dyn_cast_or_null<CXXOperatorCallExpr>(valarrayTableInitializer(Temporary));
-      return valarrayBinaryTableBound(S, SM, Child, Context, Depth + 1);
+      return valarrayExpressionTableBound(S, SM, Child, Context, Depth + 1);
     }
     return valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context);
   });
@@ -56640,14 +56646,16 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
   const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(
       valarrayTableInitializer(Temporary ? Temporary : Object));
   if (!Operator) return false;
-  if (Operator->getOperator() == OO_Exclaim && Operator->getNumArgs() == 1) {
-    // Logical not preserves the proven extent of its borrowed owner.
-    const auto *OwnerInit = valarrayConstLocalInitializer(S, SM, Operator->getArg(0));
-    return valarrayConstructorTableBound(S, SM, OwnerInit, Context) &&
-           valarrayUnaryMaterialization(S, SM, Conversion, Context).has_value();
+  const auto Kind = Operator->getOperator();
+  const bool LogicalNot = Kind == OO_Exclaim && Operator->getNumArgs() == 1;
+  if (LogicalNot) {
+    if (const auto *OwnerInit = valarrayConstLocalInitializer(S, SM, Operator->getArg(0));
+        valarrayConstructorTableBound(S, SM, OwnerInit, Context))
+      return valarrayUnaryMaterialization(S, SM, Conversion, Context).has_value();
+  } else if (valarrayPredicateFunctor(Kind).empty()) {
+    return false;
   }
-  if (valarrayPredicateFunctor(Operator->getOperator()).empty() ||
-      !valarrayBinaryTableBound(S, SM, Operator, Context))
+  if (!valarrayExpressionTableBound(S, SM, Operator, Context))
     return false;
   const auto Predicate = valarrayBinaryMaterialization(S, SM, Conversion, Context);
   return Predicate && Predicate->ExpressionInput == Operator;
