@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-nested-unary-float-math-materializes",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryFloatMathMaterializesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bf25488db920e6c6a3b5bd03238a1c81caa087196cc9da7334422a6133893ad3",
+      "original_case_source_sha256": "bf25488db920e6c6a3b5bd03238a1c81caa087196cc9da7334422a6133893ad3",
+      "gtest_body_sha256": "ed61a547cbdd5a6774e7029dbeeee6d4d75844bf0ead57ce183ea6329a32fec8"
+    },
+    {
+      "name": "valarray-nested-unary-double-math-observes-elements",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryDoubleMathObservesElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "eb4c1526be22377d0f6f9252af8a0b22d9715dc0938124245e7f662167ffcb46",
+      "original_case_source_sha256": "eb4c1526be22377d0f6f9252af8a0b22d9715dc0938124245e7f662167ffcb46",
+      "gtest_body_sha256": "7522b2d6754aa0f02fe4331e136b991410c39da3d902b6de285b503366d700cc"
+    },
+    {
+      "name": "valarray-nested-unary-integral-math-converts-between-operations",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryIntegralMathConvertsBetweenOperationsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2b9f9e4e09877d2cc88f22e6d50048a14fbd8b4201949675d73c37a0c2d78e8a",
+      "original_case_source_sha256": "2b9f9e4e09877d2cc88f22e6d50048a14fbd8b4201949675d73c37a0c2d78e8a",
+      "gtest_body_sha256": "97a16b6a5fec1a4ba7e766d4ee1e26b01e83ff9599bfe87bda1b11b9e44a2d7a"
+    },
+    {
+      "name": "valarray-nested-unary-math-wraps-a-binary-owner-update",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryMathWrapsABinaryOwnerUpdateRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1e4334dd64feecb963621567ad29eee1be5be300a79e9cce64a007ea57b5d904",
+      "original_case_source_sha256": "1e4334dd64feecb963621567ad29eee1be5be300a79e9cce64a007ea57b5d904",
+      "gtest_body_sha256": "f18c6c9e73fd8889f00757493e37a70a7798ba4797a792fa3623c2d89d2e99f2"
+    },
+    {
+      "name": "valarray-nested-unary-math-writes-a-masked-selection",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryMathWritesAMaskedSelectionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d0490f76f3312e5a66654db0c4c5b4c58076b5bc9b665c959a20a5f6add52bfc",
+      "original_case_source_sha256": "d0490f76f3312e5a66654db0c4c5b4c58076b5bc9b665c959a20a5f6add52bfc",
+      "gtest_body_sha256": "8df480aa8ceefbfbb52c37149a7cc12535bdec739b6fc29ca41fabf2c9b38412"
+    },
+    {
+      "name": "valarray-nested-unary-math-size-keeps-evaluation-lazy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryMathSizeKeepsEvaluationLazyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "31b18cc587246310346abbc1ada62feb2ef900d38c1f715687aa2aafed30d849",
+      "original_case_source_sha256": "31b18cc587246310346abbc1ada62feb2ef900d38c1f715687aa2aafed30d849",
+      "gtest_body_sha256": "b9ca86c639dcaad5cb47aa84e6015954604755daea6b9c3fa976a0c6ac79cc25"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-nested-unary-math-rejects-a-source-spelled-inner-functor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsASourceSpelledInnerFunctorRejected",
+      "expected": "reject",
+      "source_sha256": "ded05fdb60659d2b95cf8f59811d07088574477c768adc12c244ff57668fe0d8",
+      "original_case_source_sha256": "ded05fdb60659d2b95cf8f59811d07088574477c768adc12c244ff57668fe0d8",
+      "gtest_body_sha256": "5c3758de7bc230579d376c9f3f33ac0f4938fe2d3663930e7d237dc002848b36"
+    },
+    {
+      "name": "valarray-nested-unary-math-rejects-a-stored-inner-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsAStoredInnerProxyRejected",
+      "expected": "reject",
+      "source_sha256": "262591d1163fe49435d33caee4c7ee76a07e70c1622057ae9f97c6c9b6dbef78",
+      "original_case_source_sha256": "262591d1163fe49435d33caee4c7ee76a07e70c1622057ae9f97c6c9b6dbef78",
+      "gtest_body_sha256": "1f1d5ca6acaa349116397f9bfb0c926e2d03dc085a8e05754a0c5132aaf08a50"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-nested-unary-float-math-materializes",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<float> input{-9.0f, 16.0f, -25.0f};\n  const std::valarray<float> result = std::sqrt(std::abs(input));\n  return result.size() != 3 || result[0] != 3.0f || result[1] != 4.0f || result[2] != 5.0f;\n}\n",
+      "source_sha256": "bf25488db920e6c6a3b5bd03238a1c81caa087196cc9da7334422a6133893ad3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-unary-double-math-observes-elements",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{0.0, 1.0};\n  const double first = std::cos(std::sin(input))[0];\n  const double second = std::cos(std::sin(input))[1];\n  return first != 1.0 || second < 0.66 || second > 0.67;\n}\n",
+      "source_sha256": "eb4c1526be22377d0f6f9252af8a0b22d9715dc0938124245e7f662167ffcb46",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-unary-integral-math-converts-between-operations",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{3, 8};\n  const std::valarray<int> result = std::sinh(std::sqrt(input));\n  return result[0] != 1 || result[1] != 3;\n}\n",
+      "source_sha256": "2b9f9e4e09877d2cc88f22e6d50048a14fbd8b4201949675d73c37a0c2d78e8a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-unary-math-wraps-a-binary-owner-update",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{-5.0, 3.0};\n  std::valarray<double> out{10.0, 20.0};\n  auto* data = &out[0];\n  out += std::sqrt(std::abs(input + 1.0));\n  return &out[0] != data || out[0] != 12.0 || out[1] != 22.0;\n}\n",
+      "source_sha256": "1e4334dd64feecb963621567ad29eee1be5be300a79e9cce64a007ea57b5d904",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-unary-math-writes-a-masked-selection",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{-9, 16};\n  const std::valarray<bool> mask{true, false, true};\n  std::valarray<int> out{10, 20, 30};\n  out[mask] += std::sqrt(std::abs(input));\n  return out[0] != 13 || out[1] != 20 || out[2] != 34;\n}\n",
+      "source_sha256": "d0490f76f3312e5a66654db0c4c5b4c58076b5bc9b665c959a20a5f6add52bfc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-unary-math-size-keeps-evaluation-lazy",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> input{-1, -4};\n  return std::sqrt(std::log(input)).size() != 2;\n}\n",
+      "source_sha256": "31b18cc587246310346abbc1ada62feb2ef900d38c1f715687aa2aafed30d849",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-nested-unary-math-rejects-a-source-spelled-inner-functor",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#define __sin_expr __sin_expr\n#include <valarray>\n#undef __sin_expr\nint main() {\n  const std::valarray<double> input{0.25};\n  return std::cos(std::sin(input)).sum() < 0.9;\n}\n",
+      "source_sha256": "ded05fdb60659d2b95cf8f59811d07088574477c768adc12c244ff57668fe0d8",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-nested-unary-math-rejects-a-stored-inner-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> input{0.25};\n  const auto saved = std::sin(input);\n  return std::cos(saved).sum() < 0.9;\n}\n",
+      "source_sha256": "262591d1163fe49435d33caee4c7ee76a07e70c1622057ae9f97c6c9b6dbef78",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayNestedUnaryFloatMathMaterializesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedUnaryDoubleMathObservesElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedUnaryIntegralMathConvertsBetweenOperationsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedUnaryMathWrapsABinaryOwnerUpdateRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedUnaryMathWritesAMaskedSelectionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedUnaryMathSizeKeepsEvaluationLazyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsASourceSpelledInnerFunctorRejected",
+    "TranslateTest.CoreV2ValarrayNestedUnaryMathRejectsAStoredInnerProxyRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10358,
+  "current_python_registry_tests": 510,
+  "registered_source_sha256": "09f4c6a3f75a8a81222b8653d68459c021ad5e6ec600aa100906b3c4f3f1b8fd",
+  "maintained_original_sha256": "edfc730f74afb204d725f7a1608dc64c7a57cfd88d1b19cea1e00b49399f9fd1",
+  "previous_registered_source_sha256": "ffd94140f8ca22227dec5e724be193304c8afabc5e9c7ea1a47eec7490c13459",
+  "restorer_sha256": "9b009770b82b0c1185dc863a819edeac8a9b2fb5cf6ee6f7f8cc6c05300adf02",
+  "extractor_sha256": "7a883d65a1b044041f2f5308326e4d37e930d4e81c4643d1915a0d5fba799c1c",
+  "source_proof_sha256": "d7a070b655d05b02de24f234e585b479d182821dfc1b1abf1d2650318a8c168d",
+  "original750_proof_sha256": "285150e32c2cc0dabb4b94ad6fef220500b73cb185744a2bfa8bedbbc793287c",
+  "native_reference_proofs": {
+    "valarray-nested-unary-math": "d0aa533759a2c4d6cbe0a44c34a6c7169b301aec619cf03d7fe9117725e88395"
+  },
+  "native_reference_sources": {
+    "valarray-nested-unary-float-math-materializes": "bf25488db920e6c6a3b5bd03238a1c81caa087196cc9da7334422a6133893ad3",
+    "valarray-nested-unary-double-math-observes-elements": "eb4c1526be22377d0f6f9252af8a0b22d9715dc0938124245e7f662167ffcb46",
+    "valarray-nested-unary-integral-math-converts-between-operations": "2b9f9e4e09877d2cc88f22e6d50048a14fbd8b4201949675d73c37a0c2d78e8a",
+    "valarray-nested-unary-math-wraps-a-binary-owner-update": "1e4334dd64feecb963621567ad29eee1be5be300a79e9cce64a007ea57b5d904",
+    "valarray-nested-unary-math-writes-a-masked-selection": "d0490f76f3312e5a66654db0c4c5b4c58076b5bc9b665c959a20a5f6add52bfc",
+    "valarray-nested-unary-math-size-keeps-evaluation-lazy": "31b18cc587246310346abbc1ada62feb2ef900d38c1f715687aa2aafed30d849"
+  },
+  "native_reference_authentication_sha256": "9910a0527a7bdc358409105e40961c2d8c2794c7b9b5b2cd6c5d282cc1353702"
+}
