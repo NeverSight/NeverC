@@ -46871,6 +46871,24 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
     }
   }
   const unsigned ConstructorParameters = Constructor->getNumParams();
+  auto HasValueArguments = [&](unsigned Count) {
+    if (ConstructorParameters == Count)
+      return true;
+    if (ConstructorParameters != Count + 1)
+      return false;
+    const auto Type = Constructor->getParamDecl(Count)->getType();
+    const auto *Argument = Construction->getArg(Count);
+    if (!Type->isLValueReferenceType() || isa<CXXDefaultArgExpr>(Argument))
+      return false;
+    const auto Referent = Type->getPointeeType();
+    const auto Allocator = approvedUtilityAllocatorRecord(
+        S, SM, Referent->getAsCXXRecordDecl(), Context);
+    return Allocator &&
+           Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
+           Context.hasSameType(
+               Referent, Context.getRecordType(Allocator->Record).withConst()) &&
+           Context.hasSameType(Argument->getType(), Referent);
+  };
   if (ConstructorParameters == 1 ||
       (ConstructorParameters == 2 && !Constructor->getPrimaryTemplate())) {
     const auto Parameter = Constructor->getParamDecl(0)->getType();
@@ -46878,28 +46896,18 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         S, SM, Parameter->getAsCXXRecordDecl(), Context);
     if (List && Context.hasSameType(List->ElementType, Context.CharTy) &&
         Context.hasSameType(Parameter, Construction->getArg(0)->getType())) {
-      if (ConstructorParameters == 1)
-        return UtilityStringConstruction::InitializerList;
-      const auto AllocatorType = Constructor->getParamDecl(1)->getType();
-      if (!AllocatorType->isLValueReferenceType())
-        return std::nullopt;
-      const auto Referent = AllocatorType->getPointeeType();
-      const auto Allocator = approvedUtilityAllocatorRecord(
-          S, SM, Referent->getAsCXXRecordDecl(), Context);
-      if (Allocator && Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
-          Context.hasSameType(Referent, Context.getRecordType(Allocator->Record).withConst()) &&
-          Context.hasSameType(Construction->getArg(1)->getType(), Referent))
+      if (HasValueArguments(1))
         return UtilityStringConstruction::InitializerList;
       return std::nullopt;
     }
   }
   const auto ConstPointer = Context.getPointerType(Context.CharTy.withConst());
-  if (Constructor->getNumParams() == 1 &&
+  if (HasValueArguments(1) &&
       Context.hasSameType(Constructor->getParamDecl(0)->getType(),
                           ConstPointer) &&
       Context.hasSameType(Construction->getArg(0)->getType(), ConstPointer))
     return UtilityStringConstruction::CString;
-  if (Constructor->getNumParams() == 2 &&
+  if (HasValueArguments(2) &&
       Context.hasSameType(Constructor->getParamDecl(0)->getType(),
                           ConstPointer) &&
       Context.hasSameType(Construction->getArg(0)->getType(), ConstPointer) &&
@@ -46908,7 +46916,7 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       Context.hasSameType(Construction->getArg(1)->getType(),
                           Context.getSizeType()))
     return UtilityStringConstruction::PointerLength;
-  if (Construction->getNumArgs() == 2 && Constructor->getPrimaryTemplate() &&
+  if (HasValueArguments(2) && Constructor->getPrimaryTemplate() &&
       approvedStandardSDKDeclaration(S, SM,
                                      Constructor->getPrimaryTemplate()) &&
       cstddefOrigin(S, SM, Constructor->getPrimaryTemplate()->getLocation(),
@@ -46932,7 +46940,7 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Construction->getArg(1)->getType(), LastType))
       return UtilityStringConstruction::Range;
   }
-  if (Constructor->getNumParams() == 2 && !Constructor->getPrimaryTemplate() &&
+  if (HasValueArguments(2) && !Constructor->getPrimaryTemplate() &&
       Context.hasSameType(Constructor->getParamDecl(0)->getType(),
                           Context.getSizeType()) &&
       Context.hasSameType(Construction->getArg(0)->getType(),
