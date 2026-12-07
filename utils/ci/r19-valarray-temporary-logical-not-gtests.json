@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-logical-not-temporary-owner-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "115a377fc9a523ca1cca19cf5782eb6025018fd481c00802764ea9738a8a6b87",
+      "original_case_source_sha256": "115a377fc9a523ca1cca19cf5782eb6025018fd481c00802764ea9738a8a6b87",
+      "gtest_body_sha256": "a5989e3430d285fe79fa7c0c2564ce701fd3a99c417fbdeebfb3f0245554a41f"
+    },
+    {
+      "name": "valarray-logical-not-temporary-fill-owner-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryFillOwnerMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1534966500113dbe9f0ecb6dfee71f7c2739acba785d46b14475c629ffc9756c",
+      "original_case_source_sha256": "1534966500113dbe9f0ecb6dfee71f7c2739acba785d46b14475c629ffc9756c",
+      "gtest_body_sha256": "15346f31e477c3af5cfc83fc20a21af001dc39bf9e3c9d812dd1e066076f04b1"
+    },
+    {
+      "name": "valarray-logical-not-temporary-pointer-range-owner-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryPointerRangeOwnerMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "782a821f4da2511a31da1cc36ad2fad5b8be6b8fbb76c265dc7b5d8ddc64692d",
+      "original_case_source_sha256": "782a821f4da2511a31da1cc36ad2fad5b8be6b8fbb76c265dc7b5d8ddc64692d",
+      "gtest_body_sha256": "502555b8eb8db351757f48cae945be87b58998f4a4439131e56a0709577ad2f9"
+    },
+    {
+      "name": "valarray-logical-not-empty-temporary-owner-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotEmptyTemporaryOwnerMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e581e7eaced0290f3016cc4a01afd4bf7651341149ade8797241154289cfabed",
+      "original_case_source_sha256": "e581e7eaced0290f3016cc4a01afd4bf7651341149ade8797241154289cfabed",
+      "gtest_body_sha256": "19cd8c3be39314474510938e479e329bdd92f67d2c491ef7557b30520b093cbf"
+    },
+    {
+      "name": "valarray-logical-not-temporary-owner-const-receiver-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerConstReceiverMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7b6abe072c82ff7d7cc8e3310019efc0711411d0f2cf4281ed6e0d407c8754f6",
+      "original_case_source_sha256": "7b6abe072c82ff7d7cc8e3310019efc0711411d0f2cf4281ed6e0d407c8754f6",
+      "gtest_body_sha256": "c929cb27286ec23fba5f1f8b3951a8baa2a429bbe4d5872f8621620a14278736"
+    },
+    {
+      "name": "valarray-logical-not-temporary-mask-named-result",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryMaskNamedResultRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e950059c7bd16dab38af386d587ea3f17802974ac2a6c1979a5fad5d9f1ccf20",
+      "original_case_source_sha256": "e950059c7bd16dab38af386d587ea3f17802974ac2a6c1979a5fad5d9f1ccf20",
+      "gtest_body_sha256": "2d24f42be9c164402b86289f74f63c9b403d62d75d18b8ab539d40bf293438b2"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-logical-not-temporary-owner-mask-rejects-unproved-count",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerMaskRejectsUnprovedCountRejected",
+      "expected": "reject",
+      "source_sha256": "d564bf435f8c9fc297c170b9adcc78875fe1d563b2eb6359558a0ee01897279e",
+      "original_case_source_sha256": "d564bf435f8c9fc297c170b9adcc78875fe1d563b2eb6359558a0ee01897279e",
+      "gtest_body_sha256": "195fdb37e16a0580c4019a394caf19bde03617687fd55a38be08da47f23e2e33"
+    },
+    {
+      "name": "valarray-logical-not-temporary-owner-mask-rejects-unproved-reference",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerMaskRejectsUnprovedReferenceRejected",
+      "expected": "reject",
+      "source_sha256": "81cc6ca4286ba400c2dfb94ce4e7b3d9341329a23da3d96ee1b947eff3beb49e",
+      "original_case_source_sha256": "81cc6ca4286ba400c2dfb94ce4e7b3d9341329a23da3d96ee1b947eff3beb49e",
+      "gtest_body_sha256": "41b0e0a274e92f79cb1084dfd5e55442b2d174d892580e55dcf45fd36e7a7426"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-logical-not-temporary-owner-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[!std::valarray<int>{0, 4, 0}].sum() != 16;\n}\n",
+      "source_sha256": "115a377fc9a523ca1cca19cf5782eb6025018fd481c00802764ea9738a8a6b87",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-temporary-fill-owner-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[!std::valarray<long>(0L, 3)].sum() != 21;\n}\n",
+      "source_sha256": "1534966500113dbe9f0ecb6dfee71f7c2739acba785d46b14475c629ffc9756c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-temporary-pointer-range-owner-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const int raw[]{1, 0, 0};\n  const std::valarray<int> values{6, 4, 8};\n  const std::valarray<int> selected = (values + 1)[!std::valarray<int>(raw, 3)];\n  return selected.size() != 2 || selected[0] != 5 || selected[1] != 9;\n}\n",
+      "source_sha256": "782a821f4da2511a31da1cc36ad2fad5b8be6b8fbb76c265dc7b5d8ddc64692d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-empty-temporary-owner-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values;\n  return (values + 1)[!std::valarray<int>()].size() != 0;\n}\n",
+      "source_sha256": "e581e7eaced0290f3016cc4a01afd4bf7651341149ade8797241154289cfabed",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-temporary-owner-const-receiver-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return values[!std::valarray<bool>{false, true, false}].sum() != 14;\n}\n",
+      "source_sha256": "7b6abe072c82ff7d7cc8e3310019efc0711411d0f2cf4281ed6e0d407c8754f6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-temporary-mask-named-result",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> mask = !std::valarray<int>{0, 4, 0};\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[mask].sum() != 16;\n}\n",
+      "source_sha256": "e950059c7bd16dab38af386d587ea3f17802974ac2a6c1979a5fad5d9f1ccf20",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-logical-not-temporary-owner-mask-rejects-unproved-count",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint select(std::size_t n) {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[!std::valarray<int>(0, n)].sum();\n}\nint main() { return select(3) != 21; }\n",
+      "source_sha256": "d564bf435f8c9fc297c170b9adcc78875fe1d563b2eb6359558a0ee01897279e",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-logical-not-temporary-owner-mask-rejects-unproved-reference",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint select(const std::valarray<int>& flags) {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[!flags].sum();\n}\nint main() {\n  const std::valarray<int> flags{0, 4, 0};\n  return select(flags) != 16;\n}\n",
+      "source_sha256": "81cc6ca4286ba400c2dfb94ce4e7b3d9341329a23da3d96ee1b947eff3beb49e",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryFillOwnerMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryPointerRangeOwnerMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotEmptyTemporaryOwnerMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerConstReceiverMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryMaskNamedResultRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerMaskRejectsUnprovedCountRejected",
+    "TranslateTest.CoreV2ValarrayLogicalNotTemporaryOwnerMaskRejectsUnprovedReferenceRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10767,
+  "current_python_registry_tests": 548,
+  "registered_source_sha256": "2ab061670bfcca861c9a0914ac71c8fe8761978c40c8e7e5901ef6708d07eaad",
+  "maintained_original_sha256": "e979ccc2ced6a4fae591c5729a4b9fe1f875e7a6a75a648d55df42f0111b2569",
+  "previous_registered_source_sha256": "719b04fb39abcde4bf82cf2f1d179380c4f7252fbfa6235311b82ecd9d7e2b96",
+  "restorer_sha256": "1d48d1606b3ff6317032e9eb64d8391d3ae067366a972b51719cd1b07582063b",
+  "extractor_sha256": "752eefe0962570832daf729aca4c8bf8512e66304713bde0004c017db4fb9436",
+  "source_proof_sha256": "6babf4a450bad02b271a497345c858d4f682de80116a8dda938be36337217006",
+  "original750_proof_sha256": "74ff260cc8df3abb6c7569805ad6ab95699f432aae121e34f65ecb7da728964c",
+  "native_reference_proofs": {
+    "valarray-temporary-logical-not": "78306f4fdfd07a6508defff23f3fd5c61741eff9a1b3c4cec5c1232014401408"
+  },
+  "native_reference_sources": {
+    "valarray-logical-not-temporary-owner-mask": "115a377fc9a523ca1cca19cf5782eb6025018fd481c00802764ea9738a8a6b87",
+    "valarray-logical-not-temporary-fill-owner-mask": "1534966500113dbe9f0ecb6dfee71f7c2739acba785d46b14475c629ffc9756c",
+    "valarray-logical-not-temporary-pointer-range-owner-mask": "782a821f4da2511a31da1cc36ad2fad5b8be6b8fbb76c265dc7b5d8ddc64692d",
+    "valarray-logical-not-empty-temporary-owner-mask": "e581e7eaced0290f3016cc4a01afd4bf7651341149ade8797241154289cfabed",
+    "valarray-logical-not-temporary-owner-const-receiver-mask": "7b6abe072c82ff7d7cc8e3310019efc0711411d0f2cf4281ed6e0d407c8754f6",
+    "valarray-logical-not-temporary-mask-named-result": "e950059c7bd16dab38af386d587ea3f17802974ac2a6c1979a5fad5d9f1ccf20"
+  },
+  "native_reference_authentication_sha256": "8861c9f6e297daa227a18d968d68aaf6af9c6df7b9154509937eb5b8b15929ea"
+}
