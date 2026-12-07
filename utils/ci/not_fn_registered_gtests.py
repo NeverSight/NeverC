@@ -5908,6 +5908,26 @@ def restore_valarray_temporary_owner_masks_history(source, additions):
     return restored
 
 
+R19_VALARRAY_TEMPORARY_LOGICAL_NOT_REGISTERED_SHA256 = '2ab061670bfcca861c9a0914ac71c8fe8761978c40c8e7e5901ef6708d07eaad'
+R19_VALARRAY_TEMPORARY_LOGICAL_NOT_MAINTAINED_SHA256 = 'e979ccc2ced6a4fae591c5729a4b9fe1f875e7a6a75a648d55df42f0111b2569'
+
+
+def restore_valarray_temporary_logical_not_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_TEMPORARY_LOGICAL_NOT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8044
+    assert sha(source[start:stop]) == 'fbfef12b90160164ce409b476f99c9302a827e3378cbb36ac18c83c6ad8762ba'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '719b04fb39abcde4bf82cf2f1d179380c4f7252fbfa6235311b82ecd9d7e2b96'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5950,6 +5970,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_TEMPORARY_LOGICAL_NOT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_TEMPORARY_LOGICAL_NOT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_TEMPORARY_LOGICAL_NOT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_TEMPORARY_OWNER_MASKS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_TEMPORARY_OWNER_MASKS_REGISTERED_SHA256:

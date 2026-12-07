@@ -19029,3 +19029,7 @@ The checked valarray owners preserve target-specific element types and integral 
 ## Valarray masks over temporary owners
 
 The checked valarray owners preserve target-specific element types and integral promotions. The checked mask operands include bounded temporary valarray owners.
+
+## Logical-not masks over temporary valarray owners
+
+A logical-not mask may borrow a bounded temporary valarray for the full expression. The generated C23 preserves zero testing and selection order.
