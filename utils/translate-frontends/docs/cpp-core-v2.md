@@ -19033,3 +19033,7 @@ The checked valarray owners preserve target-specific element types and integral 
 ## Logical-not masks over temporary valarray owners
 
 A logical-not mask may borrow a bounded temporary valarray for the full expression. The generated C23 preserves zero testing and selection order.
+
+## Valarray masks and string argument effects
+
+A valarray mask can use boolean operators and checked size-preserving calls. String constructors and view slice modifiers preserve the covered argument effects.
