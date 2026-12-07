@@ -19266,15 +19266,18 @@ class FunctionLowering {
       if (!Object || !String)
         reject(L, "string assign",
                "The selected std::string layout is unavailable.");
-      const bool AssignmentOperator =
-          Operation == UtilityOperation::StringAssignOperatorCString ||
-          Operation == UtilityOperation::StringAssignOperatorCharacter ||
-          Operation == UtilityOperation::StringAssignOperatorList;
-      const unsigned SourceIndex =
-          AssignmentOperator && isa<CXXOperatorCallExpr>(Call) ? 1 : 0;
+      const unsigned SourceIndex = isa<CXXOperatorCallExpr>(Call) ? 1 : 0;
       std::optional<Expression> EarlySource;
-      if (AssignmentOperator && SourceIndex)
-        EarlySource = snapshot(expression(Call->getArg(SourceIndex)), L);
+      if (SourceIndex) {
+        const auto *Source = Call->getArg(SourceIndex);
+        if (Operation == UtilityOperation::StringAssignView) {
+          // Bind the right operand before the receiver and read it after both.
+          EarlySource =
+              snapshot(address(lvalue(Source), Source->getType(), L), L);
+        } else {
+          EarlySource = snapshot(expression(Source), L);
+        }
+      }
       auto Receiver = snapshot(address(lvalue(Object), Object->getType(), L), L);
       const auto SizeType = type(A.Context.getSizeType(), L);
       const auto PointerType = type(String->PointerType, L);
@@ -19358,7 +19361,8 @@ class FunctionLowering {
       } else if (Operation == UtilityOperation::StringAssignView ||
                  Operation == UtilityOperation::StringAssignViewSlice) {
         auto [Bytes, Length] = ReadStringViewAt(
-            0, Operation == UtilityOperation::StringAssignViewSlice);
+            SourceIndex, Operation == UtilityOperation::StringAssignViewSlice,
+            std::move(EarlySource));
         SourceArgument = std::move(Bytes);
         assign(NewSize, std::move(Length), L);
       } else if (Operation == UtilityOperation::StringAssignString) {
@@ -35824,7 +35828,8 @@ class FunctionLowering {
                "The selected string slice argument is unavailable.");
       return snapshot(expression(Argument), L);
     };
-    auto ReadStringViewAt = [&](unsigned Index, bool Slice) {
+    auto ReadStringViewAt = [&](unsigned Index, bool Slice,
+                                std::optional<Expression> BoundView = std::nullopt) {
       const auto *Argument = Call->getArg(Index);
       const auto View = approvedUtilityStringViewRecord(
           A.S, A.Sources, Argument->getType()->getAsCXXRecordDecl(), A.Context);
@@ -35839,6 +35844,8 @@ class FunctionLowering {
         Position = StringSliceArgument(Index + 1);
         Requested = StringSliceArgument(Index + 2);
         Value = snapshot(dereference(std::move(Address), L), L);
+      } else if (BoundView) {
+        Value = snapshot(dereference(std::move(*BoundView), L), L);
       } else {
         Value = snapshot(expression(Argument), L);
       }

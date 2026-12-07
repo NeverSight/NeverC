@@ -132944,6 +132944,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         return UtilityOperation::StringAssignOperatorCharacter;
       if (ListArgument(0, Offset))
         return UtilityOperation::StringAssignOperatorList;
+      if (ViewSource(0, Offset, false))
+        return UtilityOperation::StringAssignView;
     }
     if (!Operator && Name == "assign" && !Method->isConst() &&
         !Object->getType().isConstQualified() &&
