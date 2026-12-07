@@ -1275,6 +1275,7 @@ enum class UtilityOperation {
   StringReplaceIteratorPointer,
   StringReplaceIteratorCString,
   StringReplaceIteratorString,
+  StringReplaceIteratorView,
   StringReplaceIteratorFill,
   StringReplaceIteratorRange,
   StringReplaceIteratorList,

@@ -19041,3 +19041,7 @@ A valarray mask can use boolean operators and checked size-preserving calls. Str
 ## String searches, assignments and allocator overloads
 
 String searches and comparisons read referenced views after evaluating their indices. Checked explicit allocator arguments are evaluated before constructing the result. String assignment preserves C++17 operand order, and moving an owner into itself resets it.
+
+## Iterator-range string replacement from views
+
+The checked iterator-range replace overload reads an exact string view. Replacement preserves embedded NUL bytes and overlapping receiver storage during growth.

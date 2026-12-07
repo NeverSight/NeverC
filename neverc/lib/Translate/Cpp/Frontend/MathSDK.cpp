@@ -132800,6 +132800,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                      Context.hasSameType(Parameter, Call->getArg(I)->getType());
       }
       if (Positions) {
+        if (ViewSource(2, 2, false))
+          return UtilityOperation::StringReplaceIteratorView;
         const auto Source = Method->getParamDecl(2)->getType();
         const auto Argument = Call->getArg(2)->getType();
         const auto ConstPointer =

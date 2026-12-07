@@ -5968,6 +5968,26 @@ def restore_string_owner_assignment_history(source, additions):
     return restored
 
 
+R19_STRING_ITERATOR_VIEW_REPLACEMENT_REGISTERED_SHA256 = 'b568194252ef2b24866b12fe0186cfa25358f8e5ec9f0dba25d47bca91e2e95b'
+R19_STRING_ITERATOR_VIEW_REPLACEMENT_MAINTAINED_SHA256 = 'b2db4d9695c6126b2cda8033751a30c689042041dc34aca4b378db42a973f4e0'
+
+
+def restore_string_iterator_view_replacement_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_STRING_ITERATOR_VIEW_REPLACEMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 8664
+    assert sha(source[start:stop]) == '1d5afbdd26765e5bd53bb2f3c2af3d85d728267fceacee425f39b91fda896fa7'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '0c1db09ebc84c378dacac38f9ac1c69e01ae22e5585907ac7be2a18cc23a6fd1'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6010,6 +6030,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_STRING_ITERATOR_VIEW_REPLACEMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_STRING_ITERATOR_VIEW_REPLACEMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_STRING_ITERATOR_VIEW_REPLACEMENT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_STRING_OWNER_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_STRING_OWNER_ASSIGNMENT_REGISTERED_SHA256:

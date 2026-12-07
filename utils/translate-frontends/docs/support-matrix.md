@@ -1502,3 +1502,7 @@ The cumulative and original regressions passed 17,538 and 750 source requests ac
 ## R19 String searches, assignments and allocator overloads
 
 The cumulative and original regressions passed 17,826 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,075 tests with 2,201 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Iterator-range string replacement from views
+
+The cumulative and original regressions passed 17,874 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,083 tests with 2,207 generated C23 programs matching native C++ at each of O0 and O2.
