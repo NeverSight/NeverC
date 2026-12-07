@@ -19235,7 +19235,7 @@ class FunctionLowering {
     }
   }
 
-  template <typename StringForFunction, typename ReadStringAtFunction, typename SliceStringBytesFunction, typename ReadStringSliceFunction, typename ReadStringViewAtFunction, typename StringSliceArgumentFunction, typename MemberObjectFunction>
+  template <typename StringForFunction, typename ReadStringAtFunction, typename ReadStringSliceFunction, typename ReadStringViewAtFunction, typename StringSliceArgumentFunction, typename MemberObjectFunction>
   Expression utilityStringAssignmentOperation(
       const CallExpr *Call,
       UtilityOperation Operation,
@@ -19243,7 +19243,6 @@ class FunctionLowering {
       SourceLocation L,
       StringForFunction &StringFor,
       ReadStringAtFunction &ReadStringAt,
-      SliceStringBytesFunction &SliceStringBytes,
       ReadStringSliceFunction &ReadStringSlice,
       ReadStringViewAtFunction &ReadStringViewAt,
       StringSliceArgumentFunction &StringSliceArgument,
@@ -19358,16 +19357,8 @@ class FunctionLowering {
         assign(NewSize, std::move(Length), L);
       } else if (Operation == UtilityOperation::StringAssignView ||
                  Operation == UtilityOperation::StringAssignViewSlice) {
-        auto [Bytes, Length] = ReadStringViewAt(0);
-        if (Operation == UtilityOperation::StringAssignViewSlice) {
-          auto Position = StringSliceArgument(1);
-          auto Requested = StringSliceArgument(2);
-          auto Sliced =
-              SliceStringBytes(std::move(Bytes), std::move(Length),
-                               std::move(Position), std::move(Requested));
-          Bytes = std::move(Sliced.first);
-          Length = std::move(Sliced.second);
-        }
+        auto [Bytes, Length] = ReadStringViewAt(
+            0, Operation == UtilityOperation::StringAssignViewSlice);
         SourceArgument = std::move(Bytes);
         assign(NewSize, std::move(Length), L);
       } else if (Operation == UtilityOperation::StringAssignString) {
@@ -19813,17 +19804,9 @@ class FunctionLowering {
                  Operation == UtilityOperation::StringInsertViewSlice ||
                  Operation == UtilityOperation::StringReplaceView ||
                  Operation == UtilityOperation::StringReplaceViewSlice) {
-        auto [Bytes, Length] = ReadStringViewAt(SourceIndex);
-        if (Operation == UtilityOperation::StringInsertViewSlice ||
-            Operation == UtilityOperation::StringReplaceViewSlice) {
-          auto ViewPosition = StringSliceArgument(SourceIndex + 1);
-          auto Requested = StringSliceArgument(SourceIndex + 2);
-          auto Sliced =
-              SliceStringBytes(std::move(Bytes), std::move(Length),
-                               std::move(ViewPosition), std::move(Requested));
-          Bytes = std::move(Sliced.first);
-          Length = std::move(Sliced.second);
-        }
+        auto [Bytes, Length] = ReadStringViewAt(
+            SourceIndex, Operation == UtilityOperation::StringInsertViewSlice ||
+                             Operation == UtilityOperation::StringReplaceViewSlice);
         Source = temporary(ConstPointerType, L);
         assign(*Source, std::move(Bytes), L);
         assign(Inserted, std::move(Length), L);
@@ -20239,7 +20222,7 @@ class FunctionLowering {
     }
   }
 
-  template <typename StringForFunction, typename ReadStringAtFunction, typename SliceStringBytesFunction, typename ReadStringSliceFunction, typename ReadStringViewAtFunction, typename StringSliceArgumentFunction, typename MemberObjectFunction, typename ReverseForFunction, typename ReverseValueFunction>
+  template <typename StringForFunction, typename ReadStringAtFunction, typename ReadStringSliceFunction, typename ReadStringViewAtFunction, typename StringSliceArgumentFunction, typename MemberObjectFunction, typename ReverseForFunction, typename ReverseValueFunction>
   Expression utilityStringStorageOperation(
       const CallExpr *Call,
       UtilityOperation Operation,
@@ -20247,7 +20230,6 @@ class FunctionLowering {
       SourceLocation L,
       StringForFunction &StringFor,
       ReadStringAtFunction &ReadStringAt,
-      SliceStringBytesFunction &SliceStringBytes,
       ReadStringSliceFunction &ReadStringSlice,
       ReadStringViewAtFunction &ReadStringViewAt,
       StringSliceArgumentFunction &StringSliceArgument,
@@ -20747,16 +20729,8 @@ class FunctionLowering {
       }
       if (Operation == UtilityOperation::StringAppendView ||
           Operation == UtilityOperation::StringAppendViewSlice) {
-        auto [Bytes, Length] = ReadStringViewAt(ArgumentOffset);
-        if (Operation == UtilityOperation::StringAppendViewSlice) {
-          auto Position = StringSliceArgument(1);
-          auto Requested = StringSliceArgument(2);
-          auto Sliced =
-              SliceStringBytes(std::move(Bytes), std::move(Length),
-                               std::move(Position), std::move(Requested));
-          Bytes = std::move(Sliced.first);
-          Length = std::move(Sliced.second);
-        }
+        auto [Bytes, Length] = ReadStringViewAt(
+            ArgumentOffset, Operation == UtilityOperation::StringAppendViewSlice);
         SourceArgument = std::move(Bytes);
         RequestedArgument = std::move(Length);
       }
@@ -35831,19 +35805,6 @@ class FunctionLowering {
       return SliceStringBytes(std::move(Data), std::move(Size),
                               std::move(Position), std::move(Requested));
     };
-    auto ReadStringViewAt = [&](unsigned Index) {
-      const auto *Argument = Call->getArg(Index);
-      const auto View = approvedUtilityStringViewRecord(
-          A.S, A.Sources, Argument->getType()->getAsCXXRecordDecl(), A.Context);
-      if (!View)
-        reject(L, "string view source",
-               "The selected std::string_view layout is unavailable.");
-      auto Value = snapshot(expression(Argument), L);
-      auto Data = snapshot(fieldStorage(json::Object(Value), View->Data, L), L);
-      auto Size = snapshot(fieldStorage(std::move(Value), View->Size, L), L);
-      return std::pair<Expression, Expression>{std::move(Data),
-                                               std::move(Size)};
-    };
     auto StringSliceArgument = [&](unsigned Index) {
       const auto *Argument = Call->getArg(Index);
       if (const auto *Default = dyn_cast<CXXDefaultArgExpr>(Argument))
@@ -35852,6 +35813,32 @@ class FunctionLowering {
         reject(L, "string slice",
                "The selected string slice argument is unavailable.");
       return snapshot(expression(Argument), L);
+    };
+    auto ReadStringViewAt = [&](unsigned Index, bool Slice) {
+      const auto *Argument = Call->getArg(Index);
+      const auto View = approvedUtilityStringViewRecord(
+          A.S, A.Sources, Argument->getType()->getAsCXXRecordDecl(), A.Context);
+      if (!View)
+        reject(L, "string view source",
+               "The selected std::string_view layout is unavailable.");
+      std::optional<Expression> Position, Requested;
+      Expression Value;
+      if (Slice) {
+        auto Address =
+            snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+        Position = StringSliceArgument(Index + 1);
+        Requested = StringSliceArgument(Index + 2);
+        Value = snapshot(dereference(std::move(Address), L), L);
+      } else {
+        Value = snapshot(expression(Argument), L);
+      }
+      auto Data = snapshot(fieldStorage(json::Object(Value), View->Data, L), L);
+      auto Size = snapshot(fieldStorage(std::move(Value), View->Size, L), L);
+      if (Position)
+        return SliceStringBytes(std::move(Data), std::move(Size),
+                                std::move(*Position), std::move(*Requested));
+      return std::pair<Expression, Expression>{std::move(Data),
+                                               std::move(Size)};
     };
     auto ReadCStringAt = [&](Expression Data) {
       const auto SizeType = type(A.Context.getSizeType(), L);
@@ -36966,7 +36953,7 @@ class FunctionLowering {
     case UtilityOperation::StringReplaceIteratorFill:
     case UtilityOperation::StringReplaceIteratorRange:
     case UtilityOperation::StringReplaceIteratorList:
-      return utilityStringAssignmentOperation(Call, Operation, Destination, L, StringFor, ReadStringAt, SliceStringBytes, ReadStringSlice, ReadStringViewAt, StringSliceArgument, MemberObject);
+      return utilityStringAssignmentOperation(Call, Operation, Destination, L, StringFor, ReadStringAt, ReadStringSlice, ReadStringViewAt, StringSliceArgument, MemberObject);
     case UtilityOperation::StringMemberSwap:
     case UtilityOperation::StringSwap:
     case UtilityOperation::StringBegin:
@@ -36999,7 +36986,7 @@ class FunctionLowering {
     case UtilityOperation::StringAppendCharacter:
     case UtilityOperation::StringErase:
     case UtilityOperation::StringEraseIterator:
-      return utilityStringStorageOperation(Call, Operation, Destination, L, StringFor, ReadStringAt, SliceStringBytes, ReadStringSlice, ReadStringViewAt, StringSliceArgument, MemberObject, ReverseFor, ReverseValue);
+      return utilityStringStorageOperation(Call, Operation, Destination, L, StringFor, ReadStringAt, ReadStringSlice, ReadStringViewAt, StringSliceArgument, MemberObject, ReverseFor, ReverseValue);
     case UtilityOperation::VectorInsert:
     case UtilityOperation::VectorInsertRange:
     case UtilityOperation::VectorEmplace:
