@@ -46864,13 +46864,28 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       }
     }
   }
-  if (Constructor->getNumParams() == 1) {
+  const unsigned ConstructorParameters = Constructor->getNumParams();
+  if (ConstructorParameters == 1 ||
+      (ConstructorParameters == 2 && !Constructor->getPrimaryTemplate())) {
     const auto Parameter = Constructor->getParamDecl(0)->getType();
     const auto List = approvedUtilityInitializerListRecord(
         S, SM, Parameter->getAsCXXRecordDecl(), Context);
     if (List && Context.hasSameType(List->ElementType, Context.CharTy) &&
-        Context.hasSameType(Parameter, Construction->getArg(0)->getType()))
-      return UtilityStringConstruction::InitializerList;
+        Context.hasSameType(Parameter, Construction->getArg(0)->getType())) {
+      if (ConstructorParameters == 1)
+        return UtilityStringConstruction::InitializerList;
+      const auto AllocatorType = Constructor->getParamDecl(1)->getType();
+      if (!AllocatorType->isLValueReferenceType())
+        return std::nullopt;
+      const auto Referent = AllocatorType->getPointeeType();
+      const auto Allocator = approvedUtilityAllocatorRecord(
+          S, SM, Referent->getAsCXXRecordDecl(), Context);
+      if (Allocator && Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
+          Context.hasSameType(Referent, Context.getRecordType(Allocator->Record).withConst()) &&
+          Context.hasSameType(Construction->getArg(1)->getType(), Referent))
+        return UtilityStringConstruction::InitializerList;
+      return std::nullopt;
+    }
   }
   const auto ConstPointer = Context.getPointerType(Context.CharTy.withConst());
   if (Constructor->getNumParams() == 1 &&

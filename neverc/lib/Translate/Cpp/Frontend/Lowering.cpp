@@ -44092,6 +44092,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           reject(L, "string construction",
                  "The selected initializer-list layout is unavailable.");
         auto ListValue = snapshot(expression(C->getArg(0)), L);
+        if (C->getNumArgs() == 2)
+          discard(C->getArg(1));
         assign(Input, fieldStorage(json::Object(ListValue), List->Begin, L), L);
         assign(Length, fieldStorage(std::move(ListValue), List->Size, L), L);
       } else {
