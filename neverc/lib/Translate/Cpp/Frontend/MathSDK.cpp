@@ -132925,6 +132925,16 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         }
       }
     }
+    auto OwnerMoveArgument = [&](unsigned ArgumentIndex) {
+      const auto Parameter = Method->getParamDecl(0)->getType();
+      const auto StringType = Context.getRecordType(String->Record);
+      const auto *Argument = Call->getArg(ArgumentIndex);
+      return !Method->getPrimaryTemplate() && Method->hasBody() &&
+             Parameter->isRValueReferenceType() &&
+             Context.hasSameType(Parameter->getPointeeType(), StringType) &&
+             Context.hasSameType(Argument->getType(), StringType) &&
+             Argument->isXValue();
+    };
     if (AssignmentOperator && !Method->isConst() &&
         !Object->getType().isConstQualified() && Method->getNumParams() == 1 &&
         Call->isLValue() && Method->getReturnType()->isLValueReferenceType() &&
@@ -132946,6 +132956,16 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         return UtilityOperation::StringAssignOperatorList;
       if (ViewSource(0, Offset, false))
         return UtilityOperation::StringAssignView;
+      if (MemberCall) {
+        const auto StringType = Context.getRecordType(String->Record);
+        if (Method->isCopyAssignmentOperator() &&
+            Parameter->isLValueReferenceType() &&
+            Context.hasSameType(Parameter->getPointeeType(), StringType.withConst()) &&
+            Context.hasSameUnqualifiedType(Argument, StringType))
+          return UtilityOperation::StringAssignOwnerCopy;
+        if (Method->isMoveAssignmentOperator() && OwnerMoveArgument(Offset))
+          return UtilityOperation::StringAssignOwnerMove;
+      }
     }
     if (!Operator && Name == "assign" && !Method->isConst() &&
         !Object->getType().isConstQualified() &&
@@ -132963,6 +132983,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           Context.hasSameType(FirstParameter, ConstPointer) &&
           Context.hasSameType(Call->getArg(0)->getType(), ConstPointer))
         return UtilityOperation::StringAssignCString;
+      if (Method->getNumParams() == 1 && OwnerMoveArgument(0))
+        return UtilityOperation::StringAssignOwnerMove;
       const auto StringType = Context.getRecordType(String->Record);
       if (Method->getNumParams() == 1 &&
           FirstParameter->isLValueReferenceType() &&

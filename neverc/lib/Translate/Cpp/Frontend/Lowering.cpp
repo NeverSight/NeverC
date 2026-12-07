@@ -36946,6 +36946,25 @@ class FunctionLowering {
     case UtilityOperation::WrapIteratorAddAssign:
     case UtilityOperation::WrapIteratorSubtractAssign:
       return utilityWrappedIteratorOperation(Call, Operation, Destination, L, InitializerListFor, MemberObject, ReverseFor, ReverseValue);
+    case UtilityOperation::StringAssignOwnerCopy:
+    case UtilityOperation::StringAssignOwnerMove: {
+      if (Destination)
+        reject(L, "string assignment",
+               "std::string assignment cannot initialize a record result.");
+      const auto *Object = MemberObject();
+      const auto String = Object ? StringFor(Object->getType()) : std::nullopt;
+      if (!String)
+        reject(L, "string assignment",
+               "The selected std::string layout is unavailable.");
+      auto Receiver = snapshot(address(lvalue(Object), Object->getType(), L), L);
+      const auto *Argument = Call->getArg(0);
+      auto Source = snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+      auto Assignment = Operation == UtilityOperation::StringAssignOwnerMove
+                            ? UtilityStringAssignment::Move
+                            : UtilityStringAssignment::Copy;
+      return assignSelectedString(*String, Assignment, std::move(Receiver),
+                                  std::move(Source), L);
+    }
     case UtilityOperation::StringAssignPointer:
     case UtilityOperation::StringAssignCString:
     case UtilityOperation::StringAssignString:
@@ -42318,11 +42337,20 @@ class FunctionLowering {
       jump(Done, L);
       label(Done, L);
     };
+    auto ResetRight = [&] {
+      for (const char *Name : {"nct_string_word0", "nct_string_word1",
+                               "nct_string_word2"})
+        initializeZero(RightWord(Name), WordType(Name), L);
+    };
     const auto Same = labelName(), Apply = labelName(), End = labelName();
     branch(binary("==", cast(json::Object(LeftAddress), "ptr:void", L),
                   cast(json::Object(RightAddress), "ptr:void", L),
                   "bool", L), Same, Apply, L);
     label(Same, L);
+    if (Assignment == UtilityStringAssignment::Move) {
+      ReleaseLeft();
+      ResetRight();
+    }
     jump(End, L);
     label(Apply, L);
     if (Assignment == UtilityStringAssignment::Move) {
@@ -42360,9 +42388,7 @@ class FunctionLowering {
                     SizeType, L), L);
       jump(Check, L);
       label(Done, L);
-      for (const char *Name : {"nct_string_word0", "nct_string_word1",
-                               "nct_string_word2"})
-        initializeZero(RightWord(Name), WordType(Name), L);
+      ResetRight();
     } else {
       auto SourceSize = temporary(SizeType, L);
       auto SourceData = temporary(ConstPointerType, L);
