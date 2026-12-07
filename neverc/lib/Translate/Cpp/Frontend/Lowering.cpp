@@ -43988,15 +43988,20 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       auto Input = temporary(ConstPointerType, L);
       auto Length = temporary(SizeType, L);
       std::optional<Expression> FillCharacter;
-      std::optional<Expression> SubstringSource, SubstringPosition, Requested;
-      if (*Kind == UtilityStringConstruction::Substring ||
-          *Kind == UtilityStringConstruction::ViewSubstring) {
+      std::optional<Expression> DeferredSource, SubstringPosition, Requested;
+      const bool IsSubstring = *Kind == UtilityStringConstruction::Substring ||
+                               *Kind == UtilityStringConstruction::ViewSubstring;
+      const bool ViewWithAllocator =
+          *Kind == UtilityStringConstruction::View && C->getNumArgs() == 2;
+      if (IsSubstring || ViewWithAllocator) {
         const auto *Source = C->getArg(0);
-        SubstringSource =
+        DeferredSource =
             snapshot(address(lvalue(Source), Source->getType(), L), L);
-        SubstringPosition = snapshot(expression(C->getArg(1)), L);
-        if (C->getNumArgs() == 4)
-          Requested = snapshot(expression(C->getArg(2)), L);
+        if (IsSubstring) {
+          SubstringPosition = snapshot(expression(C->getArg(1)), L);
+          if (C->getNumArgs() == 4)
+            Requested = snapshot(expression(C->getArg(2)), L);
+        }
         const auto *Allocator = C->getArg(C->getNumArgs() - 1);
         if (!isa<CXXDefaultArgExpr>(Allocator))
           discard(Allocator);
@@ -44005,7 +44010,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           *Kind == UtilityStringConstruction::Move ||
           *Kind == UtilityStringConstruction::Substring) {
         auto SourceAddress =
-            SubstringSource ? json::Object(*SubstringSource)
+            DeferredSource ? json::Object(*DeferredSource)
                             : snapshot(address(lvalue(C->getArg(0)),
                                                C->getArg(0)->getType(), L), L);
         auto SourceWord = [&](const char *Name) {
@@ -44060,13 +44065,11 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         if (!View)
           reject(L, "string construction",
                  "The selected std::string_view layout is unavailable.");
-        auto Source = snapshot(SubstringSource
-                                   ? dereference(json::Object(*SubstringSource), L)
+        auto Source = snapshot(DeferredSource
+                                   ? dereference(json::Object(*DeferredSource), L)
                                    : expression(C->getArg(0)), L);
         assign(Input, fieldStorage(json::Object(Source), View->Data, L), L);
         assign(Length, fieldStorage(std::move(Source), View->Size, L), L);
-        if (*Kind == UtilityStringConstruction::View && C->getNumArgs() == 2)
-          snapshot(expression(C->getArg(1)), L);
       } else if (*Kind == UtilityStringConstruction::Fill) {
         assign(Length, snapshot(expression(C->getArg(0)), L), L);
         FillCharacter = snapshot(expression(C->getArg(1)), L);

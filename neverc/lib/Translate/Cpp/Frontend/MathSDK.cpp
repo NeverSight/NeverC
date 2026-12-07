@@ -46802,10 +46802,16 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(
             AllocatorType->getPointeeType(),
             Context.getRecordType(Allocator->Record).withConst()) &&
-        Default && DefaultInit && DefaultParameter &&
-        DefaultParameter == Constructor->getParamDecl(AllocatorIndex) &&
-        DefaultParameter->getFunctionScopeIndex() == AllocatorIndex &&
-        cstddefOrigin(S, SM, DefaultInit->getExprLoc(), "libcxx", "string"))
+        (Default ? DefaultInit && DefaultParameter &&
+                       DefaultParameter ==
+                           Constructor->getParamDecl(AllocatorIndex) &&
+                       DefaultParameter->getFunctionScopeIndex() ==
+                           AllocatorIndex &&
+                       cstddefOrigin(S, SM, DefaultInit->getExprLoc(), "libcxx",
+                                     "string")
+                 : Context.hasSameType(
+                       Construction->getArg(AllocatorIndex)->getType(),
+                       AllocatorType->getPointeeType())))
       return UtilityStringConstruction::Substring;
   }
   if (const auto *Primary = Constructor->getPrimaryTemplate();
