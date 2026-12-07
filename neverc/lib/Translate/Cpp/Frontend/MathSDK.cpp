@@ -46802,10 +46802,16 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(
             AllocatorType->getPointeeType(),
             Context.getRecordType(Allocator->Record).withConst()) &&
-        Default && DefaultInit && DefaultParameter &&
-        DefaultParameter == Constructor->getParamDecl(AllocatorIndex) &&
-        DefaultParameter->getFunctionScopeIndex() == AllocatorIndex &&
-        cstddefOrigin(S, SM, DefaultInit->getExprLoc(), "libcxx", "string"))
+        (Default ? DefaultInit && DefaultParameter &&
+                       DefaultParameter ==
+                           Constructor->getParamDecl(AllocatorIndex) &&
+                       DefaultParameter->getFunctionScopeIndex() ==
+                           AllocatorIndex &&
+                       cstddefOrigin(S, SM, DefaultInit->getExprLoc(), "libcxx",
+                                     "string")
+                 : Context.hasSameType(
+                       Construction->getArg(AllocatorIndex)->getType(),
+                       AllocatorType->getPointeeType())))
       return UtilityStringConstruction::Substring;
   }
   if (const auto *Primary = Constructor->getPrimaryTemplate();
@@ -46864,13 +46870,28 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       }
     }
   }
-  if (Constructor->getNumParams() == 1) {
+  const unsigned ConstructorParameters = Constructor->getNumParams();
+  if (ConstructorParameters == 1 ||
+      (ConstructorParameters == 2 && !Constructor->getPrimaryTemplate())) {
     const auto Parameter = Constructor->getParamDecl(0)->getType();
     const auto List = approvedUtilityInitializerListRecord(
         S, SM, Parameter->getAsCXXRecordDecl(), Context);
     if (List && Context.hasSameType(List->ElementType, Context.CharTy) &&
-        Context.hasSameType(Parameter, Construction->getArg(0)->getType()))
-      return UtilityStringConstruction::InitializerList;
+        Context.hasSameType(Parameter, Construction->getArg(0)->getType())) {
+      if (ConstructorParameters == 1)
+        return UtilityStringConstruction::InitializerList;
+      const auto AllocatorType = Constructor->getParamDecl(1)->getType();
+      if (!AllocatorType->isLValueReferenceType())
+        return std::nullopt;
+      const auto Referent = AllocatorType->getPointeeType();
+      const auto Allocator = approvedUtilityAllocatorRecord(
+          S, SM, Referent->getAsCXXRecordDecl(), Context);
+      if (Allocator && Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
+          Context.hasSameType(Referent, Context.getRecordType(Allocator->Record).withConst()) &&
+          Context.hasSameType(Construction->getArg(1)->getType(), Referent))
+        return UtilityStringConstruction::InitializerList;
+      return std::nullopt;
+    }
   }
   const auto ConstPointer = Context.getPointerType(Context.CharTy.withConst());
   if (Constructor->getNumParams() == 1 &&
@@ -56664,22 +56685,30 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
     Init = valarrayTableInitializer(valarrayConstLocalInitializer(S, SM, Ctor->getArg(0)));
   }
   if (valarrayConstructorTableBound(S, SM, Init, Context)) return true;
-  const auto *Conversion = dyn_cast_or_null<CXXMemberCallExpr>(Init);
-  const auto *Object = Conversion ? Conversion->getImplicitObjectArgument() : nullptr;
+  const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(Init);
+  if (!Call) return false;
+  if (valarrayShiftCall(Call) || valarrayApplyCall(Call)) {
+    if (!valarrayExpressionTableBound(S, SM, Call, Context))
+      return false;
+    const auto Proof = approvedUtilityValarrayCall(S, SM, Call, Context);
+    using Operation = UtilityValarrayScalarOperation;
+    return Proof && Proof->Method == Call->getMethodDecl() &&
+           (Proof->Operation == Operation::Shift || Proof->Operation == Operation::CircularShift ||
+            Proof->Operation == Operation::Apply);
+  }
+  const auto *Object = Call->getImplicitObjectArgument();
   if (!Object) return false;
   const auto *Temporary = valarrayObserverTemporary(Object, Context);
-  const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(
+  const auto *Expression = dyn_cast_or_null<CallExpr>(
       valarrayTableInitializer(Temporary ? Temporary : Object));
-  if (!Operator) return false;
-  const auto Kind = Operator->getOperator();
-  const bool LogicalNot = Kind == OO_Exclaim && Operator->getNumArgs() == 1;
-  if ((!LogicalNot && valarrayPredicateFunctor(Kind).empty()) ||
-      !valarrayExpressionTableBound(S, SM, Operator, Context))
+  if (!valarrayExpressionTableBound(S, SM, Expression, Context))
     return false;
-  if (LogicalNot && valarrayUnaryMaterialization(S, SM, Conversion, Context))
+  if (isa<CXXOperatorCallExpr>(Expression) && Expression->getNumArgs() == 1 &&
+      valarrayUnaryMaterialization(S, SM, Call, Context))
     return true;
-  const auto Predicate = valarrayBinaryMaterialization(S, SM, Conversion, Context);
-  return Predicate && Predicate->ExpressionInput == Operator;
+  if (const auto Materialized = valarrayBinaryMaterialization(S, SM, Call, Context))
+    return Materialized->ExpressionInput == Expression;
+  return valarrayMathMaterialization(S, SM, Call, Context).has_value();
 }
 
 std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
