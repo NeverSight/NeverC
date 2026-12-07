@@ -1,0 +1,878 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-mask-from-boolean-xor",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBooleanXorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f4c3114b130e26bdff556ca78f86f253a22060b6b8f35a7260fdb627012f1140",
+      "original_case_source_sha256": "f4c3114b130e26bdff556ca78f86f253a22060b6b8f35a7260fdb627012f1140",
+      "gtest_body_sha256": "59105c32c8fea13e32f53e23d4d720e263931b04cf2945d5c2e160d04afba136"
+    },
+    {
+      "name": "valarray-mask-from-boolean-addition",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBooleanAdditionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "db3653eceaed4079eb99c9ad9638eedbd5e25445284850777b77d7a315dfcbaa",
+      "original_case_source_sha256": "db3653eceaed4079eb99c9ad9638eedbd5e25445284850777b77d7a315dfcbaa",
+      "gtest_body_sha256": "097b42fed3397583719592c80032c9c719ccffb8f38d1bf54c2842b9fe7ed043"
+    },
+    {
+      "name": "valarray-mask-from-boolean-complement",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBooleanComplementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e07751f4c0617bb2b2b3e13113a18cc531591893e7c90756314bd23acddcda97",
+      "original_case_source_sha256": "e07751f4c0617bb2b2b3e13113a18cc531591893e7c90756314bd23acddcda97",
+      "gtest_body_sha256": "0a00e412a3db8a963153aec726e832782e89e9f7a4a7cf9ed4bd4f3af880ea64"
+    },
+    {
+      "name": "valarray-mask-from-temporary-boolean-complement",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromTemporaryBooleanComplementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "43e4ba073c3418046e0f39238b99826517b94c6d9c78174df64c31d1feb1377e",
+      "original_case_source_sha256": "43e4ba073c3418046e0f39238b99826517b94c6d9c78174df64c31d1feb1377e",
+      "gtest_body_sha256": "89a2cd5e5d86f4fe523af5d9777eaa034ed044478c75709270a3a6314d81005f"
+    },
+    {
+      "name": "valarray-mask-from-nested-boolean-operators",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromNestedBooleanOperatorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "adab93f252d5562340c3593a84c9cdf0e616730f8f8e629fa893fafedac3c48a",
+      "original_case_source_sha256": "adab93f252d5562340c3593a84c9cdf0e616730f8f8e629fa893fafedac3c48a",
+      "gtest_body_sha256": "d402a72b5715913d9488a5fe96f7a28ba48ae1d848ca9e86b0adbbcc7d183117"
+    },
+    {
+      "name": "valarray-named-mask-from-boolean-or",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayNamedMaskFromBooleanOrRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9060745aea34682c440ea722e549340dc0519aadd659605990e657849ccbc084",
+      "original_case_source_sha256": "9060745aea34682c440ea722e549340dc0519aadd659605990e657849ccbc084",
+      "gtest_body_sha256": "4da0a7bad0f78b24a46b8cc94e2942db1b03cc828006b3593199ee8f7611899e"
+    },
+    {
+      "name": "valarray-mask-from-owning-bool-shift",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromOwningBoolShiftRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "469091c540c6ff47a907eb81f1e6dfa2240d1cba969b28fe57cf0f232d4ad13a",
+      "original_case_source_sha256": "469091c540c6ff47a907eb81f1e6dfa2240d1cba969b28fe57cf0f232d4ad13a",
+      "gtest_body_sha256": "d88bd1be3aa4c838d2b18aa120a482a88afbe62556d78cec75741d8be8ad3ff3"
+    },
+    {
+      "name": "valarray-mask-from-owning-bool-cshift",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromOwningBoolCshiftRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e3fa977d36e0d34cac39f83979fc7cbd025f62fde44979318da78d38edb8e867",
+      "original_case_source_sha256": "e3fa977d36e0d34cac39f83979fc7cbd025f62fde44979318da78d38edb8e867",
+      "gtest_body_sha256": "738b2c802624fd960c247dc72951b53e11fc4d840e3c985a62c0361cad5df26c"
+    },
+    {
+      "name": "valarray-mask-from-owning-bool-apply",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromOwningBoolApplyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c0ac9d6a7694747d031654b6f42844320815b0042610458a1936fdeb79872d90",
+      "original_case_source_sha256": "c0ac9d6a7694747d031654b6f42844320815b0042610458a1936fdeb79872d90",
+      "gtest_body_sha256": "e45b208e825e9a0671d60e29f1d08cf3c3882da50a022b1ac0baeded024dce05"
+    },
+    {
+      "name": "valarray-mask-from-boolean-absolute-value",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBooleanAbsoluteValueRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0644a10b2b9ab131a8fed95747801408576fba97304f55b4b975d15492da9d2f",
+      "original_case_source_sha256": "0644a10b2b9ab131a8fed95747801408576fba97304f55b4b975d15492da9d2f",
+      "gtest_body_sha256": "f653e1b8cb1d80fcda8bc8092cae4af8c6312078ec399539275eed985f848a97"
+    },
+    {
+      "name": "valarray-mask-from-boolean-power",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBooleanPowerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c4802e54fcc6ebdea14a0487b14dadd8ae079beeb0b0edc0891cfdff01fa4286",
+      "original_case_source_sha256": "c4802e54fcc6ebdea14a0487b14dadd8ae079beeb0b0edc0891cfdff01fa4286",
+      "gtest_body_sha256": "423450b989a01c42577995c020f119336703032fa1ad41668e22c658e17216c2"
+    },
+    {
+      "name": "valarray-mask-from-lazy-boolean-cshift",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromLazyBooleanCshiftRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f7db4e03d90161bdd62cd7da6f674b94620a00029a7496cfca474fb883816482",
+      "original_case_source_sha256": "f7db4e03d90161bdd62cd7da6f674b94620a00029a7496cfca474fb883816482",
+      "gtest_body_sha256": "3a1814d2eb7c9398dfc06b80eb773faadfcb0ed432b004addcdb160a1134f95d"
+    },
+    {
+      "name": "string-initializer-list-temporary-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringInitializerListTemporaryAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1a57b4e0b462cc99f671b198806d8a531af370bad197f1ccc60bbdcf06034c18",
+      "original_case_source_sha256": "1a57b4e0b462cc99f671b198806d8a531af370bad197f1ccc60bbdcf06034c18",
+      "gtest_body_sha256": "9d5dd7cc94346daf21996fccf74bdfd8cf312fadafd539b5f317cfbb8e8d7ca5"
+    },
+    {
+      "name": "string-initializer-list-named-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringInitializerListNamedAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "22ed1f3c766e961cc913e19e79ef2068a02a2bd6c5e091ec70b47885c37f07c9",
+      "original_case_source_sha256": "22ed1f3c766e961cc913e19e79ef2068a02a2bd6c5e091ec70b47885c37f07c9",
+      "gtest_body_sha256": "a86aafff5d39d3e177cae8fd5b682617f31d12d9c58b1d05bd3bf46f9034f8cc"
+    },
+    {
+      "name": "string-empty-initializer-list-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringEmptyInitializerListExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "069772b7967bd929c7d899ce56a39212d304182d59c9c708d89ecdf9852bfa65",
+      "original_case_source_sha256": "069772b7967bd929c7d899ce56a39212d304182d59c9c708d89ecdf9852bfa65",
+      "gtest_body_sha256": "db7231c861e6173800be5d5c1a0ef6c18e47a9c5868dd0e0640092b3c1a7e4f5"
+    },
+    {
+      "name": "string-initializer-list-orders-allocator-argument-effects",
+      "formal_test_name": "TranslateTest.CoreV2StringInitializerListOrdersAllocatorArgumentEffectsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "673893b831f5bbb3ac62c0bc7cf08409ba139c05f4c4f2fc01385057972773db",
+      "original_case_source_sha256": "673893b831f5bbb3ac62c0bc7cf08409ba139c05f4c4f2fc01385057972773db",
+      "gtest_body_sha256": "f7d4027f07c5190e57c72e69a471034dba8845a4540213a5304280222ac61d27"
+    },
+    {
+      "name": "string-allocated-initializer-list-keeps-embedded-zero",
+      "formal_test_name": "TranslateTest.CoreV2StringAllocatedInitializerListKeepsEmbeddedZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f30865a3260a2f03272b06dbfb6ffc692d57d4d605c881230b9cffee5b093c68",
+      "original_case_source_sha256": "f30865a3260a2f03272b06dbfb6ffc692d57d4d605c881230b9cffee5b093c68",
+      "gtest_body_sha256": "672f5cc5aee232d240d5c99339ee927f9010c9fc7ce3b79c0be940054d0d7fb2"
+    },
+    {
+      "name": "string-initializer-list-converted-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringInitializerListConvertedAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "953d2f07c0e31918a15018add3c7102b2571d59c63fe643d39eecc3775b2fbee",
+      "original_case_source_sha256": "953d2f07c0e31918a15018add3c7102b2571d59c63fe643d39eecc3775b2fbee",
+      "gtest_body_sha256": "5a78dfffa08b5f1fde55ffe7d8ad486af4dcb8a51fef6d26e0c18cda550ccf93"
+    },
+    {
+      "name": "string-suffix-reads-updated-source-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringSuffixReadsUpdatedSourceAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b97eaa97019ddafeb3473558d020a766af8ad684bc7dd9427170f100ce343000",
+      "original_case_source_sha256": "b97eaa97019ddafeb3473558d020a766af8ad684bc7dd9427170f100ce343000",
+      "gtest_body_sha256": "ef4dcf014f857a932b9fca19dd5ff55fe2213f6159c9524562b050b8fa3f48da"
+    },
+    {
+      "name": "string-substring-reads-updated-source-after-count",
+      "formal_test_name": "TranslateTest.CoreV2StringSubstringReadsUpdatedSourceAfterCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c533b81d5eea94866a4f5f013618b111a8e3081f012ce3ab34cd404239926b4d",
+      "original_case_source_sha256": "c533b81d5eea94866a4f5f013618b111a8e3081f012ce3ab34cd404239926b4d",
+      "gtest_body_sha256": "f451b9f22ac56f188e86a93189fb34114553baa243eda13bad7e5d8183ac6a60"
+    },
+    {
+      "name": "string-view-substring-reads-updated-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "13314e9c70b67efb37dd5b1f10da3cc92a0c1259c92a097ba9aa53bd24af68dd",
+      "original_case_source_sha256": "13314e9c70b67efb37dd5b1f10da3cc92a0c1259c92a097ba9aa53bd24af68dd",
+      "gtest_body_sha256": "a47973d93d2a104f31e316040a6443553d21386fefa777b926561191eda27ff4"
+    },
+    {
+      "name": "string-view-substring-reads-updated-view-after-count",
+      "formal_test_name": "TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "890d856de6d7c935e4ca1b84b392ede367c8b598eafb811e9bb98e39b9886dbc",
+      "original_case_source_sha256": "890d856de6d7c935e4ca1b84b392ede367c8b598eafb811e9bb98e39b9886dbc",
+      "gtest_body_sha256": "b46307f0bee3bda3a0722054eab71d1b93e925d5495b017dddb908f8fe35a9d5"
+    },
+    {
+      "name": "string-view-substring-reads-updated-view-after-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "19490511ad778c193840d2f0501205b5c272d39a8764b6e05e1546bd7d3cf365",
+      "original_case_source_sha256": "19490511ad778c193840d2f0501205b5c272d39a8764b6e05e1546bd7d3cf365",
+      "gtest_body_sha256": "35b8fa470edc394f006c0b5ba6a34c3be07e836a76c3a389f5cddd96a997f584"
+    },
+    {
+      "name": "string-braced-substring-keeps-written-argument-order",
+      "formal_test_name": "TranslateTest.CoreV2StringBracedSubstringKeepsWrittenArgumentOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "23902a3bd07ebc2b7b5cbd9480750d399a8a1c5209892b69f1a3ee7f88a1eb16",
+      "original_case_source_sha256": "23902a3bd07ebc2b7b5cbd9480750d399a8a1c5209892b69f1a3ee7f88a1eb16",
+      "gtest_body_sha256": "360d956542ff7e24c9eee4b6aecc1f0d008b42b8c15a808710e35c0b37ffc789"
+    },
+    {
+      "name": "string-owning-suffix-with-allocator-and-embedded-zero",
+      "formal_test_name": "TranslateTest.CoreV2StringOwningSuffixWithAllocatorAndEmbeddedZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8c0f8677807a21560180f8eb03c0fd1f9b607921a7d7e25f95bb5f7e6592c023",
+      "original_case_source_sha256": "8c0f8677807a21560180f8eb03c0fd1f9b607921a7d7e25f95bb5f7e6592c023",
+      "gtest_body_sha256": "424900fef1a5dd23a085bf4976fa8e5ec5de9610b0cc4c37ba654543d4aa50c7"
+    },
+    {
+      "name": "string-owning-counted-substring-with-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringOwningCountedSubstringWithExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "07aae90c411194b647e3d3f663f8db5d967bd1c78510160631e8f7254cf2bf57",
+      "original_case_source_sha256": "07aae90c411194b647e3d3f663f8db5d967bd1c78510160631e8f7254cf2bf57",
+      "gtest_body_sha256": "c7f6f52b86116bf2b952da9c1e642cc006a1c66264c5df104472d7fd968fd4ac"
+    },
+    {
+      "name": "string-owning-substring-reads-source-after-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringOwningSubstringReadsSourceAfterExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "70bfe249e34e38d77aaf4188228aea06b754985aa9f34359afa9c7041b60395d",
+      "original_case_source_sha256": "70bfe249e34e38d77aaf4188228aea06b754985aa9f34359afa9c7041b60395d",
+      "gtest_body_sha256": "c0ec101348a51e1a01c5f16632576bac5217099e1b85d43d8e524d8388b3023a"
+    },
+    {
+      "name": "string-whole-view-reads-after-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringWholeViewReadsAfterExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fe9581bc1f370970b14748d1b27c904131ee6b9b1a68780bedd9f8ca7519dff8",
+      "original_case_source_sha256": "fe9581bc1f370970b14748d1b27c904131ee6b9b1a68780bedd9f8ca7519dff8",
+      "gtest_body_sha256": "3b33647179a2e0539650f8f6a611c38c5582d4163e5adef9d514796c5b0a69ad"
+    },
+    {
+      "name": "string-owning-substring-with-rebound-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringOwningSubstringWithReboundExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ad51e3d8d5039e6d5a8ddd346bd179734bad7109d81d18a81bc102f4f177bf53",
+      "original_case_source_sha256": "ad51e3d8d5039e6d5a8ddd346bd179734bad7109d81d18a81bc102f4f177bf53",
+      "gtest_body_sha256": "c63fe3aa5c17622558dfa4419f07cb48951699a0b1fc7327d4605258e9cba4cc"
+    },
+    {
+      "name": "string-whole-temporary-view-retains-allocator-effects",
+      "formal_test_name": "TranslateTest.CoreV2StringWholeTemporaryViewRetainsAllocatorEffectsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8f6aebd5c673aa5a2402ee556e00fc578d574462fa089a2171937baa81a38868",
+      "original_case_source_sha256": "8f6aebd5c673aa5a2402ee556e00fc578d574462fa089a2171937baa81a38868",
+      "gtest_body_sha256": "39d05551d1dbc17304c49799b5072a81bf7a19f0027d34af96ee49d9802cc991"
+    },
+    {
+      "name": "string-assign-slice-reads-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringAssignSliceReadsViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ac5318c470b2a629c5f8fdc06122edab7d1a587e2628d859eb204f20872a1e69",
+      "original_case_source_sha256": "ac5318c470b2a629c5f8fdc06122edab7d1a587e2628d859eb204f20872a1e69",
+      "gtest_body_sha256": "7b719264ef8dab528011d212dbb82e9fcc210b72f5fcc5eed047dca49cffa87a"
+    },
+    {
+      "name": "string-append-slice-reads-view-after-count",
+      "formal_test_name": "TranslateTest.CoreV2StringAppendSliceReadsViewAfterCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0233b8424c3a54ed651e28febccb4c46ebddfeadd176fc16ffe22131d65354e0",
+      "original_case_source_sha256": "0233b8424c3a54ed651e28febccb4c46ebddfeadd176fc16ffe22131d65354e0",
+      "gtest_body_sha256": "67ab0964573ddc64cd81447fca877aea72611952da0e858a0c439a3c335bc1a2"
+    },
+    {
+      "name": "string-insert-slice-reads-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringInsertSliceReadsViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5e251f5b3091a1f050417e5f83286f38991e52aad562313e5f9d1a42eac9ba87",
+      "original_case_source_sha256": "5e251f5b3091a1f050417e5f83286f38991e52aad562313e5f9d1a42eac9ba87",
+      "gtest_body_sha256": "d58290a1b77af0b34d640c053a607a0f929106481fcb2b965299a6c19d578b67"
+    },
+    {
+      "name": "string-replace-slice-reads-view-after-count",
+      "formal_test_name": "TranslateTest.CoreV2StringReplaceSliceReadsViewAfterCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "159bcda152b881664ba7261f492f15bad135b504a8fbfdd6a1db9ee1b3df8b4e",
+      "original_case_source_sha256": "159bcda152b881664ba7261f492f15bad135b504a8fbfdd6a1db9ee1b3df8b4e",
+      "gtest_body_sha256": "8b386fe3d85c5cbc55dadfd439ef67a88e1d42cc5a4e9488cf0809d2e917ba80"
+    },
+    {
+      "name": "string-slice-modifier-supports-temporary-view-and-mutable-bytes",
+      "formal_test_name": "TranslateTest.CoreV2StringSliceModifierSupportsTemporaryViewAndMutableBytesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2a152a0f8d88ca2a3164f1678ee4fc506d86580bbbea36b33eb948f4c5533d60",
+      "original_case_source_sha256": "2a152a0f8d88ca2a3164f1678ee4fc506d86580bbbea36b33eb948f4c5533d60",
+      "gtest_body_sha256": "796bd7733ea3d36eef61314033ff282af7c4e44c02ff5a76a2b9f9d5edd36fd3"
+    },
+    {
+      "name": "string-append-slice-borrows-current-receiver-bytes",
+      "formal_test_name": "TranslateTest.CoreV2StringAppendSliceBorrowsCurrentReceiverBytesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "93ae56c1bf7a995d730cb1913b8000e44fcaa11528f3284aa8b73c70ff12a36e",
+      "original_case_source_sha256": "93ae56c1bf7a995d730cb1913b8000e44fcaa11528f3284aa8b73c70ff12a36e",
+      "gtest_body_sha256": "a72d08c6bb1f33434c230bc785aa2ba7dd9accb15faeb2512ad4bb2820d54ffa"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-mask-from-boolean-or-rejects-unproved-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBooleanOrRejectsUnprovedOwnerRejected",
+      "expected": "reject",
+      "source_sha256": "603433b0e2981ef63829c0df411d89e36afc8a8566dedc967d110a56254e9bf5",
+      "original_case_source_sha256": "603433b0e2981ef63829c0df411d89e36afc8a8566dedc967d110a56254e9bf5",
+      "gtest_body_sha256": "da3b4eab7df213f929c3c752262d80698d20f8520a376504ab2888477729b045"
+    },
+    {
+      "name": "valarray-mask-rejects-escaped-boolean-xor-proxy",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskRejectsEscapedBooleanXorProxyRejected",
+      "expected": "reject",
+      "source_sha256": "a0b700eae1ad773e10427412cf23c59e2729656ffc862c3d3a56aa14514ffd79",
+      "original_case_source_sha256": "a0b700eae1ad773e10427412cf23c59e2729656ffc862c3d3a56aa14514ffd79",
+      "gtest_body_sha256": "ca4528b1ec771f0067e37a15432ea33b98db585cddf3ae89ccd72ba85b0c78a8"
+    },
+    {
+      "name": "valarray-mask-from-bool-shift-rejects-unproved-count",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBoolShiftRejectsUnprovedCountRejected",
+      "expected": "reject",
+      "source_sha256": "d2a225829ef3af79f1ea208590398c39148e4fd143e5b245ed61ab593ad49f24",
+      "original_case_source_sha256": "d2a225829ef3af79f1ea208590398c39148e4fd143e5b245ed61ab593ad49f24",
+      "gtest_body_sha256": "921f57274b60d5f45cb78e0ce4eaaff90d33493e74390d2848ea3a3e0d4c4329"
+    },
+    {
+      "name": "valarray-mask-from-bool-apply-rejects-unproved-slice-size",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayMaskFromBoolApplyRejectsUnprovedSliceSizeRejected",
+      "expected": "reject",
+      "source_sha256": "4551992c0454c6a0e7e507ae50d7fb8a6b3905964651bc4c75efc0d233a14e41",
+      "original_case_source_sha256": "4551992c0454c6a0e7e507ae50d7fb8a6b3905964651bc4c75efc0d233a14e41",
+      "gtest_body_sha256": "7586e440aac6d64acdfc2f8a9d8229c824afc0b759159edb5b31b7c547eb2223"
+    },
+    {
+      "name": "string-initializer-list-rejects-custom-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringInitializerListRejectsCustomAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "b44a408944d126ed4aa178ae404fed915958fe4b7ed7dedcb2cb66eaba1f51f4",
+      "original_case_source_sha256": "b44a408944d126ed4aa178ae404fed915958fe4b7ed7dedcb2cb66eaba1f51f4",
+      "gtest_body_sha256": "d6e731b5f1b75bc1e12e437cf566c7442103797436e6f8452ecd195ea909fd05"
+    },
+    {
+      "name": "string-initializer-list-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringInitializerListRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "1ef5eb9beceda2f918ca2b2fbff9d33aa61889d2c20794563e1d4ce635162691",
+      "original_case_source_sha256": "1ef5eb9beceda2f918ca2b2fbff9d33aa61889d2c20794563e1d4ce635162691",
+      "gtest_body_sha256": "9049dbefdfc6a4c7338a4d08b697c86fd5bbb735448f5ab0492a43e410b9c761"
+    },
+    {
+      "name": "string-substring-rejects-user-defined-view-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringSubstringRejectsUserDefinedViewConversionRejected",
+      "expected": "reject",
+      "source_sha256": "8e7973e55b86bae4b94aa7e73482b523e80a325dddead9e2edbd72944ffa2fd8",
+      "original_case_source_sha256": "8e7973e55b86bae4b94aa7e73482b523e80a325dddead9e2edbd72944ffa2fd8",
+      "gtest_body_sha256": "f040d033d8dedd0dbf8a77e88cf400e656f979a2c0fd8690a4bbd4c9ae03b0bd"
+    },
+    {
+      "name": "string-substring-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringSubstringRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "ed3b9f2238c6db24665fbe2d246afb572a23c5d4ab6e49f06f61344abb32ea51",
+      "original_case_source_sha256": "ed3b9f2238c6db24665fbe2d246afb572a23c5d4ab6e49f06f61344abb32ea51",
+      "gtest_body_sha256": "6c40927cbf8279e944e0d9dcb527b990ce088d935b1d03333523b920fb3a8f10"
+    },
+    {
+      "name": "string-owning-suffix-rejects-user-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringOwningSuffixRejectsUserAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "80c1a937da29fc5679160e12c3ee0407b30dc8b09cc15cff24625f719d5ace00",
+      "original_case_source_sha256": "80c1a937da29fc5679160e12c3ee0407b30dc8b09cc15cff24625f719d5ace00",
+      "gtest_body_sha256": "e6e140e4816caaaabbf7efb06771fa9dc24d69263ce37371f9290987bd9efde6"
+    },
+    {
+      "name": "string-whole-view-allocator-rejects-user-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringWholeViewAllocatorRejectsUserConversionRejected",
+      "expected": "reject",
+      "source_sha256": "7b398f7268e276457fe86a964a6cbcb61e9f0ec6c3b01be1568ec19b0f34557a",
+      "original_case_source_sha256": "7b398f7268e276457fe86a964a6cbcb61e9f0ec6c3b01be1568ec19b0f34557a",
+      "gtest_body_sha256": "7b794f4d83d3f6bf1d965e6b7257684ba9d9f9868ba390956c5229d0cb632d01"
+    },
+    {
+      "name": "string-assign-slice-rejects-user-view-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringAssignSliceRejectsUserViewConversionRejected",
+      "expected": "reject",
+      "source_sha256": "75d304ebda3494ef0cf66e4848b27458ecee25b1eb6c21a788443cb52694b5df",
+      "original_case_source_sha256": "75d304ebda3494ef0cf66e4848b27458ecee25b1eb6c21a788443cb52694b5df",
+      "gtest_body_sha256": "6b191a2f72d028ac5027d25a4af9a59d529ce2f713690eef0f3d538eb607dfcc"
+    },
+    {
+      "name": "string-replace-slice-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringReplaceSliceRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "0808a926f3cb2a2d4dacaaa92eaf50d6aaee3cb694f919862fbbc30ae87aa9d6",
+      "original_case_source_sha256": "0808a926f3cb2a2d4dacaaa92eaf50d6aaee3cb694f919862fbbc30ae87aa9d6",
+      "gtest_body_sha256": "f69b0abfbaa36fb0b71068817687a794c04d6a4eafae25c1b15079eff878a5c6"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-mask-from-boolean-xor",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8, 10};\n  const std::valarray<bool> left{false, true, true, false};\n  const std::valarray<bool> right{false, false, true, true};\n  return (values + 1)[left ^ right].sum() != 16;\n}\n",
+      "source_sha256": "f4c3114b130e26bdff556ca78f86f253a22060b6b8f35a7260fdb627012f1140",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-boolean-addition",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8, 10};\n  const std::valarray<bool> left{false, true, true, false};\n  return (values + 1)[left + std::valarray<bool>{true, false, true, false}].sum() != 21;\n}\n",
+      "source_sha256": "db3653eceaed4079eb99c9ad9638eedbd5e25445284850777b77d7a315dfcbaa",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-boolean-complement",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  const std::valarray<bool> flags{false, true, false};\n  return (values + 1)[~flags].sum() != 21;\n}\n",
+      "source_sha256": "e07751f4c0617bb2b2b3e13113a18cc531591893e7c90756314bd23acddcda97",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-temporary-boolean-complement",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[~std::valarray<bool>{true, false, true}].sum() != 21;\n}\n",
+      "source_sha256": "43e4ba073c3418046e0f39238b99826517b94c6d9c78174df64c31d1feb1377e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-nested-boolean-operators",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  const std::valarray<bool> left{false, true, false};\n  const std::valarray<bool> right{true, false, true};\n  const std::valarray<bool> exclude{true, false, true};\n  return (values + 1)[(left | right) & !exclude].sum() != 5;\n}\n",
+      "source_sha256": "adab93f252d5562340c3593a84c9cdf0e616730f8f8e629fa893fafedac3c48a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-named-mask-from-boolean-or",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> left{true, false, false};\n  const std::valarray<bool> right{false, false, true};\n  const std::valarray<bool> mask = left | right;\n  const std::valarray<int> values{6, 4, 8};\n  return values[mask].sum() != 14;\n}\n",
+      "source_sha256": "9060745aea34682c440ea722e549340dc0519aadd659605990e657849ccbc084",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-boolean-or-rejects-unproved-owner",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint select(const std::valarray<bool>& right) {\n  const std::valarray<int> values{6, 4, 8};\n  const std::valarray<bool> left{false, true, false};\n  return (values + 1)[left | right].sum();\n}\nint main() {\n  const std::valarray<bool> right{true, false, false};\n  return select(right) != 12;\n}\n",
+      "source_sha256": "603433b0e2981ef63829c0df411d89e36afc8a8566dedc967d110a56254e9bf5",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-mask-rejects-escaped-boolean-xor-proxy",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  const std::valarray<bool> left{false, true, false};\n  const std::valarray<bool> right{false, false, true};\n  const auto mask = left ^ right;\n  return (values + 1)[mask].sum() != 14;\n}\n",
+      "source_sha256": "a0b700eae1ad773e10427412cf23c59e2729656ffc862c3d3a56aa14514ffd79",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-mask-from-owning-bool-shift",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::valarray<bool>{false, true, false}.shift(1)].sum() != 7;\n}\n",
+      "source_sha256": "469091c540c6ff47a907eb81f1e6dfa2240d1cba969b28fe57cf0f232d4ad13a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-owning-bool-cshift",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> flags{true, false, true, false};\n  const std::valarray<int> values{3, 5, 7, 9};\n  return (values + 1)[flags.cshift(-1)].sum() != 16;\n}\n",
+      "source_sha256": "e3fa977d36e0d34cac39f83979fc7cbd025f62fde44979318da78d38edb8e867",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-owning-bool-apply",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nbool invert(bool flag) { return !flag; }\nint main() {\n  const std::valarray<bool> flags{false, true, false};\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[flags.apply(invert)].sum() != 16;\n}\n",
+      "source_sha256": "c0ac9d6a7694747d031654b6f42844320815b0042610458a1936fdeb79872d90",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-boolean-absolute-value",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::abs(std::valarray<bool>{false, true, true})].sum() != 14;\n}\n",
+      "source_sha256": "0644a10b2b9ab131a8fed95747801408576fba97304f55b4b975d15492da9d2f",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-boolean-power",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> flags{false, true, false};\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::pow(flags, true)].sum() != 5;\n}\n",
+      "source_sha256": "c4802e54fcc6ebdea14a0487b14dadd8ae079beeb0b0edc0891cfdff01fa4286",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-lazy-boolean-cshift",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<bool> flags{false, true, false};\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[(flags ^ false).cshift(1)].sum() != 7;\n}\n",
+      "source_sha256": "f7db4e03d90161bdd62cd7da6f674b94620a00029a7496cfca474fb883816482",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-mask-from-bool-shift-rejects-unproved-count",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nint select(std::size_t count) {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::valarray<bool>(true, count).shift(1)].sum();\n}\nint main() { return select(3) != 12; }\n",
+      "source_sha256": "d2a225829ef3af79f1ea208590398c39148e4fd143e5b245ed61ab593ad49f24",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-mask-from-bool-apply-rejects-unproved-slice-size",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\nbool invert(bool flag) { return !flag; }\nint select(std::size_t count) {\n  const std::valarray<bool> flags{true, false, true};\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[flags[std::slice(0, count, 1)].apply(invert)].sum();\n}\nint main() { return select(3) != 5; }\n",
+      "source_sha256": "4551992c0454c6a0e7e507ae50d7fb8a6b3905964651bc4c75efc0d233a14e41",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-initializer-list-temporary-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint main() {\n  const std::string text({'a', '\\0', 'b'}, std::allocator<char>{});\n  return text.size() != 3 || text[0] != 'a' || text[1] != '\\0' || text[2] != 'b';\n}\n",
+      "source_sha256": "1a57b4e0b462cc99f671b198806d8a531af370bad197f1ccc60bbdcf06034c18",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-initializer-list-named-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint main() {\n  const std::allocator<char> allocator;\n  const std::initializer_list<char> contents{'a', '\\0', 'b'};\n  const std::string text(contents, allocator);\n  return text.size() != 3 || text[0] != 'a' || text[1] != '\\0' || text[2] != 'b';\n}\n",
+      "source_sha256": "22ed1f3c766e961cc913e19e79ef2068a02a2bd6c5e091ec70b47885c37f07c9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-empty-initializer-list-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint main() {\n  const std::string text(std::initializer_list<char>{}, std::allocator<char>{});\n  return !text.empty() || text.c_str()[0] != '\\0';\n}\n",
+      "source_sha256": "069772b7967bd929c7d899ce56a39212d304182d59c9c708d89ecdf9852bfa65",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-initializer-list-orders-allocator-argument-effects",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint sequence;\nchar next(char value, int step) {\n  sequence = sequence * 10 + step;\n  return value;\n}\nconst std::allocator<char>& select(const std::allocator<char>& value) {\n  sequence = sequence * 10 + 3;\n  return value;\n}\nint main() {\n  const std::allocator<char> allocator;\n  const std::string text{{next('x', 1), next('y', 2)}, select(allocator)};\n  return sequence != 123 || text.size() != 2 || text[0] != 'x' || text[1] != 'y';\n}\n",
+      "source_sha256": "673893b831f5bbb3ac62c0bc7cf08409ba139c05f4c4f2fc01385057972773db",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-allocated-initializer-list-keeps-embedded-zero",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint main() {\n  const std::string text({'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k',\n                          'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v',\n                          'w', 'x', 'y', 'z', '\\0', 'A', 'B', 'C', 'D', 'E'},\n                         std::allocator<char>{});\n  return text.size() != 32 || text[0] != 'a' || text[25] != 'z' ||\n         text[26] != '\\0' || text[31] != 'E' || text.c_str()[32] != '\\0';\n}\n",
+      "source_sha256": "f30865a3260a2f03272b06dbfb6ffc692d57d4d605c881230b9cffee5b093c68",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-initializer-list-converted-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint main() {\n  const std::allocator<int> source;\n  const std::string text({'p', 'q'}, std::allocator<char>{source});\n  return text.size() != 2 || text[0] != 'p' || text[1] != 'q';\n}\n",
+      "source_sha256": "953d2f07c0e31918a15018add3c7102b2571d59c63fe643d39eecc3775b2fbee",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-initializer-list-rejects-custom-allocator",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\ntemplate<class T> struct UserAllocator {\n  using value_type = T;\n  T* allocate(std::size_t n) { return std::allocator<T>{}.allocate(n); }\n  void deallocate(T* data, std::size_t n) { std::allocator<T>{}.deallocate(data, n); }\n};\nint main() {\n  const std::basic_string<char, std::char_traits<char>, UserAllocator<char>>\n      text({'a', 'b'}, UserAllocator<char>{});\n  return text.size() != 2;\n}\n",
+      "source_sha256": "b44a408944d126ed4aa178ae404fed915958fe4b7ed7dedcb2cb66eaba1f51f4",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-initializer-list-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const std::basic_string<char, UserTraits, std::allocator<char>>\n      text({'a', 'b'}, std::allocator<char>{});\n  return text.size() != 2;\n}\n",
+      "source_sha256": "1ef5eb9beceda2f918ca2b2fbff9d33aa61889d2c20794563e1d4ce635162691",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-suffix-reads-updated-source-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t grow(std::string& value) {\n  value = \"abcdefghijklmnopqrstuvwxyz0123456789\";\n  return 1;\n}\nint main() {\n  std::string source = \"a\";\n  const std::string result(source, grow(source));\n  return result.size() != 35 || result[0] != 'b' || result[34] != '9';\n}\n",
+      "source_sha256": "b97eaa97019ddafeb3473558d020a766af8ad684bc7dd9427170f100ce343000",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-substring-reads-updated-source-after-count",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t shrink(std::string& value) {\n  value = \"z\";\n  return 2;\n}\nint main() {\n  std::string source = \"abcdefghijklmnopqrstuvwxyz0123456789\";\n  const std::string result(source, 1, shrink(source));\n  return !result.empty();\n}\n",
+      "source_sha256": "c533b81d5eea94866a4f5f013618b111a8e3081f012ce3ab34cd404239926b4d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-substring-reads-updated-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t position(std::string_view& view) {\n  view = std::string_view(\"abcd\");\n  return 1;\n}\nint main() {\n  std::string_view view(\"a\");\n  const std::string result(view, position(view), 2);\n  return result.size() != 2 || result[0] != 'b' || result[1] != 'c';\n}\n",
+      "source_sha256": "13314e9c70b67efb37dd5b1f10da3cc92a0c1259c92a097ba9aa53bd24af68dd",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-substring-reads-updated-view-after-count",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t count(std::string_view& view) {\n  view = std::string_view(\"z\");\n  return 2;\n}\nint main() {\n  std::string_view view(\"abcd\");\n  const std::string result(view, 1, count(view));\n  return !result.empty();\n}\n",
+      "source_sha256": "890d856de6d7c935e4ca1b84b392ede367c8b598eafb811e9bb98e39b9886dbc",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-substring-reads-updated-view-after-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nconst std::allocator<char>& select(std::string_view& view, const std::allocator<char>& allocator) {\n  calls += 1;\n  view = std::string_view(\"xyz\");\n  return allocator;\n}\nint main() {\n  std::string_view view(\"a\");\n  const std::allocator<char> allocator;\n  const std::string result(view, 1, 2, select(view, allocator));\n  return calls != 1 || result.size() != 2 || result[0] != 'y' || result[1] != 'z';\n}\n",
+      "source_sha256": "19490511ad778c193840d2f0501205b5c272d39a8764b6e05e1546bd7d3cf365",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-braced-substring-keeps-written-argument-order",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint sequence;\nconst std::string& observe(const std::string& text) {\n  sequence = sequence * 10 + 1;\n  return text;\n}\nstd::size_t position(std::string& text) {\n  sequence = sequence * 10 + 2;\n  text = \"wxyz\";\n  return 1;\n}\nstd::size_t count(std::string& text) {\n  sequence = sequence * 10 + 3;\n  text = \"ABCDE\";\n  return 2;\n}\nint main() {\n  std::string text = \"a\";\n  const std::string result{observe(text), position(text), count(text)};\n  return sequence != 123 || result.size() != 2 || result[0] != 'B' || result[1] != 'C';\n}\n",
+      "source_sha256": "23902a3bd07ebc2b7b5cbd9480750d399a8a1c5209892b69f1a3ee7f88a1eb16",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-substring-rejects-user-defined-view-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct ViewSource {\n  operator std::string_view() const { return std::string_view(\"abc\"); }\n};\nint main() {\n  const ViewSource source;\n  const std::string result(source, 1, 2);\n  return result.size() != 2;\n}\n",
+      "source_sha256": "8e7973e55b86bae4b94aa7e73482b523e80a325dddead9e2edbd72944ffa2fd8",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-substring-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const std::basic_string<char, UserTraits> source(\"abc\");\n  const std::basic_string<char, UserTraits> result(source, 1, 2);\n  return result.size() != 2;\n}\n",
+      "source_sha256": "ed3b9f2238c6db24665fbe2d246afb572a23c5d4ab6e49f06f61344abb32ea51",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-owning-suffix-with-allocator-and-embedded-zero",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  const std::string source(\"a\\0bc\", 4);\n  const std::allocator<char> allocator;\n  const std::string result(source, 1, allocator);\n  return result.size() != 3 || result[0] != '\\0' || result[2] != 'c';\n}\n",
+      "source_sha256": "8c0f8677807a21560180f8eb03c0fd1f9b607921a7d7e25f95bb5f7e6592c023",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-owning-counted-substring-with-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string source(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  const std::string result(source, 1, 36, std::allocator<char>{});\n  source[1] = 'X';\n  return result.size() != 35 || result[0] != 'b' || result[34] != '9';\n}\n",
+      "source_sha256": "07aae90c411194b647e3d3f663f8db5d967bd1c78510160631e8f7254cf2bf57",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-owning-substring-reads-source-after-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nconst std::allocator<char>& select(std::string& source, const std::allocator<char>& allocator) {\n  ++calls;\n  source = \"xyz\";\n  return allocator;\n}\nint main() {\n  std::string source(\"a\");\n  const std::allocator<char> allocator;\n  const std::string result(source, 1, 2, select(source, allocator));\n  return calls != 1 || result.size() != 2 || result[0] != 'y' || result[1] != 'z';\n}\n",
+      "source_sha256": "70bfe249e34e38d77aaf4188228aea06b754985aa9f34359afa9c7041b60395d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-whole-view-reads-after-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nconst std::allocator<char>& select(std::string_view& source, const std::allocator<char>& allocator) {\n  ++calls;\n  source = std::string_view(\"xyz\");\n  return allocator;\n}\nint main() {\n  std::string_view source(\"a\");\n  const std::allocator<char> allocator;\n  const std::string result(source, select(source, allocator));\n  return calls != 1 || result.size() != 3 || result[0] != 'x' || result[2] != 'z';\n}\n",
+      "source_sha256": "fe9581bc1f370970b14748d1b27c904131ee6b9b1a68780bedd9f8ca7519dff8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-owning-substring-with-rebound-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  const std::string source(\"abcde\");\n  const std::allocator<int> allocator;\n  const std::string result(source, 1, 2, std::allocator<char>{allocator});\n  return result.size() != 2 || result[0] != 'b' || result[1] != 'c';\n}\n",
+      "source_sha256": "ad51e3d8d5039e6d5a8ddd346bd179734bad7109d81d18a81bc102f4f177bf53",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-whole-temporary-view-retains-allocator-effects",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nstd::allocator<char> select(char* bytes) {\n  ++calls;\n  bytes[0] = 'z';\n  return std::allocator<char>{};\n}\nint main() {\n  char bytes[] = {'a', 'b', 'c'};\n  const std::string result(std::string_view(bytes, 3), select(bytes));\n  return calls != 1 || result.size() != 3 || result[0] != 'z' || result[2] != 'c';\n}\n",
+      "source_sha256": "8f6aebd5c673aa5a2402ee556e00fc578d574462fa089a2171937baa81a38868",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-owning-suffix-rejects-user-allocator",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\ntemplate<class T> struct UserAllocator {\n  using value_type = T;\n  T* allocate(std::size_t count) { return std::allocator<T>{}.allocate(count); }\n  void deallocate(T* data, std::size_t count) { std::allocator<T>{}.deallocate(data, count); }\n};\nint main() {\n  using String = std::basic_string<char, std::char_traits<char>, UserAllocator<char>>;\n  const String source(\"abc\");\n  const String result(source, 1, UserAllocator<char>{});\n  return result.size() != 2;\n}\n",
+      "source_sha256": "80c1a937da29fc5679160e12c3ee0407b30dc8b09cc15cff24625f719d5ace00",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-whole-view-allocator-rejects-user-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserView {\n  operator std::string_view() const { return std::string_view(\"abc\"); }\n};\nint main() {\n  const UserView view;\n  const std::string result(view, std::allocator<char>{});\n  return result.size() != 3;\n}\n",
+      "source_sha256": "7b398f7268e276457fe86a964a6cbcb61e9f0ec6c3b01be1568ec19b0f34557a",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-assign-slice-reads-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t position(std::string_view& source) {\n  source = std::string_view(\"xyz\");\n  return 1;\n}\nint main() {\n  std::string_view source(\"a\");\n  std::string result(\"old\");\n  result.assign(source, position(source), 2);\n  return result != \"yz\";\n}\n",
+      "source_sha256": "ac5318c470b2a629c5f8fdc06122edab7d1a587e2628d859eb204f20872a1e69",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-append-slice-reads-view-after-count",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t count(std::string_view& source) {\n  source = std::string_view(\"x\");\n  return 2;\n}\nint main() {\n  std::string_view source(\"abcde\");\n  std::string result(\"p\");\n  result.append(source, 1, count(source));\n  return result != \"p\";\n}\n",
+      "source_sha256": "0233b8424c3a54ed651e28febccb4c46ebddfeadd176fc16ffe22131d65354e0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-insert-slice-reads-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nstd::size_t position(std::string_view& source) {\n  ++calls;\n  source = std::string_view(\"xyz\");\n  return 1;\n}\nint main() {\n  std::string_view source(\"a\");\n  std::string result(\"uv\");\n  result.insert(1, source, position(source), 2);\n  return calls != 1 || result != \"uyzv\";\n}\n",
+      "source_sha256": "5e251f5b3091a1f050417e5f83286f38991e52aad562313e5f9d1a42eac9ba87",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-replace-slice-reads-view-after-count",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nstd::size_t count(std::string_view& source) {\n  ++calls;\n  source = std::string_view(\"wxyz\");\n  return 2;\n}\nint main() {\n  std::string_view source(\"a\");\n  std::string result(\"abcd\");\n  result.replace(1, 2, source, 1, count(source));\n  return calls != 1 || result != \"axyd\";\n}\n",
+      "source_sha256": "159bcda152b881664ba7261f492f15bad135b504a8fbfdd6a1db9ee1b3df8b4e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-slice-modifier-supports-temporary-view-and-mutable-bytes",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t count(char* source) {\n  source[1] = 'z';\n  return 2;\n}\nint main() {\n  char source[] = {'a', 'b', 'c'};\n  std::string result(\"p\");\n  result.append(std::string_view(source, 3), 1, count(source));\n  return result != \"pzc\";\n}\n",
+      "source_sha256": "2a152a0f8d88ca2a3164f1678ee4fc506d86580bbbea36b33eb948f4c5533d60",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-append-slice-borrows-current-receiver-bytes",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t count(std::string_view& source, const std::string& result) {\n  source = std::string_view(result.data(), result.size());\n  return 2;\n}\nint main() {\n  std::string_view source(\"0123\");\n  std::string result(\"abcd\");\n  result.append(source, 1, count(source, result));\n  return result != \"abcdbc\";\n}\n",
+      "source_sha256": "93ae56c1bf7a995d730cb1913b8000e44fcaa11528f3284aa8b73c70ff12a36e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-assign-slice-rejects-user-view-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserView {\n  operator std::string_view() const { return std::string_view(\"abc\"); }\n};\nint main() {\n  std::string result;\n  result.assign(UserView{}, 1, 2);\n  return result != \"bc\";\n}\n",
+      "source_sha256": "75d304ebda3494ef0cf66e4848b27458ecee25b1eb6c21a788443cb52694b5df",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-replace-slice-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  std::basic_string<char, UserTraits> result(\"abcd\");\n  const std::basic_string_view<char, UserTraits> source(\"xyz\");\n  result.replace(1, 2, source, 1, 2);\n  return result.size() != 4;\n}\n",
+      "source_sha256": "0808a926f3cb2a2d4dacaaa92eaf50d6aaee3cb694f919862fbbc30ae87aa9d6",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayMaskFromBooleanXorRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromBooleanAdditionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromBooleanComplementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromTemporaryBooleanComplementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromNestedBooleanOperatorsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayNamedMaskFromBooleanOrRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromOwningBoolShiftRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromOwningBoolCshiftRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromOwningBoolApplyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromBooleanAbsoluteValueRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromBooleanPowerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromLazyBooleanCshiftRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringInitializerListTemporaryAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringInitializerListNamedAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringEmptyInitializerListExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringInitializerListOrdersAllocatorArgumentEffectsRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringAllocatedInitializerListKeepsEmbeddedZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringInitializerListConvertedAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringSuffixReadsUpdatedSourceAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringSubstringReadsUpdatedSourceAfterCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringBracedSubstringKeepsWrittenArgumentOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringOwningSuffixWithAllocatorAndEmbeddedZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringOwningCountedSubstringWithExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringOwningSubstringReadsSourceAfterExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringWholeViewReadsAfterExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringOwningSubstringWithReboundExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringWholeTemporaryViewRetainsAllocatorEffectsRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringAssignSliceReadsViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringAppendSliceReadsViewAfterCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringInsertSliceReadsViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringReplaceSliceReadsViewAfterCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringSliceModifierSupportsTemporaryViewAndMutableBytesRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringAppendSliceBorrowsCurrentReceiverBytesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayMaskFromBooleanOrRejectsUnprovedOwnerRejected",
+    "TranslateTest.CoreV2ValarrayMaskRejectsEscapedBooleanXorProxyRejected",
+    "TranslateTest.CoreV2ValarrayMaskFromBoolShiftRejectsUnprovedCountRejected",
+    "TranslateTest.CoreV2ValarrayMaskFromBoolApplyRejectsUnprovedSliceSizeRejected",
+    "TranslateTest.CoreV2StringInitializerListRejectsCustomAllocatorRejected",
+    "TranslateTest.CoreV2StringInitializerListRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringSubstringRejectsUserDefinedViewConversionRejected",
+    "TranslateTest.CoreV2StringSubstringRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringOwningSuffixRejectsUserAllocatorRejected",
+    "TranslateTest.CoreV2StringWholeViewAllocatorRejectsUserConversionRejected",
+    "TranslateTest.CoreV2StringAssignSliceRejectsUserViewConversionRejected",
+    "TranslateTest.CoreV2StringReplaceSliceRejectsCustomCharacterTraitsRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10815,
+  "current_python_registry_tests": 550,
+  "registered_source_sha256": "ad7dc8474262d5fde0b850f5befdff3ba26586911158ebcfd3810f212f52fc2c",
+  "maintained_original_sha256": "3ffbd398a0caa844b46331c7986aba1d1f4165c51080bfa0ef7a25751b93235f",
+  "previous_registered_source_sha256": "2ab061670bfcca861c9a0914ac71c8fe8761978c40c8e7e5901ef6708d07eaad",
+  "restorer_sha256": "bbefdfddb8ef9e433022e7e2c468b1115ff11a4e543fd4fd2f7c161aff89ea13",
+  "extractor_sha256": "762c04fde185eac5b5f6f17d94f0293ceaadd9a31c56d96d8a9480529e057e7e",
+  "source_proof_sha256": "2cf99a36d5e0c6ddd96075fff83010661cb212494334b85df97e179d5754676c",
+  "original750_proof_sha256": "24bb4754c091afc606a8fd9192166a2343240649b10876063df0bd16e675e05a",
+  "native_reference_proofs": {
+    "mask-and-string-repairs": "c3c991f6d0441cc140f696543605ea50304595b5961cb8546015c366fb407deb"
+  },
+  "native_reference_sources": {
+    "valarray-mask-from-boolean-xor": "f4c3114b130e26bdff556ca78f86f253a22060b6b8f35a7260fdb627012f1140",
+    "valarray-mask-from-boolean-addition": "db3653eceaed4079eb99c9ad9638eedbd5e25445284850777b77d7a315dfcbaa",
+    "valarray-mask-from-boolean-complement": "e07751f4c0617bb2b2b3e13113a18cc531591893e7c90756314bd23acddcda97",
+    "valarray-mask-from-temporary-boolean-complement": "43e4ba073c3418046e0f39238b99826517b94c6d9c78174df64c31d1feb1377e",
+    "valarray-mask-from-nested-boolean-operators": "adab93f252d5562340c3593a84c9cdf0e616730f8f8e629fa893fafedac3c48a",
+    "valarray-named-mask-from-boolean-or": "9060745aea34682c440ea722e549340dc0519aadd659605990e657849ccbc084",
+    "valarray-mask-from-owning-bool-shift": "469091c540c6ff47a907eb81f1e6dfa2240d1cba969b28fe57cf0f232d4ad13a",
+    "valarray-mask-from-owning-bool-cshift": "e3fa977d36e0d34cac39f83979fc7cbd025f62fde44979318da78d38edb8e867",
+    "valarray-mask-from-owning-bool-apply": "c0ac9d6a7694747d031654b6f42844320815b0042610458a1936fdeb79872d90",
+    "valarray-mask-from-boolean-absolute-value": "0644a10b2b9ab131a8fed95747801408576fba97304f55b4b975d15492da9d2f",
+    "valarray-mask-from-boolean-power": "c4802e54fcc6ebdea14a0487b14dadd8ae079beeb0b0edc0891cfdff01fa4286",
+    "valarray-mask-from-lazy-boolean-cshift": "f7db4e03d90161bdd62cd7da6f674b94620a00029a7496cfca474fb883816482",
+    "string-initializer-list-temporary-allocator": "1a57b4e0b462cc99f671b198806d8a531af370bad197f1ccc60bbdcf06034c18",
+    "string-initializer-list-named-allocator": "22ed1f3c766e961cc913e19e79ef2068a02a2bd6c5e091ec70b47885c37f07c9",
+    "string-empty-initializer-list-explicit-allocator": "069772b7967bd929c7d899ce56a39212d304182d59c9c708d89ecdf9852bfa65",
+    "string-initializer-list-orders-allocator-argument-effects": "673893b831f5bbb3ac62c0bc7cf08409ba139c05f4c4f2fc01385057972773db",
+    "string-allocated-initializer-list-keeps-embedded-zero": "f30865a3260a2f03272b06dbfb6ffc692d57d4d605c881230b9cffee5b093c68",
+    "string-initializer-list-converted-allocator": "953d2f07c0e31918a15018add3c7102b2571d59c63fe643d39eecc3775b2fbee",
+    "string-suffix-reads-updated-source-after-position": "b97eaa97019ddafeb3473558d020a766af8ad684bc7dd9427170f100ce343000",
+    "string-substring-reads-updated-source-after-count": "c533b81d5eea94866a4f5f013618b111a8e3081f012ce3ab34cd404239926b4d",
+    "string-view-substring-reads-updated-view-after-position": "13314e9c70b67efb37dd5b1f10da3cc92a0c1259c92a097ba9aa53bd24af68dd",
+    "string-view-substring-reads-updated-view-after-count": "890d856de6d7c935e4ca1b84b392ede367c8b598eafb811e9bb98e39b9886dbc",
+    "string-view-substring-reads-updated-view-after-allocator": "19490511ad778c193840d2f0501205b5c272d39a8764b6e05e1546bd7d3cf365",
+    "string-braced-substring-keeps-written-argument-order": "23902a3bd07ebc2b7b5cbd9480750d399a8a1c5209892b69f1a3ee7f88a1eb16",
+    "string-owning-suffix-with-allocator-and-embedded-zero": "8c0f8677807a21560180f8eb03c0fd1f9b607921a7d7e25f95bb5f7e6592c023",
+    "string-owning-counted-substring-with-explicit-allocator": "07aae90c411194b647e3d3f663f8db5d967bd1c78510160631e8f7254cf2bf57",
+    "string-owning-substring-reads-source-after-explicit-allocator": "70bfe249e34e38d77aaf4188228aea06b754985aa9f34359afa9c7041b60395d",
+    "string-whole-view-reads-after-explicit-allocator": "fe9581bc1f370970b14748d1b27c904131ee6b9b1a68780bedd9f8ca7519dff8",
+    "string-owning-substring-with-rebound-explicit-allocator": "ad51e3d8d5039e6d5a8ddd346bd179734bad7109d81d18a81bc102f4f177bf53",
+    "string-whole-temporary-view-retains-allocator-effects": "8f6aebd5c673aa5a2402ee556e00fc578d574462fa089a2171937baa81a38868",
+    "string-assign-slice-reads-view-after-position": "ac5318c470b2a629c5f8fdc06122edab7d1a587e2628d859eb204f20872a1e69",
+    "string-append-slice-reads-view-after-count": "0233b8424c3a54ed651e28febccb4c46ebddfeadd176fc16ffe22131d65354e0",
+    "string-insert-slice-reads-view-after-position": "5e251f5b3091a1f050417e5f83286f38991e52aad562313e5f9d1a42eac9ba87",
+    "string-replace-slice-reads-view-after-count": "159bcda152b881664ba7261f492f15bad135b504a8fbfdd6a1db9ee1b3df8b4e",
+    "string-slice-modifier-supports-temporary-view-and-mutable-bytes": "2a152a0f8d88ca2a3164f1678ee4fc506d86580bbbea36b33eb948f4c5533d60",
+    "string-append-slice-borrows-current-receiver-bytes": "93ae56c1bf7a995d730cb1913b8000e44fcaa11528f3284aa8b73c70ff12a36e"
+  },
+  "native_reference_authentication_sha256": "3158dc0c1e45b5284e7e1826d88573e400db0438b737c5759126695d07af1fdb"
+}

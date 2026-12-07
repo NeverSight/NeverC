@@ -449226,6 +449226,1143 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBooleanXorRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-boolean-xor.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8, 10};
+  const std::valarray<bool> left{false, true, true, false};
+  const std::valarray<bool> right{false, false, true, true};
+  return (values + 1)[left ^ right].sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-boolean-xor.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-boolean-xor" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBooleanAdditionRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-boolean-addition.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8, 10};
+  const std::valarray<bool> left{false, true, true, false};
+  return (values + 1)[left + std::valarray<bool>{true, false, true, false}].sum() != 21;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-boolean-addition.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-boolean-addition" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBooleanComplementRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-boolean-complement.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  const std::valarray<bool> flags{false, true, false};
+  return (values + 1)[~flags].sum() != 21;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-boolean-complement.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-boolean-complement" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromTemporaryBooleanComplementRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-temporary-boolean-complement.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[~std::valarray<bool>{true, false, true}].sum() != 21;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-temporary-boolean-complement.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-temporary-boolean-complement" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromNestedBooleanOperatorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-nested-boolean-operators.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  const std::valarray<bool> left{false, true, false};
+  const std::valarray<bool> right{true, false, true};
+  const std::valarray<bool> exclude{true, false, true};
+  return (values + 1)[(left | right) & !exclude].sum() != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-nested-boolean-operators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-nested-boolean-operators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayNamedMaskFromBooleanOrRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-named-mask-from-boolean-or.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> left{true, false, false};
+  const std::valarray<bool> right{false, false, true};
+  const std::valarray<bool> mask = left | right;
+  const std::valarray<int> values{6, 4, 8};
+  return values[mask].sum() != 14;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-named-mask-from-boolean-or.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-named-mask-from-boolean-or" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBooleanOrRejectsUnprovedOwnerRejected) {
+  const auto Source = tmpFile("valarray-mask-from-boolean-or-rejects-unproved-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int select(const std::valarray<bool>& right) {
+  const std::valarray<int> values{6, 4, 8};
+  const std::valarray<bool> left{false, true, false};
+  return (values + 1)[left | right].sum();
+}
+int main() {
+  const std::valarray<bool> right{true, false, false};
+  return select(right) != 12;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskRejectsEscapedBooleanXorProxyRejected) {
+  const auto Source = tmpFile("valarray-mask-rejects-escaped-boolean-xor-proxy.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  const std::valarray<bool> left{false, true, false};
+  const std::valarray<bool> right{false, false, true};
+  const auto mask = left ^ right;
+  return (values + 1)[mask].sum() != 14;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromOwningBoolShiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-owning-bool-shift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::valarray<bool>{false, true, false}.shift(1)].sum() != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-owning-bool-shift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-owning-bool-shift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromOwningBoolCshiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-owning-bool-cshift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> flags{true, false, true, false};
+  const std::valarray<int> values{3, 5, 7, 9};
+  return (values + 1)[flags.cshift(-1)].sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-owning-bool-cshift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-owning-bool-cshift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromOwningBoolApplyRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-owning-bool-apply.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+bool invert(bool flag) { return !flag; }
+int main() {
+  const std::valarray<bool> flags{false, true, false};
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[flags.apply(invert)].sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-owning-bool-apply.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-owning-bool-apply" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBooleanAbsoluteValueRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-boolean-absolute-value.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::abs(std::valarray<bool>{false, true, true})].sum() != 14;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-boolean-absolute-value.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-boolean-absolute-value" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBooleanPowerRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-boolean-power.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> flags{false, true, false};
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::pow(flags, true)].sum() != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-boolean-power.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-boolean-power" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromLazyBooleanCshiftRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-mask-from-lazy-boolean-cshift.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<bool> flags{false, true, false};
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[(flags ^ false).cshift(1)].sum() != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-mask-from-lazy-boolean-cshift.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-mask-from-lazy-boolean-cshift" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBoolShiftRejectsUnprovedCountRejected) {
+  const auto Source = tmpFile("valarray-mask-from-bool-shift-rejects-unproved-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int select(std::size_t count) {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::valarray<bool>(true, count).shift(1)].sum();
+}
+int main() { return select(3) != 12; }
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayMaskFromBoolApplyRejectsUnprovedSliceSizeRejected) {
+  const auto Source = tmpFile("valarray-mask-from-bool-apply-rejects-unproved-slice-size.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+bool invert(bool flag) { return !flag; }
+int select(std::size_t count) {
+  const std::valarray<bool> flags{true, false, true};
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[flags[std::slice(0, count, 1)].apply(invert)].sum();
+}
+int main() { return select(3) != 5; }
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringInitializerListTemporaryAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-initializer-list-temporary-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+int main() {
+  const std::string text({'a', '\0', 'b'}, std::allocator<char>{});
+  return text.size() != 3 || text[0] != 'a' || text[1] != '\0' || text[2] != 'b';
+}
+)r19containers");
+  const auto Output = tmpFile("string-initializer-list-temporary-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-initializer-list-temporary-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringInitializerListNamedAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-initializer-list-named-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+int main() {
+  const std::allocator<char> allocator;
+  const std::initializer_list<char> contents{'a', '\0', 'b'};
+  const std::string text(contents, allocator);
+  return text.size() != 3 || text[0] != 'a' || text[1] != '\0' || text[2] != 'b';
+}
+)r19containers");
+  const auto Output = tmpFile("string-initializer-list-named-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-initializer-list-named-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringEmptyInitializerListExplicitAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-empty-initializer-list-explicit-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+int main() {
+  const std::string text(std::initializer_list<char>{}, std::allocator<char>{});
+  return !text.empty() || text.c_str()[0] != '\0';
+}
+)r19containers");
+  const auto Output = tmpFile("string-empty-initializer-list-explicit-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-empty-initializer-list-explicit-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringInitializerListOrdersAllocatorArgumentEffectsRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-initializer-list-orders-allocator-argument-effects.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+int sequence;
+char next(char value, int step) {
+  sequence = sequence * 10 + step;
+  return value;
+}
+const std::allocator<char>& select(const std::allocator<char>& value) {
+  sequence = sequence * 10 + 3;
+  return value;
+}
+int main() {
+  const std::allocator<char> allocator;
+  const std::string text{{next('x', 1), next('y', 2)}, select(allocator)};
+  return sequence != 123 || text.size() != 2 || text[0] != 'x' || text[1] != 'y';
+}
+)r19containers");
+  const auto Output = tmpFile("string-initializer-list-orders-allocator-argument-effects.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-initializer-list-orders-allocator-argument-effects" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringAllocatedInitializerListKeepsEmbeddedZeroRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-allocated-initializer-list-keeps-embedded-zero.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+int main() {
+  const std::string text({'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k',
+                          'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v',
+                          'w', 'x', 'y', 'z', '\0', 'A', 'B', 'C', 'D', 'E'},
+                         std::allocator<char>{});
+  return text.size() != 32 || text[0] != 'a' || text[25] != 'z' ||
+         text[26] != '\0' || text[31] != 'E' || text.c_str()[32] != '\0';
+}
+)r19containers");
+  const auto Output = tmpFile("string-allocated-initializer-list-keeps-embedded-zero.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-allocated-initializer-list-keeps-embedded-zero" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringInitializerListConvertedAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-initializer-list-converted-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+int main() {
+  const std::allocator<int> source;
+  const std::string text({'p', 'q'}, std::allocator<char>{source});
+  return text.size() != 2 || text[0] != 'p' || text[1] != 'q';
+}
+)r19containers");
+  const auto Output = tmpFile("string-initializer-list-converted-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-initializer-list-converted-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringInitializerListRejectsCustomAllocatorRejected) {
+  const auto Source = tmpFile("string-initializer-list-rejects-custom-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+template<class T> struct UserAllocator {
+  using value_type = T;
+  T* allocate(std::size_t n) { return std::allocator<T>{}.allocate(n); }
+  void deallocate(T* data, std::size_t n) { std::allocator<T>{}.deallocate(data, n); }
+};
+int main() {
+  const std::basic_string<char, std::char_traits<char>, UserAllocator<char>>
+      text({'a', 'b'}, UserAllocator<char>{});
+  return text.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringInitializerListRejectsCustomCharacterTraitsRejected) {
+  const auto Source = tmpFile("string-initializer-list-rejects-custom-character-traits.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+struct UserTraits : std::char_traits<char> {};
+int main() {
+  const std::basic_string<char, UserTraits, std::allocator<char>>
+      text({'a', 'b'}, std::allocator<char>{});
+  return text.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringSuffixReadsUpdatedSourceAfterPositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-suffix-reads-updated-source-after-position.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t grow(std::string& value) {
+  value = "abcdefghijklmnopqrstuvwxyz0123456789";
+  return 1;
+}
+int main() {
+  std::string source = "a";
+  const std::string result(source, grow(source));
+  return result.size() != 35 || result[0] != 'b' || result[34] != '9';
+}
+)r19containers");
+  const auto Output = tmpFile("string-suffix-reads-updated-source-after-position.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-suffix-reads-updated-source-after-position" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringSubstringReadsUpdatedSourceAfterCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-substring-reads-updated-source-after-count.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t shrink(std::string& value) {
+  value = "z";
+  return 2;
+}
+int main() {
+  std::string source = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const std::string result(source, 1, shrink(source));
+  return !result.empty();
+}
+)r19containers");
+  const auto Output = tmpFile("string-substring-reads-updated-source-after-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-substring-reads-updated-source-after-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringViewSubstringReadsUpdatedViewAfterPositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-view-substring-reads-updated-view-after-position.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t position(std::string_view& view) {
+  view = std::string_view("abcd");
+  return 1;
+}
+int main() {
+  std::string_view view("a");
+  const std::string result(view, position(view), 2);
+  return result.size() != 2 || result[0] != 'b' || result[1] != 'c';
+}
+)r19containers");
+  const auto Output = tmpFile("string-view-substring-reads-updated-view-after-position.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-view-substring-reads-updated-view-after-position" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringViewSubstringReadsUpdatedViewAfterCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-view-substring-reads-updated-view-after-count.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t count(std::string_view& view) {
+  view = std::string_view("z");
+  return 2;
+}
+int main() {
+  std::string_view view("abcd");
+  const std::string result(view, 1, count(view));
+  return !result.empty();
+}
+)r19containers");
+  const auto Output = tmpFile("string-view-substring-reads-updated-view-after-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-view-substring-reads-updated-view-after-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringViewSubstringReadsUpdatedViewAfterAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-view-substring-reads-updated-view-after-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int calls;
+const std::allocator<char>& select(std::string_view& view, const std::allocator<char>& allocator) {
+  calls += 1;
+  view = std::string_view("xyz");
+  return allocator;
+}
+int main() {
+  std::string_view view("a");
+  const std::allocator<char> allocator;
+  const std::string result(view, 1, 2, select(view, allocator));
+  return calls != 1 || result.size() != 2 || result[0] != 'y' || result[1] != 'z';
+}
+)r19containers");
+  const auto Output = tmpFile("string-view-substring-reads-updated-view-after-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-view-substring-reads-updated-view-after-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringBracedSubstringKeepsWrittenArgumentOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-braced-substring-keeps-written-argument-order.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int sequence;
+const std::string& observe(const std::string& text) {
+  sequence = sequence * 10 + 1;
+  return text;
+}
+std::size_t position(std::string& text) {
+  sequence = sequence * 10 + 2;
+  text = "wxyz";
+  return 1;
+}
+std::size_t count(std::string& text) {
+  sequence = sequence * 10 + 3;
+  text = "ABCDE";
+  return 2;
+}
+int main() {
+  std::string text = "a";
+  const std::string result{observe(text), position(text), count(text)};
+  return sequence != 123 || result.size() != 2 || result[0] != 'B' || result[1] != 'C';
+}
+)r19containers");
+  const auto Output = tmpFile("string-braced-substring-keeps-written-argument-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-braced-substring-keeps-written-argument-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringSubstringRejectsUserDefinedViewConversionRejected) {
+  const auto Source = tmpFile("string-substring-rejects-user-defined-view-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct ViewSource {
+  operator std::string_view() const { return std::string_view("abc"); }
+};
+int main() {
+  const ViewSource source;
+  const std::string result(source, 1, 2);
+  return result.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringSubstringRejectsCustomCharacterTraitsRejected) {
+  const auto Source = tmpFile("string-substring-rejects-custom-character-traits.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct UserTraits : std::char_traits<char> {};
+int main() {
+  const std::basic_string<char, UserTraits> source("abc");
+  const std::basic_string<char, UserTraits> result(source, 1, 2);
+  return result.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringOwningSuffixWithAllocatorAndEmbeddedZeroRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-owning-suffix-with-allocator-and-embedded-zero.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  const std::string source("a\0bc", 4);
+  const std::allocator<char> allocator;
+  const std::string result(source, 1, allocator);
+  return result.size() != 3 || result[0] != '\0' || result[2] != 'c';
+}
+)r19containers");
+  const auto Output = tmpFile("string-owning-suffix-with-allocator-and-embedded-zero.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-owning-suffix-with-allocator-and-embedded-zero" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringOwningCountedSubstringWithExplicitAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-owning-counted-substring-with-explicit-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  std::string source("abcdefghijklmnopqrstuvwxyz0123456789");
+  const std::string result(source, 1, 36, std::allocator<char>{});
+  source[1] = 'X';
+  return result.size() != 35 || result[0] != 'b' || result[34] != '9';
+}
+)r19containers");
+  const auto Output = tmpFile("string-owning-counted-substring-with-explicit-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-owning-counted-substring-with-explicit-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringOwningSubstringReadsSourceAfterExplicitAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-owning-substring-reads-source-after-explicit-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int calls;
+const std::allocator<char>& select(std::string& source, const std::allocator<char>& allocator) {
+  ++calls;
+  source = "xyz";
+  return allocator;
+}
+int main() {
+  std::string source("a");
+  const std::allocator<char> allocator;
+  const std::string result(source, 1, 2, select(source, allocator));
+  return calls != 1 || result.size() != 2 || result[0] != 'y' || result[1] != 'z';
+}
+)r19containers");
+  const auto Output = tmpFile("string-owning-substring-reads-source-after-explicit-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-owning-substring-reads-source-after-explicit-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringWholeViewReadsAfterExplicitAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-whole-view-reads-after-explicit-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int calls;
+const std::allocator<char>& select(std::string_view& source, const std::allocator<char>& allocator) {
+  ++calls;
+  source = std::string_view("xyz");
+  return allocator;
+}
+int main() {
+  std::string_view source("a");
+  const std::allocator<char> allocator;
+  const std::string result(source, select(source, allocator));
+  return calls != 1 || result.size() != 3 || result[0] != 'x' || result[2] != 'z';
+}
+)r19containers");
+  const auto Output = tmpFile("string-whole-view-reads-after-explicit-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-whole-view-reads-after-explicit-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringOwningSubstringWithReboundExplicitAllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-owning-substring-with-rebound-explicit-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  const std::string source("abcde");
+  const std::allocator<int> allocator;
+  const std::string result(source, 1, 2, std::allocator<char>{allocator});
+  return result.size() != 2 || result[0] != 'b' || result[1] != 'c';
+}
+)r19containers");
+  const auto Output = tmpFile("string-owning-substring-with-rebound-explicit-allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-owning-substring-with-rebound-explicit-allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringWholeTemporaryViewRetainsAllocatorEffectsRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-whole-temporary-view-retains-allocator-effects.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int calls;
+std::allocator<char> select(char* bytes) {
+  ++calls;
+  bytes[0] = 'z';
+  return std::allocator<char>{};
+}
+int main() {
+  char bytes[] = {'a', 'b', 'c'};
+  const std::string result(std::string_view(bytes, 3), select(bytes));
+  return calls != 1 || result.size() != 3 || result[0] != 'z' || result[2] != 'c';
+}
+)r19containers");
+  const auto Output = tmpFile("string-whole-temporary-view-retains-allocator-effects.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-whole-temporary-view-retains-allocator-effects" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringOwningSuffixRejectsUserAllocatorRejected) {
+  const auto Source = tmpFile("string-owning-suffix-rejects-user-allocator.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+template<class T> struct UserAllocator {
+  using value_type = T;
+  T* allocate(std::size_t count) { return std::allocator<T>{}.allocate(count); }
+  void deallocate(T* data, std::size_t count) { std::allocator<T>{}.deallocate(data, count); }
+};
+int main() {
+  using String = std::basic_string<char, std::char_traits<char>, UserAllocator<char>>;
+  const String source("abc");
+  const String result(source, 1, UserAllocator<char>{});
+  return result.size() != 2;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringWholeViewAllocatorRejectsUserConversionRejected) {
+  const auto Source = tmpFile("string-whole-view-allocator-rejects-user-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct UserView {
+  operator std::string_view() const { return std::string_view("abc"); }
+};
+int main() {
+  const UserView view;
+  const std::string result(view, std::allocator<char>{});
+  return result.size() != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringAssignSliceReadsViewAfterPositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-assign-slice-reads-view-after-position.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t position(std::string_view& source) {
+  source = std::string_view("xyz");
+  return 1;
+}
+int main() {
+  std::string_view source("a");
+  std::string result("old");
+  result.assign(source, position(source), 2);
+  return result != "yz";
+}
+)r19containers");
+  const auto Output = tmpFile("string-assign-slice-reads-view-after-position.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-assign-slice-reads-view-after-position" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringAppendSliceReadsViewAfterCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-append-slice-reads-view-after-count.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t count(std::string_view& source) {
+  source = std::string_view("x");
+  return 2;
+}
+int main() {
+  std::string_view source("abcde");
+  std::string result("p");
+  result.append(source, 1, count(source));
+  return result != "p";
+}
+)r19containers");
+  const auto Output = tmpFile("string-append-slice-reads-view-after-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-append-slice-reads-view-after-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringInsertSliceReadsViewAfterPositionRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-insert-slice-reads-view-after-position.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int calls;
+std::size_t position(std::string_view& source) {
+  ++calls;
+  source = std::string_view("xyz");
+  return 1;
+}
+int main() {
+  std::string_view source("a");
+  std::string result("uv");
+  result.insert(1, source, position(source), 2);
+  return calls != 1 || result != "uyzv";
+}
+)r19containers");
+  const auto Output = tmpFile("string-insert-slice-reads-view-after-position.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-insert-slice-reads-view-after-position" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringReplaceSliceReadsViewAfterCountRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-replace-slice-reads-view-after-count.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int calls;
+std::size_t count(std::string_view& source) {
+  ++calls;
+  source = std::string_view("wxyz");
+  return 2;
+}
+int main() {
+  std::string_view source("a");
+  std::string result("abcd");
+  result.replace(1, 2, source, 1, count(source));
+  return calls != 1 || result != "axyd";
+}
+)r19containers");
+  const auto Output = tmpFile("string-replace-slice-reads-view-after-count.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-replace-slice-reads-view-after-count" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringSliceModifierSupportsTemporaryViewAndMutableBytesRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-slice-modifier-supports-temporary-view-and-mutable-bytes.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t count(char* source) {
+  source[1] = 'z';
+  return 2;
+}
+int main() {
+  char source[] = {'a', 'b', 'c'};
+  std::string result("p");
+  result.append(std::string_view(source, 3), 1, count(source));
+  return result != "pzc";
+}
+)r19containers");
+  const auto Output = tmpFile("string-slice-modifier-supports-temporary-view-and-mutable-bytes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-slice-modifier-supports-temporary-view-and-mutable-bytes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringAppendSliceBorrowsCurrentReceiverBytesRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-append-slice-borrows-current-receiver-bytes.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::size_t count(std::string_view& source, const std::string& result) {
+  source = std::string_view(result.data(), result.size());
+  return 2;
+}
+int main() {
+  std::string_view source("0123");
+  std::string result("abcd");
+  result.append(source, 1, count(source, result));
+  return result != "abcdbc";
+}
+)r19containers");
+  const auto Output = tmpFile("string-append-slice-borrows-current-receiver-bytes.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-append-slice-borrows-current-receiver-bytes" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringAssignSliceRejectsUserViewConversionRejected) {
+  const auto Source = tmpFile("string-assign-slice-rejects-user-view-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct UserView {
+  operator std::string_view() const { return std::string_view("abc"); }
+};
+int main() {
+  std::string result;
+  result.assign(UserView{}, 1, 2);
+  return result != "bc";
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringReplaceSliceRejectsCustomCharacterTraitsRejected) {
+  const auto Source = tmpFile("string-replace-slice-rejects-custom-character-traits.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct UserTraits : std::char_traits<char> {};
+int main() {
+  std::basic_string<char, UserTraits> result("abcd");
+  const std::basic_string_view<char, UserTraits> source("xyz");
+  result.replace(1, 2, source, 1, 2);
+  return result.size() != 4;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

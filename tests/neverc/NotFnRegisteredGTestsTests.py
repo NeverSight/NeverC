@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.mask_and_string_repairs_registered = cls.registered
+        cls.mask_and_string_repairs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.mask_and_string_repairs_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.mask_and_string_repairs_suffix)
+        cls.mask_and_string_repairs_predecessor = cls.adapter.restore_mask_and_string_repairs_history(
+            cls.registered, cls.mask_and_string_repairs_suffix)
+        cls.registered = cls.mask_and_string_repairs_predecessor
         cls.valarray_temporary_logical_not_registered = cls.registered
         cls.valarray_temporary_logical_not_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_temporary_logical_not_maintained = cls.adapter.restore_original_gtests(
@@ -6636,6 +6643,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_temporary_logical_not_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10767)
+
+
+    def test_mask_and_string_repairs_preserves_previous_source(self):
+        self.assertEqual(self.mask_and_string_repairs_maintained + self.mask_and_string_repairs_suffix,
+                         self.mask_and_string_repairs_registered)
+        self.assertEqual(self.adapter.restore_mask_and_string_repairs_history(
+            self.mask_and_string_repairs_registered, self.mask_and_string_repairs_suffix),
+            self.mask_and_string_repairs_predecessor)
+
+    def test_mask_and_string_repairs_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayMaskFromBooleanXorRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromBooleanAdditionRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromBooleanComplementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromTemporaryBooleanComplementRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromNestedBooleanOperatorsRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayNamedMaskFromBooleanOrRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromOwningBoolShiftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromOwningBoolCshiftRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromOwningBoolApplyRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromBooleanAbsoluteValueRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromBooleanPowerRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromLazyBooleanCshiftRunAtBothOptimizations', 'TranslateTest.CoreV2StringInitializerListTemporaryAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringInitializerListNamedAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringEmptyInitializerListExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringInitializerListOrdersAllocatorArgumentEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2StringAllocatedInitializerListKeepsEmbeddedZeroRunAtBothOptimizations', 'TranslateTest.CoreV2StringInitializerListConvertedAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringSuffixReadsUpdatedSourceAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringSubstringReadsUpdatedSourceAfterCountRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterCountRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewSubstringReadsUpdatedViewAfterAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringBracedSubstringKeepsWrittenArgumentOrderRunAtBothOptimizations', 'TranslateTest.CoreV2StringOwningSuffixWithAllocatorAndEmbeddedZeroRunAtBothOptimizations', 'TranslateTest.CoreV2StringOwningCountedSubstringWithExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringOwningSubstringReadsSourceAfterExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringWholeViewReadsAfterExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringOwningSubstringWithReboundExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringWholeTemporaryViewRetainsAllocatorEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2StringAssignSliceReadsViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringAppendSliceReadsViewAfterCountRunAtBothOptimizations', 'TranslateTest.CoreV2StringInsertSliceReadsViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringReplaceSliceReadsViewAfterCountRunAtBothOptimizations', 'TranslateTest.CoreV2StringSliceModifierSupportsTemporaryViewAndMutableBytesRunAtBothOptimizations', 'TranslateTest.CoreV2StringAppendSliceBorrowsCurrentReceiverBytesRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayMaskFromBooleanOrRejectsUnprovedOwnerRejected', 'TranslateTest.CoreV2ValarrayMaskRejectsEscapedBooleanXorProxyRejected', 'TranslateTest.CoreV2ValarrayMaskFromBoolShiftRejectsUnprovedCountRejected', 'TranslateTest.CoreV2ValarrayMaskFromBoolApplyRejectsUnprovedSliceSizeRejected', 'TranslateTest.CoreV2StringInitializerListRejectsCustomAllocatorRejected', 'TranslateTest.CoreV2StringInitializerListRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringSubstringRejectsUserDefinedViewConversionRejected', 'TranslateTest.CoreV2StringSubstringRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringOwningSuffixRejectsUserAllocatorRejected', 'TranslateTest.CoreV2StringWholeViewAllocatorRejectsUserConversionRejected', 'TranslateTest.CoreV2StringAssignSliceRejectsUserViewConversionRejected', 'TranslateTest.CoreV2StringReplaceSliceRejectsCustomCharacterTraitsRejected']
+        extractor = module('extract_mask_and_string_repairs_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.mask_and_string_repairs_maintained, selected)
+        self.assertEqual(report['selected_count'], 48)
+        self.assertEqual(report['original_test_names'], 10815)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
