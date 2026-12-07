@@ -56673,15 +56673,11 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
   if (!Operator) return false;
   const auto Kind = Operator->getOperator();
   const bool LogicalNot = Kind == OO_Exclaim && Operator->getNumArgs() == 1;
-  if (LogicalNot) {
-    if (const auto *OwnerInit = valarrayConstLocalInitializer(S, SM, Operator->getArg(0));
-        valarrayConstructorTableBound(S, SM, OwnerInit, Context))
-      return valarrayUnaryMaterialization(S, SM, Conversion, Context).has_value();
-  } else if (valarrayPredicateFunctor(Kind).empty()) {
+  if ((!LogicalNot && valarrayPredicateFunctor(Kind).empty()) ||
+      !valarrayExpressionTableBound(S, SM, Operator, Context))
     return false;
-  }
-  if (!valarrayExpressionTableBound(S, SM, Operator, Context))
-    return false;
+  if (LogicalNot && valarrayUnaryMaterialization(S, SM, Conversion, Context))
+    return true;
   const auto Predicate = valarrayBinaryMaterialization(S, SM, Conversion, Context);
   return Predicate && Predicate->ExpressionInput == Operator;
 }
