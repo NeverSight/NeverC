@@ -56670,16 +56670,12 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
   const auto *Temporary = valarrayObserverTemporary(Object, Context);
   const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(
       valarrayTableInitializer(Temporary ? Temporary : Object));
-  if (!Operator) return false;
-  const auto Kind = Operator->getOperator();
-  const bool LogicalNot = Kind == OO_Exclaim && Operator->getNumArgs() == 1;
-  if ((!LogicalNot && valarrayPredicateFunctor(Kind).empty()) ||
-      !valarrayExpressionTableBound(S, SM, Operator, Context))
+  if (!Operator || !valarrayExpressionTableBound(S, SM, Operator, Context))
     return false;
-  if (LogicalNot && valarrayUnaryMaterialization(S, SM, Conversion, Context))
+  if (Operator->getNumArgs() == 1 && valarrayUnaryMaterialization(S, SM, Conversion, Context))
     return true;
-  const auto Predicate = valarrayBinaryMaterialization(S, SM, Conversion, Context);
-  return Predicate && Predicate->ExpressionInput == Operator;
+  const auto Materialized = valarrayBinaryMaterialization(S, SM, Conversion, Context);
+  return Materialized && Materialized->ExpressionInput == Operator;
 }
 
 std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
