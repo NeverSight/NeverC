@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "string-iterator-replace-with-view",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceWithViewRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dff10e74b2bf000f0bf6531b359f3b5225dbe4ff49008c23e1e3e84dfe097245",
+      "original_case_source_sha256": "dff10e74b2bf000f0bf6531b359f3b5225dbe4ff49008c23e1e3e84dfe097245",
+      "gtest_body_sha256": "67b55ffee412550b8310a447eb22baf7980bd3ca7af9456a1b98c05d0f75c499"
+    },
+    {
+      "name": "string-iterator-replace-with-overlapping-short-view",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceWithOverlappingShortViewRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5b23bc9b32c76705ab350253b5610d23fb96f74c4ae9ccbdcc537320d19ac540",
+      "original_case_source_sha256": "5b23bc9b32c76705ab350253b5610d23fb96f74c4ae9ccbdcc537320d19ac540",
+      "gtest_body_sha256": "40945b48d1b7289e50332a255e96cc2f952c2c945be8317a49bf46e57946bc9e"
+    },
+    {
+      "name": "string-iterator-insert-with-overlapping-view-on-growth",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorInsertWithOverlappingViewOnGrowthRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ebb35293672717c1c02443d437b96e95b9c05b6c4ac1f786c92d01964f02a656",
+      "original_case_source_sha256": "ebb35293672717c1c02443d437b96e95b9c05b6c4ac1f786c92d01964f02a656",
+      "gtest_body_sha256": "f10111f173b51c0ba3cccb713d39db24cf4e6d984364e801cb3c830b754cbc31"
+    },
+    {
+      "name": "string-iterator-replace-with-empty-view",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceWithEmptyViewRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "007add9f8107b1ff29a4c6c8a2aade07e0cc9eeb6fdb91fcd19fb0c54a8e1a54",
+      "original_case_source_sha256": "007add9f8107b1ff29a4c6c8a2aade07e0cc9eeb6fdb91fcd19fb0c54a8e1a54",
+      "gtest_body_sha256": "0ed632fc65df5f2223cb51b9cafc7818fe9a3932fa364e74bb10d4a0258bca31"
+    },
+    {
+      "name": "string-iterator-replace-with-view-factory",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceWithViewFactoryRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e7bea845abac4981e25fca7d7308e2b04da87e2d00e49461ba3573f6fa46e728",
+      "original_case_source_sha256": "e7bea845abac4981e25fca7d7308e2b04da87e2d00e49461ba3573f6fa46e728",
+      "gtest_body_sha256": "a5045ee73836c330326522580b5282a1b43cc1180bbdca5b6b6a0a191f391f4c"
+    },
+    {
+      "name": "string-iterator-replace-with-const-view-at-end",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceWithConstViewAtEndRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "09aa8e0c96f8091e3efea2d2c4ae92c4780d996582048a588d12c3d3e269143e",
+      "original_case_source_sha256": "09aa8e0c96f8091e3efea2d2c4ae92c4780d996582048a588d12c3d3e269143e",
+      "gtest_body_sha256": "12c6dd04c8072adc9abaa7c3851fe34e40fc8b7dd52163efc88ce57b947bddcc"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "string-iterator-replace-rejects-user-view-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceRejectsUserViewConversionRejected",
+      "expected": "reject",
+      "source_sha256": "34e5848cf9554ed44a7a1d461ad944c2b433945420e574a02f2afdb197cc191d",
+      "original_case_source_sha256": "34e5848cf9554ed44a7a1d461ad944c2b433945420e574a02f2afdb197cc191d",
+      "gtest_body_sha256": "68ee36ba2beb1692682d5d3a3508df51ea8f3b5f046fd057d78154b8d6654ba8"
+    },
+    {
+      "name": "string-iterator-replace-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringIteratorReplaceRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "967fd986db384b1293665821e4fd3aa4d1243fcdb6538c62b96832f91a436c61",
+      "original_case_source_sha256": "967fd986db384b1293665821e4fd3aa4d1243fcdb6538c62b96832f91a436c61",
+      "gtest_body_sha256": "75f1a5b1f33702354da88e7a308420458808fd52514cf90f03985a5a848174b0"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "string-iterator-replace-with-view",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string value(\"abcd\");\n  std::string_view replacement(\"x\\0y\", 3);\n  std::string& result =\n      value.replace(value.cbegin() + 1, value.cbegin() + 3, replacement);\n  return &result != &value || value.size() != 5 || value[0] != 'a' ||\n         value[1] != 'x' || value[2] != '\\0' || value[3] != 'y' ||\n         value[4] != 'd';\n}\n",
+      "source_sha256": "dff10e74b2bf000f0bf6531b359f3b5225dbe4ff49008c23e1e3e84dfe097245",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-iterator-replace-with-overlapping-short-view",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string value(\"abcdef\");\n  std::string_view replacement(value.data() + 1, 4);\n  value.replace(value.cbegin() + 2, value.cbegin() + 5, replacement);\n  return value != \"abbcdef\";\n}\n",
+      "source_sha256": "5b23bc9b32c76705ab350253b5610d23fb96f74c4ae9ccbdcc537320d19ac540",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-iterator-insert-with-overlapping-view-on-growth",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string value(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  std::string_view replacement(value.data() + 18, 18);\n  value.replace(value.cbegin() + 3, value.cbegin() + 3, replacement);\n  return value != \"abcstuvwxyz0123456789defghijklmnopqrstuvwxyz0123456789\";\n}\n",
+      "source_sha256": "ebb35293672717c1c02443d437b96e95b9c05b6c4ac1f786c92d01964f02a656",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-iterator-replace-with-empty-view",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string value(\"abcde\");\n  value.replace(value.cbegin() + 1, value.cbegin() + 4, std::string_view());\n  return value != \"ae\";\n}\n",
+      "source_sha256": "007add9f8107b1ff29a4c6c8a2aade07e0cc9eeb6fdb91fcd19fb0c54a8e1a54",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-iterator-replace-with-view-factory",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::string_view replacement(int& calls) {\n  ++calls;\n  return std::string_view(\"z\", 1);\n}\nint main() {\n  std::string value(\"abcd\");\n  int calls = 0;\n  value.replace(value.begin(), value.end(), replacement(calls));\n  return calls != 1 || value != \"z\";\n}\n",
+      "source_sha256": "e7bea845abac4981e25fca7d7308e2b04da87e2d00e49461ba3573f6fa46e728",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-iterator-replace-with-const-view-at-end",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string value(\"abcd\");\n  const std::string_view replacement(\"ef\");\n  std::string& result = value.replace(value.cend(), value.cend(), replacement);\n  return &result != &value || value != \"abcdef\";\n}\n",
+      "source_sha256": "09aa8e0c96f8091e3efea2d2c4ae92c4780d996582048a588d12c3d3e269143e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-iterator-replace-rejects-user-view-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct Adapter {\n  operator std::string_view() const { return std::string_view(\"x\"); }\n};\nint main() {\n  std::string value(\"abcd\");\n  value.replace(value.cbegin(), value.cend(), Adapter());\n  return 0;\n}\n",
+      "source_sha256": "34e5848cf9554ed44a7a1d461ad944c2b433945420e574a02f2afdb197cc191d",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-iterator-replace-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct Traits : std::char_traits<char> {};\nint main() {\n  std::basic_string<char, Traits> value(\"abcd\");\n  const std::basic_string_view<char, Traits> replacement(\"x\");\n  value.replace(value.cbegin(), value.cend(), replacement);\n  return 0;\n}\n",
+      "source_sha256": "967fd986db384b1293665821e4fd3aa4d1243fcdb6538c62b96832f91a436c61",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2StringIteratorReplaceWithViewRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringIteratorReplaceWithOverlappingShortViewRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringIteratorInsertWithOverlappingViewOnGrowthRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringIteratorReplaceWithEmptyViewRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringIteratorReplaceWithViewFactoryRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringIteratorReplaceWithConstViewAtEndRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringIteratorReplaceRejectsUserViewConversionRejected",
+    "TranslateTest.CoreV2StringIteratorReplaceRejectsCustomCharacterTraitsRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10871,
+  "current_python_registry_tests": 554,
+  "registered_source_sha256": "b568194252ef2b24866b12fe0186cfa25358f8e5ec9f0dba25d47bca91e2e95b",
+  "maintained_original_sha256": "b2db4d9695c6126b2cda8033751a30c689042041dc34aca4b378db42a973f4e0",
+  "previous_registered_source_sha256": "0c1db09ebc84c378dacac38f9ac1c69e01ae22e5585907ac7be2a18cc23a6fd1",
+  "restorer_sha256": "312aab39831679d071dc56cb82b65f14ce1ceb3a5adf72ccd1e14fc389b9e6d6",
+  "extractor_sha256": "e4444f0c4ad162608907a4968cf190e23558cb4f081e35bf04964fee671ccea9",
+  "source_proof_sha256": "9ca4ae2f4819e5cc44df5ad1157865725a907ec22b13bb78dfba49729b070326",
+  "original750_proof_sha256": "d6b734419aed8c0f6382805a4280c2e9b9532b45ca449765724fe94e3b2dec7f",
+  "native_reference_proofs": {
+    "string-iterator-view-replacement": "d2e0e8e8f2e916a2db514a1a62749a0b3662a0c00040781202789673df4bcb64"
+  },
+  "native_reference_sources": {
+    "string-iterator-replace-with-view": "dff10e74b2bf000f0bf6531b359f3b5225dbe4ff49008c23e1e3e84dfe097245",
+    "string-iterator-replace-with-overlapping-short-view": "5b23bc9b32c76705ab350253b5610d23fb96f74c4ae9ccbdcc537320d19ac540",
+    "string-iterator-insert-with-overlapping-view-on-growth": "ebb35293672717c1c02443d437b96e95b9c05b6c4ac1f786c92d01964f02a656",
+    "string-iterator-replace-with-empty-view": "007add9f8107b1ff29a4c6c8a2aade07e0cc9eeb6fdb91fcd19fb0c54a8e1a54",
+    "string-iterator-replace-with-view-factory": "e7bea845abac4981e25fca7d7308e2b04da87e2d00e49461ba3573f6fa46e728",
+    "string-iterator-replace-with-const-view-at-end": "09aa8e0c96f8091e3efea2d2c4ae92c4780d996582048a588d12c3d3e269143e"
+  },
+  "native_reference_authentication_sha256": "7be4e98e3ab9a5ed1bb06aaf51e8b3f696163567514b0c40f1bb8239db3b8bd3"
+}

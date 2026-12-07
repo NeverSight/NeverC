@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.string_iterator_view_replacement_registered = cls.registered
+        cls.string_iterator_view_replacement_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.string_iterator_view_replacement_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.string_iterator_view_replacement_suffix)
+        cls.string_iterator_view_replacement_predecessor = cls.adapter.restore_string_iterator_view_replacement_history(
+            cls.registered, cls.string_iterator_view_replacement_suffix)
+        cls.registered = cls.string_iterator_view_replacement_predecessor
         cls.string_owner_assignment_registered = cls.registered
         cls.string_owner_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.string_owner_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -6680,6 +6687,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.string_owner_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 48)
         self.assertEqual(report['original_test_names'], 10863)
+
+
+    def test_string_iterator_view_replacement_preserves_previous_source(self):
+        self.assertEqual(self.string_iterator_view_replacement_maintained + self.string_iterator_view_replacement_suffix,
+                         self.string_iterator_view_replacement_registered)
+        self.assertEqual(self.adapter.restore_string_iterator_view_replacement_history(
+            self.string_iterator_view_replacement_registered, self.string_iterator_view_replacement_suffix),
+            self.string_iterator_view_replacement_predecessor)
+
+    def test_string_iterator_view_replacement_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2StringIteratorReplaceWithViewRunAtBothOptimizations', 'TranslateTest.CoreV2StringIteratorReplaceWithOverlappingShortViewRunAtBothOptimizations', 'TranslateTest.CoreV2StringIteratorInsertWithOverlappingViewOnGrowthRunAtBothOptimizations', 'TranslateTest.CoreV2StringIteratorReplaceWithEmptyViewRunAtBothOptimizations', 'TranslateTest.CoreV2StringIteratorReplaceWithViewFactoryRunAtBothOptimizations', 'TranslateTest.CoreV2StringIteratorReplaceWithConstViewAtEndRunAtBothOptimizations', 'TranslateTest.CoreV2StringIteratorReplaceRejectsUserViewConversionRejected', 'TranslateTest.CoreV2StringIteratorReplaceRejectsCustomCharacterTraitsRejected']
+        extractor = module('extract_string_iterator_view_replacement_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.string_iterator_view_replacement_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10871)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

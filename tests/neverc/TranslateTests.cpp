@@ -451606,6 +451606,193 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceWithViewRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-iterator-replace-with-view.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  std::string value("abcd");
+  std::string_view replacement("x\0y", 3);
+  std::string& result =
+      value.replace(value.cbegin() + 1, value.cbegin() + 3, replacement);
+  return &result != &value || value.size() != 5 || value[0] != 'a' ||
+         value[1] != 'x' || value[2] != '\0' || value[3] != 'y' ||
+         value[4] != 'd';
+}
+)r19containers");
+  const auto Output = tmpFile("string-iterator-replace-with-view.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-iterator-replace-with-view" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceWithOverlappingShortViewRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-iterator-replace-with-overlapping-short-view.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  std::string value("abcdef");
+  std::string_view replacement(value.data() + 1, 4);
+  value.replace(value.cbegin() + 2, value.cbegin() + 5, replacement);
+  return value != "abbcdef";
+}
+)r19containers");
+  const auto Output = tmpFile("string-iterator-replace-with-overlapping-short-view.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-iterator-replace-with-overlapping-short-view" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorInsertWithOverlappingViewOnGrowthRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-iterator-insert-with-overlapping-view-on-growth.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  std::string value("abcdefghijklmnopqrstuvwxyz0123456789");
+  std::string_view replacement(value.data() + 18, 18);
+  value.replace(value.cbegin() + 3, value.cbegin() + 3, replacement);
+  return value != "abcstuvwxyz0123456789defghijklmnopqrstuvwxyz0123456789";
+}
+)r19containers");
+  const auto Output = tmpFile("string-iterator-insert-with-overlapping-view-on-growth.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-iterator-insert-with-overlapping-view-on-growth" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceWithEmptyViewRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-iterator-replace-with-empty-view.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  std::string value("abcde");
+  value.replace(value.cbegin() + 1, value.cbegin() + 4, std::string_view());
+  return value != "ae";
+}
+)r19containers");
+  const auto Output = tmpFile("string-iterator-replace-with-empty-view.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-iterator-replace-with-empty-view" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceWithViewFactoryRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-iterator-replace-with-view-factory.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+std::string_view replacement(int& calls) {
+  ++calls;
+  return std::string_view("z", 1);
+}
+int main() {
+  std::string value("abcd");
+  int calls = 0;
+  value.replace(value.begin(), value.end(), replacement(calls));
+  return calls != 1 || value != "z";
+}
+)r19containers");
+  const auto Output = tmpFile("string-iterator-replace-with-view-factory.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-iterator-replace-with-view-factory" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceWithConstViewAtEndRunAtBothOptimizations) {
+  const auto Source = tmpFile("string-iterator-replace-with-const-view-at-end.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+int main() {
+  std::string value("abcd");
+  const std::string_view replacement("ef");
+  std::string& result = value.replace(value.cend(), value.cend(), replacement);
+  return &result != &value || value != "abcdef";
+}
+)r19containers");
+  const auto Output = tmpFile("string-iterator-replace-with-const-view-at-end.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("string-iterator-replace-with-const-view-at-end" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceRejectsUserViewConversionRejected) {
+  const auto Source = tmpFile("string-iterator-replace-rejects-user-view-conversion.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct Adapter {
+  operator std::string_view() const { return std::string_view("x"); }
+};
+int main() {
+  std::string value("abcd");
+  value.replace(value.cbegin(), value.cend(), Adapter());
+  return 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2StringIteratorReplaceRejectsCustomCharacterTraitsRejected) {
+  const auto Source = tmpFile("string-iterator-replace-rejects-custom-character-traits.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <string_view>
+struct Traits : std::char_traits<char> {};
+int main() {
+  std::basic_string<char, Traits> value("abcd");
+  const std::basic_string_view<char, Traits> replacement("x");
+  value.replace(value.cbegin(), value.cend(), replacement);
+  return 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
