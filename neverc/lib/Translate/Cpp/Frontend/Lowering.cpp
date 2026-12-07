@@ -25440,7 +25440,7 @@ class FunctionLowering {
               snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
         }
         Expression RightSource;
-        if (RightCString || RightView || !StringComparison)
+        if (RightCString || !StringComparison)
           RightSource = snapshot(expression(RightValue), L);
         else
           RightSource = snapshot(
@@ -25473,9 +25473,11 @@ class FunctionLowering {
             }
           } else if (RightView) {
             RightData = snapshot(
-                fieldStorage(json::Object(RightSource), RightView->Data, L), L);
+                fieldStorage(dereference(json::Object(RightSource), L),
+                             RightView->Data, L), L);
             RightSize = snapshot(
-                fieldStorage(std::move(RightSource), RightView->Size, L), L);
+                fieldStorage(dereference(std::move(RightSource), L),
+                             RightView->Size, L), L);
           } else {
             auto Right = ReadStringAt(std::move(RightSource), *String);
             RightData = std::move(Right.first);
@@ -25906,9 +25908,12 @@ class FunctionLowering {
           }
         } else if (auto PatternView =
                        StringViewFor(Call->getArg(0)->getType())) {
-          auto Needle = snapshot(expression(Call->getArg(0)), L);
+          const auto *Pattern = Call->getArg(0);
+          auto NeedleAddress =
+              snapshot(address(lvalue(Pattern), Pattern->getType(), L), L);
           Position =
               snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
+          auto Needle = dereference(std::move(NeedleAddress), L);
           NeedleData = snapshot(
               fieldStorage(json::Object(Needle), PatternView->Data, L), L);
           NeedleSize = snapshot(
@@ -26116,9 +26121,14 @@ class FunctionLowering {
       } else if (ViewSearch || StringViewFor(Pattern->getType())) {
         auto PatternView =
             ViewSearch ? View : StringViewFor(Pattern->getType());
-        auto Set = snapshot(expression(Pattern), L);
+        auto Set = snapshot(ViewSearch
+                                ? expression(Pattern)
+                                : address(lvalue(Pattern), Pattern->getType(), L),
+                            L);
         Position =
             snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
+        if (!ViewSearch)
+          Set = dereference(std::move(Set), L);
         SetData =
             snapshot(fieldStorage(json::Object(Set), PatternView->Data, L), L);
         SetSize =
