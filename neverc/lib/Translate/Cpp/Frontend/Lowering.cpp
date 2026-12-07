@@ -20544,10 +20544,19 @@ class FunctionLowering {
                            : std::optional<UtilityStringRecord>();
       if (!Object || !String)
         reject(L, "string access", "The selected std::string layout is unavailable.");
-      std::optional<Expression> EarlyList;
-      if (Operation == UtilityOperation::StringAppendList &&
-          isa<CXXOperatorCallExpr>(Call))
-        EarlyList = snapshot(expression(Call->getArg(1)), L);
+      const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+      const unsigned ArgumentOffset = Operator ? 1 : 0;
+      std::optional<Expression> EarlyArgument;
+      if (Operator && Operator->getOperator() == OO_PlusEqual) {
+        const auto *Argument = Call->getArg(ArgumentOffset);
+        if (Operation == UtilityOperation::StringAppendString ||
+            Operation == UtilityOperation::StringAppendView) {
+          EarlyArgument =
+              snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+        } else {
+          EarlyArgument = snapshot(expression(Argument), L);
+        }
+      }
       auto Receiver = snapshot(address(lvalue(Object), Object->getType(), L), L);
       const auto SizeType = type(A.Context.getSizeType(), L);
       if (Operation == UtilityOperation::StringMaxSize) {
@@ -20576,7 +20585,6 @@ class FunctionLowering {
       std::optional<Expression> RequestedArgument, CharacterArgument,
           IndexArgument, SourceArgument;
       std::optional<Expression> EraseFirstPointer, EraseLastPointer;
-      const unsigned ArgumentOffset = isa<CXXOperatorCallExpr>(Call) ? 1 : 0;
       const bool CharacterAppend =
           Operation == UtilityOperation::StringAppendCharacter;
       const bool PointerAppend =
@@ -20590,7 +20598,8 @@ class FunctionLowering {
           Operation == UtilityOperation::StringAppendRange;
       if (Operation == UtilityOperation::StringPushBack || CharacterAppend)
         CharacterArgument =
-            snapshot(expression(Call->getArg(ArgumentOffset)), L);
+            EarlyArgument ? std::move(*EarlyArgument)
+                          : snapshot(expression(Call->getArg(ArgumentOffset)), L);
       if (Operation == UtilityOperation::StringReserve ||
           Operation == UtilityOperation::StringResize ||
           Operation == UtilityOperation::StringAppendFill)
@@ -20628,7 +20637,8 @@ class FunctionLowering {
       }
       if (Operation == UtilityOperation::StringAppendCString) {
         SourceArgument =
-            snapshot(expression(Call->getArg(ArgumentOffset)), L);
+            EarlyArgument ? std::move(*EarlyArgument)
+                          : snapshot(expression(Call->getArg(ArgumentOffset)), L);
         const auto ConstPointerType =
             type(A.Context.getPointerType(A.Context.CharTy.withConst()), L);
         const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
@@ -20657,9 +20667,10 @@ class FunctionLowering {
         RequestedArgument = std::move(Length);
       }
       if (Operation == UtilityOperation::StringAppendString) {
-        auto SourceAddress = snapshot(
-            address(lvalue(Call->getArg(ArgumentOffset)),
-                    Call->getArg(ArgumentOffset)->getType(), L), L);
+        const auto *Argument = Call->getArg(ArgumentOffset);
+        auto SourceAddress =
+            EarlyArgument ? std::move(*EarlyArgument)
+                          : snapshot(address(lvalue(Argument), Argument->getType(), L), L);
         const auto ConstPointerType =
             type(A.Context.getPointerType(A.Context.CharTy.withConst()), L);
         const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
@@ -20734,7 +20745,8 @@ class FunctionLowering {
       if (Operation == UtilityOperation::StringAppendView ||
           Operation == UtilityOperation::StringAppendViewSlice) {
         auto [Bytes, Length] = ReadStringViewAt(
-            ArgumentOffset, Operation == UtilityOperation::StringAppendViewSlice);
+            ArgumentOffset, Operation == UtilityOperation::StringAppendViewSlice,
+            std::move(EarlyArgument));
         SourceArgument = std::move(Bytes);
         RequestedArgument = std::move(Length);
       }
@@ -20746,8 +20758,8 @@ class FunctionLowering {
         if (!List)
           reject(L, "string append",
                  "The selected initializer-list layout is unavailable.");
-        auto ListValue = EarlyList ? std::move(*EarlyList)
-                                   : snapshot(expression(Argument), L);
+        auto ListValue = EarlyArgument ? std::move(*EarlyArgument)
+                                       : snapshot(expression(Argument), L);
         RequestedArgument =
             snapshot(fieldStorage(json::Object(ListValue), List->Size, L), L);
         SourceArgument =

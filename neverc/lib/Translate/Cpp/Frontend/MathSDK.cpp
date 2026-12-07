@@ -132328,7 +132328,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     const llvm::StringRef Name = Method->getIdentifier()
                                      ? Method->getIdentifier()->getName()
                                      : llvm::StringRef();
-    const bool PlusEqual = Operator &&
+    const bool PlusEqual = (Operator || MemberCall) &&
                            Method->getOverloadedOperator() == OO_PlusEqual;
     const bool AssignmentOperator =
         (Operator || MemberCall) && Method->getOverloadedOperator() == OO_Equal;
@@ -132998,7 +132998,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
       }
     }
     if ((!Operator && Name == "append") || PlusEqual) {
-      const unsigned Argument = PlusEqual ? 1 : 0;
+      const unsigned Argument = Offset;
       if (Method->isConst() || Object->getType().isConstQualified() ||
           (PlusEqual
                ? Method->getNumParams() != 1
