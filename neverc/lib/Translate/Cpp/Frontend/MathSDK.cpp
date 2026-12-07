@@ -56664,18 +56664,30 @@ bool valarrayMaskTableBound(const State &S, const SourceManager &SM,
     Init = valarrayTableInitializer(valarrayConstLocalInitializer(S, SM, Ctor->getArg(0)));
   }
   if (valarrayConstructorTableBound(S, SM, Init, Context)) return true;
-  const auto *Conversion = dyn_cast_or_null<CXXMemberCallExpr>(Init);
-  const auto *Object = Conversion ? Conversion->getImplicitObjectArgument() : nullptr;
+  const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(Init);
+  if (!Call) return false;
+  if (valarrayShiftCall(Call) || valarrayApplyCall(Call)) {
+    if (!valarrayExpressionTableBound(S, SM, Call, Context))
+      return false;
+    const auto Proof = approvedUtilityValarrayCall(S, SM, Call, Context);
+    using Operation = UtilityValarrayScalarOperation;
+    return Proof && Proof->Method == Call->getMethodDecl() &&
+           (Proof->Operation == Operation::Shift || Proof->Operation == Operation::CircularShift ||
+            Proof->Operation == Operation::Apply);
+  }
+  const auto *Object = Call->getImplicitObjectArgument();
   if (!Object) return false;
   const auto *Temporary = valarrayObserverTemporary(Object, Context);
-  const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(
+  const auto *Expression = dyn_cast_or_null<CallExpr>(
       valarrayTableInitializer(Temporary ? Temporary : Object));
-  if (!Operator || !valarrayExpressionTableBound(S, SM, Operator, Context))
+  if (!valarrayExpressionTableBound(S, SM, Expression, Context))
     return false;
-  if (Operator->getNumArgs() == 1 && valarrayUnaryMaterialization(S, SM, Conversion, Context))
+  if (isa<CXXOperatorCallExpr>(Expression) && Expression->getNumArgs() == 1 &&
+      valarrayUnaryMaterialization(S, SM, Call, Context))
     return true;
-  const auto Materialized = valarrayBinaryMaterialization(S, SM, Conversion, Context);
-  return Materialized && Materialized->ExpressionInput == Operator;
+  if (const auto Materialized = valarrayBinaryMaterialization(S, SM, Call, Context))
+    return Materialized->ExpressionInput == Expression;
+  return valarrayMathMaterialization(S, SM, Call, Context).has_value();
 }
 
 std::optional<ValarrayIndexedSelection> valarrayIndexedOperand(
