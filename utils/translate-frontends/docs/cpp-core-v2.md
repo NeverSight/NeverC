@@ -19025,3 +19025,7 @@ Immediate nested unary valarray math evaluates each checked operation from the i
 ## Valarray math masks
 
 The checked valarray owners preserve target-specific element types and integral promotions. The cumulative cases cover bounded masks over unary and binary valarray math.
+
+## Valarray masks over temporary owners
+
+The checked valarray owners preserve target-specific element types and integral promotions. The checked mask operands include bounded temporary valarray owners.

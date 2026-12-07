@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "valarray-temporary-owner-predicate-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryOwnerPredicateMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7f0f97845a39d98c76fba5f623c6da208de25b858e26ab80eed32f72ab6e98f4",
+      "original_case_source_sha256": "7f0f97845a39d98c76fba5f623c6da208de25b858e26ab80eed32f72ab6e98f4",
+      "gtest_body_sha256": "d0badd06d8a241834edebb7b78e9fb94cd360ecb82cc3299fb2b0a87b793c138"
+    },
+    {
+      "name": "valarray-temporary-owner-absolute-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryOwnerAbsoluteMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8efff6848da885084c1fd19d42520d931e3856d208d4e5222a86dfe4cfc93baa",
+      "original_case_source_sha256": "8efff6848da885084c1fd19d42520d931e3856d208d4e5222a86dfe4cfc93baa",
+      "gtest_body_sha256": "8c7a17845e94b8c307c522d39e088e1ad52f6135bc82106b639d9434c161bf53"
+    },
+    {
+      "name": "valarray-temporary-fill-owner-root-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryFillOwnerRootMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a1e788a83e80b79ad6cbc8fcbbf2d412660b194be75e6445da70d42612254e26",
+      "original_case_source_sha256": "a1e788a83e80b79ad6cbc8fcbbf2d412660b194be75e6445da70d42612254e26",
+      "gtest_body_sha256": "17781a3df9ec1856a3bf3cce9e92c64b78e609d3d77e238cc0783c1b75fbc322"
+    },
+    {
+      "name": "valarray-temporary-owners-power-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryOwnersPowerMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3e6e875f1f2d1b1263eca03d4f4820dd9a29003924416c1c45598a7cb83dda94",
+      "original_case_source_sha256": "3e6e875f1f2d1b1263eca03d4f4820dd9a29003924416c1c45598a7cb83dda94",
+      "gtest_body_sha256": "da32859d864855c8cb94f05bde4b81f4dbcd0e13017f0b395793a6ecb28fd6d1"
+    },
+    {
+      "name": "valarray-temporary-owner-shift-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryOwnerShiftMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "11859f4529be2a75a6aa89cc0684f095b262a293c1e172c9b351bc63ee2a3f82",
+      "original_case_source_sha256": "11859f4529be2a75a6aa89cc0684f095b262a293c1e172c9b351bc63ee2a3f82",
+      "gtest_body_sha256": "061264e9dc1bee937f055933f5afeb7610603869904a989cf55aa0f0f206c675"
+    },
+    {
+      "name": "valarray-temporary-owner-nested-root-mask",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryOwnerNestedRootMaskRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fb02098130f15f93c75d2f32d56ae6c6b32c2ea00def2909e6151315d7bc13e7",
+      "original_case_source_sha256": "fb02098130f15f93c75d2f32d56ae6c6b32c2ea00def2909e6151315d7bc13e7",
+      "gtest_body_sha256": "451fedfe2fa5886f17e27c08743a11e5e0df0ac3a8c95374b6891ac745710175"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "valarray-temporary-mask-rejects-unproved-owner-count",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryMaskRejectsUnprovedOwnerCountRejected",
+      "expected": "reject",
+      "source_sha256": "e6500b2ece75802fc09945c29d075599c164247607907ba6ec0eab376dd8f0ad",
+      "original_case_source_sha256": "e6500b2ece75802fc09945c29d075599c164247607907ba6ec0eab376dd8f0ad",
+      "gtest_body_sha256": "0c6266bf4e0a098e6a6d5e48fbe74f1296d205d5b3804553f18ecfc3602a3d0d"
+    },
+    {
+      "name": "valarray-temporary-mask-rejects-unproved-binary-owner",
+      "formal_test_name": "TranslateTest.CoreV2ValarrayTemporaryMaskRejectsUnprovedBinaryOwnerRejected",
+      "expected": "reject",
+      "source_sha256": "6ec727f02880938d2ed3726fbe2f38af158c6e9876b2b9e904d7b1313180d087",
+      "original_case_source_sha256": "6ec727f02880938d2ed3726fbe2f38af158c6e9876b2b9e904d7b1313180d087",
+      "gtest_body_sha256": "8dbaa5301d7c8194ccb007d2f0dc5c520f4f75b78a0711b91448300d3fa5f119"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "valarray-temporary-owner-predicate-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::valarray<int>{-2, 1, -3} < 0].sum() != 16;\n}\n",
+      "source_sha256": "7f0f97845a39d98c76fba5f623c6da208de25b858e26ab80eed32f72ab6e98f4",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-temporary-owner-absolute-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::abs(std::valarray<int>{-3, 0, -2}) > 1].sum() != 16;\n}\n",
+      "source_sha256": "8efff6848da885084c1fd19d42520d931e3856d208d4e5222a86dfe4cfc93baa",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-temporary-fill-owner-root-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{2.0, 5.0, 7.0};\n  return (values + 1.0)[std::sqrt(std::valarray<double>(4.0, 3)) == 2.0].sum() != 17.0;\n}\n",
+      "source_sha256": "a1e788a83e80b79ad6cbc8fcbbf2d412660b194be75e6445da70d42612254e26",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-temporary-owners-power-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{6.0, 4.0, 8.0};\n  return (values + 1.0)[std::pow(std::valarray<double>{2.0, 3.0, 2.0},\n                                std::valarray<double>{4.0, 2.0, 1.0}) > 8.0].sum() != 12.0;\n}\n",
+      "source_sha256": "3e6e875f1f2d1b1263eca03d4f4820dd9a29003924416c1c45598a7cb83dda94",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-temporary-owner-shift-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<int> values{6, 4, 8};\n  return (values + 1)[std::valarray<int>{0, 1, 0}.shift(1) != 0].sum() != 7;\n}\n",
+      "source_sha256": "11859f4529be2a75a6aa89cc0684f095b262a293c1e172c9b351bc63ee2a3f82",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-temporary-owner-nested-root-mask",
+      "section": "valarray",
+      "expected": "accept",
+      "source": "#include <valarray>\nint main() {\n  const std::valarray<double> values{6.0, 4.0, 8.0};\n  return (values + 1.0)[std::sqrt(std::abs(std::valarray<double>{-1.0, -4.0, 0.0})) < 2.0].sum() != 16.0;\n}\n",
+      "source_sha256": "fb02098130f15f93c75d2f32d56ae6c6b32c2ea00def2909e6151315d7bc13e7",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "valarray-temporary-mask-rejects-unproved-owner-count",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\ndouble select(std::size_t n) {\n  const std::valarray<double> values{2.0, 5.0, 7.0};\n  return (values + 1.0)[std::sqrt(std::valarray<double>(4.0, n)) == 2.0].sum();\n}\nint main() { return select(3) != 17.0; }\n",
+      "source_sha256": "e6500b2ece75802fc09945c29d075599c164247607907ba6ec0eab376dd8f0ad",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "valarray-temporary-mask-rejects-unproved-binary-owner",
+      "section": "valarray",
+      "expected": "reject",
+      "source": "#include <valarray>\ndouble select(const std::valarray<double>& exponents) {\n  const std::valarray<double> values{6.0, 4.0, 8.0};\n  return (values + 1.0)[std::pow(std::valarray<double>{2.0, 3.0, 2.0}, exponents) > 8.0].sum();\n}\nint main() {\n  const std::valarray<double> exponents{4.0, 2.0, 1.0};\n  return select(exponents) != 12.0;\n}\n",
+      "source_sha256": "6ec727f02880938d2ed3726fbe2f38af158c6e9876b2b9e904d7b1313180d087",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ValarrayTemporaryOwnerPredicateMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayTemporaryOwnerAbsoluteMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayTemporaryFillOwnerRootMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayTemporaryOwnersPowerMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayTemporaryOwnerShiftMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayTemporaryOwnerNestedRootMaskRunAtBothOptimizations",
+    "TranslateTest.CoreV2ValarrayTemporaryMaskRejectsUnprovedOwnerCountRejected",
+    "TranslateTest.CoreV2ValarrayTemporaryMaskRejectsUnprovedBinaryOwnerRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10759,
+  "current_python_registry_tests": 546,
+  "registered_source_sha256": "719b04fb39abcde4bf82cf2f1d179380c4f7252fbfa6235311b82ecd9d7e2b96",
+  "maintained_original_sha256": "73585beee24f4cc196796aee55ec8ac86b3c88ecb053e5f1954cf7a5e7e05ca2",
+  "previous_registered_source_sha256": "40cd70b42dbcc3073631365720b4916f6d121ba0917a58663e1d094ddfe500e0",
+  "restorer_sha256": "becadf2fb5a81df4e3dffcd90e155010ee3a030af99e7173fc22a2a09535a533",
+  "extractor_sha256": "e23420eac52edd834e33e8222a69791c74d0f18441ec1d6bf3824fc3d7459504",
+  "source_proof_sha256": "0583e22ba4ab33901dd9680696ea0753df961e3f75a5882e3b7e182732f9649a",
+  "original750_proof_sha256": "7421b6762e104ff4c18799deb6352ab6b73410952551021404101f827fd2dbda",
+  "native_reference_proofs": {
+    "valarray-temporary-owner-masks": "2cedc6186632840907ca16b2ba59c80192cafdfd944cd74b67763668aed0cf5b"
+  },
+  "native_reference_sources": {
+    "valarray-temporary-owner-predicate-mask": "7f0f97845a39d98c76fba5f623c6da208de25b858e26ab80eed32f72ab6e98f4",
+    "valarray-temporary-owner-absolute-mask": "8efff6848da885084c1fd19d42520d931e3856d208d4e5222a86dfe4cfc93baa",
+    "valarray-temporary-fill-owner-root-mask": "a1e788a83e80b79ad6cbc8fcbbf2d412660b194be75e6445da70d42612254e26",
+    "valarray-temporary-owners-power-mask": "3e6e875f1f2d1b1263eca03d4f4820dd9a29003924416c1c45598a7cb83dda94",
+    "valarray-temporary-owner-shift-mask": "11859f4529be2a75a6aa89cc0684f095b262a293c1e172c9b351bc63ee2a3f82",
+    "valarray-temporary-owner-nested-root-mask": "fb02098130f15f93c75d2f32d56ae6c6b32c2ea00def2909e6151315d7bc13e7"
+  },
+  "native_reference_authentication_sha256": "e06712f64483bc72b11dde218259f168e79032aee7b07c1d0c37a640d79557ac"
+}
