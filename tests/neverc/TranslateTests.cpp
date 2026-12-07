@@ -448904,6 +448904,166 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryOwnerPredicateMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-owner-predicate-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::valarray<int>{-2, 1, -3} < 0].sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-owner-predicate-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-owner-predicate-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryOwnerAbsoluteMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-owner-absolute-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::abs(std::valarray<int>{-3, 0, -2}) > 1].sum() != 16;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-owner-absolute-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-owner-absolute-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryFillOwnerRootMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-fill-owner-root-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{2.0, 5.0, 7.0};
+  return (values + 1.0)[std::sqrt(std::valarray<double>(4.0, 3)) == 2.0].sum() != 17.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-fill-owner-root-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-fill-owner-root-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryOwnersPowerMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-owners-power-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{6.0, 4.0, 8.0};
+  return (values + 1.0)[std::pow(std::valarray<double>{2.0, 3.0, 2.0},
+                                std::valarray<double>{4.0, 2.0, 1.0}) > 8.0].sum() != 12.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-owners-power-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-owners-power-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryOwnerShiftMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-owner-shift-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<int> values{6, 4, 8};
+  return (values + 1)[std::valarray<int>{0, 1, 0}.shift(1) != 0].sum() != 7;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-owner-shift-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-owner-shift-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryOwnerNestedRootMaskRunAtBothOptimizations) {
+  const auto Source = tmpFile("valarray-temporary-owner-nested-root-mask.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+int main() {
+  const std::valarray<double> values{6.0, 4.0, 8.0};
+  return (values + 1.0)[std::sqrt(std::abs(std::valarray<double>{-1.0, -4.0, 0.0})) < 2.0].sum() != 16.0;
+}
+)r19containers");
+  const auto Output = tmpFile("valarray-temporary-owner-nested-root-mask.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("valarray-temporary-owner-nested-root-mask" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskRejectsUnprovedOwnerCountRejected) {
+  const auto Source = tmpFile("valarray-temporary-mask-rejects-unproved-owner-count.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+double select(std::size_t n) {
+  const std::valarray<double> values{2.0, 5.0, 7.0};
+  return (values + 1.0)[std::sqrt(std::valarray<double>(4.0, n)) == 2.0].sum();
+}
+int main() { return select(3) != 17.0; }
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ValarrayTemporaryMaskRejectsUnprovedBinaryOwnerRejected) {
+  const auto Source = tmpFile("valarray-temporary-mask-rejects-unproved-binary-owner.cpp");
+  writeFile(Source, R"r19containers(#include <valarray>
+double select(const std::valarray<double>& exponents) {
+  const std::valarray<double> values{6.0, 4.0, 8.0};
+  return (values + 1.0)[std::pow(std::valarray<double>{2.0, 3.0, 2.0}, exponents) > 8.0].sum();
+}
+int main() {
+  const std::valarray<double> exponents{4.0, 2.0, 1.0};
+  return select(exponents) != 12.0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

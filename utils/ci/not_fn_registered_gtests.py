@@ -5888,6 +5888,26 @@ def restore_valarray_math_masks_history(source, additions):
     return restored
 
 
+R19_VALARRAY_TEMPORARY_OWNER_MASKS_REGISTERED_SHA256 = '719b04fb39abcde4bf82cf2f1d179380c4f7252fbfa6235311b82ecd9d7e2b96'
+R19_VALARRAY_TEMPORARY_OWNER_MASKS_MAINTAINED_SHA256 = '73585beee24f4cc196796aee55ec8ac86b3c88ecb053e5f1954cf7a5e7e05ca2'
+
+
+def restore_valarray_temporary_owner_masks_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VALARRAY_TEMPORARY_OWNER_MASKS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7956
+    assert sha(source[start:stop]) == '1bf8cf98a55540c253e7b27ac0a21e7379234f5c41951bd6679da5106ccc225f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '40cd70b42dbcc3073631365720b4916f6d121ba0917a58663e1d094ddfe500e0'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -5930,6 +5950,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VALARRAY_TEMPORARY_OWNER_MASKS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VALARRAY_TEMPORARY_OWNER_MASKS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VALARRAY_TEMPORARY_OWNER_MASKS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VALARRAY_MATH_MASKS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VALARRAY_MATH_MASKS_REGISTERED_SHA256:

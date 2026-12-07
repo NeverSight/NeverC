@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.valarray_temporary_owner_masks_registered = cls.registered
+        cls.valarray_temporary_owner_masks_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.valarray_temporary_owner_masks_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.valarray_temporary_owner_masks_suffix)
+        cls.valarray_temporary_owner_masks_predecessor = cls.adapter.restore_valarray_temporary_owner_masks_history(
+            cls.registered, cls.valarray_temporary_owner_masks_suffix)
+        cls.registered = cls.valarray_temporary_owner_masks_predecessor
         cls.valarray_math_masks_registered = cls.registered
         cls.valarray_math_masks_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.valarray_math_masks_maintained = cls.adapter.restore_original_gtests(
@@ -6592,6 +6599,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.valarray_math_masks_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10751)
+
+
+    def test_valarray_temporary_owner_masks_preserves_previous_source(self):
+        self.assertEqual(self.valarray_temporary_owner_masks_maintained + self.valarray_temporary_owner_masks_suffix,
+                         self.valarray_temporary_owner_masks_registered)
+        self.assertEqual(self.adapter.restore_valarray_temporary_owner_masks_history(
+            self.valarray_temporary_owner_masks_registered, self.valarray_temporary_owner_masks_suffix),
+            self.valarray_temporary_owner_masks_predecessor)
+
+    def test_valarray_temporary_owner_masks_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ValarrayTemporaryOwnerPredicateMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryOwnerAbsoluteMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryFillOwnerRootMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryOwnersPowerMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryOwnerShiftMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryOwnerNestedRootMaskRunAtBothOptimizations', 'TranslateTest.CoreV2ValarrayTemporaryMaskRejectsUnprovedOwnerCountRejected', 'TranslateTest.CoreV2ValarrayTemporaryMaskRejectsUnprovedBinaryOwnerRejected']
+        extractor = module('extract_valarray_temporary_owner_masks_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.valarray_temporary_owner_masks_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10759)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

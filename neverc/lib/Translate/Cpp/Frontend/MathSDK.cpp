@@ -56556,15 +56556,14 @@ const Expr *valarrayTableInitializer(const Expr *Init) {
       break;
     Init = Child;
   }
-  // A functional cast can wrap the copy constructor of a temporary mask.
+  // Explicit construction can wrap a constructor for the same owner type.
   if (const auto *Cast = valarrayTableCast(Init);
       Cast && Cast->getCastKind() == CK_ConstructorConversion) {
     const auto *Child = Cast->getSubExpr()->IgnoreParenImpCasts();
     if (const auto *Bound = dyn_cast<CXXBindTemporaryExpr>(Child))
       Child = Bound->getSubExpr()->IgnoreParenImpCasts();
     if (const auto *Ctor = dyn_cast<CXXConstructExpr>(Child);
-        Ctor && Ctor->getConstructor()->isCopyConstructor() &&
-        Cast->getType().getCanonicalType().getUnqualifiedType() ==
+        Ctor && Cast->getType().getCanonicalType().getUnqualifiedType() ==
             Ctor->getType().getCanonicalType().getUnqualifiedType())
       return Ctor;
   }
@@ -56611,8 +56610,9 @@ bool valarrayExpressionTableBound(const State &S, const SourceManager &SM,
   if (!Call || Depth == 64) return false;
   auto BoundOwner = [&](const Expr *Argument) {
     if (const auto *Temporary = valarrayObserverTemporary(Argument, Context)) {
-      const auto *Child = dyn_cast_or_null<CallExpr>(valarrayTableInitializer(Temporary));
-      return valarrayExpressionTableBound(S, SM, Child, Context, Depth + 1);
+      const auto *Init = valarrayTableInitializer(Temporary);
+      return valarrayConstructorTableBound(S, SM, Init, Context) ||
+             valarrayExpressionTableBound(S, SM, dyn_cast_or_null<CallExpr>(Init), Context, Depth + 1);
     }
     return valarrayConstructorTableBound(S, SM, valarrayConstLocalInitializer(S, SM, Argument), Context);
   };
