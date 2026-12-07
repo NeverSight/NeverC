@@ -19615,6 +19615,7 @@ class FunctionLowering {
     case UtilityOperation::StringReplaceIteratorPointer:
     case UtilityOperation::StringReplaceIteratorCString:
     case UtilityOperation::StringReplaceIteratorString:
+    case UtilityOperation::StringReplaceIteratorView:
     case UtilityOperation::StringReplaceIteratorFill:
     case UtilityOperation::StringReplaceIteratorRange:
     case UtilityOperation::StringReplaceIteratorList: {
@@ -19697,6 +19698,7 @@ class FunctionLowering {
           Operation == UtilityOperation::StringReplaceIteratorPointer ||
           Operation == UtilityOperation::StringReplaceIteratorCString ||
           Operation == UtilityOperation::StringReplaceIteratorString ||
+          Operation == UtilityOperation::StringReplaceIteratorView ||
           Operation == UtilityOperation::StringReplaceIteratorFill ||
           Operation == UtilityOperation::StringReplaceIteratorRange ||
           Operation == UtilityOperation::StringReplaceIteratorList;
@@ -19704,6 +19706,7 @@ class FunctionLowering {
           Operation == UtilityOperation::StringReplaceIteratorPointer ||
           Operation == UtilityOperation::StringReplaceIteratorCString ||
           Operation == UtilityOperation::StringReplaceIteratorString ||
+          Operation == UtilityOperation::StringReplaceIteratorView ||
           Operation == UtilityOperation::StringReplaceIteratorFill ||
           Operation == UtilityOperation::StringReplaceIteratorRange ||
           Operation == UtilityOperation::StringReplaceIteratorList;
@@ -19807,7 +19810,8 @@ class FunctionLowering {
       } else if (Operation == UtilityOperation::StringInsertView ||
                  Operation == UtilityOperation::StringInsertViewSlice ||
                  Operation == UtilityOperation::StringReplaceView ||
-                 Operation == UtilityOperation::StringReplaceViewSlice) {
+                 Operation == UtilityOperation::StringReplaceViewSlice ||
+                 Operation == UtilityOperation::StringReplaceIteratorView) {
         auto [Bytes, Length] = ReadStringViewAt(
             SourceIndex, Operation == UtilityOperation::StringInsertViewSlice ||
                              Operation == UtilityOperation::StringReplaceViewSlice);
@@ -36998,6 +37002,7 @@ class FunctionLowering {
     case UtilityOperation::StringReplaceIteratorPointer:
     case UtilityOperation::StringReplaceIteratorCString:
     case UtilityOperation::StringReplaceIteratorString:
+    case UtilityOperation::StringReplaceIteratorView:
     case UtilityOperation::StringReplaceIteratorFill:
     case UtilityOperation::StringReplaceIteratorRange:
     case UtilityOperation::StringReplaceIteratorList:
