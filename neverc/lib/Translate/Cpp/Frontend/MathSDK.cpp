@@ -46871,6 +46871,40 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
     }
   }
   const unsigned ConstructorParameters = Constructor->getNumParams();
+  auto HasValueArguments = [&](unsigned Count) {
+    if (ConstructorParameters == Count)
+      return true;
+    if (ConstructorParameters != Count + 1)
+      return false;
+    const auto Type = Constructor->getParamDecl(Count)->getType();
+    const auto *Argument = Construction->getArg(Count);
+    if (!Type->isLValueReferenceType() || isa<CXXDefaultArgExpr>(Argument))
+      return false;
+    const auto Referent = Type->getPointeeType();
+    const auto Allocator = approvedUtilityAllocatorRecord(
+        S, SM, Referent->getAsCXXRecordDecl(), Context);
+    return Allocator &&
+           Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
+           Context.hasSameType(
+               Referent, Context.getRecordType(Allocator->Record).withConst()) &&
+           Context.hasSameType(Argument->getType(), Referent);
+  };
+  if (!Constructor->getPrimaryTemplate()) {
+    if (ConstructorParameters == 1 && HasValueArguments(0))
+      return UtilityStringConstruction::AllocatorDefault;
+    if (ConstructorParameters == 2 && HasValueArguments(1)) {
+      const auto StringType = Context.getRecordType(String->Record);
+      const auto SourceType = Constructor->getParamDecl(0)->getType();
+      const auto ValueType = Construction->getArg(0)->getType();
+      if (Context.hasSameType(SourceType,
+                              Context.getLValueReferenceType(StringType.withConst())) &&
+          Context.hasSameType(ValueType, StringType.withConst()))
+        return UtilityStringConstruction::AllocatorCopy;
+      if (Context.hasSameType(SourceType, Context.getRValueReferenceType(StringType)) &&
+          Context.hasSameType(ValueType, StringType))
+        return UtilityStringConstruction::AllocatorMove;
+    }
+  }
   if (ConstructorParameters == 1 ||
       (ConstructorParameters == 2 && !Constructor->getPrimaryTemplate())) {
     const auto Parameter = Constructor->getParamDecl(0)->getType();
@@ -46878,28 +46912,18 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         S, SM, Parameter->getAsCXXRecordDecl(), Context);
     if (List && Context.hasSameType(List->ElementType, Context.CharTy) &&
         Context.hasSameType(Parameter, Construction->getArg(0)->getType())) {
-      if (ConstructorParameters == 1)
-        return UtilityStringConstruction::InitializerList;
-      const auto AllocatorType = Constructor->getParamDecl(1)->getType();
-      if (!AllocatorType->isLValueReferenceType())
-        return std::nullopt;
-      const auto Referent = AllocatorType->getPointeeType();
-      const auto Allocator = approvedUtilityAllocatorRecord(
-          S, SM, Referent->getAsCXXRecordDecl(), Context);
-      if (Allocator && Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
-          Context.hasSameType(Referent, Context.getRecordType(Allocator->Record).withConst()) &&
-          Context.hasSameType(Construction->getArg(1)->getType(), Referent))
+      if (HasValueArguments(1))
         return UtilityStringConstruction::InitializerList;
       return std::nullopt;
     }
   }
   const auto ConstPointer = Context.getPointerType(Context.CharTy.withConst());
-  if (Constructor->getNumParams() == 1 &&
+  if (HasValueArguments(1) &&
       Context.hasSameType(Constructor->getParamDecl(0)->getType(),
                           ConstPointer) &&
       Context.hasSameType(Construction->getArg(0)->getType(), ConstPointer))
     return UtilityStringConstruction::CString;
-  if (Constructor->getNumParams() == 2 &&
+  if (HasValueArguments(2) &&
       Context.hasSameType(Constructor->getParamDecl(0)->getType(),
                           ConstPointer) &&
       Context.hasSameType(Construction->getArg(0)->getType(), ConstPointer) &&
@@ -46908,11 +46932,11 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       Context.hasSameType(Construction->getArg(1)->getType(),
                           Context.getSizeType()))
     return UtilityStringConstruction::PointerLength;
-  if (Construction->getNumArgs() == 2 && Constructor->getPrimaryTemplate() &&
-      approvedStandardSDKDeclaration(S, SM,
-                                     Constructor->getPrimaryTemplate()) &&
-      cstddefOrigin(S, SM, Constructor->getPrimaryTemplate()->getLocation(),
-                    "libcxx", "string")) {
+  const auto *Primary = Constructor->getPrimaryTemplate();
+  const bool PinnedPrimary =
+      Primary && approvedStandardSDKDeclaration(S, SM, Primary) &&
+      cstddefOrigin(S, SM, Primary->getLocation(), "libcxx", "string");
+  if (HasValueArguments(2) && PinnedPrimary) {
     const auto FirstType = Constructor->getParamDecl(0)->getType();
     const auto LastType = Constructor->getParamDecl(1)->getType();
     const bool RawPointer =
@@ -46932,7 +46956,8 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Construction->getArg(1)->getType(), LastType))
       return UtilityStringConstruction::Range;
   }
-  if (Constructor->getNumParams() == 2 && !Constructor->getPrimaryTemplate() &&
+  if (HasValueArguments(2) &&
+      (ConstructorParameters == 2 ? !Primary : PinnedPrimary) &&
       Context.hasSameType(Constructor->getParamDecl(0)->getType(),
                           Context.getSizeType()) &&
       Context.hasSameType(Construction->getArg(0)->getType(),
@@ -132303,7 +132328,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     const llvm::StringRef Name = Method->getIdentifier()
                                      ? Method->getIdentifier()->getName()
                                      : llvm::StringRef();
-    const bool PlusEqual = Operator &&
+    const bool PlusEqual = (Operator || MemberCall) &&
                            Method->getOverloadedOperator() == OO_PlusEqual;
     const bool AssignmentOperator =
         (Operator || MemberCall) && Method->getOverloadedOperator() == OO_Equal;
@@ -132900,6 +132925,16 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         }
       }
     }
+    auto OwnerMoveArgument = [&](unsigned ArgumentIndex) {
+      const auto Parameter = Method->getParamDecl(0)->getType();
+      const auto StringType = Context.getRecordType(String->Record);
+      const auto *Argument = Call->getArg(ArgumentIndex);
+      return !Method->getPrimaryTemplate() && Method->hasBody() &&
+             Parameter->isRValueReferenceType() &&
+             Context.hasSameType(Parameter->getPointeeType(), StringType) &&
+             Context.hasSameType(Argument->getType(), StringType) &&
+             Argument->isXValue();
+    };
     if (AssignmentOperator && !Method->isConst() &&
         !Object->getType().isConstQualified() && Method->getNumParams() == 1 &&
         Call->isLValue() && Method->getReturnType()->isLValueReferenceType() &&
@@ -132919,6 +132954,18 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         return UtilityOperation::StringAssignOperatorCharacter;
       if (ListArgument(0, Offset))
         return UtilityOperation::StringAssignOperatorList;
+      if (ViewSource(0, Offset, false))
+        return UtilityOperation::StringAssignView;
+      if (MemberCall) {
+        const auto StringType = Context.getRecordType(String->Record);
+        if (Method->isCopyAssignmentOperator() &&
+            Parameter->isLValueReferenceType() &&
+            Context.hasSameType(Parameter->getPointeeType(), StringType.withConst()) &&
+            Context.hasSameUnqualifiedType(Argument, StringType))
+          return UtilityOperation::StringAssignOwnerCopy;
+        if (Method->isMoveAssignmentOperator() && OwnerMoveArgument(Offset))
+          return UtilityOperation::StringAssignOwnerMove;
+      }
     }
     if (!Operator && Name == "assign" && !Method->isConst() &&
         !Object->getType().isConstQualified() &&
@@ -132936,6 +132983,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           Context.hasSameType(FirstParameter, ConstPointer) &&
           Context.hasSameType(Call->getArg(0)->getType(), ConstPointer))
         return UtilityOperation::StringAssignCString;
+      if (Method->getNumParams() == 1 && OwnerMoveArgument(0))
+        return UtilityOperation::StringAssignOwnerMove;
       const auto StringType = Context.getRecordType(String->Record);
       if (Method->getNumParams() == 1 &&
           FirstParameter->isLValueReferenceType() &&
@@ -132971,7 +133020,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
       }
     }
     if ((!Operator && Name == "append") || PlusEqual) {
-      const unsigned Argument = PlusEqual ? 1 : 0;
+      const unsigned Argument = Offset;
       if (Method->isConst() || Object->getType().isConstQualified() ||
           (PlusEqual
                ? Method->getNumParams() != 1

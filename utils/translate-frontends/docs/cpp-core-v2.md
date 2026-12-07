@@ -19037,3 +19037,7 @@ A logical-not mask may borrow a bounded temporary valarray for the full expressi
 ## Valarray masks and string argument effects
 
 A valarray mask can use boolean operators and checked size-preserving calls. String constructors and view slice modifiers preserve the covered argument effects.
+
+## String searches, assignments and allocator overloads
+
+String searches and comparisons read referenced views after evaluating their indices. Checked explicit allocator arguments are evaluated before constructing the result. String assignment preserves C++17 operand order, and moving an owner into itself resets it.

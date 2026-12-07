@@ -1443,6 +1443,8 @@ enum class UtilityOperation {
   OptionalLessEqual,
   OptionalGreaterEqual,
   MakeOptional,
+  StringAssignOwnerCopy,
+  StringAssignOwnerMove,
 };
 // A checked function object selected by an exact unary algorithm body. The
 // outer algorithm owns a by-value predicate; Invocation uses that same lvalue.
@@ -3929,6 +3931,9 @@ enum class UtilityStringConstruction {
   Substring,
   View,
   ViewSubstring,
+  AllocatorDefault,
+  AllocatorCopy,
+  AllocatorMove,
 };
 std::optional<UtilityStringConstruction>
 approvedUtilityStringConstruction(const State &S,

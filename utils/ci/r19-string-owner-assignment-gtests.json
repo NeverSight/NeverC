@@ -1,0 +1,878 @@
+{
+  "positive_cases": [
+    {
+      "name": "string-compare-reads-view-after-right-position",
+      "formal_test_name": "TranslateTest.CoreV2StringCompareReadsViewAfterRightPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "131cc8f953983fbb502bce59103667c785fa0e45171b7389b403c2af00f31a48",
+      "original_case_source_sha256": "131cc8f953983fbb502bce59103667c785fa0e45171b7389b403c2af00f31a48",
+      "gtest_body_sha256": "510f6e49d73a6fd3386111fab238f5ea1915fb2969ea059b09c8a70a30ca6494"
+    },
+    {
+      "name": "string-compare-reads-view-after-right-count",
+      "formal_test_name": "TranslateTest.CoreV2StringCompareReadsViewAfterRightCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "83746f4881642696e3a73ded03a39cd7945ae296c30f00f6a4d0cb1b1ac6d5ea",
+      "original_case_source_sha256": "83746f4881642696e3a73ded03a39cd7945ae296c30f00f6a4d0cb1b1ac6d5ea",
+      "gtest_body_sha256": "a67371bf79560b260525cf6a32d49ec21013abb210739bf228b5984606534818"
+    },
+    {
+      "name": "string-find-reads-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringFindReadsViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d81ee04c24300f1e61860156a9553e560c63a81f475380dd6172ce6339d90bd2",
+      "original_case_source_sha256": "d81ee04c24300f1e61860156a9553e560c63a81f475380dd6172ce6339d90bd2",
+      "gtest_body_sha256": "de4519e29d3e5265aa3ae323641dedc4cba4b5ffff7f624ec364af45d0d4fa69"
+    },
+    {
+      "name": "string-rfind-reads-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringRfindReadsViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "082c70fc7de8d71382b3ab35c539d233196107cbe5a1e7c19471b96196890d70",
+      "original_case_source_sha256": "082c70fc7de8d71382b3ab35c539d233196107cbe5a1e7c19471b96196890d70",
+      "gtest_body_sha256": "a93eaab09aa31948857bf05df34910903aac9f96cfc8db547e669382cd213058"
+    },
+    {
+      "name": "string-find-first-of-reads-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringFindFirstOfReadsViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "68d59a06d0b088d25ae869ab39e64560ef0ec1cde8c6b24c9940c1155fe01464",
+      "original_case_source_sha256": "68d59a06d0b088d25ae869ab39e64560ef0ec1cde8c6b24c9940c1155fe01464",
+      "gtest_body_sha256": "6fa08b8992078be996b9a522b6a573ebeccd698c661a83cb25271e36d8db42d2"
+    },
+    {
+      "name": "string-find-last-not-of-reads-view-after-position",
+      "formal_test_name": "TranslateTest.CoreV2StringFindLastNotOfReadsViewAfterPositionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4e1e1091f6cb9f63c4553a794b7381a16ddfe8ff8fc8e0361783e47fcfcd3e49",
+      "original_case_source_sha256": "4e1e1091f6cb9f63c4553a794b7381a16ddfe8ff8fc8e0361783e47fcfcd3e49",
+      "gtest_body_sha256": "59f33d8465c0b4fe60e7279a7b06643b353033dc06842aaf324f18978caa07d7"
+    },
+    {
+      "name": "string-cstring-allocator-effects-precede-length-scan",
+      "formal_test_name": "TranslateTest.CoreV2StringCstringAllocatorEffectsPrecedeLengthScanRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "357745b7501c93a7bf083108014bf0d3f52e15a553efacddc181dcc37f0ed783",
+      "original_case_source_sha256": "357745b7501c93a7bf083108014bf0d3f52e15a553efacddc181dcc37f0ed783",
+      "gtest_body_sha256": "1310a3f58edd5839785f7df72db41da107d973740e98404967f97396090ffdc7"
+    },
+    {
+      "name": "string-counted-pointer-with-allocator-keeps-zero",
+      "formal_test_name": "TranslateTest.CoreV2StringCountedPointerWithAllocatorKeepsZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "85dae3aa6aa283e2da6959a240ae78511b2d860da64ed22eb7b7125a3f2286b5",
+      "original_case_source_sha256": "85dae3aa6aa283e2da6959a240ae78511b2d860da64ed22eb7b7125a3f2286b5",
+      "gtest_body_sha256": "e15f25a3a97b06fb54a38ac71aea23a7a867d900f15e16a049f86c1debe82463"
+    },
+    {
+      "name": "string-fill-with-explicit-rebound-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringFillWithExplicitReboundAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1b7066ab8876328e4097e675904a97f5c61ae1fa8e5d8ccaa7bbe0f51d6a4ff5",
+      "original_case_source_sha256": "1b7066ab8876328e4097e675904a97f5c61ae1fa8e5d8ccaa7bbe0f51d6a4ff5",
+      "gtest_body_sha256": "20058094d90c53b243c585be9fe279f60de52baa173e7e111a8d93a0471ebe63"
+    },
+    {
+      "name": "string-pointer-range-reads-after-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringPointerRangeReadsAfterAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0401ce8defaf2a9edaa8a6f2caefb4bf3fb51e256a871223256861705d0b0678",
+      "original_case_source_sha256": "0401ce8defaf2a9edaa8a6f2caefb4bf3fb51e256a871223256861705d0b0678",
+      "gtest_body_sha256": "88eb7774fcd24cf9513d65efba3fc048cbad0189fd41ea6f65bddd538c23c39a"
+    },
+    {
+      "name": "string-wrapped-iterator-range-with-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringWrappedIteratorRangeWithExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "72e544ff384857e2da5720d84b7ec3d4951f09b047ae92f570a25d0928b2aeda",
+      "original_case_source_sha256": "72e544ff384857e2da5720d84b7ec3d4951f09b047ae92f570a25d0928b2aeda",
+      "gtest_body_sha256": "59be93361c8caaed370656d71f9829c413b6ca745ede1f280031f50dc57b5129"
+    },
+    {
+      "name": "string-empty-range-evaluates-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringEmptyRangeEvaluatesExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4ebdeeab50ee7454f2eb6446bf56ce91eb8b647f71497a22982649a0990e9041",
+      "original_case_source_sha256": "4ebdeeab50ee7454f2eb6446bf56ce91eb8b647f71497a22982649a0990e9041",
+      "gtest_body_sha256": "cf0bf0c887a98d0e5129e1d56bc26020d21ca5091b4298c83c9eba15cef3cddc"
+    },
+    {
+      "name": "string-empty-constructor-evaluates-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringEmptyConstructorEvaluatesExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a19968666dee9fcbc38be2d0dbb19875e8c789eb3c89a82f70bda576ef65bc23",
+      "original_case_source_sha256": "a19968666dee9fcbc38be2d0dbb19875e8c789eb3c89a82f70bda576ef65bc23",
+      "gtest_body_sha256": "68e8bb8ed7182b4f8151228520f9d37862bdd3dc7e284561a7ce00f5c6a8f80f"
+    },
+    {
+      "name": "string-empty-with-rebound-explicit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringEmptyWithReboundExplicitAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "13b3a603bac362988d52fdf9d2d25ac99db131739b1b06056cd97a07facaf671",
+      "original_case_source_sha256": "13b3a603bac362988d52fdf9d2d25ac99db131739b1b06056cd97a07facaf671",
+      "gtest_body_sha256": "740133dd78577eaa44d3796690b7e5bab0509402d243ee9647e00e2808385088"
+    },
+    {
+      "name": "string-explicit-allocator-copy-preserves-zero-and-ownership",
+      "formal_test_name": "TranslateTest.CoreV2StringExplicitAllocatorCopyPreservesZeroAndOwnershipRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1b12ea32881adc97c14bbaea3e46d27415c2ff176937cfebd919b8718b3c92f8",
+      "original_case_source_sha256": "1b12ea32881adc97c14bbaea3e46d27415c2ff176937cfebd919b8718b3c92f8",
+      "gtest_body_sha256": "9e92a09627e1dffaa066eac9b382c17f6a3e4568628f343443e61372941b0c57"
+    },
+    {
+      "name": "string-explicit-allocator-copy-reads-updated-source",
+      "formal_test_name": "TranslateTest.CoreV2StringExplicitAllocatorCopyReadsUpdatedSourceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "85648c903954b3ea2be0752704fa6bd23dbc398128a60edce2c877425b5ea0c1",
+      "original_case_source_sha256": "85648c903954b3ea2be0752704fa6bd23dbc398128a60edce2c877425b5ea0c1",
+      "gtest_body_sha256": "54846a4968ba970741e9b031938b9ba268392dcfd3b76a3329ccb652a7b3d020"
+    },
+    {
+      "name": "string-explicit-equal-allocator-move-retains-buffer",
+      "formal_test_name": "TranslateTest.CoreV2StringExplicitEqualAllocatorMoveRetainsBufferRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "504885dd84e6f9fdfe09936418f904588dd1c6a022833accdb46af121e41ba1b",
+      "original_case_source_sha256": "504885dd84e6f9fdfe09936418f904588dd1c6a022833accdb46af121e41ba1b",
+      "gtest_body_sha256": "8bb25ae4e8a1e3f7a02a868947843d116bd88f6ad7551fe8b7f0db16c8f609f3"
+    },
+    {
+      "name": "string-explicit-allocator-move-reads-updated-short-source",
+      "formal_test_name": "TranslateTest.CoreV2StringExplicitAllocatorMoveReadsUpdatedShortSourceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ea531513e0e4ef706698b993c2dbee3cc6c8dd9a6c393b1c9407862218d3b822",
+      "original_case_source_sha256": "ea531513e0e4ef706698b993c2dbee3cc6c8dd9a6c393b1c9407862218d3b822",
+      "gtest_body_sha256": "a79a949f19fd43cdfecca3efa5b25819c37bdeaa7090f5607792a3a6c16d91f4"
+    },
+    {
+      "name": "string-view-assignment-preserves-count-and-result-reference",
+      "formal_test_name": "TranslateTest.CoreV2StringViewAssignmentPreservesCountAndResultReferenceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3843d2962efaa71320643a6c9151e164d3c91bf47409c44135add0cd288716b3",
+      "original_case_source_sha256": "3843d2962efaa71320643a6c9151e164d3c91bf47409c44135add0cd288716b3",
+      "gtest_body_sha256": "7d4e153ef147817a4e862bcf8b87c8a49713f8ab68c1c32f26864e4ff8737e83"
+    },
+    {
+      "name": "string-view-assignment-reuses-self-slice-storage",
+      "formal_test_name": "TranslateTest.CoreV2StringViewAssignmentReusesSelfSliceStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8086e637087a53f66171e89465813f5fe92bdceb04f5f864f787adb61e6fc551",
+      "original_case_source_sha256": "8086e637087a53f66171e89465813f5fe92bdceb04f5f864f787adb61e6fc551",
+      "gtest_body_sha256": "43a5550c34a7ea0297239baffe7dbc9ac8f9baa62c3075928dce1621595594a5"
+    },
+    {
+      "name": "string-view-assignment-copies-temporary-view-bytes",
+      "formal_test_name": "TranslateTest.CoreV2StringViewAssignmentCopiesTemporaryViewBytesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "166749943076d4d13cb1c63a4e96b546bdaa801c0b3ca7b2dfea8e77cb38bce5",
+      "original_case_source_sha256": "166749943076d4d13cb1c63a4e96b546bdaa801c0b3ca7b2dfea8e77cb38bce5",
+      "gtest_body_sha256": "aef9df11262a8264f250267ef72553636c9ab7851fad0dd915adb420ea04cb8c"
+    },
+    {
+      "name": "string-infix-view-assignment-binds-source-before-receiver",
+      "formal_test_name": "TranslateTest.CoreV2StringInfixViewAssignmentBindsSourceBeforeReceiverRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ad8cfdd318180ea3b88d650dcfb0235fe0700d97dba2dfa629946551c0d06f76",
+      "original_case_source_sha256": "ad8cfdd318180ea3b88d650dcfb0235fe0700d97dba2dfa629946551c0d06f76",
+      "gtest_body_sha256": "b1938539c68ced6ce9b50d86b6825729891d2b239d3b67e110347ffb6f5c5302"
+    },
+    {
+      "name": "string-direct-view-assignment-evaluates-receiver-first",
+      "formal_test_name": "TranslateTest.CoreV2StringDirectViewAssignmentEvaluatesReceiverFirstRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ead4cd8a69db18be2bbb65eb5162f55e42ad8df450518e57935e2f1bbfb06a5a",
+      "original_case_source_sha256": "ead4cd8a69db18be2bbb65eb5162f55e42ad8df450518e57935e2f1bbfb06a5a",
+      "gtest_body_sha256": "46e0b87d85062913e6f7a1bedf3545397389eca70960b1a94ef115f9a5a874c5"
+    },
+    {
+      "name": "string-view-assignment-clears-from-null-empty-view",
+      "formal_test_name": "TranslateTest.CoreV2StringViewAssignmentClearsFromNullEmptyViewRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c3c1b14198021c1c694ab7b3a7e74c35d00f97b9fd9884d95c0cf7c200be540a",
+      "original_case_source_sha256": "c3c1b14198021c1c694ab7b3a7e74c35d00f97b9fd9884d95c0cf7c200be540a",
+      "gtest_body_sha256": "66742a20606a04a912f1886dc5efbee319f5c5cd3f18e1686ba80ad4ccf06b6d"
+    },
+    {
+      "name": "string-plus-equal-captures-character-before-receiver",
+      "formal_test_name": "TranslateTest.CoreV2StringPlusEqualCapturesCharacterBeforeReceiverRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9c105844052481f9c4764f639375c3264ac2423d693b4134de9c96aefd8ffab0",
+      "original_case_source_sha256": "9c105844052481f9c4764f639375c3264ac2423d693b4134de9c96aefd8ffab0",
+      "gtest_body_sha256": "880e7d26f5bc608afd7f2426bef649c361c750d1e7746bbd336b667087b81c48"
+    },
+    {
+      "name": "string-plus-equal-captures-pointer-before-scanning-updated-bytes",
+      "formal_test_name": "TranslateTest.CoreV2StringPlusEqualCapturesPointerBeforeScanningUpdatedBytesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4d459da3b269a0ff606efc5571d6f6c0284c6ad33fd1ffe7992a2163ee35fbb8",
+      "original_case_source_sha256": "4d459da3b269a0ff606efc5571d6f6c0284c6ad33fd1ffe7992a2163ee35fbb8",
+      "gtest_body_sha256": "42a3d241da4341b2e643bde0a22a1d0f94fa961188bdc8e0b3b69dadfbb8a86e"
+    },
+    {
+      "name": "string-plus-equal-binds-string-before-receiver-and-reads-after",
+      "formal_test_name": "TranslateTest.CoreV2StringPlusEqualBindsStringBeforeReceiverAndReadsAfterRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "16d9fa6405b7c949607231510c4819ce1477bd3a0ac8bc02422feb59c742d93b",
+      "original_case_source_sha256": "16d9fa6405b7c949607231510c4819ce1477bd3a0ac8bc02422feb59c742d93b",
+      "gtest_body_sha256": "0212c3edcc44e4f9e488b32643ffc958db19d7474bc989f43397e5fcc4d6889b"
+    },
+    {
+      "name": "string-plus-equal-binds-view-before-receiver-and-reads-after",
+      "formal_test_name": "TranslateTest.CoreV2StringPlusEqualBindsViewBeforeReceiverAndReadsAfterRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "aa95da2cc73684d7db3cf8f79c2b687fd6094874c48faac2323fdc53084e0b4b",
+      "original_case_source_sha256": "aa95da2cc73684d7db3cf8f79c2b687fd6094874c48faac2323fdc53084e0b4b",
+      "gtest_body_sha256": "10bf3f6fe8c58941c8e5073b4238f40f56ef4ddad2cd8f2b1f953ae6e8dff0ac"
+    },
+    {
+      "name": "string-plus-equal-keeps-initializer-list-before-receiver",
+      "formal_test_name": "TranslateTest.CoreV2StringPlusEqualKeepsInitializerListBeforeReceiverRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e313a54743d0d07e983a48e33c9ad64ff83d27d3811f2ac5e919da68958615ce",
+      "original_case_source_sha256": "e313a54743d0d07e983a48e33c9ad64ff83d27d3811f2ac5e919da68958615ce",
+      "gtest_body_sha256": "40cf77c9d3f705c46ca8351b1ee7e8d032c04551898a5665b50b4fbaa304bdd9"
+    },
+    {
+      "name": "string-direct-plus-equal-evaluates-receiver-before-view",
+      "formal_test_name": "TranslateTest.CoreV2StringDirectPlusEqualEvaluatesReceiverBeforeViewRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c2b4ca73b2a5c394870c46ee682f5ddfd188c1b23fa1deb096865f2eef20550e",
+      "original_case_source_sha256": "c2b4ca73b2a5c394870c46ee682f5ddfd188c1b23fa1deb096865f2eef20550e",
+      "gtest_body_sha256": "3ce6052a0bb926e77f699679e8494e8a602174984d849d00223a77f5e6ef3692"
+    },
+    {
+      "name": "string-self-move-short-owner-leaves-valid-empty-storage",
+      "formal_test_name": "TranslateTest.CoreV2StringSelfMoveShortOwnerLeavesValidEmptyStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "43f0d1ae58f4bb41f3efabe4f0fa577c6775c58ecf1c7145b107c33145faf4f8",
+      "original_case_source_sha256": "43f0d1ae58f4bb41f3efabe4f0fa577c6775c58ecf1c7145b107c33145faf4f8",
+      "gtest_body_sha256": "9cf6ba0c73093d9c5eb98759504c73f7e50815f983c268680e1a2f68fb6e05f7"
+    },
+    {
+      "name": "string-self-move-long-owner-can-be-reused",
+      "formal_test_name": "TranslateTest.CoreV2StringSelfMoveLongOwnerCanBeReusedRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "98a529e5fe0b735e73b700bbbb03ce770f03ee10a03db653c2da967d2e0b82b3",
+      "original_case_source_sha256": "98a529e5fe0b735e73b700bbbb03ce770f03ee10a03db653c2da967d2e0b82b3",
+      "gtest_body_sha256": "8fb78870dbabe84464a37550decb08370bef8686186c0d15372d566a823aed35"
+    },
+    {
+      "name": "string-named-move-assign-transfers-the-long-allocation",
+      "formal_test_name": "TranslateTest.CoreV2StringNamedMoveAssignTransfersTheLongAllocationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ed4807afa1211ebf07bc7dd00d5c0eed6161ee7589c3247034e7912796f214a4",
+      "original_case_source_sha256": "ed4807afa1211ebf07bc7dd00d5c0eed6161ee7589c3247034e7912796f214a4",
+      "gtest_body_sha256": "1617dcdba169ca5dcff51840c200cb08102f565a334f92945becf9adfcb1b549"
+    },
+    {
+      "name": "string-named-self-move-assign-clears-the-owner",
+      "formal_test_name": "TranslateTest.CoreV2StringNamedSelfMoveAssignClearsTheOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d8f9c479ee8c0f12d4fd0f1ae2ac8a3ce2bc548dee7431a27ed3f2e3c024060d",
+      "original_case_source_sha256": "d8f9c479ee8c0f12d4fd0f1ae2ac8a3ce2bc548dee7431a27ed3f2e3c024060d",
+      "gtest_body_sha256": "6589b83c633b599d0ad9440fa32b68728292e94b8d8b5cf919f0743c844db686"
+    },
+    {
+      "name": "string-direct-move-assignment-evaluates-receiver-first",
+      "formal_test_name": "TranslateTest.CoreV2StringDirectMoveAssignmentEvaluatesReceiverFirstRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "99f3b5bc6def3b103b3d32b08239fcfd1f2bc68c8d085e1899ff1847ba3d0fe1",
+      "original_case_source_sha256": "99f3b5bc6def3b103b3d32b08239fcfd1f2bc68c8d085e1899ff1847ba3d0fe1",
+      "gtest_body_sha256": "4feb441ccdb10364048437feb6736b34979dcc7522cafffd9ec74249faf9fa12"
+    },
+    {
+      "name": "string-direct-copy-assignment-preserves-embedded-zero",
+      "formal_test_name": "TranslateTest.CoreV2StringDirectCopyAssignmentPreservesEmbeddedZeroRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3f203eff2c755c7613077aae75eef1290f16781a9e8fbe2947c21cfcfaf33ff3",
+      "original_case_source_sha256": "3f203eff2c755c7613077aae75eef1290f16781a9e8fbe2947c21cfcfaf33ff3",
+      "gtest_body_sha256": "58ab9eb0e39a462e636380e60e0a143669d26aa07809b10ca5a36ee8ed4098c6"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "string-find-rejects-user-view-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringFindRejectsUserViewConversionRejected",
+      "expected": "reject",
+      "source_sha256": "ab202ea538f44184da798b6a473b1e58c10153c4e468b884de8bc6e88fdf94fc",
+      "original_case_source_sha256": "ab202ea538f44184da798b6a473b1e58c10153c4e468b884de8bc6e88fdf94fc",
+      "gtest_body_sha256": "5ec5b02a789a6cfb54551694c12650871e6b9c770aa04c0daa25c06fea95db9c"
+    },
+    {
+      "name": "string-comparison-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringComparisonRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "a702a0fbade5b2b7d1d6561e5ed7dcf44dfc6c03b2a1a2b58e4d9f45751f9685",
+      "original_case_source_sha256": "a702a0fbade5b2b7d1d6561e5ed7dcf44dfc6c03b2a1a2b58e4d9f45751f9685",
+      "gtest_body_sha256": "a9ef6c751ccf3c2ebe1fa1ff86b240bd7e58ff6320ac7d7573131b000268c945"
+    },
+    {
+      "name": "string-counted-pointer-rejects-user-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringCountedPointerRejectsUserAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "8ae0d08e9a991f735fb10c93c127c8dbf9683065d82f8e60b5a15e05a0b4f262",
+      "original_case_source_sha256": "8ae0d08e9a991f735fb10c93c127c8dbf9683065d82f8e60b5a15e05a0b4f262",
+      "gtest_body_sha256": "5ca3f03e297545a004690dbaf21ac8f6a25d52e9b52db53bbca06f16cbeeebee"
+    },
+    {
+      "name": "string-allocator-range-rejects-custom-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringAllocatorRangeRejectsCustomTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "01b778e31ab73d225de70e90bbd5f6bb89c19922f208225f76754609dfdc97e9",
+      "original_case_source_sha256": "01b778e31ab73d225de70e90bbd5f6bb89c19922f208225f76754609dfdc97e9",
+      "gtest_body_sha256": "88987f4179e8189fb8b64954c71efa46954159e89d1ebe002b38d4cc3c87a727"
+    },
+    {
+      "name": "string-allocator-copy-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringAllocatorCopyRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "a3b390468344f4143b72ca9f39d89f6bff90f64881ee45cfc1bcda959b271ded",
+      "original_case_source_sha256": "a3b390468344f4143b72ca9f39d89f6bff90f64881ee45cfc1bcda959b271ded",
+      "gtest_body_sha256": "9590fecedaeedf1d39f1406402445b247f5ce10e4a931251b63a5c4cf89a0977"
+    },
+    {
+      "name": "string-allocator-move-rejects-user-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringAllocatorMoveRejectsUserAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "70dd8629247b6c078b576b6a1887bfe329655a1c7cd85f426e3baa3326b4e5cc",
+      "original_case_source_sha256": "70dd8629247b6c078b576b6a1887bfe329655a1c7cd85f426e3baa3326b4e5cc",
+      "gtest_body_sha256": "0ca59897c0fd67cdad143ec0786777f9c203f1c3a6ba353fa4d5abc3639a9f17"
+    },
+    {
+      "name": "string-view-assignment-rejects-user-defined-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringViewAssignmentRejectsUserDefinedConversionRejected",
+      "expected": "reject",
+      "source_sha256": "8026d33494a963caa8c4bc4365a4526d22200158c0576d2b6a4e992e5bea2800",
+      "original_case_source_sha256": "8026d33494a963caa8c4bc4365a4526d22200158c0576d2b6a4e992e5bea2800",
+      "gtest_body_sha256": "2a0861d908b670edf4bfd6e8f9957c149653331652f30a8c49f67af035bdca51"
+    },
+    {
+      "name": "string-view-assignment-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringViewAssignmentRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "32a513233eca6510cca30caab19783f4831e9b45de8c97fe864fcb6fe4195388",
+      "original_case_source_sha256": "32a513233eca6510cca30caab19783f4831e9b45de8c97fe864fcb6fe4195388",
+      "gtest_body_sha256": "9efc0e8dc5bf2519daa71d954c0e9807f04bc8eb9e833d8167ff92da3cb02ce6"
+    },
+    {
+      "name": "string-plus-equal-rejects-user-defined-view-conversion",
+      "formal_test_name": "TranslateTest.CoreV2StringPlusEqualRejectsUserDefinedViewConversionRejected",
+      "expected": "reject",
+      "source_sha256": "a52f4072c8fa17d980d34bc3e207ea53e891cedbfd7c7990421c07f1fb9c23c4",
+      "original_case_source_sha256": "a52f4072c8fa17d980d34bc3e207ea53e891cedbfd7c7990421c07f1fb9c23c4",
+      "gtest_body_sha256": "9ea4b83830401ca8f505e53dd7a9fb9c94e991c0fcf6469760c4a22b86d58b81"
+    },
+    {
+      "name": "string-direct-plus-equal-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringDirectPlusEqualRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "9c6dfefe2cc68a581cfe486e1132d6283fb29c1814c9580717aeb1537163f564",
+      "original_case_source_sha256": "9c6dfefe2cc68a581cfe486e1132d6283fb29c1814c9580717aeb1537163f564",
+      "gtest_body_sha256": "2b7bd586d99924b1f79d7aab9069a07bfeeaef1db495812ef4716d03204bff05"
+    },
+    {
+      "name": "string-named-move-assignment-rejects-custom-character-traits",
+      "formal_test_name": "TranslateTest.CoreV2StringNamedMoveAssignmentRejectsCustomCharacterTraitsRejected",
+      "expected": "reject",
+      "source_sha256": "7a97dc71870977f8fc687f83b3e7739bb51c5a83c581c71ccd44fa8d340de037",
+      "original_case_source_sha256": "7a97dc71870977f8fc687f83b3e7739bb51c5a83c581c71ccd44fa8d340de037",
+      "gtest_body_sha256": "467e7b6a5f44b9732cc9c7b90613b8c8b308204fc7e5bb880a605d52f216194b"
+    },
+    {
+      "name": "string-direct-move-assignment-rejects-user-allocator",
+      "formal_test_name": "TranslateTest.CoreV2StringDirectMoveAssignmentRejectsUserAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "42f846ada3e5387ad94172e55d08115c0c47ccf32bde2f33d10d90251f45731f",
+      "original_case_source_sha256": "42f846ada3e5387ad94172e55d08115c0c47ccf32bde2f33d10d90251f45731f",
+      "gtest_body_sha256": "99180fe796792484cb3749a639ab6aac21641efe6d7685401dcf69aa671e5f17"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "string-compare-reads-view-after-right-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t position(std::string_view& view) {\n  view = std::string_view(\"xyz\");\n  return 1;\n}\nint main() {\n  const std::string text(\"yz\");\n  std::string_view pattern(\"a\");\n  return text.compare(0, 2, pattern, position(pattern), 2) != 0;\n}\n",
+      "source_sha256": "131cc8f953983fbb502bce59103667c785fa0e45171b7389b403c2af00f31a48",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-compare-reads-view-after-right-count",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nstd::size_t count(std::string_view& view) {\n  ++calls;\n  view = std::string_view(\"xyz\");\n  return 2;\n}\nint main() {\n  const std::string text(\"yz\");\n  std::string_view pattern(\"abc\");\n  return text.compare(0, 2, pattern, 1, count(pattern)) != 0 || calls != 1;\n}\n",
+      "source_sha256": "83746f4881642696e3a73ded03a39cd7945ae296c30f00f6a4d0cb1b1ac6d5ea",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-find-reads-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t position(std::string_view& view) {\n  view = std::string_view(\"xyz\");\n  return 0;\n}\nint main() {\n  const std::string text(\"uvxyza\");\n  std::string_view pattern(\"a\");\n  return text.find(pattern, position(pattern)) != 2;\n}\n",
+      "source_sha256": "d81ee04c24300f1e61860156a9553e560c63a81f475380dd6172ce6339d90bd2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-rfind-reads-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t position(std::string_view& view) {\n  view = std::string_view(\"xyz\");\n  return std::string::npos;\n}\nint main() {\n  const std::string text(\"xyza xyz\");\n  std::string_view pattern(\"a\");\n  return text.rfind(pattern, position(pattern)) != 5;\n}\n",
+      "source_sha256": "082c70fc7de8d71382b3ab35c539d233196107cbe5a1e7c19471b96196890d70",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-find-first-of-reads-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nstd::size_t position(std::string_view& view) {\n  view = std::string_view(\"z\");\n  return 0;\n}\nint main() {\n  const std::string text(\"abcdez\");\n  std::string_view pattern(\"a\");\n  return text.find_first_of(pattern, position(pattern)) != 5;\n}\n",
+      "source_sha256": "68d59a06d0b088d25ae869ab39e64560ef0ec1cde8c6b24c9940c1155fe01464",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-find-last-not-of-reads-view-after-position",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint calls;\nstd::size_t position(std::string_view& view) {\n  ++calls;\n  view = std::string_view(\"z\");\n  return std::string::npos;\n}\nint main() {\n  const std::string text(\"xyazz\");\n  std::string_view pattern(\"x\");\n  return text.find_last_not_of(pattern, position(pattern)) != 2 || calls != 1;\n}\n",
+      "source_sha256": "4e1e1091f6cb9f63c4553a794b7381a16ddfe8ff8fc8e0361783e47fcfcd3e49",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-find-rejects-user-view-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct Pattern {\n  operator std::string_view() const { return std::string_view(\"a\"); }\n};\nint main() {\n  const std::string text(\"abc\");\n  return text.find(Pattern{}, 0) != 0;\n}\n",
+      "source_sha256": "ab202ea538f44184da798b6a473b1e58c10153c4e468b884de8bc6e88fdf94fc",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-comparison-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const std::basic_string<char, UserTraits> text(\"bc\");\n  const std::basic_string_view<char, UserTraits> pattern(\"abc\");\n  return text.compare(0, 2, pattern, 1, 2) != 0;\n}\n",
+      "source_sha256": "a702a0fbade5b2b7d1d6561e5ed7dcf44dfc6c03b2a1a2b58e4d9f45751f9685",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-cstring-allocator-effects-precede-length-scan",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint calls;\nstd::allocator<char> select(char* bytes) {\n  ++calls;\n  bytes[1] = 'b';\n  return std::allocator<char>{};\n}\nint main() {\n  char bytes[] = {'a', '\\0', 'c', '\\0'};\n  const std::string result(bytes, select(bytes));\n  return calls != 1 || result != \"abc\";\n}\n",
+      "source_sha256": "357745b7501c93a7bf083108014bf0d3f52e15a553efacddc181dcc37f0ed783",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-counted-pointer-with-allocator-keeps-zero",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint calls;\nstd::allocator<char> select(char* bytes) {\n  ++calls;\n  bytes[2] = 'z';\n  return std::allocator<char>{};\n}\nint main() {\n  char bytes[] = {'a', '\\0', 'b'};\n  const std::string result(bytes, 3, select(bytes));\n  return calls != 1 || result.size() != 3 || result[1] != '\\0' || result[2] != 'z';\n}\n",
+      "source_sha256": "85dae3aa6aa283e2da6959a240ae78511b2d860da64ed22eb7b7125a3f2286b5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-fill-with-explicit-rebound-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint calls;\nstd::allocator<char> select(const std::allocator<int>& allocator) {\n  ++calls;\n  return std::allocator<char>{allocator};\n}\nint main() {\n  const std::allocator<int> allocator;\n  const std::string result(34, 'z', select(allocator));\n  return calls != 1 || result.size() != 34 || result[0] != 'z' || result[33] != 'z';\n}\n",
+      "source_sha256": "1b7066ab8876328e4097e675904a97f5c61ae1fa8e5d8ccaa7bbe0f51d6a4ff5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-pointer-range-reads-after-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nstd::allocator<char> select(char* bytes) {\n  bytes[1] = 'z';\n  return std::allocator<char>{};\n}\nint main() {\n  char bytes[] = {'a', 'b', 'c'};\n  const std::string result(bytes, bytes + 3, select(bytes));\n  return result != \"azc\";\n}\n",
+      "source_sha256": "0401ce8defaf2a9edaa8a6f2caefb4bf3fb51e256a871223256861705d0b0678",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-wrapped-iterator-range-with-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint main() {\n  const std::string source(\"abc\\0def\", 7);\n  const std::allocator<char> allocator;\n  const std::string result(source.begin() + 2, source.end() - 1, allocator);\n  return result.size() != 4 || result[0] != 'c' || result[1] != '\\0' || result[3] != 'e';\n}\n",
+      "source_sha256": "72e544ff384857e2da5720d84b7ec3d4951f09b047ae92f570a25d0928b2aeda",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-empty-range-evaluates-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\nint calls;\nstd::allocator<char> select() {\n  ++calls;\n  return std::allocator<char>{};\n}\nint main() {\n  const char source[] = \"a\";\n  const std::string result(source, source, select());\n  return calls != 1 || !result.empty();\n}\n",
+      "source_sha256": "4ebdeeab50ee7454f2eb6446bf56ce91eb8b647f71497a22982649a0990e9041",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-counted-pointer-rejects-user-allocator",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\ntemplate<class T> struct UserAllocator {\n  using value_type = T;\n  T* allocate(std::size_t count) { return std::allocator<T>{}.allocate(count); }\n  void deallocate(T* data, std::size_t count) { std::allocator<T>{}.deallocate(data, count); }\n};\nint main() {\n  const std::basic_string<char, std::char_traits<char>, UserAllocator<char>>\n      result(\"abc\", 3, UserAllocator<char>{});\n  return result.size() != 3;\n}\n",
+      "source_sha256": "8ae0d08e9a991f735fb10c93c127c8dbf9683065d82f8e60b5a15e05a0b4f262",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-allocator-range-rejects-custom-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const char source[] = \"abc\";\n  const std::basic_string<char, UserTraits> result(source, source + 3, std::allocator<char>{});\n  return result.size() != 3;\n}\n",
+      "source_sha256": "01b778e31ab73d225de70e90bbd5f6bb89c19922f208225f76754609dfdc97e9",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-empty-constructor-evaluates-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint calls;\nstd::allocator<char> select() {\n  ++calls;\n  return std::allocator<char>{};\n}\nint main() {\n  const std::string result{select()};\n  return calls != 1 || !result.empty() || result.data()[0] != '\\0';\n}\n",
+      "source_sha256": "a19968666dee9fcbc38be2d0dbb19875e8c789eb3c89a82f70bda576ef65bc23",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-empty-with-rebound-explicit-allocator",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  const std::allocator<int> allocator;\n  const std::string result{std::allocator<char>{allocator}};\n  return result.size() != 0 || result.c_str()[0] != '\\0';\n}\n",
+      "source_sha256": "13b3a603bac362988d52fdf9d2d25ac99db131739b1b06056cd97a07facaf671",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-explicit-allocator-copy-preserves-zero-and-ownership",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string source(\"a\\0bc\", 4);\n  const std::allocator<char> allocator;\n  const std::string result(source, allocator);\n  source[0] = 'z';\n  return result.size() != 4 || result[0] != 'a' || result[1] != '\\0' || result[3] != 'c';\n}\n",
+      "source_sha256": "1b12ea32881adc97c14bbaea3e46d27415c2ff176937cfebd919b8718b3c92f8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-explicit-allocator-copy-reads-updated-source",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint calls;\nstd::allocator<char> select(std::string& source) {\n  ++calls;\n  source = \"abcdefghijklmnopqrstuvwxyz0123456789\";\n  return std::allocator<char>{};\n}\nint main() {\n  std::string source(\"abc\");\n  const std::string result(source, select(source));\n  return calls != 1 || result.size() != 36 || result[0] != 'a' || result[35] != '9' ||\n         result.data() == source.data();\n}\n",
+      "source_sha256": "85648c903954b3ea2be0752704fa6bd23dbc398128a60edce2c877425b5ea0c1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-explicit-equal-allocator-move-retains-buffer",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string source(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  const char* const data = source.data();\n  const std::allocator<char> allocator;\n  const std::string result(std::move(source), allocator);\n  return !source.empty() || result.size() != 36 || result.data() != data || result[35] != '9';\n}\n",
+      "source_sha256": "504885dd84e6f9fdfe09936418f904588dd1c6a022833accdb46af121e41ba1b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-explicit-allocator-move-reads-updated-short-source",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint calls;\nstd::allocator<char> select(std::string& source) {\n  ++calls;\n  source = \"xyz\";\n  return std::allocator<char>{};\n}\nint main() {\n  std::string source(\"abc\");\n  const std::string result(std::move(source), select(source));\n  return calls != 1 || !source.empty() || result != \"xyz\";\n}\n",
+      "source_sha256": "ea531513e0e4ef706698b993c2dbee3cc6c8dd9a6c393b1c9407862218d3b822",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-allocator-copy-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <utility>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const std::basic_string<char, UserTraits> source(\"abc\");\n  const std::basic_string<char, UserTraits> result(source, std::allocator<char>{});\n  return result.size() != 3;\n}\n",
+      "source_sha256": "a3b390468344f4143b72ca9f39d89f6bff90f64881ee45cfc1bcda959b271ded",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-allocator-move-rejects-user-allocator",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <utility>\ntemplate<class T> struct UserAllocator {\n  using value_type = T;\n  T* allocate(std::size_t count) { return std::allocator<T>{}.allocate(count); }\n  void deallocate(T* data, std::size_t count) { std::allocator<T>{}.deallocate(data, count); }\n  bool operator==(const UserAllocator&) const { return true; }\n  bool operator!=(const UserAllocator&) const { return false; }\n};\nint main() {\n  using String = std::basic_string<char, std::char_traits<char>, UserAllocator<char>>;\n  String source(\"abc\");\n  const String result(std::move(source), UserAllocator<char>{});\n  return result.size() != 3;\n}\n",
+      "source_sha256": "70dd8629247b6c078b576b6a1887bfe329655a1c7cd85f426e3baa3326b4e5cc",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-view-assignment-preserves-count-and-result-reference",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  const std::string_view view(\"a\\0bc\", 4);\n  std::string result(\"old\");\n  std::string& reference = (result = view);\n  return &reference != &result || result.size() != 4 || result[0] != 'a' ||\n         result[1] != '\\0' || result[3] != 'c';\n}\n",
+      "source_sha256": "3843d2962efaa71320643a6c9151e164d3c91bf47409c44135add0cd288716b3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-assignment-reuses-self-slice-storage",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string result(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  const char* const storage = result.data();\n  const std::string_view slice(storage + 2, 5);\n  result = slice;\n  return result != \"cdefg\" || result.data() != storage;\n}\n",
+      "source_sha256": "8086e637087a53f66171e89465813f5fe92bdceb04f5f864f787adb61e6fc551",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-assignment-copies-temporary-view-bytes",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  char input[] = \"abcdefghijklmnopqrstuvwxyz0123456789\";\n  std::string result;\n  result = std::string_view(input, sizeof(input) - 1);\n  input[35] = 'z';\n  return result.size() != 36 || result[0] != 'a' || result[35] != '9';\n}\n",
+      "source_sha256": "166749943076d4d13cb1c63a4e96b546bdaa801c0b3ca7b2dfea8e77cb38bce5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-infix-view-assignment-binds-source-before-receiver",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nconst std::string_view& select(std::string_view& view) {\n  order = order * 10 + 1;\n  return view;\n}\nstd::string& target(std::string& result, std::string_view& view) {\n  order = order * 10 + 2;\n  view = std::string_view(\"updated\");\n  return result;\n}\nint main() {\n  std::string_view source(\"old\");\n  std::string result;\n  target(result, source) = select(source);\n  return order != 12 || result != \"updated\";\n}\n",
+      "source_sha256": "ad8cfdd318180ea3b88d650dcfb0235fe0700d97dba2dfa629946551c0d06f76",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-direct-view-assignment-evaluates-receiver-first",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nconst std::string_view& select(std::string_view& view) {\n  order = order * 10 + 1;\n  return view;\n}\nstd::string& target(std::string& result, std::string_view& view) {\n  order = order * 10 + 2;\n  view = std::string_view(\"updated\");\n  return result;\n}\nint main() {\n  std::string_view source(\"old\");\n  std::string result;\n  target(result, source).operator=(select(source));\n  return order != 21 || result != \"updated\";\n}\n",
+      "source_sha256": "ead4cd8a69db18be2bbb65eb5162f55e42ad8df450518e57935e2f1bbfb06a5a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-assignment-clears-from-null-empty-view",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint main() {\n  std::string result(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  result = std::string_view{};\n  return !result.empty() || result.c_str()[0] != '\\0';\n}\n",
+      "source_sha256": "c3c1b14198021c1c694ab7b3a7e74c35d00f97b9fd9884d95c0cf7c200be540a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-view-assignment-rejects-user-defined-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserView {\n  operator std::string_view() const { return std::string_view(\"abc\"); }\n};\nint main() {\n  std::string result;\n  result = UserView{};\n  return result != \"abc\";\n}\n",
+      "source_sha256": "8026d33494a963caa8c4bc4365a4526d22200158c0576d2b6a4e992e5bea2800",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-view-assignment-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const std::basic_string_view<char, UserTraits> view(\"abc\");\n  std::basic_string<char, UserTraits> result;\n  result = view;\n  return result.size() != 3;\n}\n",
+      "source_sha256": "32a513233eca6510cca30caab19783f4831e9b45de8c97fe864fcb6fe4195388",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-plus-equal-captures-character-before-receiver",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nchar select(char& source) {\n  order = order * 10 + 1;\n  return source;\n}\nstd::string& target(std::string& result, char& source) {\n  order = order * 10 + 2;\n  source = 'y';\n  return result;\n}\nint main() {\n  char source = 'x';\n  std::string result(\"p\");\n  std::string& same = (target(result, source) += select(source));\n  return order != 12 || &same != &result || source != 'y' || result != \"px\";\n}\n",
+      "source_sha256": "9c105844052481f9c4764f639375c3264ac2423d693b4134de9c96aefd8ffab0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-plus-equal-captures-pointer-before-scanning-updated-bytes",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nconst char* select(const char*& pointer) {\n  order = order * 10 + 1;\n  return pointer;\n}\nstd::string& target(std::string& result, const char*& pointer, char* bytes) {\n  order = order * 10 + 2;\n  pointer = \"late\";\n  bytes[0] = 'Z';\n  return result;\n}\nint main() {\n  char bytes[] = \"abc\";\n  const char* pointer = bytes;\n  std::string result(\"p\");\n  target(result, pointer, bytes) += select(pointer);\n  return order != 12 || result != \"pZbc\";\n}\n",
+      "source_sha256": "4d459da3b269a0ff606efc5571d6f6c0284c6ad33fd1ffe7992a2163ee35fbb8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-plus-equal-binds-string-before-receiver-and-reads-after",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nconst std::string& select(std::string& source) {\n  order = order * 10 + 1;\n  return source;\n}\nstd::string& target(std::string& result, std::string& source) {\n  order = order * 10 + 2;\n  source = \"abcdefghijklmnopqrstuvwxyz0123456789\";\n  return result;\n}\nint main() {\n  std::string source(\"a\");\n  std::string result(\"p\");\n  target(result, source) += select(source);\n  return order != 12 || result.size() != 37 || result[1] != 'a' || result[36] != '9';\n}\n",
+      "source_sha256": "16d9fa6405b7c949607231510c4819ce1477bd3a0ac8bc02422feb59c742d93b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-plus-equal-binds-view-before-receiver-and-reads-after",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nconst std::string_view& select(std::string_view& source) {\n  order = order * 10 + 1;\n  return source;\n}\nstd::string& target(std::string& result, std::string_view& source) {\n  order = order * 10 + 2;\n  source = std::string_view(\"c\\0d\", 3);\n  return result;\n}\nint main() {\n  std::string_view source(\"a\");\n  std::string result(\"p\");\n  target(result, source) += select(source);\n  return order != 12 || result.size() != 4 || result[1] != 'c' ||\n         result[2] != '\\0' || result[3] != 'd';\n}\n",
+      "source_sha256": "aa95da2cc73684d7db3cf8f79c2b687fd6094874c48faac2323fdc53084e0b4b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-plus-equal-keeps-initializer-list-before-receiver",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nchar select() {\n  order = order * 10 + 1;\n  return 'c';\n}\nstd::string& target(std::string& result) {\n  order = order * 10 + 2;\n  return result;\n}\nint main() {\n  std::string result(\"p\");\n  target(result) += {select(), '\\0'};\n  return order != 12 || result.size() != 3 || result[1] != 'c' || result[2] != '\\0';\n}\n",
+      "source_sha256": "e313a54743d0d07e983a48e33c9ad64ff83d27d3811f2ac5e919da68958615ce",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-direct-plus-equal-evaluates-receiver-before-view",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <string_view>\nint order;\nconst std::string_view& select(std::string_view& source) {\n  order = order * 10 + 1;\n  return source;\n}\nstd::string& target(std::string& result, std::string_view& source) {\n  order = order * 10 + 2;\n  source = std::string_view(\"updated\");\n  return result;\n}\nint main() {\n  std::string_view source(\"a\");\n  std::string result(\"p\");\n  target(result, source).operator+=(select(source));\n  return order != 21 || result != \"pupdated\";\n}\n",
+      "source_sha256": "c2b4ca73b2a5c394870c46ee682f5ddfd188c1b23fa1deb096865f2eef20550e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-plus-equal-rejects-user-defined-view-conversion",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserView {\n  operator std::string_view() const { return std::string_view(\"abc\"); }\n};\nint main() {\n  std::string result;\n  result += UserView{};\n  return result != \"abc\";\n}\n",
+      "source_sha256": "a52f4072c8fa17d980d34bc3e207ea53e891cedbfd7c7990421c07f1fb9c23c4",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-direct-plus-equal-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <string_view>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  const std::basic_string_view<char, UserTraits> view(\"abc\");\n  std::basic_string<char, UserTraits> result;\n  result.operator+=(view);\n  return result.size() != 3;\n}\n",
+      "source_sha256": "9c6dfefe2cc68a581cfe486e1132d6283fb29c1814c9580717aeb1537163f564",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-self-move-short-owner-leaves-valid-empty-storage",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string owner(\"abc\");\n  std::string& alias = owner;\n  std::string& result = (owner = std::move(alias));\n  return &result != &owner || !owner.empty() || owner.c_str()[0] != '\\0';\n}\n",
+      "source_sha256": "43f0d1ae58f4bb41f3efabe4f0fa577c6775c58ecf1c7145b107c33145faf4f8",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-self-move-long-owner-can-be-reused",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string owner(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  std::string& alias = owner;\n  owner = std::move(alias);\n  if (!owner.empty()) return 1;\n  owner.push_back('x');\n  return owner != \"x\";\n}\n",
+      "source_sha256": "98a529e5fe0b735e73b700bbbb03ce770f03ee10a03db653c2da967d2e0b82b3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-named-move-assign-transfers-the-long-allocation",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string source(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  std::string target(\"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\");\n  const char* const data = source.data();\n  std::string& result = target.assign(std::move(source));\n  return &result != &target || target.data() != data || !source.empty() ||\n         target.size() != 36 || target[35] != '9';\n}\n",
+      "source_sha256": "ed4807afa1211ebf07bc7dd00d5c0eed6161ee7589c3247034e7912796f214a4",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-named-self-move-assign-clears-the-owner",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string owner(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  std::string& alias = owner;\n  std::string& result = owner.assign(std::move(alias));\n  return &result != &owner || !owner.empty() || owner.c_str()[0] != '\\0';\n}\n",
+      "source_sha256": "d8f9c479ee8c0f12d4fd0f1ae2ac8a3ce2bc548dee7431a27ed3f2e3c024060d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-direct-move-assignment-evaluates-receiver-first",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint order;\nstd::string& target(std::string& value) {\n  order = order * 10 + 1;\n  return value;\n}\nstd::string&& select(std::string& value) {\n  order = order * 10 + 2;\n  value = \"updated\";\n  return std::move(value);\n}\nint main() {\n  std::string left(\"old\");\n  std::string right(\"a\");\n  std::string& result = target(left).operator=(select(right));\n  return order != 12 || &result != &left || left != \"updated\" || !right.empty();\n}\n",
+      "source_sha256": "99f3b5bc6def3b103b3d32b08239fcfd1f2bc68c8d085e1899ff1847ba3d0fe1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-direct-copy-assignment-preserves-embedded-zero",
+      "section": "string",
+      "expected": "accept",
+      "source": "#include <string>\n#include <utility>\nint main() {\n  std::string source(\"a\\0bc\", 4);\n  const std::string& argument = source;\n  std::string target(\"original\");\n  std::string& result = target.operator=(argument);\n  source[0] = 'z';\n  return &result != &target || target.size() != 4 || target[0] != 'a' ||\n         target[1] != '\\0' || target[3] != 'c';\n}\n",
+      "source_sha256": "3f203eff2c755c7613077aae75eef1290f16781a9e8fbe2947c21cfcfaf33ff3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "string-named-move-assignment-rejects-custom-character-traits",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <utility>\nstruct UserTraits : std::char_traits<char> {};\nint main() {\n  std::basic_string<char, UserTraits> source(\"abc\"), result;\n  result.assign(std::move(source));\n  return result.size() != 3;\n}\n",
+      "source_sha256": "7a97dc71870977f8fc687f83b3e7739bb51c5a83c581c71ccd44fa8d340de037",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "string-direct-move-assignment-rejects-user-allocator",
+      "section": "string",
+      "expected": "reject",
+      "source": "#include <string>\n#include <utility>\ntemplate<class T> struct UserAllocator {\n  using value_type = T;\n  T* allocate(std::size_t count) { return std::allocator<T>{}.allocate(count); }\n  void deallocate(T* data, std::size_t count) { std::allocator<T>{}.deallocate(data, count); }\n  bool operator==(const UserAllocator&) const { return true; }\n  bool operator!=(const UserAllocator&) const { return false; }\n};\nint main() {\n  using String = std::basic_string<char, std::char_traits<char>, UserAllocator<char>>;\n  String source(\"abc\"), result;\n  result.operator=(std::move(source));\n  return result.size() != 3;\n}\n",
+      "source_sha256": "42f846ada3e5387ad94172e55d08115c0c47ccf32bde2f33d10d90251f45731f",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2StringCompareReadsViewAfterRightPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringCompareReadsViewAfterRightCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringFindReadsViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringRfindReadsViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringFindFirstOfReadsViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringFindLastNotOfReadsViewAfterPositionRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringCstringAllocatorEffectsPrecedeLengthScanRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringCountedPointerWithAllocatorKeepsZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringFillWithExplicitReboundAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringPointerRangeReadsAfterAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringWrappedIteratorRangeWithExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringEmptyRangeEvaluatesExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringEmptyConstructorEvaluatesExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringEmptyWithReboundExplicitAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringExplicitAllocatorCopyPreservesZeroAndOwnershipRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringExplicitAllocatorCopyReadsUpdatedSourceRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringExplicitEqualAllocatorMoveRetainsBufferRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringExplicitAllocatorMoveReadsUpdatedShortSourceRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewAssignmentPreservesCountAndResultReferenceRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewAssignmentReusesSelfSliceStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewAssignmentCopiesTemporaryViewBytesRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringInfixViewAssignmentBindsSourceBeforeReceiverRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringDirectViewAssignmentEvaluatesReceiverFirstRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringViewAssignmentClearsFromNullEmptyViewRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringPlusEqualCapturesCharacterBeforeReceiverRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringPlusEqualCapturesPointerBeforeScanningUpdatedBytesRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringPlusEqualBindsStringBeforeReceiverAndReadsAfterRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringPlusEqualBindsViewBeforeReceiverAndReadsAfterRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringPlusEqualKeepsInitializerListBeforeReceiverRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringDirectPlusEqualEvaluatesReceiverBeforeViewRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringSelfMoveShortOwnerLeavesValidEmptyStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringSelfMoveLongOwnerCanBeReusedRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringNamedMoveAssignTransfersTheLongAllocationRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringNamedSelfMoveAssignClearsTheOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringDirectMoveAssignmentEvaluatesReceiverFirstRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringDirectCopyAssignmentPreservesEmbeddedZeroRunAtBothOptimizations",
+    "TranslateTest.CoreV2StringFindRejectsUserViewConversionRejected",
+    "TranslateTest.CoreV2StringComparisonRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringCountedPointerRejectsUserAllocatorRejected",
+    "TranslateTest.CoreV2StringAllocatorRangeRejectsCustomTraitsRejected",
+    "TranslateTest.CoreV2StringAllocatorCopyRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringAllocatorMoveRejectsUserAllocatorRejected",
+    "TranslateTest.CoreV2StringViewAssignmentRejectsUserDefinedConversionRejected",
+    "TranslateTest.CoreV2StringViewAssignmentRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringPlusEqualRejectsUserDefinedViewConversionRejected",
+    "TranslateTest.CoreV2StringDirectPlusEqualRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringNamedMoveAssignmentRejectsCustomCharacterTraitsRejected",
+    "TranslateTest.CoreV2StringDirectMoveAssignmentRejectsUserAllocatorRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10863,
+  "current_python_registry_tests": 552,
+  "registered_source_sha256": "0c1db09ebc84c378dacac38f9ac1c69e01ae22e5585907ac7be2a18cc23a6fd1",
+  "maintained_original_sha256": "ec95b48626be289f9459158bae0e736a473a4aa0d13a855b32003fe4b99e4bc5",
+  "previous_registered_source_sha256": "ad7dc8474262d5fde0b850f5befdff3ba26586911158ebcfd3810f212f52fc2c",
+  "restorer_sha256": "f5740bb5d5794105a26cc24f813c76879a3436f8760212847f43ce7a267b0087",
+  "extractor_sha256": "6ebf698f0de62b716e2e7845cc8532387a8bd6fdc742c596c85bb6d9200f521c",
+  "source_proof_sha256": "4a522f61135f8a855055d4364842c60dd60f8cf0b7032d5a1648140536f6c45a",
+  "original750_proof_sha256": "411b6737b9a86fb14755b949c8b14cbffe2dd872789061ad09739070816845f1",
+  "native_reference_proofs": {
+    "string-owner-assignment": "7a6695fad174f425c77ea491fc0074c44ecaa7d5c9b62f572b5ece3435994aa8"
+  },
+  "native_reference_sources": {
+    "string-compare-reads-view-after-right-position": "131cc8f953983fbb502bce59103667c785fa0e45171b7389b403c2af00f31a48",
+    "string-compare-reads-view-after-right-count": "83746f4881642696e3a73ded03a39cd7945ae296c30f00f6a4d0cb1b1ac6d5ea",
+    "string-find-reads-view-after-position": "d81ee04c24300f1e61860156a9553e560c63a81f475380dd6172ce6339d90bd2",
+    "string-rfind-reads-view-after-position": "082c70fc7de8d71382b3ab35c539d233196107cbe5a1e7c19471b96196890d70",
+    "string-find-first-of-reads-view-after-position": "68d59a06d0b088d25ae869ab39e64560ef0ec1cde8c6b24c9940c1155fe01464",
+    "string-find-last-not-of-reads-view-after-position": "4e1e1091f6cb9f63c4553a794b7381a16ddfe8ff8fc8e0361783e47fcfcd3e49",
+    "string-cstring-allocator-effects-precede-length-scan": "357745b7501c93a7bf083108014bf0d3f52e15a553efacddc181dcc37f0ed783",
+    "string-counted-pointer-with-allocator-keeps-zero": "85dae3aa6aa283e2da6959a240ae78511b2d860da64ed22eb7b7125a3f2286b5",
+    "string-fill-with-explicit-rebound-allocator": "1b7066ab8876328e4097e675904a97f5c61ae1fa8e5d8ccaa7bbe0f51d6a4ff5",
+    "string-pointer-range-reads-after-allocator": "0401ce8defaf2a9edaa8a6f2caefb4bf3fb51e256a871223256861705d0b0678",
+    "string-wrapped-iterator-range-with-explicit-allocator": "72e544ff384857e2da5720d84b7ec3d4951f09b047ae92f570a25d0928b2aeda",
+    "string-empty-range-evaluates-explicit-allocator": "4ebdeeab50ee7454f2eb6446bf56ce91eb8b647f71497a22982649a0990e9041",
+    "string-empty-constructor-evaluates-explicit-allocator": "a19968666dee9fcbc38be2d0dbb19875e8c789eb3c89a82f70bda576ef65bc23",
+    "string-empty-with-rebound-explicit-allocator": "13b3a603bac362988d52fdf9d2d25ac99db131739b1b06056cd97a07facaf671",
+    "string-explicit-allocator-copy-preserves-zero-and-ownership": "1b12ea32881adc97c14bbaea3e46d27415c2ff176937cfebd919b8718b3c92f8",
+    "string-explicit-allocator-copy-reads-updated-source": "85648c903954b3ea2be0752704fa6bd23dbc398128a60edce2c877425b5ea0c1",
+    "string-explicit-equal-allocator-move-retains-buffer": "504885dd84e6f9fdfe09936418f904588dd1c6a022833accdb46af121e41ba1b",
+    "string-explicit-allocator-move-reads-updated-short-source": "ea531513e0e4ef706698b993c2dbee3cc6c8dd9a6c393b1c9407862218d3b822",
+    "string-view-assignment-preserves-count-and-result-reference": "3843d2962efaa71320643a6c9151e164d3c91bf47409c44135add0cd288716b3",
+    "string-view-assignment-reuses-self-slice-storage": "8086e637087a53f66171e89465813f5fe92bdceb04f5f864f787adb61e6fc551",
+    "string-view-assignment-copies-temporary-view-bytes": "166749943076d4d13cb1c63a4e96b546bdaa801c0b3ca7b2dfea8e77cb38bce5",
+    "string-infix-view-assignment-binds-source-before-receiver": "ad8cfdd318180ea3b88d650dcfb0235fe0700d97dba2dfa629946551c0d06f76",
+    "string-direct-view-assignment-evaluates-receiver-first": "ead4cd8a69db18be2bbb65eb5162f55e42ad8df450518e57935e2f1bbfb06a5a",
+    "string-view-assignment-clears-from-null-empty-view": "c3c1b14198021c1c694ab7b3a7e74c35d00f97b9fd9884d95c0cf7c200be540a",
+    "string-plus-equal-captures-character-before-receiver": "9c105844052481f9c4764f639375c3264ac2423d693b4134de9c96aefd8ffab0",
+    "string-plus-equal-captures-pointer-before-scanning-updated-bytes": "4d459da3b269a0ff606efc5571d6f6c0284c6ad33fd1ffe7992a2163ee35fbb8",
+    "string-plus-equal-binds-string-before-receiver-and-reads-after": "16d9fa6405b7c949607231510c4819ce1477bd3a0ac8bc02422feb59c742d93b",
+    "string-plus-equal-binds-view-before-receiver-and-reads-after": "aa95da2cc73684d7db3cf8f79c2b687fd6094874c48faac2323fdc53084e0b4b",
+    "string-plus-equal-keeps-initializer-list-before-receiver": "e313a54743d0d07e983a48e33c9ad64ff83d27d3811f2ac5e919da68958615ce",
+    "string-direct-plus-equal-evaluates-receiver-before-view": "c2b4ca73b2a5c394870c46ee682f5ddfd188c1b23fa1deb096865f2eef20550e",
+    "string-self-move-short-owner-leaves-valid-empty-storage": "43f0d1ae58f4bb41f3efabe4f0fa577c6775c58ecf1c7145b107c33145faf4f8",
+    "string-self-move-long-owner-can-be-reused": "98a529e5fe0b735e73b700bbbb03ce770f03ee10a03db653c2da967d2e0b82b3",
+    "string-named-move-assign-transfers-the-long-allocation": "ed4807afa1211ebf07bc7dd00d5c0eed6161ee7589c3247034e7912796f214a4",
+    "string-named-self-move-assign-clears-the-owner": "d8f9c479ee8c0f12d4fd0f1ae2ac8a3ce2bc548dee7431a27ed3f2e3c024060d",
+    "string-direct-move-assignment-evaluates-receiver-first": "99f3b5bc6def3b103b3d32b08239fcfd1f2bc68c8d085e1899ff1847ba3d0fe1",
+    "string-direct-copy-assignment-preserves-embedded-zero": "3f203eff2c755c7613077aae75eef1290f16781a9e8fbe2947c21cfcfaf33ff3"
+  },
+  "native_reference_authentication_sha256": "e5b23707f5e2cf413c8af3066fbd73a08f9d597b3d9b1c98a2c1b839711c00fa"
+}

@@ -19266,15 +19266,18 @@ class FunctionLowering {
       if (!Object || !String)
         reject(L, "string assign",
                "The selected std::string layout is unavailable.");
-      const bool AssignmentOperator =
-          Operation == UtilityOperation::StringAssignOperatorCString ||
-          Operation == UtilityOperation::StringAssignOperatorCharacter ||
-          Operation == UtilityOperation::StringAssignOperatorList;
-      const unsigned SourceIndex =
-          AssignmentOperator && isa<CXXOperatorCallExpr>(Call) ? 1 : 0;
+      const unsigned SourceIndex = isa<CXXOperatorCallExpr>(Call) ? 1 : 0;
       std::optional<Expression> EarlySource;
-      if (AssignmentOperator && SourceIndex)
-        EarlySource = snapshot(expression(Call->getArg(SourceIndex)), L);
+      if (SourceIndex) {
+        const auto *Source = Call->getArg(SourceIndex);
+        if (Operation == UtilityOperation::StringAssignView) {
+          // Bind the right operand before the receiver and read it after both.
+          EarlySource =
+              snapshot(address(lvalue(Source), Source->getType(), L), L);
+        } else {
+          EarlySource = snapshot(expression(Source), L);
+        }
+      }
       auto Receiver = snapshot(address(lvalue(Object), Object->getType(), L), L);
       const auto SizeType = type(A.Context.getSizeType(), L);
       const auto PointerType = type(String->PointerType, L);
@@ -19358,7 +19361,8 @@ class FunctionLowering {
       } else if (Operation == UtilityOperation::StringAssignView ||
                  Operation == UtilityOperation::StringAssignViewSlice) {
         auto [Bytes, Length] = ReadStringViewAt(
-            0, Operation == UtilityOperation::StringAssignViewSlice);
+            SourceIndex, Operation == UtilityOperation::StringAssignViewSlice,
+            std::move(EarlySource));
         SourceArgument = std::move(Bytes);
         assign(NewSize, std::move(Length), L);
       } else if (Operation == UtilityOperation::StringAssignString) {
@@ -20540,10 +20544,19 @@ class FunctionLowering {
                            : std::optional<UtilityStringRecord>();
       if (!Object || !String)
         reject(L, "string access", "The selected std::string layout is unavailable.");
-      std::optional<Expression> EarlyList;
-      if (Operation == UtilityOperation::StringAppendList &&
-          isa<CXXOperatorCallExpr>(Call))
-        EarlyList = snapshot(expression(Call->getArg(1)), L);
+      const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+      const unsigned ArgumentOffset = Operator ? 1 : 0;
+      std::optional<Expression> EarlyArgument;
+      if (Operator && Operator->getOperator() == OO_PlusEqual) {
+        const auto *Argument = Call->getArg(ArgumentOffset);
+        if (Operation == UtilityOperation::StringAppendString ||
+            Operation == UtilityOperation::StringAppendView) {
+          EarlyArgument =
+              snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+        } else {
+          EarlyArgument = snapshot(expression(Argument), L);
+        }
+      }
       auto Receiver = snapshot(address(lvalue(Object), Object->getType(), L), L);
       const auto SizeType = type(A.Context.getSizeType(), L);
       if (Operation == UtilityOperation::StringMaxSize) {
@@ -20572,7 +20585,6 @@ class FunctionLowering {
       std::optional<Expression> RequestedArgument, CharacterArgument,
           IndexArgument, SourceArgument;
       std::optional<Expression> EraseFirstPointer, EraseLastPointer;
-      const unsigned ArgumentOffset = isa<CXXOperatorCallExpr>(Call) ? 1 : 0;
       const bool CharacterAppend =
           Operation == UtilityOperation::StringAppendCharacter;
       const bool PointerAppend =
@@ -20586,7 +20598,8 @@ class FunctionLowering {
           Operation == UtilityOperation::StringAppendRange;
       if (Operation == UtilityOperation::StringPushBack || CharacterAppend)
         CharacterArgument =
-            snapshot(expression(Call->getArg(ArgumentOffset)), L);
+            EarlyArgument ? std::move(*EarlyArgument)
+                          : snapshot(expression(Call->getArg(ArgumentOffset)), L);
       if (Operation == UtilityOperation::StringReserve ||
           Operation == UtilityOperation::StringResize ||
           Operation == UtilityOperation::StringAppendFill)
@@ -20624,7 +20637,8 @@ class FunctionLowering {
       }
       if (Operation == UtilityOperation::StringAppendCString) {
         SourceArgument =
-            snapshot(expression(Call->getArg(ArgumentOffset)), L);
+            EarlyArgument ? std::move(*EarlyArgument)
+                          : snapshot(expression(Call->getArg(ArgumentOffset)), L);
         const auto ConstPointerType =
             type(A.Context.getPointerType(A.Context.CharTy.withConst()), L);
         const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
@@ -20653,9 +20667,10 @@ class FunctionLowering {
         RequestedArgument = std::move(Length);
       }
       if (Operation == UtilityOperation::StringAppendString) {
-        auto SourceAddress = snapshot(
-            address(lvalue(Call->getArg(ArgumentOffset)),
-                    Call->getArg(ArgumentOffset)->getType(), L), L);
+        const auto *Argument = Call->getArg(ArgumentOffset);
+        auto SourceAddress =
+            EarlyArgument ? std::move(*EarlyArgument)
+                          : snapshot(address(lvalue(Argument), Argument->getType(), L), L);
         const auto ConstPointerType =
             type(A.Context.getPointerType(A.Context.CharTy.withConst()), L);
         const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
@@ -20730,7 +20745,8 @@ class FunctionLowering {
       if (Operation == UtilityOperation::StringAppendView ||
           Operation == UtilityOperation::StringAppendViewSlice) {
         auto [Bytes, Length] = ReadStringViewAt(
-            ArgumentOffset, Operation == UtilityOperation::StringAppendViewSlice);
+            ArgumentOffset, Operation == UtilityOperation::StringAppendViewSlice,
+            std::move(EarlyArgument));
         SourceArgument = std::move(Bytes);
         RequestedArgument = std::move(Length);
       }
@@ -20742,8 +20758,8 @@ class FunctionLowering {
         if (!List)
           reject(L, "string append",
                  "The selected initializer-list layout is unavailable.");
-        auto ListValue = EarlyList ? std::move(*EarlyList)
-                                   : snapshot(expression(Argument), L);
+        auto ListValue = EarlyArgument ? std::move(*EarlyArgument)
+                                       : snapshot(expression(Argument), L);
         RequestedArgument =
             snapshot(fieldStorage(json::Object(ListValue), List->Size, L), L);
         SourceArgument =
@@ -25440,7 +25456,7 @@ class FunctionLowering {
               snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
         }
         Expression RightSource;
-        if (RightCString || RightView || !StringComparison)
+        if (RightCString || !StringComparison)
           RightSource = snapshot(expression(RightValue), L);
         else
           RightSource = snapshot(
@@ -25473,9 +25489,11 @@ class FunctionLowering {
             }
           } else if (RightView) {
             RightData = snapshot(
-                fieldStorage(json::Object(RightSource), RightView->Data, L), L);
+                fieldStorage(dereference(json::Object(RightSource), L),
+                             RightView->Data, L), L);
             RightSize = snapshot(
-                fieldStorage(std::move(RightSource), RightView->Size, L), L);
+                fieldStorage(dereference(std::move(RightSource), L),
+                             RightView->Size, L), L);
           } else {
             auto Right = ReadStringAt(std::move(RightSource), *String);
             RightData = std::move(Right.first);
@@ -25906,9 +25924,12 @@ class FunctionLowering {
           }
         } else if (auto PatternView =
                        StringViewFor(Call->getArg(0)->getType())) {
-          auto Needle = snapshot(expression(Call->getArg(0)), L);
+          const auto *Pattern = Call->getArg(0);
+          auto NeedleAddress =
+              snapshot(address(lvalue(Pattern), Pattern->getType(), L), L);
           Position =
               snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
+          auto Needle = dereference(std::move(NeedleAddress), L);
           NeedleData = snapshot(
               fieldStorage(json::Object(Needle), PatternView->Data, L), L);
           NeedleSize = snapshot(
@@ -26116,9 +26137,14 @@ class FunctionLowering {
       } else if (ViewSearch || StringViewFor(Pattern->getType())) {
         auto PatternView =
             ViewSearch ? View : StringViewFor(Pattern->getType());
-        auto Set = snapshot(expression(Pattern), L);
+        auto Set = snapshot(ViewSearch
+                                ? expression(Pattern)
+                                : address(lvalue(Pattern), Pattern->getType(), L),
+                            L);
         Position =
             snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
+        if (!ViewSearch)
+          Set = dereference(std::move(Set), L);
         SetData =
             snapshot(fieldStorage(json::Object(Set), PatternView->Data, L), L);
         SetSize =
@@ -35814,7 +35840,8 @@ class FunctionLowering {
                "The selected string slice argument is unavailable.");
       return snapshot(expression(Argument), L);
     };
-    auto ReadStringViewAt = [&](unsigned Index, bool Slice) {
+    auto ReadStringViewAt = [&](unsigned Index, bool Slice,
+                                std::optional<Expression> BoundView = std::nullopt) {
       const auto *Argument = Call->getArg(Index);
       const auto View = approvedUtilityStringViewRecord(
           A.S, A.Sources, Argument->getType()->getAsCXXRecordDecl(), A.Context);
@@ -35829,6 +35856,8 @@ class FunctionLowering {
         Position = StringSliceArgument(Index + 1);
         Requested = StringSliceArgument(Index + 2);
         Value = snapshot(dereference(std::move(Address), L), L);
+      } else if (BoundView) {
+        Value = snapshot(dereference(std::move(*BoundView), L), L);
       } else {
         Value = snapshot(expression(Argument), L);
       }
@@ -36917,6 +36946,25 @@ class FunctionLowering {
     case UtilityOperation::WrapIteratorAddAssign:
     case UtilityOperation::WrapIteratorSubtractAssign:
       return utilityWrappedIteratorOperation(Call, Operation, Destination, L, InitializerListFor, MemberObject, ReverseFor, ReverseValue);
+    case UtilityOperation::StringAssignOwnerCopy:
+    case UtilityOperation::StringAssignOwnerMove: {
+      if (Destination)
+        reject(L, "string assignment",
+               "std::string assignment cannot initialize a record result.");
+      const auto *Object = MemberObject();
+      const auto String = Object ? StringFor(Object->getType()) : std::nullopt;
+      if (!String)
+        reject(L, "string assignment",
+               "The selected std::string layout is unavailable.");
+      auto Receiver = snapshot(address(lvalue(Object), Object->getType(), L), L);
+      const auto *Argument = Call->getArg(0);
+      auto Source = snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+      auto Assignment = Operation == UtilityOperation::StringAssignOwnerMove
+                            ? UtilityStringAssignment::Move
+                            : UtilityStringAssignment::Copy;
+      return assignSelectedString(*String, Assignment, std::move(Receiver),
+                                  std::move(Source), L);
+    }
     case UtilityOperation::StringAssignPointer:
     case UtilityOperation::StringAssignCString:
     case UtilityOperation::StringAssignString:
@@ -42289,11 +42337,20 @@ class FunctionLowering {
       jump(Done, L);
       label(Done, L);
     };
+    auto ResetRight = [&] {
+      for (const char *Name : {"nct_string_word0", "nct_string_word1",
+                               "nct_string_word2"})
+        initializeZero(RightWord(Name), WordType(Name), L);
+    };
     const auto Same = labelName(), Apply = labelName(), End = labelName();
     branch(binary("==", cast(json::Object(LeftAddress), "ptr:void", L),
                   cast(json::Object(RightAddress), "ptr:void", L),
                   "bool", L), Same, Apply, L);
     label(Same, L);
+    if (Assignment == UtilityStringAssignment::Move) {
+      ReleaseLeft();
+      ResetRight();
+    }
     jump(End, L);
     label(Apply, L);
     if (Assignment == UtilityStringAssignment::Move) {
@@ -42331,9 +42388,7 @@ class FunctionLowering {
                     SizeType, L), L);
       jump(Check, L);
       label(Done, L);
-      for (const char *Name : {"nct_string_word0", "nct_string_word1",
-                               "nct_string_word2"})
-        initializeZero(RightWord(Name), WordType(Name), L);
+      ResetRight();
     } else {
       auto SourceSize = temporary(SizeType, L);
       auto SourceData = temporary(ConstPointerType, L);
@@ -43966,7 +44021,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                           {"args", json::Array{json::Object(Place)}},
                           {"loc", A.loc(L)}};
       };
-      if (*Kind == UtilityStringConstruction::Default) {
+      if (*Kind == UtilityStringConstruction::Default ||
+          *Kind == UtilityStringConstruction::AllocatorDefault) {
+        if (*Kind == UtilityStringConstruction::AllocatorDefault)
+          discard(C->getArg(0));
         for (const char *Name : {"nct_string_word0", "nct_string_word1",
                                  "nct_string_word2"})
           initializeZero(Word(Name), WordType(Name), L);
@@ -43974,6 +44032,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       }
       auto Input = temporary(ConstPointerType, L);
       auto Length = temporary(SizeType, L);
+      auto EvaluateAllocator = [&](unsigned Index) {
+        if (C->getNumArgs() > Index)
+          discard(C->getArg(Index));
+      };
       std::optional<Expression> FillCharacter;
       std::optional<Expression> DeferredSource, SubstringPosition, Requested;
       const bool IsSubstring = *Kind == UtilityStringConstruction::Substring ||
@@ -43993,13 +44055,18 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         if (!isa<CXXDefaultArgExpr>(Allocator))
           discard(Allocator);
       }
+      const bool IsMove = *Kind == UtilityStringConstruction::Move ||
+                          *Kind == UtilityStringConstruction::AllocatorMove;
       if (*Kind == UtilityStringConstruction::Copy ||
-          *Kind == UtilityStringConstruction::Move ||
+          *Kind == UtilityStringConstruction::AllocatorCopy || IsMove ||
           *Kind == UtilityStringConstruction::Substring) {
         auto SourceAddress =
             DeferredSource ? json::Object(*DeferredSource)
                             : snapshot(address(lvalue(C->getArg(0)),
                                                C->getArg(0)->getType(), L), L);
+        if (*Kind == UtilityStringConstruction::AllocatorCopy ||
+            *Kind == UtilityStringConstruction::AllocatorMove)
+          discard(C->getArg(1));
         auto SourceWord = [&](const char *Name) {
           return Expression{{"kind", "member"},
                             {"type", type(WordType(Name), L)},
@@ -44008,7 +44075,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                                          json::Object(SourceAddress), L)}},
                             {"loc", A.loc(L)}};
         };
-        if (*Kind == UtilityStringConstruction::Move) {
+        if (IsMove) {
           moveStringAt(std::move(Place), T, *String, std::move(SourceAddress), L);
           return;
         }
@@ -44060,6 +44127,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       } else if (*Kind == UtilityStringConstruction::Fill) {
         assign(Length, snapshot(expression(C->getArg(0)), L), L);
         FillCharacter = snapshot(expression(C->getArg(1)), L);
+        EvaluateAllocator(2);
       } else if (*Kind == UtilityStringConstruction::Range) {
         auto RangePointer = [&](unsigned Index) {
           const auto *Argument = C->getArg(Index);
@@ -44074,6 +44142,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         };
         assign(Input, cast(RangePointer(0), ConstPointerType, L), L);
         auto RangeEnd = snapshot(cast(RangePointer(1), ConstPointerType, L), L);
+        EvaluateAllocator(2);
         assign(Length, quantity(0, SizeType, L), L);
         const auto Measure = labelName(), Measured = labelName();
         branch(binary("!=", json::Object(Input), json::Object(RangeEnd), "bool",
@@ -44090,6 +44159,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       } else if (*Kind == UtilityStringConstruction::PointerLength) {
         assign(Input, expression(C->getArg(0)), L);
         assign(Length, expression(C->getArg(1)), L);
+        EvaluateAllocator(2);
       } else if (*Kind == UtilityStringConstruction::InitializerList) {
         auto List = approvedUtilityInitializerListRecord(
             A.S, A.Sources, C->getArg(0)->getType()->getAsCXXRecordDecl(),
@@ -44098,12 +44168,12 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           reject(L, "string construction",
                  "The selected initializer-list layout is unavailable.");
         auto ListValue = snapshot(expression(C->getArg(0)), L);
-        if (C->getNumArgs() == 2)
-          discard(C->getArg(1));
+        EvaluateAllocator(1);
         assign(Input, fieldStorage(json::Object(ListValue), List->Begin, L), L);
         assign(Length, fieldStorage(std::move(ListValue), List->Size, L), L);
       } else {
         assign(Input, expression(C->getArg(0)), L);
+        EvaluateAllocator(1);
         assign(Length, quantity(0, SizeType, L), L);
         auto Cursor = temporary(ConstPointerType, L);
         assign(Cursor, json::Object(Input), L);

@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.string_owner_assignment_registered = cls.registered
+        cls.string_owner_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.string_owner_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.string_owner_assignment_suffix)
+        cls.string_owner_assignment_predecessor = cls.adapter.restore_string_owner_assignment_history(
+            cls.registered, cls.string_owner_assignment_suffix)
+        cls.registered = cls.string_owner_assignment_predecessor
         cls.mask_and_string_repairs_registered = cls.registered
         cls.mask_and_string_repairs_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.mask_and_string_repairs_maintained = cls.adapter.restore_original_gtests(
@@ -6658,6 +6665,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.mask_and_string_repairs_maintained, selected)
         self.assertEqual(report['selected_count'], 48)
         self.assertEqual(report['original_test_names'], 10815)
+
+
+    def test_string_owner_assignment_preserves_previous_source(self):
+        self.assertEqual(self.string_owner_assignment_maintained + self.string_owner_assignment_suffix,
+                         self.string_owner_assignment_registered)
+        self.assertEqual(self.adapter.restore_string_owner_assignment_history(
+            self.string_owner_assignment_registered, self.string_owner_assignment_suffix),
+            self.string_owner_assignment_predecessor)
+
+    def test_string_owner_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2StringCompareReadsViewAfterRightPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringCompareReadsViewAfterRightCountRunAtBothOptimizations', 'TranslateTest.CoreV2StringFindReadsViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringRfindReadsViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringFindFirstOfReadsViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringFindLastNotOfReadsViewAfterPositionRunAtBothOptimizations', 'TranslateTest.CoreV2StringCstringAllocatorEffectsPrecedeLengthScanRunAtBothOptimizations', 'TranslateTest.CoreV2StringCountedPointerWithAllocatorKeepsZeroRunAtBothOptimizations', 'TranslateTest.CoreV2StringFillWithExplicitReboundAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringPointerRangeReadsAfterAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringWrappedIteratorRangeWithExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringEmptyRangeEvaluatesExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringEmptyConstructorEvaluatesExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringEmptyWithReboundExplicitAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2StringExplicitAllocatorCopyPreservesZeroAndOwnershipRunAtBothOptimizations', 'TranslateTest.CoreV2StringExplicitAllocatorCopyReadsUpdatedSourceRunAtBothOptimizations', 'TranslateTest.CoreV2StringExplicitEqualAllocatorMoveRetainsBufferRunAtBothOptimizations', 'TranslateTest.CoreV2StringExplicitAllocatorMoveReadsUpdatedShortSourceRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewAssignmentPreservesCountAndResultReferenceRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewAssignmentReusesSelfSliceStorageRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewAssignmentCopiesTemporaryViewBytesRunAtBothOptimizations', 'TranslateTest.CoreV2StringInfixViewAssignmentBindsSourceBeforeReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2StringDirectViewAssignmentEvaluatesReceiverFirstRunAtBothOptimizations', 'TranslateTest.CoreV2StringViewAssignmentClearsFromNullEmptyViewRunAtBothOptimizations', 'TranslateTest.CoreV2StringPlusEqualCapturesCharacterBeforeReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2StringPlusEqualCapturesPointerBeforeScanningUpdatedBytesRunAtBothOptimizations', 'TranslateTest.CoreV2StringPlusEqualBindsStringBeforeReceiverAndReadsAfterRunAtBothOptimizations', 'TranslateTest.CoreV2StringPlusEqualBindsViewBeforeReceiverAndReadsAfterRunAtBothOptimizations', 'TranslateTest.CoreV2StringPlusEqualKeepsInitializerListBeforeReceiverRunAtBothOptimizations', 'TranslateTest.CoreV2StringDirectPlusEqualEvaluatesReceiverBeforeViewRunAtBothOptimizations', 'TranslateTest.CoreV2StringSelfMoveShortOwnerLeavesValidEmptyStorageRunAtBothOptimizations', 'TranslateTest.CoreV2StringSelfMoveLongOwnerCanBeReusedRunAtBothOptimizations', 'TranslateTest.CoreV2StringNamedMoveAssignTransfersTheLongAllocationRunAtBothOptimizations', 'TranslateTest.CoreV2StringNamedSelfMoveAssignClearsTheOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2StringDirectMoveAssignmentEvaluatesReceiverFirstRunAtBothOptimizations', 'TranslateTest.CoreV2StringDirectCopyAssignmentPreservesEmbeddedZeroRunAtBothOptimizations', 'TranslateTest.CoreV2StringFindRejectsUserViewConversionRejected', 'TranslateTest.CoreV2StringComparisonRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringCountedPointerRejectsUserAllocatorRejected', 'TranslateTest.CoreV2StringAllocatorRangeRejectsCustomTraitsRejected', 'TranslateTest.CoreV2StringAllocatorCopyRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringAllocatorMoveRejectsUserAllocatorRejected', 'TranslateTest.CoreV2StringViewAssignmentRejectsUserDefinedConversionRejected', 'TranslateTest.CoreV2StringViewAssignmentRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringPlusEqualRejectsUserDefinedViewConversionRejected', 'TranslateTest.CoreV2StringDirectPlusEqualRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringNamedMoveAssignmentRejectsCustomCharacterTraitsRejected', 'TranslateTest.CoreV2StringDirectMoveAssignmentRejectsUserAllocatorRejected']
+        extractor = module('extract_string_owner_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.string_owner_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 48)
+        self.assertEqual(report['original_test_names'], 10863)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
