@@ -43984,6 +43984,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       }
       auto Input = temporary(ConstPointerType, L);
       auto Length = temporary(SizeType, L);
+      auto EvaluateAllocator = [&](unsigned Index) {
+        if (C->getNumArgs() > Index)
+          discard(C->getArg(Index));
+      };
       std::optional<Expression> FillCharacter;
       std::optional<Expression> DeferredSource, SubstringPosition, Requested;
       const bool IsSubstring = *Kind == UtilityStringConstruction::Substring ||
@@ -44070,6 +44074,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       } else if (*Kind == UtilityStringConstruction::Fill) {
         assign(Length, snapshot(expression(C->getArg(0)), L), L);
         FillCharacter = snapshot(expression(C->getArg(1)), L);
+        EvaluateAllocator(2);
       } else if (*Kind == UtilityStringConstruction::Range) {
         auto RangePointer = [&](unsigned Index) {
           const auto *Argument = C->getArg(Index);
@@ -44084,6 +44089,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         };
         assign(Input, cast(RangePointer(0), ConstPointerType, L), L);
         auto RangeEnd = snapshot(cast(RangePointer(1), ConstPointerType, L), L);
+        EvaluateAllocator(2);
         assign(Length, quantity(0, SizeType, L), L);
         const auto Measure = labelName(), Measured = labelName();
         branch(binary("!=", json::Object(Input), json::Object(RangeEnd), "bool",
@@ -44100,6 +44106,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       } else if (*Kind == UtilityStringConstruction::PointerLength) {
         assign(Input, expression(C->getArg(0)), L);
         assign(Length, expression(C->getArg(1)), L);
+        EvaluateAllocator(2);
       } else if (*Kind == UtilityStringConstruction::InitializerList) {
         auto List = approvedUtilityInitializerListRecord(
             A.S, A.Sources, C->getArg(0)->getType()->getAsCXXRecordDecl(),
@@ -44108,12 +44115,12 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           reject(L, "string construction",
                  "The selected initializer-list layout is unavailable.");
         auto ListValue = snapshot(expression(C->getArg(0)), L);
-        if (C->getNumArgs() == 2)
-          discard(C->getArg(1));
+        EvaluateAllocator(1);
         assign(Input, fieldStorage(json::Object(ListValue), List->Begin, L), L);
         assign(Length, fieldStorage(std::move(ListValue), List->Size, L), L);
       } else {
         assign(Input, expression(C->getArg(0)), L);
+        EvaluateAllocator(1);
         assign(Length, quantity(0, SizeType, L), L);
         auto Cursor = temporary(ConstPointerType, L);
         assign(Cursor, json::Object(Input), L);
