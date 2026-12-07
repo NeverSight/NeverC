@@ -43976,7 +43976,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                           {"args", json::Array{json::Object(Place)}},
                           {"loc", A.loc(L)}};
       };
-      if (*Kind == UtilityStringConstruction::Default) {
+      if (*Kind == UtilityStringConstruction::Default ||
+          *Kind == UtilityStringConstruction::AllocatorDefault) {
+        if (*Kind == UtilityStringConstruction::AllocatorDefault)
+          discard(C->getArg(0));
         for (const char *Name : {"nct_string_word0", "nct_string_word1",
                                  "nct_string_word2"})
           initializeZero(Word(Name), WordType(Name), L);
@@ -44007,13 +44010,18 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         if (!isa<CXXDefaultArgExpr>(Allocator))
           discard(Allocator);
       }
+      const bool IsMove = *Kind == UtilityStringConstruction::Move ||
+                          *Kind == UtilityStringConstruction::AllocatorMove;
       if (*Kind == UtilityStringConstruction::Copy ||
-          *Kind == UtilityStringConstruction::Move ||
+          *Kind == UtilityStringConstruction::AllocatorCopy || IsMove ||
           *Kind == UtilityStringConstruction::Substring) {
         auto SourceAddress =
             DeferredSource ? json::Object(*DeferredSource)
                             : snapshot(address(lvalue(C->getArg(0)),
                                                C->getArg(0)->getType(), L), L);
+        if (*Kind == UtilityStringConstruction::AllocatorCopy ||
+            *Kind == UtilityStringConstruction::AllocatorMove)
+          discard(C->getArg(1));
         auto SourceWord = [&](const char *Name) {
           return Expression{{"kind", "member"},
                             {"type", type(WordType(Name), L)},
@@ -44022,7 +44030,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                                          json::Object(SourceAddress), L)}},
                             {"loc", A.loc(L)}};
         };
-        if (*Kind == UtilityStringConstruction::Move) {
+        if (IsMove) {
           moveStringAt(std::move(Place), T, *String, std::move(SourceAddress), L);
           return;
         }

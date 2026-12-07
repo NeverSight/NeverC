@@ -46889,6 +46889,22 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
                Referent, Context.getRecordType(Allocator->Record).withConst()) &&
            Context.hasSameType(Argument->getType(), Referent);
   };
+  if (!Constructor->getPrimaryTemplate()) {
+    if (ConstructorParameters == 1 && HasValueArguments(0))
+      return UtilityStringConstruction::AllocatorDefault;
+    if (ConstructorParameters == 2 && HasValueArguments(1)) {
+      const auto StringType = Context.getRecordType(String->Record);
+      const auto SourceType = Constructor->getParamDecl(0)->getType();
+      const auto ValueType = Construction->getArg(0)->getType();
+      if (Context.hasSameType(SourceType,
+                              Context.getLValueReferenceType(StringType.withConst())) &&
+          Context.hasSameType(ValueType, StringType.withConst()))
+        return UtilityStringConstruction::AllocatorCopy;
+      if (Context.hasSameType(SourceType, Context.getRValueReferenceType(StringType)) &&
+          Context.hasSameType(ValueType, StringType))
+        return UtilityStringConstruction::AllocatorMove;
+    }
+  }
   if (ConstructorParameters == 1 ||
       (ConstructorParameters == 2 && !Constructor->getPrimaryTemplate())) {
     const auto Parameter = Constructor->getParamDecl(0)->getType();

@@ -3929,6 +3929,9 @@ enum class UtilityStringConstruction {
   Substring,
   View,
   ViewSubstring,
+  AllocatorDefault,
+  AllocatorCopy,
+  AllocatorMove,
 };
 std::optional<UtilityStringConstruction>
 approvedUtilityStringConstruction(const State &S,
