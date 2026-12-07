@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-07T01:05:04Z
+
+- Static sample: [bbbbf90e…3bb88112](https://github.com/NeverSight/NeverC/compare/bbbbf90e...3bb88112b25e416b724e3a23195f012c12dc6d26), three commits ahead and 29 changed paths, including manifests and documentation. Reviewed selected valarray SDK admission and element-width predicates, nested operand traversal, index-table ownership and expression cleanup in lowering, and the focused mask registry (six accepted and two rejected entries). No new product defect was confirmed or changed. Other frontend, target and runtime paths were not audited.
+- Indexed since 2026-12-06T01:00:00Z: ten open issues, no openings or closures, and no open dev-targeting product PRs or requested reviews. The only open draft is the documentation-only #46; after excluding it, no product PR openings, merges or unmerged closures were indexed. The valarray commits were integrated directly.
+- No exact-head checks or workflows were listed for [3bb88112](https://github.com/NeverSight/NeverC/commit/3bb88112b25e416b724e3a23195f012c12dc6d26) at sampling. Existing [successful workflows](https://github.com/NeverSight/NeverC/actions/runs/47683331668) at 2ec6200e and registered-source manifests do not qualify this new head. This static review did not build, run fixtures, benchmark or dispatch CI.
+- Suggested priorities: (1) Run the six accepted and two rejected mask cases on the pinned translator at O0/O2, including empty selections and rejected unproved operands. (2) Compare narrow integer promotions, signedness and full-expression cleanup with native C++ on the supported targets. (3) Obtain exact-head build and sanitizer receipts and retain the first diagnostic for any failure before marking the new cases qualified.
+
 ## Current snapshot — 2026-12-06T01:03:10Z
 
 - Static sample: [4d75a3b4…bbbbf90e](https://github.com/NeverSight/NeverC/compare/4d75a3b4...bbbbf90e), five commits ahead and 17 changed paths including documentation. Read the valarray math admission changes, captured nested operands in the lowering path, and the integral unary positive and negative test inventory. No new product defect was confirmed and no source change was made. Other compiler and runtime subsystems were not audited.
@@ -1800,3 +1807,7 @@ Reviewed integer valarray expression observers and registered cases. No product 
 ## 2026-12-06
 
 See the 2026-12-06T01:03:10Z static review and existing CI snapshot above. No product code change or local execution in this review.
+
+## 2026-12-07 — static review
+
+- 2026-12-07T01:05:04Z: Added the bounded source and existing-CI snapshot above. No product code change or local execution.
