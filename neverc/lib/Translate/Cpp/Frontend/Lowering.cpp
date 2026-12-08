@@ -45993,18 +45993,19 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       std::optional<UtilityInitializerListExpression> List;
       uint64_t Count = 0;
       if (*Kind == UtilityVectorConstruction::InitializerList) {
-        const auto *Argument =
-            llvm::cast<CXXStdInitializerListExpr>(C->getArg(0));
-        List = approvedUtilityInitializerListExpression(A.S, A.Sources,
-                                                        Argument, A.Context);
-        if (!List)
-          reject(L, "vector construction",
-                 "The checked initializer list backing is unavailable.");
-        auto Value = expression(Argument);
-        Input =
-            snapshot(fieldStorage(std::move(Value), List->List.Begin, L), L);
-        InputElementType = Vector->ElementType.withConst();
-        Count = List->Size;
+        if (const auto *Argument = dyn_cast<CXXStdInitializerListExpr>(
+                C->getArg(0)->IgnoreParenImpCasts())) {
+          List = approvedUtilityInitializerListExpression(A.S, A.Sources,
+                                                          Argument, A.Context);
+          if (!List)
+            reject(L, "vector construction",
+                   "The checked initializer list backing is unavailable.");
+          auto Value = expression(Argument);
+          Input =
+              snapshot(fieldStorage(std::move(Value), List->List.Begin, L), L);
+          InputElementType = Vector->ElementType.withConst();
+          Count = List->Size;
+        }
       } else if (*Kind == UtilityVectorConstruction::Range) {
         const auto FirstType = C->getArg(0)->getType();
         const auto Wrapped = approvedUtilityWrapIteratorRecord(

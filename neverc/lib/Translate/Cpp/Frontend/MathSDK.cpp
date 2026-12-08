@@ -47491,7 +47491,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (!Padding(Fields[3], Pointer) ||
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
-  const bool CheckedRecordElement = TrivialSourceRecord ||
+  const bool CheckedRecordElement = TrivialSourceRecord || ReferenceWrapperElement ||
+      ValuePairElement || ValueArrayElement || ValueOptionalElement ||
       (SourceOwnedElement && DefaultElementConstructor &&
        DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
        CopyElementConstructor && CopyElementConstructor->isTrivial() &&
@@ -48291,6 +48292,37 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
            !Size->HasSideEffects(Context) && Size->EvaluateAsInt(Evaluated, Context) &&
            Evaluated.Val.isInt() && Evaluated.Val.getInt().getLimitedValue(65537) <= 65536;
   };
+  auto CheckedRange = [&] {
+    const auto *Primary = Constructor->getPrimaryTemplate();
+    if (!Primary || !approvedStandardSDKDeclaration(S, SM, Primary) ||
+        !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx", "__vector/vector.h"))
+      return false;
+    const auto First = Constructor->getParamDecl(0)->getType();
+    const auto Last = Constructor->getParamDecl(1)->getType();
+    const auto Pointer = Vector->PointerType;
+    const auto ConstPointer = Context.getPointerType(Vector->ElementType.withConst());
+    const auto Wrapped = approvedUtilityWrapIteratorRecord(
+        S, SM, First->getAsCXXRecordDecl(), Context);
+    const auto Iterator = Wrapped ? Wrapped->IteratorType : First;
+    return (Context.hasSameType(Iterator, Pointer) ||
+            Context.hasSameType(Iterator, ConstPointer)) &&
+           Context.hasSameType(First, Last) &&
+           Context.hasSameType(Construction->getArg(0)->getType(), First) &&
+           Context.hasSameType(Construction->getArg(1)->getType(), Last);
+  };
+  auto CheckedList = [&] {
+    const auto List = approvedUtilityInitializerListRecord(
+        S, SM, Constructor->getParamDecl(0)->getType()->getAsCXXRecordDecl(), Context);
+    const auto *Argument = Construction->getArg(0)->IgnoreParenImpCasts();
+    if (!List || !Context.hasSameType(List->ElementType, Vector->ElementType) ||
+        !Context.hasSameUnqualifiedType(Argument->getType(), Context.getRecordType(List->Record)))
+      return false;
+    if (const auto *Elements = dyn_cast<CXXStdInitializerListExpr>(Argument))
+      return approvedUtilityInitializerListExpression(S, SM, Elements, Context).has_value();
+    return approvedUtilityInitializerListConstruction(
+               S, SM, dyn_cast<CXXConstructExpr>(Argument), Context) ==
+           UtilityInitializerListConstruction::Default;
+  };
   if (Vector->Allocator) {
     const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(Constructor->getDefinition());
     if (!Definition || !approvedStandardSDKDeclaration(S, SM, Definition) ||
@@ -48346,6 +48378,10 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
         AllocatorCopy(Constructor->getParamDecl(1)))
       return UtilityVectorConstruction::CopyWithAllocator;
+    if (Count == 2 && AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList())
+      return UtilityVectorConstruction::InitializerList;
+    if (Count == 3 && AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange())
+      return UtilityVectorConstruction::Range;
     if (Count && Count <= 3 && CheckedCount()) {
       const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
       const auto ElementArguments = Count - unsigned(Explicit);
@@ -48419,49 +48455,14 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Parameter->getPointeeType(), VectorType))
       return UtilityVectorConstruction::Move;
   }
-  if (Construction->getNumArgs() == 1) {
-    const auto List = approvedUtilityInitializerListRecord(
-        S, SM, Constructor->getParamDecl(0)->getType()->getAsCXXRecordDecl(),
-        Context);
-    const auto *Expression =
-        dyn_cast<CXXStdInitializerListExpr>(Construction->getArg(0));
-    if ((!Vector->OwningElement || CopyableString || CopyableNestedVector ||
-         Vector->CopyElementConstructor) &&
-        List && Expression &&
-        Context.hasSameType(List->ElementType, Vector->ElementType) &&
-        Context.hasSameUnqualifiedType(Construction->getArg(0)->getType(),
-                                       Context.getRecordType(List->Record)) &&
-        approvedUtilityInitializerListExpression(S, SM, Expression, Context))
-      return UtilityVectorConstruction::InitializerList;
-  }
-  if (Construction->getNumArgs() == 2 && Constructor->getPrimaryTemplate() &&
-      approvedStandardSDKDeclaration(S, SM,
-                                     Constructor->getPrimaryTemplate()) &&
-      cstddefOrigin(S, SM, Constructor->getPrimaryTemplate()->getLocation(),
-                    "libcxx", "__vector/vector.h")) {
-    const auto FirstType = Constructor->getParamDecl(0)->getType();
-    const auto LastType = Constructor->getParamDecl(1)->getType();
-    const auto Element = Vector->ElementType;
-    const bool RawPointer =
-        Context.hasSameType(FirstType, Context.getPointerType(Element)) ||
-        Context.hasSameType(FirstType,
-                            Context.getPointerType(Element.withConst()));
-    const auto Wrapped = approvedUtilityWrapIteratorRecord(
-        S, SM, FirstType->getAsCXXRecordDecl(), Context);
-    const bool WrappedPointer =
-        Wrapped &&
-        (Context.hasSameType(Wrapped->IteratorType,
-                             Context.getPointerType(Element)) ||
-         Context.hasSameType(Wrapped->IteratorType,
-                             Context.getPointerType(Element.withConst())));
-    if ((!Vector->OwningElement || CopyableString || CopyableNestedVector ||
-         Vector->CopyElementConstructor) &&
-        (RawPointer || WrappedPointer) &&
-        Context.hasSameType(FirstType, LastType) &&
-        Context.hasSameType(Construction->getArg(0)->getType(), FirstType) &&
-        Context.hasSameType(Construction->getArg(1)->getType(), LastType))
-      return UtilityVectorConstruction::Range;
-  }
+  if (Construction->getNumArgs() == 1 &&
+      (!Vector->OwningElement || CopyableString || CopyableNestedVector ||
+       Vector->CopyElementConstructor) && CheckedList())
+    return UtilityVectorConstruction::InitializerList;
+  if (Construction->getNumArgs() == 2 &&
+      (!Vector->OwningElement || CopyableString || CopyableNestedVector ||
+       Vector->CopyElementConstructor) && CheckedRange())
+    return UtilityVectorConstruction::Range;
   if ((Construction->getNumArgs() != 1 && Construction->getNumArgs() != 2) ||
       !CheckedCount())
     return std::nullopt;
