@@ -47686,7 +47686,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   if (!Allocator && (!SourceAllocator ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
-                      !TrivialSourceRecord && !UniqueElement && !StringElement)))
+                      !TrivialSourceRecord && !UniqueElement && !StringElement && !NestedVector)))
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
@@ -53609,7 +53609,9 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
       if (!S.owns(SM, Record->getLocation())) {
         if (!VectorLifetime ||
             !(approvedUtilityUniquePtrDestructor(S, SM, Dtor, Context) ||
-              approvedUtilityStringDestructor(S, SM, Dtor, Context)))
+              approvedUtilityStringDestructor(S, SM, Dtor, Context) ||
+              (approvedUtilityVectorRecord(S, SM, Record, Context) &&
+               approvedUtilityVectorDestructor(S, SM, Dtor, Context))))
           return std::nullopt;
       } else if (!Record->hasTrivialDestructor()) {
         const auto *Written = dyn_cast_or_null<CXXDestructorDecl>(Dtor->getDefinition());
@@ -53667,7 +53669,10 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
         approvedUtilityUniquePtrConstruction(S, SM, Construction, Context) ==
             UtilityUniquePtrConstruction::Default ||
         approvedUtilityStringConstruction(S, SM, Construction, Context) ==
-            UtilityStringConstruction::Default) {
+            UtilityStringConstruction::Default ||
+        (approvedUtilityVectorRecord(S, SM, Element->getAsCXXRecordDecl(), Context) &&
+         approvedUtilityVectorConstruction(S, SM, Construction, Context) ==
+             UtilityVectorConstruction::Default)) {
       Result.Construct = UtilityAllocatorConstructCall{Element, Construction,
                                                       Construction->getConstructor()};
       return Result;
