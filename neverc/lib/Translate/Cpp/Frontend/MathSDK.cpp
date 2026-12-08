@@ -3893,6 +3893,28 @@ approvedFunctionalOperation(const State &S, const SourceManager &SM,
   return approvedFunctionalOperationImpl(S, SM, Call, Context, true);
 }
 
+static QualType sourceAllocatorValueType(const State &S, const SourceManager &SM,
+                                         const CXXRecordDecl *Record) {
+  const auto *Definition = Record ? Record->getDefinition() : nullptr;
+  if (!S.coreV2() || !Definition || Definition->isInvalidDecl() ||
+      Definition->isUnion() || Definition->isDependentContext() ||
+      Definition->isDynamicClass() || Definition->getNumBases() ||
+      !Definition->isStandardLayout() ||
+      !S.owns(SM, Definition->getLocation()))
+    return {};
+  for (const auto *Decl : Definition->decls()) {
+    const auto *Alias = dyn_cast<TypedefNameDecl>(Decl);
+    if (!Alias || Alias->getName() != "value_type" ||
+        !S.owns(SM, Alias->getLocation()))
+      continue;
+    auto Value = Alias->getUnderlyingType();
+    if (Value->isObjectType() && !Value->isArrayType() &&
+        !Value.hasQualifiers() && !Value->isIncompleteType())
+      return Value;
+  }
+  return {};
+}
+
 std::optional<MemoryTemplateMetadata>
 approvedMemoryTemplateMetadata(const State &S, const SourceManager &SM,
                                const CXXRecordDecl *Record) {
@@ -3974,7 +3996,11 @@ approvedMemoryTemplateMetadata(const State &S, const SourceManager &SM,
     const auto Allocator = Arguments.get(0).getAsType();
     const auto Nested = approvedMemoryTemplateMetadata(
         S, SM, Allocator.isNull() ? nullptr : Allocator->getAsCXXRecordDecl());
-    if (Nested == MemoryTemplateMetadata::Allocator)
+    if (Nested == MemoryTemplateMetadata::Allocator ||
+        (Specialization->getSpecializationKind() == TSK_ImplicitInstantiation &&
+         !Allocator.isNull() &&
+         !sourceAllocatorValueType(
+              S, SM, Allocator->getAsCXXRecordDecl()).isNull()))
       return MemoryTemplateMetadata::AllocatorTraits;
   }
   if (Name == "uses_allocator" && Arguments.size() == 2 &&
@@ -47196,7 +47222,9 @@ approvedUtilityVectorRecord(const State &S, const SourceManager &SM,
        approvedUtilityUniquePtrRecord(S, SM, ElementRecord, Context) ||
        NestedVector);
   const bool SourceOwnedElement =
-      ElementRecord && !ElementRecord->hasTrivialDestructor() &&
+      ElementRecord &&
+      (!ElementRecord->hasTrivialDestructor() ||
+       !ElementRecord->hasTrivialMoveConstructor()) &&
       utilityPairSourceOwnedValue(S, SM, Context, Element);
   const CXXConstructorDecl *DefaultElementConstructor = nullptr;
   const CXXConstructorDecl *CopyElementConstructor = nullptr;
@@ -47204,11 +47232,13 @@ approvedUtilityVectorRecord(const State &S, const SourceManager &SM,
   const CXXMethodDecl *ShiftElementAssignment = nullptr;
   const CXXMethodDecl *CopyElementAssignment = nullptr;
   if (SourceOwnedElement) {
-    const auto *Destructor = ElementRecord->getDestructor();
-    if (!Destructor || !Destructor->hasBody() ||
-        (!ordinaryDestructor(Destructor) && !defaultedLifecycle(Destructor)) ||
-        !S.owns(SM, Destructor->getLocation()))
-      return std::nullopt;
+    if (!ElementRecord->hasTrivialDestructor()) {
+      const auto *Destructor = ElementRecord->getDestructor();
+      if (!Destructor || !Destructor->hasBody() ||
+          (!ordinaryDestructor(Destructor) && !defaultedLifecycle(Destructor)) ||
+          !S.owns(SM, Destructor->getLocation()))
+        return std::nullopt;
+    }
     const auto ElementType = Context.getRecordType(ElementRecord);
     for (const auto *Constructor : ElementRecord->ctors()) {
       if (Constructor->isDeleted() || Constructor->isVariadic() ||
@@ -51362,6 +51392,142 @@ approvedUtilityAllocatorHeapCall(const State &S, const SourceManager &SM,
       return std::nullopt;
   return UtilityAllocatorHeapCall{TraitsRecord->Allocator, Allocate, true,
                                   Allocate && Method->getNumParams() == 3};
+}
+
+const CXXMethodDecl *approvedSourceAllocatorTraitsMember(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const ASTContext &Context) {
+  const auto *Wrapper =
+      dyn_cast_or_null<CXXMethodDecl>(Call ? Call->getDirectCallee() : nullptr);
+  if (!S.coreV2() || !Wrapper || !Wrapper->getIdentifier() ||
+      !Wrapper->isStatic() || Wrapper->isVariadic() ||
+      !approvedUtilityReference(S, SM, Call, Wrapper) ||
+      Call->getNumArgs() != Wrapper->getNumParams() || !Call->getNumArgs())
+    return nullptr;
+  const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Wrapper->getParent()->getDefinition());
+  auto Pinned = [&](const Decl *Decl) {
+    return approvedStandardSDKDeclaration(S, SM, Decl) &&
+           cstddefOrigin(S, SM, Decl->getLocation(), "libcxx",
+                         "__memory/allocator_traits.h");
+  };
+  if (!Traits || !Pinned(Traits) ||
+      Traits->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      approvedMemoryTemplateMetadata(S, SM, Traits) !=
+          MemoryTemplateMetadata::AllocatorTraits)
+    return nullptr;
+  const auto Allocator = Traits->getTemplateArgs()[0].getAsType();
+  const auto *Record = Allocator->getAsCXXRecordDecl();
+  const auto Value = sourceAllocatorValueType(S, SM, Record);
+  if (Value.isNull())
+    return nullptr;
+
+  const auto Name = Wrapper->getName();
+  const unsigned Count = Call->getNumArgs();
+  const auto Return = Wrapper->getReturnType();
+  if (!Context.hasSameType(Call->getType(), Return))
+    return nullptr;
+  const bool CopySelection = Name == "select_on_container_copy_construction";
+  auto SizeType = [&](QualType T) {
+    return !T.hasQualifiers() && T->isUnsignedIntegerType() &&
+           !T->isBooleanType() && Context.getTypeSize(T) <= 64;
+  };
+  if (Name == "allocate") {
+    if ((Count != 2 && Count != 3) ||
+        !Context.hasSameType(Return, Context.getPointerType(Value)) ||
+        !SizeType(Wrapper->getParamDecl(1)->getType()) ||
+        (Count == 3 && !Context.hasSameType(
+                           Wrapper->getParamDecl(2)->getType(),
+                           Context.getPointerType(Context.VoidTy.withConst()))))
+      return nullptr;
+  } else if (Name == "deallocate") {
+    if (Count != 3 || !Return->isVoidType() ||
+        !Context.hasSameType(Wrapper->getParamDecl(1)->getType(),
+                             Context.getPointerType(Value)) ||
+        !SizeType(Wrapper->getParamDecl(2)->getType()))
+      return nullptr;
+  } else if (Name == "construct" || Name == "destroy") {
+    if (Count < 2 || (Name == "destroy" && Count != 2) ||
+        !Return->isVoidType() ||
+        !utilityObjectPointer(Context, Wrapper->getParamDecl(1)->getType()))
+      return nullptr;
+  } else if (Name == "max_size" || CopySelection) {
+    if (Count != 1 || !(CopySelection ? Context.hasSameType(Return, Allocator)
+                                      : SizeType(Return)))
+      return nullptr;
+  } else {
+    return nullptr;
+  }
+  const auto Receiver = Context.getLValueReferenceType(
+      (Name == "max_size" || CopySelection) ? Allocator.withConst()
+                                            : Allocator);
+  if (!Context.hasSameType(Wrapper->getParamDecl(0)->getType(), Receiver))
+    return nullptr;
+
+  for (const auto *Decl : Traits->redecls())
+    if (!Pinned(Decl))
+      return nullptr;
+  for (const auto *Decl : Wrapper->redecls())
+    if (!Pinned(Decl))
+      return nullptr;
+  if (const auto *Pattern = Wrapper->getTemplateInstantiationPattern())
+    for (const auto *Decl : Pattern->redecls())
+      if (!Pinned(Decl))
+        return nullptr;
+  if (const auto *Primary = Wrapper->getPrimaryTemplate())
+    for (const auto *Decl : Primary->redecls())
+      if (!Pinned(Decl) || !Pinned(Decl->getTemplatedDecl()))
+        return nullptr;
+  const FunctionDecl *Definition = nullptr;
+  if (!Wrapper->hasBody(Definition) || !Pinned(Definition))
+    return nullptr;
+  const auto *Body = dyn_cast<CompoundStmt>(Definition->getBody());
+  if (!Body || Body->size() != 1 || !scopedAllocatorMacroSource(S, SM, Body))
+    return nullptr;
+  const auto *Statement = *Body->body_begin();
+  const auto *ReturnStatement = dyn_cast<ReturnStmt>(Statement);
+  const auto *ValueExpr = Return->isVoidType()
+      ? dyn_cast<Expr>(Statement)
+      : ReturnStatement ? ReturnStatement->getRetValue() : nullptr;
+  const auto *Forward = dyn_cast_or_null<CXXMemberCallExpr>(
+      ValueExpr ? ValueExpr->IgnoreParenImpCasts() : nullptr);
+  const auto *Target = Forward ? Forward->getMethodDecl() : nullptr;
+  const FunctionDecl *TargetDefinition = nullptr;
+  if (!ordinaryMethod(Target) || Target->isStatic() ||
+      Target->getName() != Name ||
+      Target->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
+      !S.owns(SM, Target->getLocation()) ||
+      !Target->hasBody(TargetDefinition) ||
+      !S.owns(SM, TargetDefinition->getLocation()) ||
+      !Context.hasSameType(Target->getReturnType(), Return) ||
+      Forward->getNumArgs() != Target->getNumParams() ||
+      (Forward->getNumArgs() + 1 != Count &&
+       !(Name == "allocate" && Count == 3 && Forward->getNumArgs() == 1)))
+    return nullptr;
+  const auto *Object = dyn_cast<DeclRefExpr>(
+      Forward->getImplicitObjectArgument()->IgnoreParenImpCasts());
+  if (!Object || Object->getDecl() != Definition->getParamDecl(0))
+    return nullptr;
+  for (unsigned I = 0; I < Forward->getNumArgs(); ++I) {
+    const auto *Parameter = Definition->getParamDecl(I + 1);
+    const auto Type = Parameter->getType();
+    const auto *Argument = Forward->getArg(I);
+    if (!Context.hasSameType(Type, Target->getParamDecl(I)->getType()))
+      return nullptr;
+    if (Type->isReferenceType()) {
+      if (!approvedFunctionalForwardingCall(S, SM, Argument, Parameter) ||
+          !Context.hasSameType(Type->getPointeeType(), Argument->getType()) ||
+          (Type->isLValueReferenceType() ? !Argument->isLValue()
+                                         : !Argument->isXValue()))
+        return nullptr;
+    } else {
+      const auto *Reference =
+          dyn_cast<DeclRefExpr>(Argument->IgnoreParenImpCasts());
+      if (!Reference || Reference->getDecl() != Parameter)
+        return nullptr;
+    }
+  }
+  return cast<CXXMethodDecl>(TargetDefinition);
 }
 
 static std::optional<UtilityAllocatorConstructCall>
@@ -131854,6 +132020,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         utilityPointerToBody(S, SM, Method, Context))
       return UtilityOperation::MemoryPointerTo;
   }
+  if (approvedSourceAllocatorTraitsMember(S, SM, Call, Context))
+    return UtilityOperation::MemorySourceAllocatorTraitsMember;
   if (const auto Heap =
           approvedUtilityAllocatorHeapCall(S, SM, Call, true, Context))
     return Heap->Allocate ? UtilityOperation::MemoryAllocatorTraitsAllocate

@@ -28,6 +28,13 @@ class FunctionLowering {
     std::vector<OwnedObject> Objects;
   };
   std::vector<CleanupFrame> Scopes, FullExpressions;
+  struct IntegerExceptionTarget {
+    Expression Value;
+    std::string Handler;
+    std::size_t ScopeDepth;
+  };
+  std::vector<IntegerExceptionTarget> IntegerExceptionTargets;
+  std::vector<Expression> CaughtIntegers;
   std::vector<Expression> LiveFlags;
   std::string DestructionEnd;
   std::optional<Expression> ThisPointer, ResultPlace;
@@ -7499,6 +7506,43 @@ class FunctionLowering {
                "The destination type differs from the allocator result.");
       assign(json::Object(Place), A.zero(Call->getType(), L), L);
       return Place;
+    }
+    case UtilityOperation::MemorySourceAllocatorTraitsMember: {
+      const auto *Method =
+          approvedSourceAllocatorTraitsMember(A.S, A.Sources, Call, A.Context);
+      if (!Method)
+        reject(L, "allocator traits callback",
+               "An authenticated allocator traits callback is required.");
+      const auto Return = Method->getReturnType();
+      Expression Result;
+      json::Array Args;
+      if (recordValue(Return)) {
+        Result = Destination ? std::move(*Destination)
+                             : objectTemporary(Return, L);
+        Destination.reset();
+        Args.push_back(snapshot(address(Result, Return, L), L));
+      }
+      const auto Receiver = Call->getDirectCallee()->getParamDecl(0)->getType();
+      Args.push_back(cast(argument(Call->getArg(0), Receiver),
+                          type(Method->getThisType(), L), L));
+      for (unsigned I = 0; I < Method->getNumParams(); ++I)
+        Args.push_back(argument(Call->getArg(I + 1),
+                                Method->getParamDecl(I)->getType()));
+      // The SDK can ignore an allocation hint after the source call has
+      // evaluated it.
+      if (Call->getNumArgs() != Method->getNumParams() + 1)
+        discard(Call->getArg(Call->getNumArgs() - 1));
+      chargeCall(Args, L);
+      json::Object Instruction{{"op", "call"},
+                               {"callee", A.name(Method)},
+                               {"args", std::move(Args)},
+                               {"loc", A.loc(L)}};
+      if (!recordValue(Return) && !Return->isVoidType()) {
+        Result = temporary(type(Return, L), L);
+        Instruction["target"] = json::Object(Result);
+      }
+      Body.push_back(std::move(Instruction));
+      return Result;
     }
     case UtilityOperation::StringGetAllocator:
     case UtilityOperation::VectorGetAllocator: {
@@ -36710,6 +36754,7 @@ class FunctionLowering {
     case UtilityOperation::MemoryAllocatorTraitsDestroy:
     case UtilityOperation::MemoryAllocatorTraitsMaxSize:
     case UtilityOperation::MemoryAllocatorTraitsSelectOnCopy:
+    case UtilityOperation::MemorySourceAllocatorTraitsMember:
     case UtilityOperation::StringGetAllocator:
     case UtilityOperation::VectorGetAllocator:
     case UtilityOperation::MemoryAllocatorEqual:
@@ -42006,6 +42051,59 @@ class FunctionLowering {
     discard(E);
     endFullExpression();
   }
+  void throwInteger(const CXXThrowExpr *Throw) {
+    const auto L = Throw->getThrowLoc();
+    if (IntegerExceptionTargets.empty())
+      reject(L, "throw", "The exception requires a handler in this function.");
+    const auto &Target = IntegerExceptionTargets.back();
+    beginFullExpression();
+    if (const auto *Value = Throw->getSubExpr())
+      assign(Target.Value, expression(Value), L);
+    else {
+      if (CaughtIntegers.empty())
+        reject(L, "rethrow", "A rethrow requires an active local handler.");
+      assign(Target.Value, CaughtIntegers.back(), L);
+    }
+    endFullExpression();
+    cleanupScopes(Target.ScopeDepth);
+    jump(Target.Handler, L);
+  }
+
+  void tryInteger(const CXXTryStmt *Try) {
+    const auto L = Try->getTryLoc();
+    if (Function && Function->getBody() == Try)
+      reject(L, "function try block",
+             "The exception handler must be on a local try statement.");
+    for (unsigned I = 0; I < Try->getNumHandlers(); ++I)
+      if (const auto *Variable = Try->getHandler(I)->getExceptionDecl();
+          Variable && !supportedIntegerCatchType(Variable->getType(), A.Context))
+        reject(Variable->getLocation(), "catch parameter",
+               "The integer exception requires an int handler.");
+    // Every admitted handler matches int. The first therefore receives
+    // every exception that can enter this try statement.
+    const auto *Handler = Try->getHandler(0);
+    auto Value = temporary(type(A.Context.IntTy, L), L);
+    const auto Catch = labelName(), End = labelName();
+    IntegerExceptionTargets.push_back({Value, Catch, Scopes.size()});
+    statement(Try->getTryBlock());
+    IntegerExceptionTargets.pop_back();
+    if (Open)
+      jump(End, L);
+    label(Catch, Handler->getCatchLoc());
+    if (const auto *Variable = Handler->getExceptionDecl()) {
+      const auto Type = Variable->getType();
+      // A reference aliases the exception object. A value handler has an
+      // independent copy so that rethrow preserves the original value.
+      auto Place = Type->isLValueReferenceType() ? Value : snapshot(Value, L);
+      Storage.emplace(Variable->getCanonicalDecl(), std::move(Place));
+    }
+    CaughtIntegers.push_back(std::move(Value));
+    statement(Handler->getHandlerBlock());
+    CaughtIntegers.pop_back();
+    if (Open)
+      jump(End, L);
+    label(End, L);
+  }
   void destructionMembers() {
     auto L = DestroyedRecord->getLocation();
     std::vector<const FieldDecl *> Fields;
@@ -46130,6 +46228,16 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (Switches.empty() || !Switches.back().Entries.count(S))
         return; // The independent allowlist still inspects dead code.
       label(labelName(), L);
+    }
+    if (A.S.coreV2()) {
+      if (const auto *Try = dyn_cast<CXXTryStmt>(S)) {
+        tryInteger(Try);
+        return;
+      }
+      if (const auto *Throw = integerThrowStatement(S)) {
+        throwInteger(Throw);
+        return;
+      }
     }
     if (const auto *Case = dyn_cast<SwitchCase>(S); Case && A.S.coreV2()) {
       if (Switches.empty() || !Switches.back().Labels.count(Case))
