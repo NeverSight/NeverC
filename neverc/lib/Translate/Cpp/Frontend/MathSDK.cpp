@@ -47204,7 +47204,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
         return std::nullopt;
   }
 
-  UtilityVectorAllocator Allocator{Field, nullptr, nullptr};
+  UtilityVectorAllocator Allocator{Field, nullptr, nullptr, Traits};
   const auto Pointer = Context.getPointerType(Element);
   for (const auto *Declaration : Record->decls()) {
     const auto *Named = dyn_cast<NamedDecl>(Declaration);
@@ -48433,6 +48433,34 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
   return UtilityVectorConstruction::CountValue;
 }
 
+static std::optional<bool> vectorAllocatorPropagation(
+    const State &S, const SourceManager &SM, const UtilityVectorAllocator &Allocator,
+    llvm::StringRef Name, const ASTContext &Context) {
+  for (const auto *Declaration : Allocator.Traits->decls()) {
+    const auto *Alias = dyn_cast<TypedefNameDecl>(Declaration);
+    if (!Alias || Alias->getName() != Name)
+      continue;
+    const auto *Constant = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+        Alias->getUnderlyingType()->getAsCXXRecordDecl());
+    const auto *Primary = Constant ? Constant->getSpecializedTemplate() : nullptr;
+    if (!approvedStandardSDKDeclaration(S, SM, Alias) ||
+        !cstddefOrigin(S, SM, Alias->getLocation(), "libcxx", "__memory/allocator_traits.h") ||
+        !Primary || Primary->getName() != "integral_constant" ||
+        Constant->getSpecializationKind() != TSK_ImplicitInstantiation ||
+        !approvedStandardSDKDeclaration(S, SM, Constant) ||
+        !approvedStandardSDKDeclaration(S, SM, Primary) ||
+        !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx", "__type_traits/integral_constant.h"))
+      return std::nullopt;
+    const auto &Arguments = Constant->getTemplateArgs();
+    if (Arguments.size() != 2 || Arguments[0].getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Arguments[0].getAsType(), Context.BoolTy) ||
+        Arguments[1].getKind() != TemplateArgument::Integral)
+      return std::nullopt;
+    return !Arguments[1].getAsIntegral().isZero();
+  }
+  return std::nullopt;
+}
+
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                 const CXXOperatorCallExpr *Assignment,
@@ -48445,7 +48473,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const auto *Method =
       dyn_cast_or_null<CXXMethodDecl>(Assignment->getDirectCallee());
-  const auto Vector = approvedUtilityVectorRecord(
+  const auto Vector = approvedUtilityVectorRuntimeRecord(
       S, SM, Method ? Method->getParent() : nullptr, Context);
   const auto *Reference = directMethodReference(Assignment);
   if (!Method || !Vector || !Reference || Method->isStatic() ||
@@ -48471,6 +48499,18 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
       !Context.hasSameUnqualifiedType(Assignment->getArg(1)->getType(),
                                       VectorType))
     return std::nullopt;
+  if (Vector->Allocator) {
+    if (Method->isCopyAssignmentOperator() &&
+        vectorAllocatorPropagation(S, SM, *Vector->Allocator,
+                                   "propagate_on_container_copy_assignment", Context).value_or(true))
+      return std::nullopt;
+    const auto *AllocatorRecord = definedRecord(Vector->Allocator->Storage->getType());
+    if (Method->isMoveAssignmentOperator() &&
+        (!AllocatorRecord || !AllocatorRecord->hasTrivialMoveAssignment() ||
+         !vectorAllocatorPropagation(S, SM, *Vector->Allocator,
+                                     "propagate_on_container_move_assignment", Context).value_or(false)))
+      return std::nullopt;
+  }
   if (utilityVectorCopyableElements(S, SM, *Vector, Context) &&
       Method->isCopyAssignmentOperator() &&
       Parameter->isLValueReferenceType() &&
@@ -53264,6 +53304,118 @@ std::optional<UtilityBitsetRecord> approvedUtilityBitsetRecord(
   return UtilityBitsetRecord{R, Base, Storage, Bits, Words};
 }
 
+std::optional<UtilityPackedVectorRecord> approvedUtilityPackedVectorRecord(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Input,
+    const ASTContext &Context) {
+  const auto *Record = Input ? Input->getDefinition() : nullptr;
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Record);
+  const auto Size = Context.getSizeType();
+  const auto Pointer = Context.getPointerType(Size);
+  constexpr llvm::StringLiteral Header = "__vector/vector_bool.h";
+  if (!S.coreV2() || !Spec || Spec->getName() != "vector" ||
+      Spec->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      !Spec->isStandardLayout() || Spec->isUnion() || Spec->getNumBases() ||
+      Spec->isInvalidDecl() || Spec->isDependentContext() ||
+      Context.getCharWidth() != 8 || Context.getTypeSize(Size) != 64 ||
+      Context.getTypeSize(Pointer) != 64 ||
+      !bitsetPinnedHeader(S, SM, Spec, Header))
+    return std::nullopt;
+  for (const auto *Declaration : Spec->redecls())
+    if (!approvedStandardSDKDeclaration(S, SM, Declaration))
+      return std::nullopt;
+  const auto &Args = Spec->getTemplateArgs();
+  if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
+      !Args[0].getAsType()->isBooleanType() || Args[1].getKind() != TemplateArgument::Type)
+    return std::nullopt;
+  const auto User = approvedUtilityAllocatorRecord(
+      S, SM, Args[1].getAsType()->getAsCXXRecordDecl(), Context);
+  if (!User || !Context.hasSameType(User->ElementType, Context.BoolTy))
+    return std::nullopt;
+
+  std::vector<const FieldDecl *> Fields;
+  for (const auto *Field : Record->fields())
+    Fields.push_back(Field);
+  const bool Compact = Context.getTargetInfo().getCXXABI().isMicrosoft() && Fields.size() == 4;
+  const unsigned Allocator = Compact ? 3 : 4;
+  if (Fields.size() != (Compact ? 4 : 6) || Fields[0]->getName() != "__begin_" ||
+      Fields[1]->getName() != "__size_" || Fields[2]->getName() != "__cap_" ||
+      Fields[Allocator]->getName() != "__alloc_" ||
+      !Context.hasSameType(Fields[0]->getType(), Pointer) ||
+      !Context.hasSameType(Fields[1]->getType(), Size) ||
+      !Context.hasSameType(Fields[2]->getType(), Size))
+    return std::nullopt;
+  const auto Rebound = approvedUtilityAllocatorRecord(
+      S, SM, Fields[Allocator]->getType()->getAsCXXRecordDecl(), Context);
+  if (!Rebound || !Context.hasSameType(Rebound->ElementType, Size))
+    return std::nullopt;
+  const auto &Layout = Context.getASTRecordLayout(Record);
+  for (unsigned I = 0; I < Fields.size(); ++I) {
+    const auto *Field = Fields[I];
+    if (Field->getAccess() != AS_private || Field->isMutable() || Field->isBitField())
+      return std::nullopt;
+    if (!Compact && (I == 3 || I == 5)) {
+      const auto *Padding = definedRecord(Field->getType());
+      if (!Padding || Padding->getName() != "__compressed_pair_padding" ||
+          !Padding->isEmpty() || !Padding->field_empty() ||
+          !Field->hasAttr<NoUniqueAddressAttr>() ||
+          !bitsetPinnedHeader(S, SM, Padding, "__memory/compressed_pair.h") ||
+          Layout.getFieldOffset(I) != 0)
+        return std::nullopt;
+    } else if (!bitsetPinnedHeader(S, SM, Field, Header)) {
+      return std::nullopt;
+    }
+  }
+  if (Layout.getSize().getQuantity() != 24 || Layout.getAlignment().getQuantity() != 8 ||
+      Layout.getFieldOffset(0) != 0 || Layout.getFieldOffset(1) != 64 ||
+      Layout.getFieldOffset(2) != 128 || Layout.getFieldOffset(Allocator) != 0)
+    return std::nullopt;
+  return UtilityPackedVectorRecord{Record, Pointer};
+}
+
+std::optional<UtilityPackedVectorConstruction> approvedUtilityPackedVectorConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
+    const ASTContext &Context) {
+  const auto *C = Construction ? Construction->getConstructor() : nullptr;
+  if (!C || Construction->getConstructionKind() != CXXConstructionKind::Complete ||
+      !approvedUtilityPackedVectorRecord(S, SM, C->getParent(), Context) ||
+      C->getNumParams() != Construction->getNumArgs() ||
+      !bitsetPinnedHeader(S, SM, C, "__vector/vector_bool.h") ||
+      !bitsetPinnedFunction(S, SM, C) || !C->hasBody())
+    return std::nullopt;
+  const unsigned Count = C->getNumParams();
+  if (Count == 0 && C->isDefaultConstructor())
+    return UtilityPackedVectorConstruction::Default;
+  if (Count == 1 && (C->isCopyConstructor() || C->isMoveConstructor())) {
+    const auto Vector = Context.getRecordType(C->getParent());
+    const auto Parameter = C->getParamDecl(0)->getType();
+    if (C->isCopyConstructor() &&
+        Context.hasSameType(Parameter, Context.getLValueReferenceType(Vector.withConst())))
+      return UtilityPackedVectorConstruction::Copy;
+    if (C->isMoveConstructor() &&
+        Context.hasSameType(Parameter, Context.getRValueReferenceType(Vector)))
+      return UtilityPackedVectorConstruction::Move;
+    return std::nullopt;
+  }
+  if ((Count != 1 && Count != 2) ||
+      !Context.hasSameType(C->getParamDecl(0)->getType(), Context.getSizeType()) ||
+      !utilityAllocatorSafeCount(Construction->getArg(0), Context.BoolTy, Context, true))
+    return std::nullopt;
+  if (Count == 1)
+    return UtilityPackedVectorConstruction::Count;
+  if (Context.hasSameType(C->getParamDecl(1)->getType(),
+                          Context.getLValueReferenceType(Context.BoolTy.withConst())))
+    return UtilityPackedVectorConstruction::Fill;
+  return std::nullopt;
+}
+
+bool approvedUtilityPackedVectorDestructor(const State &S,
+    const SourceManager &SM, const CXXDestructorDecl *D, const ASTContext &Context) {
+  return D && D->hasBody() && !D->isVirtual() &&
+      approvedUtilityPackedVectorRecord(S, SM, D->getParent(), Context) &&
+      bitsetPinnedHeader(S, SM, D, "__vector/vector_bool.h") &&
+      bitsetPinnedFunction(S, SM, D);
+}
+
 std::optional<UtilityBitsetProxyRecord> approvedUtilityBitsetProxyRecord(
     const State &S, const SourceManager &SM, const CXXRecordDecl *Input,
     const ASTContext &Context) {
@@ -53288,15 +53440,19 @@ std::optional<UtilityBitsetProxyRecord> approvedUtilityBitsetProxyRecord(
       Arguments[0].getKind() != TemplateArgument::Type ||
       (!ReadOnly && !bitsetIntegral(Arguments[1], 1)))
     return std::nullopt;
-  const auto *Base = bitsetSpecialization(S, SM,
-      Arguments[0].getAsType()->getAsCXXRecordDecl(), "__bitset");
-  if (!Base || Base->getTemplateArgs().size() != 2) return std::nullopt;
-  const auto &Size = Base->getTemplateArgs()[1];
-  if (Size.getKind() != TemplateArgument::Integral || Size.getAsIntegral().isNegative() ||
-      Size.getAsIntegral().getActiveBits() > 64) return std::nullopt;
-  const uint64_t Bits = Size.getAsIntegral().getZExtValue();
-  if (!Bits || Bits > UINT64_MAX - 63 ||
-      !bitsetIntegral(Base->getTemplateArgs()[0], (Bits + 63) / 64)) return std::nullopt;
+  const auto *Owner = Arguments[0].getAsType()->getAsCXXRecordDecl();
+  const auto *Base = bitsetSpecialization(S, SM, Owner, "__bitset");
+  if (Base) {
+    if (Base->getTemplateArgs().size() != 2) return std::nullopt;
+    const auto &Size = Base->getTemplateArgs()[1];
+    if (Size.getKind() != TemplateArgument::Integral || Size.getAsIntegral().isNegative() ||
+        Size.getAsIntegral().getActiveBits() > 64) return std::nullopt;
+    const uint64_t Bits = Size.getAsIntegral().getZExtValue();
+    if (!Bits || Bits > UINT64_MAX - 63 ||
+        !bitsetIntegral(Base->getTemplateArgs()[0], (Bits + 63) / 64)) return std::nullopt;
+  } else if (!approvedUtilityPackedVectorRecord(S, SM, Owner, Context)) {
+    return std::nullopt;
+  }
   for (const auto *D : Template->redecls())
     if (!bitsetPinnedHeader(S, SM, D, Header) ||
         !bitsetPinnedHeader(S, SM, D->getTemplatedDecl(), Header)) return std::nullopt;
@@ -53317,7 +53473,7 @@ std::optional<UtilityBitsetProxyRecord> approvedUtilityBitsetProxyRecord(
   if (Layout.getSize().getQuantity() != 16 || Layout.getAlignment().getQuantity() != 8 ||
       Layout.getFieldOffset(0) != 0 || Layout.getFieldOffset(1) != 64)
     return std::nullopt;
-  return UtilityBitsetProxyRecord{Record, Base, Word, Mask, ReadOnly};
+  return UtilityBitsetProxyRecord{Record, Base ? Base : Owner, Word, Mask, ReadOnly};
 }
 
 static bool bitsetLiteralCharacterConstructor(const State &S, const SourceManager &SM,
@@ -53576,8 +53732,27 @@ static std::optional<UtilityBitsetCall> bitsetProxyCall(
   }
   if (!Receiver) return std::nullopt;
   const auto Kind = M->getOverloadedOperator();
-  if (Kind == OO_Subscript && M->getNumParams() == 1 &&
-      Context.hasSameType(M->getParamDecl(0)->getType(), Context.getSizeType())) {
+  const bool Subscript = Kind == OO_Subscript && M->getNumParams() == 1 &&
+                        Context.hasSameType(M->getParamDecl(0)->getType(), Context.getSizeType());
+  const bool Endpoint = !M->getNumParams() && M->getIdentifier() &&
+                        (M->getName() == "front" || M->getName() == "back");
+  if (const auto Packed = Subscript || Endpoint
+          ? approvedUtilityPackedVectorRecord(S, SM, M->getParent(), Context)
+          : std::nullopt) {
+    if (!bitsetPinnedHeader(S, SM, M, "__vector/vector_bool.h") ||
+        !bitsetPinnedFunction(S, SM, M) || !M->hasBody())
+      return std::nullopt;
+    const auto Carrier = Proxy(M->getReturnType());
+    if (Carrier && Carrier->ReadOnly == M->isConst() &&
+        Carrier->Base->getCanonicalDecl() == Packed->Record->getCanonicalDecl())
+      return UtilityBitsetCall{UtilityOperation::BitsetProxySubscript, 0,
+                               Receiver, Offset, Packed->Record};
+    if (M->isConst() && Context.hasSameType(M->getReturnType(), Context.BoolTy))
+      return UtilityBitsetCall{UtilityOperation::BitsetConstSubscript, 0,
+                               Receiver, Offset, Packed->Record};
+    return std::nullopt;
+  }
+  if (Subscript) {
     const auto Owner = approvedUtilityBitsetRecord(S, SM, M->getParent(), Context);
     if (!Owner || !Owner->Words) return std::nullopt;
     const auto Parameter = Call->getArg(Offset);
@@ -53616,6 +53791,91 @@ static std::optional<UtilityBitsetCall> bitsetProxyCall(
     if (Context.hasSameType(Parameter, Context.getLValueReferenceType(T.withConst())))
       return Result(UtilityOperation::BitsetProxyCopyValue);
   }
+  return std::nullopt;
+}
+
+static std::optional<UtilityOperation> packedVectorOperation(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const ASTContext &Context) {
+  const auto *Member = dyn_cast_or_null<CXXMemberCallExpr>(Call);
+  const auto *Operator = dyn_cast_or_null<CXXOperatorCallExpr>(Call);
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(
+      Call ? Call->getDirectCallee() : nullptr);
+  const unsigned Offset = Operator ? 1 : 0;
+  const auto *Use = Method ? directMethodReference(Call) : nullptr;
+  if ((!Member && !Operator) || !Use || !S.owns(SM, Use->getExprLoc()) ||
+      Method->isStatic() || Method->isVolatile() || Method->isVariadic() ||
+      Method->getRefQualifier() != RQ_None ||
+      Method->getNumParams() + Offset != Call->getNumArgs() ||
+      !approvedUtilityPackedVectorRecord(S, SM, Method->getParent(), Context) ||
+      !bitsetPinnedHeader(S, SM, Method, "__vector/vector_bool.h") ||
+      !bitsetPinnedFunction(S, SM, Method) || !Method->hasBody())
+    return std::nullopt;
+  const auto Vector = Context.getRecordType(Method->getParent());
+  const auto Return = Method->getReturnType();
+  const auto *Object = Operator ? Call->getArg(0) : Member->getImplicitObjectArgument();
+  if (!Object)
+    return std::nullopt;
+  const auto ObjectType = Object->getType()->isPointerType()
+      ? Object->getType()->getPointeeType() : Object->getType();
+  if (!Context.hasSameUnqualifiedType(ObjectType, Vector))
+    return std::nullopt;
+  if (Method->getOverloadedOperator() == OO_Equal && !Method->isConst() &&
+      !ObjectType.isConstQualified() && Call->isLValue() &&
+      Context.hasSameType(Return, Context.getLValueReferenceType(Vector)) &&
+      Method->getNumParams() == 1) {
+    const auto Parameter = Method->getParamDecl(0)->getType();
+    if (!Context.hasSameUnqualifiedType(Call->getArg(Offset)->getType(), Vector))
+      return std::nullopt;
+    if (Method->isCopyAssignmentOperator() &&
+        Context.hasSameType(Parameter, Context.getLValueReferenceType(Vector.withConst())))
+      return UtilityOperation::PackedVectorCopyAssignment;
+    if (Method->isMoveAssignmentOperator() &&
+        Context.hasSameType(Parameter, Context.getRValueReferenceType(Vector)))
+      return UtilityOperation::PackedVectorMoveAssignment;
+  }
+  if (Operator || !Method->getIdentifier())
+    return std::nullopt;
+  const auto Name = Method->getName();
+  if (Method->isConst() && !Method->getNumParams()) {
+    if (Return->isBooleanType() && Name == "empty")
+      return UtilityOperation::PackedVectorEmpty;
+    if (!Context.hasSameType(Return, Context.getSizeType()))
+      return std::nullopt;
+    if (Name == "size") return UtilityOperation::PackedVectorSize;
+    if (Name == "capacity") return UtilityOperation::PackedVectorCapacity;
+    if (Name == "max_size") return UtilityOperation::PackedVectorMaxSize;
+  }
+  if (Method->isConst() || !Return->isVoidType())
+    return std::nullopt;
+  if (!Method->getNumParams()) {
+    if (Name == "clear") return UtilityOperation::PackedVectorClear;
+    if (Name == "pop_back") return UtilityOperation::PackedVectorPopBack;
+    if (Name == "flip") return UtilityOperation::PackedVectorFlip;
+  }
+  if ((Name == "resize" || Name == "assign") && Method->getNumParams() == 2 &&
+      Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getSizeType()) &&
+      utilityAllocatorSafeCount(Call->getArg(0), Context.BoolTy, Context, true)) {
+    const auto Value = Method->getParamDecl(1)->getType();
+    if (Name == "resize" && Context.hasSameType(Value, Context.BoolTy))
+      return UtilityOperation::PackedVectorResize;
+    if (Name == "assign" && Context.hasSameType(
+            Value, Context.getLValueReferenceType(Context.BoolTy.withConst())))
+      return UtilityOperation::PackedVectorAssign;
+  }
+  if (Method->getNumParams() != 1)
+    return std::nullopt;
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  if (Name == "reserve" && Context.hasSameType(Parameter, Context.getSizeType()) &&
+      utilityAllocatorSafeCount(Call->getArg(0), Context.BoolTy, Context, true))
+    return UtilityOperation::PackedVectorReserve;
+  if (Name == "push_back" &&
+      Context.hasSameType(Parameter, Context.getLValueReferenceType(Context.BoolTy.withConst())))
+    return UtilityOperation::PackedVectorPushBack;
+  if (Name == "swap" &&
+      Context.hasSameType(Parameter, Context.getLValueReferenceType(Vector)) &&
+      Context.hasSameType(Call->getArg(0)->getType(), Vector) && Call->getArg(0)->isLValue())
+    return UtilityOperation::PackedVectorSwap;
   return std::nullopt;
 }
 
@@ -67275,6 +67535,31 @@ bool valarrayResizeDefaultArgument(const State &S, const SourceManager &SM,
   return true;
 }
 
+static bool packedVectorResizeDefaultArgument(
+    const State &S, const SourceManager &SM, const CXXDefaultArgExpr *Default,
+    const FunctionDecl *Function, unsigned Index, ASTContext &Context) {
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Function);
+  const auto *Parameter = Default ? Default->getParam() : nullptr;
+  const auto *Owner = Parameter ? dyn_cast<FunctionDecl>(Parameter->getDeclContext()) : nullptr;
+  constexpr llvm::StringLiteral Header = "__vector/vector_bool.h";
+  if (!Method || !Owner || Index != 1 || !Method->getIdentifier() ||
+      Method->getName() != "resize" || Method->getNumParams() != 2 ||
+      Owner->getCanonicalDecl() != Method->getCanonicalDecl() ||
+      Parameter->getFunctionScopeIndex() != 1 ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getSizeType()) ||
+      !Context.hasSameType(Parameter->getType(), Context.BoolTy) ||
+      !Context.hasSameType(Method->getParamDecl(1)->getType(), Context.BoolTy) ||
+      !approvedUtilityPackedVectorRecord(S, SM, Method->getParent(), Context) ||
+      !bitsetPinnedHeader(S, SM, Method, Header) ||
+      !bitsetPinnedHeader(S, SM, Parameter, Header) ||
+      !bitsetPinnedFunction(S, SM, Method))
+    return false;
+  const auto *Init = selectedDefaultArgument(Default, Context);
+  const auto *Literal = Init ? dyn_cast<CXXBoolLiteralExpr>(Init->IgnoreParens()) : nullptr;
+  return Literal && !Literal->getValue() && !Literal->getLocation().isMacroID() &&
+         cstddefOrigin(S, SM, Literal->getLocation(), "libcxx", Header);
+}
+
 static bool approvedOrderedSetListDefault(const State &S, const SourceManager &SM,
     const CXXDefaultArgExpr *Default, const FunctionDecl *Function, unsigned Index,
     const ASTContext &Context);
@@ -67300,6 +67585,7 @@ bool approvedUtilityDefaultArgument(const State &S, const SourceManager &SM,
       bitsetLiteralTextArgument(S, SM, Default, M, Index, Context))
     return true;
   if (valarrayResizeDefaultArgument(S, SM, Default, Function, Index, Context)) return true;
+  if (packedVectorResizeDefaultArgument(S, SM, Default, Function, Index, Context)) return true;
   if (approvedOrderedSetListDefault(S, SM, Default, Function, Index, Context)) return true;
   if (approvedOrderedSetRangeDefault(S, SM, Default, Function, Index, Context)) return true;
   if (approvedUtilityUnorderedTableDefaultArgument(S, SM, Default, Function, Index, Context))
@@ -132268,6 +132554,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
   if (approvedUtilityDequeCall(S, SM, Call, Context)) return UtilityOperation::Deque;
   if (approvedUtilityValarrayCall(S, SM, Call, Context)) return UtilityOperation::ValarrayScalar;
   if (const auto Bitset = approvedUtilityBitsetCall(S, SM, Call, Context)) return Bitset->Operation;
+  if (const auto Packed = packedVectorOperation(S, SM, Call, Context)) return *Packed;
   if (const auto *M = dyn_cast_or_null<CXXMethodDecl>(Call ? Call->getDirectCallee() : nullptr);
       M && M->getIdentifier() && M->getName() == "destroy" && Call->getNumArgs() == 1 &&
       scopedAllocatorMethodSource(S, SM, M, Context)) {
@@ -133880,7 +134167,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         !llvm::StringSwitch<bool>(Name)
              .Cases("get_allocator", "size", "capacity", "empty", "max_size", true)
              .Cases("data", "front", "back", "clear", "begin", "end", true)
-             .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", true)
+             .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
     const bool CopyableString = approvedUtilityStringRecord(
@@ -134342,7 +134629,9 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           Call->getNumArgs() == Method->getNumParams() &&
           Context.hasSameType(Method->getParamDecl(0)->getType(),
                               Context.getSizeType()) &&
-          Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType())) {
+          Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
+          (!Vector->Allocator ||
+           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true))) {
         if (Method->getNumParams() == 1) {
           if (!Vector->MoveElementConstructor ||
               Vector->DefaultElementConstructor)

@@ -1323,6 +1323,10 @@ enum class UtilityOperation {
   BitsetShiftLeft, BitsetShiftRight, BitsetShiftLeftAssign, BitsetShiftRightAssign,
   BitsetProxySubscript, BitsetConstSubscript, BitsetProxyRead, BitsetProxyNot,
   BitsetProxySet, BitsetProxyCopyValue, BitsetProxyFlip, BitsetProxySwap,
+  PackedVectorSize, PackedVectorCapacity, PackedVectorEmpty, PackedVectorMaxSize,
+  PackedVectorReserve, PackedVectorPushBack, PackedVectorPopBack,
+  PackedVectorClear, PackedVectorFlip, PackedVectorResize, PackedVectorAssign,
+  PackedVectorSwap, PackedVectorCopyAssignment, PackedVectorMoveAssignment,
   ForwardList,
   List,
   OrderedContainerObserver,
@@ -3978,6 +3982,20 @@ struct UtilityBitsetProxyRecord {
   const clang::FieldDecl *Mask = nullptr;
   bool ReadOnly = false;
 };
+struct UtilityPackedVectorRecord {
+  const clang::CXXRecordDecl *Record;
+  clang::QualType PointerType;
+};
+enum class UtilityPackedVectorConstruction { Default, Count, Fill, Copy, Move };
+std::optional<UtilityPackedVectorRecord> approvedUtilityPackedVectorRecord(
+    const State &S, const clang::SourceManager &SM,
+    const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
+std::optional<UtilityPackedVectorConstruction> approvedUtilityPackedVectorConstruction(
+    const State &S, const clang::SourceManager &SM,
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
+bool approvedUtilityPackedVectorDestructor(const State &S,
+    const clang::SourceManager &SM, const clang::CXXDestructorDecl *Destructor,
+    const clang::ASTContext &Context);
 std::optional<UtilityBitsetProxyRecord> approvedUtilityBitsetProxyRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
@@ -4282,6 +4300,7 @@ bool approvedUtilityGSliceConstruction(const State &S, const clang::SourceManage
 struct UtilityVectorAllocator {
   const clang::FieldDecl *Storage;
   const clang::CXXMethodDecl *Allocate, *Deallocate;
+  const clang::ClassTemplateSpecializationDecl *Traits;
   const clang::CXXMethodDecl *SelectOnCopy = nullptr;
   bool CopySelectionSupported = true;
 };
@@ -4987,8 +5006,8 @@ bool validExportName(llvm::StringRef Name);
 bool isolateProjectEnvironment();
 bool ordinaryMethod(const clang::CXXMethodDecl *Method);
 const clang::CXXThrowExpr *exceptionThrowStatement(const clang::Stmt *Statement);
-unsigned scalarExceptionTag(clang::QualType Type,
-                            const clang::ASTContext &Context);
+const clang::CXXConstructExpr *exceptionCatchCopy(
+    const clang::VarDecl *Variable, const clang::ASTContext &Context);
 bool ordinaryOperator(const clang::FunctionDecl *Function);
 bool ordinaryConversion(const clang::CXXConversionDecl *Conversion);
 bool ordinaryCallbackPrototype(const clang::FunctionProtoType *Prototype);
@@ -5118,9 +5137,13 @@ public:
   std::map<const clang::FunctionTemplateDecl *, const clang::CXXRecordDecl *>
       FriendTemplateIdentityOwners;
   std::vector<clang::FunctionDecl *> Functions;
-  bool HasScalarThrow = false;
+  bool HasThrow = false;
+  std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
+  std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  unsigned exceptionTag(clang::QualType Type) const;
+  bool checkExceptionType(clang::QualType Type, bool Thrown);
   // Identity metadata only; authorization is repeated for every typed use.
   std::map<std::string, const clang::FunctionDecl *> DefaultHeapIdentities;
   std::map<std::string, json::Object> UsedDefaultHeapLocations;

@@ -818,11 +818,7 @@ static bool exceptionStatementChild(const Stmt *Parent, const Stmt *Child) {
   return false;
 }
 
-unsigned scalarExceptionTag(QualType Type, const ASTContext &Context) {
-  const auto Value = Type.getNonReferenceType();
-  if (Type->isRValueReferenceType() || Value.isVolatileQualified() ||
-      Value.isRestrictQualified() || Value.getAddressSpace() != LangAS::Default)
-    return 0;
+static unsigned scalarExceptionTag(QualType Value, const ASTContext &Context) {
   const QualType Types[] = {
       Context.BoolTy, Context.CharTy, Context.SignedCharTy, Context.UnsignedCharTy,
       Context.WCharTy, Context.Char16Ty, Context.Char32Ty, Context.ShortTy,
@@ -836,6 +832,63 @@ unsigned scalarExceptionTag(QualType Type, const ASTContext &Context) {
     Tag <<= 1;
   }
   return 0;
+}
+
+unsigned Adapter::exceptionTag(QualType Type) const {
+  const auto Value = Context.getCanonicalType(Type.getNonReferenceType()).getUnqualifiedType();
+  if (const auto Scalar = scalarExceptionTag(Value, Context))
+    return Scalar;
+  const auto Found = AdditionalExceptionTags.find(Value.getTypePtr());
+  return Found == AdditionalExceptionTags.end() ? 0 : Found->second;
+}
+
+bool Adapter::checkExceptionType(QualType Type, bool Thrown) {
+  auto Value = Type.getNonReferenceType();
+  if (Type->isRValueReferenceType() || Value.isVolatileQualified() ||
+      Value.isRestrictQualified() || Value.getAddressSpace() != LangAS::Default)
+    return false;
+  Value = Context.getCanonicalType(Value).getUnqualifiedType();
+  if (scalarExceptionTag(Value, Context))
+    return true;
+
+  const auto *Record = Value->getAsCXXRecordDecl();
+  const auto *Enum = Value->getAs<EnumType>();
+  if (Record) {
+    Record = Record->getDefinition();
+    if (!Record || Record->isInvalidDecl() || !S.owns(Sources, Record->getLocation()) ||
+        !Record->isStandardLayout() || Record->isDependentContext() ||
+        Record->getNumBases() || Record->isUnion() || Record->isAbstract() ||
+        Context.getTypeAlignInChars(Value) > Context.getTypeAlignInChars(Context.getSizeType()))
+      return false;
+  } else if (!Enum || !Enum->getDecl()->isFixed() ||
+             !S.owns(Sources, Enum->getDecl()->getLocation())) {
+    return false;
+  }
+  // Keep the existing arithmetic discriminator values. Each admitted enum or
+  // class has its own identity, including types with identical representations.
+  const auto Next = (1u << 17) + unsigned(AdditionalExceptionTags.size());
+  const auto Entry = AdditionalExceptionTags.try_emplace(Value.getTypePtr(), Next).first;
+  if (Thrown && needsDestruction(Value))
+    ExceptionDestructions.try_emplace(Entry->second, Value);
+  return true;
+}
+
+const CXXConstructExpr *exceptionCatchCopy(const VarDecl *Variable,
+                                           const ASTContext &Context) {
+  const auto *Init = Variable->getInit();
+  if (const auto *Cleanup = dyn_cast_or_null<ExprWithCleanups>(Init))
+    Init = Cleanup->getSubExpr();
+  const auto *Copy = dyn_cast_or_null<CXXConstructExpr>(Init);
+  const auto *Ctor = Copy ? Copy->getConstructor() : nullptr;
+  if (!Ctor || !Ctor->isCopyConstructor() || Ctor->getNumParams() != 1 ||
+      Copy->getNumArgs() != 1 || !supportedConstructor(Ctor) || !Ctor->hasBody() ||
+      !Ctor->getType()->getAs<FunctionProtoType>()->isNothrow() ||
+      !Context.hasSameUnqualifiedType(Copy->getType(), Variable->getType()))
+    return nullptr;
+  const auto *Source = dyn_cast<OpaqueValueExpr>(Copy->getArg(0)->IgnoreParenImpCasts());
+  return Source && Source->isLValue() && !Source->getSourceExpr() &&
+                 Context.hasSameUnqualifiedType(Source->getType(), Variable->getType())
+             ? Copy : nullptr;
 }
 
 bool ordinaryMethod(const CXXMethodDecl *M) {
@@ -11919,6 +11972,9 @@ public:
     if (utilityListDestructionSource(A, Record)) return true;
     if ((utilityPriorityQueueDestructionSource(A, Record) || utilityDequeDestructionSource(A, Record))) return true;
     if (utilityValarrayDestructionSource(A, Record) || utilityGSliceDestructionSource(A, Record)) return true;
+    if (approvedUtilityPackedVectorDestructor(A.S, A.Sources, Record->getDestructor(),
+                                             A.Context))
+      return true;
     if (const auto Vector = utilityVectorDestructionSource(A, Record)) {
       if (const auto *Element = Vector->ElementType->getAsCXXRecordDecl())
         return destruction(Element, Depth + 1);
@@ -14019,7 +14075,8 @@ std::string Adapter::type(QualType T, SourceLocation L, bool AllowVoid,
       } else if (approvedUtilityValarrayStorage(S, Sources, D, Context) &&
                  !requireUtilityValarray(D, L, Depth + 1)) {
         return {};
-      } else if (approvedUtilityVectorRuntimeRecord(S, Sources, D, Context) &&
+      } else if ((approvedUtilityVectorRuntimeRecord(S, Sources, D, Context) ||
+                  approvedUtilityPackedVectorRecord(S, Sources, D, Context)) &&
                  !requireUtilityVector(D, L, Depth + 1)) {
         return {};
       } else if (pinnedUtilityAnyType(S, Sources, D)) {
@@ -14573,6 +14630,15 @@ bool Adapter::requireUtilityVector(const CXXRecordDecl *Record,
     reject(Location, "vector type", "Nested std::vector types exceed the protocol limit.");
     return false;
   }
+  if (const auto Packed = approvedUtilityPackedVectorRecord(S, Sources, Record, Context)) {
+    if (!RequiredUtilityVectors.insert(Packed->Record->getCanonicalDecl()).second)
+      return true;
+    if (type(Packed->PointerType, Location, false, Depth + 1).empty())
+      return false;
+    S.Module["memory_lifetimes"] = true;
+    Records.push_back(const_cast<CXXRecordDecl *>(Packed->Record));
+    return true;
+  }
   const auto Vector = approvedUtilityVectorRuntimeRecord(S, Sources, Record, Context);
   if (!Vector) {
     reject(
@@ -14898,6 +14964,10 @@ json::Object Adapter::zero(QualType T, SourceLocation L) {
       Args.push_back(zero(Context.FloatTy, L));
     } else if (auto Bitset = approvedUtilityBitsetRecord(S, Sources, R, Context)) {
       Args.push_back(zero(Bitset->Words ? QualType(Context.getConstantArrayType(Context.getSizeType(), llvm::APInt(64, Bitset->Words), nullptr, ArraySizeModifier::Normal, 0)) : Context.UnsignedCharTy, L));
+    } else if (const auto Packed = approvedUtilityPackedVectorRecord(S, Sources, R, Context)) {
+      Args.push_back(zero(Packed->PointerType, L));
+      Args.push_back(zero(Context.getSizeType(), L));
+      Args.push_back(zero(Context.getSizeType(), L));
     } else if (approvedUtilityForwardListRecord(S, Sources, R, Context) ||
                approvedUtilityForwardListIteratorRecord(S, Sources, R, Context)) {
       Args.push_back(zero(Context.VoidPtrTy, L));
@@ -18926,6 +18996,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
          associativeNodeConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityBitsetConstruction(A.S, A.Sources, C, A.Context) ||
+         approvedUtilityPackedVectorConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context,
                                                 &LinkedListElementConstruction) ||
          approvedEmptyHashSetConstruction(A.S, A.Sources, C, A.Context) ||
@@ -19606,6 +19677,8 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
           Self(Self, Array->ElementType, true, Depth + 1);
           return;
         }
+        if (approvedUtilityPackedVectorRecord(A.S, A.Sources, Declaration, A.Context))
+          return;
         if (const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Declaration, A.Context)) {
           // The authenticated library record supplies vector storage layout.
@@ -21424,6 +21497,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
              (utilityPriorityQueueDestructionSource(A, Destructor->getParent()) || utilityDequeDestructionSource(A, Destructor->getParent())) ||
              utilityValarrayDestructionSource(A, Destructor->getParent()) ||
              utilityGSliceDestructionSource(A, Destructor->getParent()) ||
+             approvedUtilityPackedVectorDestructor(A.S, A.Sources, Destructor, A.Context) ||
              utilityVectorDestructionSource(A, Destructor->getParent()) ||
              approvedPiecewiseRecord(A.S, A.Sources, Destructor->getParent(), A.Context) ||
              approvedDiscreteDistributionRecord(A.S, A.Sources, Destructor->getParent(), A.Context) ||
@@ -21652,6 +21726,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
                                               A.Context)
                 .has_value() ||
             approvedUtilityBitsetConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
+            approvedUtilityPackedVectorConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             approvedUtilityForwardListConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             approvedEmptyHashSetConstruction(A.S, A.Sources, Construction, A.Context) ||
             approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, Construction, A.Context) ||
@@ -22016,6 +22091,21 @@ public:
   }
   bool TraverseVarDecl(VarDecl *D) {
     if (A.S.coreV2() && owned(D)) {
+      if (D->isExceptionVariable() && D->hasInit()) {
+        const auto *Copy = exceptionCatchCopy(D, A.Context);
+        if (!Copy) {
+          A.reject(D->getLocation(), "catch copy",
+                   "The selected nonthrowing copy from the exception object is required.");
+          return true;
+        }
+        const auto *Constructor = Copy->getConstructor();
+        if (Constructor->isImplicit() || defaultedDeclaration(Constructor))
+          queueGenerated(Constructor, D->getLocation());
+        // The source of this exact semantic copy is the runtime exception
+        // object. Its opaque placeholder is not an independently evaluated node.
+        return WalkUpFromVarDecl(D) &&
+               (!D->getTypeSourceInfo() || TraverseTypeLoc(D->getTypeSourceInfo()->getTypeLoc()));
+      }
       if (auto Stored = approvedFunctionalStoredMemberPointer(
               A.S, A.Sources, D, A.Context);
           Stored && !Stored->Adapters.empty()) {
@@ -24463,6 +24553,7 @@ public:
          associativeNodeConstruction(A.S, A.Sources, Construction, A.Context) ||
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityBitsetConstruction(A.S, A.Sources, Construction, A.Context) ||
+           approvedUtilityPackedVectorConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityForwardListConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedEmptyHashSetConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, Construction, A.Context) ||
@@ -30128,9 +30219,9 @@ public:
   }
   bool VisitVarDecl(VarDecl *D) {
     if (A.S.coreV2() && D->isExceptionVariable() && owned(D)) {
-      if (!scalarExceptionTag(D->getType(), A.Context))
+      if (!A.checkExceptionType(D->getType(), false))
         A.reject(D->getLocation(), "catch parameter",
-                 "The handler requires a supported arithmetic type, a reference to that type, or an ellipsis.");
+                 "The handler requires an admitted exception type, an lvalue reference to that type, or an ellipsis.");
       A.type(D->getType(), D->getLocation());
       return true;
     }
@@ -30632,13 +30723,12 @@ public:
             if (const auto *Throw = exceptionThrowStatement(Child))
               ExceptionThrowStatements.insert(Throw);
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(S)) {
-        A.HasScalarThrow = true;
+        A.HasThrow = true;
         const auto *Value = Throw->getSubExpr();
         if (!ExceptionThrowStatements.count(Throw) ||
-            (Value && !scalarExceptionTag(Value->getType().getUnqualifiedType(),
-                                         A.Context)))
+            (Value && !A.checkExceptionType(Value->getType(), true)))
           A.reject(L, "throw",
-                   "The exception path requires a standalone throw of a supported arithmetic type or a rethrow.");
+                   "The exception path requires a standalone throw of an admitted exception type or a rethrow.");
       }
     }
     if (A.S.coreV2()) {
@@ -32105,6 +32195,7 @@ public:
          associativeNodeConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityBitsetConstruction(A.S, A.Sources, C, A.Context) ||
+                   approvedUtilityPackedVectorConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedEmptyHashSetConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, C, A.Context) ||
@@ -32353,6 +32444,7 @@ static void orderCoreV2Records(Adapter &A) {
         approvedUtilityStringRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityVector =
         approvedUtilityVectorRuntimeRecord(A.S, A.Sources, R, A.Context);
+    const auto PackedVector = approvedUtilityPackedVectorRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityBitset = approvedUtilityBitsetRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityValarray = approvedUtilityValarrayStorage(A.S, A.Sources, R, A.Context);
     const auto UtilitySlice = approvedUtilitySliceRecord(A.S, A.Sources, R, A.Context);
@@ -32410,7 +32502,7 @@ static void orderCoreV2Records(Adapter &A) {
         : std::nullopt;
     if (const auto *Base = Variant || FunctionalObject || FunctionalReference || NotFn || Bind ||
                                    UtilityReverse || UtilityTuple ||
-                                   UtilityArray ||
+                                   UtilityArray || PackedVector ||
                                    UtilityOptional || UtilityUniquePtr ||
                                    UtilityString || UtilityOrderedContainer || UtilityOrderedSetIterator || UtilityEmptyHashSet ||
                                    UtilityForwardList || UtilityForwardIterator || UtilityList || UtilityListIterator || UtilityPriorityQueue || UtilityDeque || UtilityDequeIterator || UtilityValarray || UtilityGSlice || UtilitySlice || UtilityBitset || UtilityVector || UtilityUnorderedMap || UtilityUnorderedIterator ||
@@ -32488,6 +32580,8 @@ static void orderCoreV2Records(Adapter &A) {
       if (UtilityDeque)
         for (unsigned I = 0; I != 2; ++I)
           DependencyTypes.emplace_back(A.Context.getSizeType(), R->getLocation());
+    } else if (PackedVector) {
+      DependencyTypes.emplace_back(PackedVector->PointerType, R->getLocation());
     } else if (UtilityVector) {
       DependencyTypes.emplace_back(UtilityVector->PointerType,
                                    UtilityVector->Record->getLocation());
@@ -32587,44 +32681,40 @@ static bool qualifyExceptionCalls(Adapter &A) {
   struct Update {
     const FunctionDecl *Function;
     const CXXCatchStmt *Handler;
-    unsigned Tags;
+    unsigned Tag;
   };
   std::map<const FunctionDecl *, std::vector<CallSite>> Calls;
   std::map<const FunctionDecl *, std::vector<const DeclRefExpr *>> References;
   std::map<const CXXCatchStmt *, std::vector<Destination>> Rethrows;
-  std::map<const FunctionDecl *, unsigned> Outgoing;
-  std::map<const CXXCatchStmt *, unsigned> Incoming;
+  std::map<const FunctionDecl *, std::set<unsigned>> Outgoing;
+  std::map<const CXXCatchStmt *, std::set<unsigned>> Incoming;
   std::deque<ProtectedRegion> Regions;
   std::deque<Update> PendingUpdates;
   std::vector<const FunctionDecl *> Escaping;
 
-  auto Deliver = [&](Destination To, unsigned Tags, SourceLocation L) {
-    for (const auto *Region = To.Region; Region && Tags; Region = Region->Outer)
-      for (unsigned I = 0; Tags && I < Region->Try->getNumHandlers(); ++I) {
+  auto Deliver = [&](Destination To, unsigned Tag, SourceLocation L) {
+    if (!Tag) {
+      A.reject(L, "exception type", "The exact exception object type must be checked before propagation.");
+      return;
+    }
+    for (const auto *Region = To.Region; Region; Region = Region->Outer)
+      for (unsigned I = 0; I < Region->Try->getNumHandlers(); ++I) {
         A.chargeExpansion(1, L);
         const auto *Handler = Region->Try->getHandler(I);
         const auto *Variable = Handler->getExceptionDecl();
-        const auto Matching = Variable
-            ? Tags & scalarExceptionTag(Variable->getType(), A.Context)
-            : Tags;
-        Tags &= ~Matching;
-        auto &Known = Incoming[Handler];
-        if (const auto Added = Matching & ~Known) {
-          Known |= Added;
-          PendingUpdates.push_back({nullptr, Handler, Added});
-        }
+        if (Variable && A.exceptionTag(Variable->getType()) != Tag)
+          continue;
+        if (Incoming[Handler].insert(Tag).second)
+          PendingUpdates.push_back({nullptr, Handler, Tag});
+        return;
       }
-    if (!Tags)
-      return;
     if (!To.Function) {
       A.reject(L, "exception call", "An exception cannot escape static initialization.");
       return;
     }
     const auto *Canonical = To.Function->getCanonicalDecl();
-    auto &Known = Outgoing[Canonical];
-    if (const auto Added = Tags & ~Known) {
-      Known |= Added;
-      PendingUpdates.push_back({Canonical, nullptr, Added});
+    if (Outgoing[Canonical].insert(Tag).second) {
+      PendingUpdates.push_back({Canonical, nullptr, Tag});
       if (A.ExceptionFunctions.insert(Canonical).second)
         Escaping.push_back(To.Function);
     }
@@ -32639,9 +32729,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
       A.chargeExpansion(1, Node->getBeginLoc());
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(Node)) {
         if (const auto *Value = Throw->getSubExpr())
-          Deliver({F, Region},
-                  scalarExceptionTag(Value->getType().getUnqualifiedType(), A.Context),
-                  Throw->getThrowLoc());
+          Deliver({F, Region}, A.exceptionTag(Value->getType()), Throw->getThrowLoc());
         else if (ActiveHandler)
           Rethrows[ActiveHandler].push_back({F, Region});
         else
@@ -32667,27 +32755,35 @@ static bool qualifyExceptionCalls(Adapter &A) {
       }
     }
   };
-  for (const auto *F : A.Functions)
+  for (const auto *F : A.Functions) {
+    if (const auto *Constructor = dyn_cast<CXXConstructorDecl>(F))
+      for (const auto *Initializer : Constructor->inits())
+        Walk(Initializer->getInit(), F);
     Walk(F->getBody(), F);
+  }
+  for (const auto *Record : A.Destructions)
+    if (const auto *Destructor = Record->getDestructor();
+        Destructor && Destructor->hasBody() && A.S.owns(A.Sources, Destructor->getLocation()))
+      Walk(Destructor->getBody(), Destructor);
   for (const auto *G : A.Globals)
     Walk(G->getInit(), nullptr);
 
-  // Each work item contains new exception types only. A catch-all receives the
+  // Each work item contains a newly reachable exception type. A catch-all receives the
   // types that bypass preceding handlers, and a rethrow uses those same types.
   while (!PendingUpdates.empty() && A.S.Diagnostics.empty()) {
-    const auto [Function, Handler, Tags] = PendingUpdates.front();
+    const auto [Function, Handler, Tag] = PendingUpdates.front();
     PendingUpdates.pop_front();
     if (Function) {
       for (const auto &Site : Calls[Function]) {
         const auto L = Site.Call->getExprLoc();
         A.chargeExpansion(1, L);
-        Deliver(Site.To, Tags, L);
+        Deliver(Site.To, Tag, L);
       }
     } else {
       for (const auto To : Rethrows[Handler]) {
         const auto L = Handler->getCatchLoc();
         A.chargeExpansion(1, L);
-        Deliver(To, Tags, L);
+        Deliver(To, Tag, L);
       }
     }
   }
@@ -32820,7 +32916,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
     return;
   }
   SynchronizeTemplateSourceEvents = {};
-  if (HasScalarThrow && !qualifyExceptionCalls(*this))
+  if (HasThrow && !qualifyExceptionCalls(*this))
     return;
   if (S.coreV2())
     orderCoreV2Records(*this);
@@ -32958,6 +33054,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
         S.coreV2() ? approvedUtilityVectorRuntimeRecord(S, Sources, R, Context)
                    : std::optional<UtilityVectorRecord>();
     const auto UtilityBitset = approvedUtilityBitsetRecord(S, Sources, R, Context);
+    const auto PackedVector = approvedUtilityPackedVectorRecord(S, Sources, R, Context);
     const auto UtilityValarray = approvedUtilityValarrayStorage(S, Sources, R, Context);
     const auto UtilitySlice = approvedUtilitySliceRecord(S, Sources, R, Context);
     const auto UtilityGSlice = approvedUtilityGSliceRecord(S, Sources, R, Context);
@@ -33016,7 +33113,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
     }
     const auto *Base = S.coreV2() && !FunctionalObject && !NotFn && !Bind &&
                                !FunctionalReference && !UtilityReverse &&
-                               !UtilityTuple &&
+                               !UtilityTuple && !PackedVector &&
                                !UtilityArray && !UtilityOptional &&
                                !UtilityUniquePtr && !UtilityString && !UtilityOrderedContainer && !UtilityOrderedSetIterator && !UtilityEmptyHashSet &&
                                !UtilityForwardList && !UtilityForwardIterator && !UtilityList && !UtilityListIterator && !UtilityPriorityQueue && !UtilityDeque && !UtilityDequeIterator && !UtilityValarray && !UtilityGSlice && !UtilitySlice && !UtilityBitset && !UtilityVector && !UtilityUnorderedMap && !UtilityUnorderedIterator &&
@@ -33142,6 +33239,13 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
                {"nct_unordered_max_load", Context.FloatTy}})
         Fields.push_back(json::Object{{"name", Field.first},
             {"type", type(Field.second, R->getLocation())}});
+    } else if (PackedVector) {
+      const auto L = R->getLocation();
+      Fields.push_back(json::Object{{"name", "nct_bitvector_data"},
+                                   {"type", type(PackedVector->PointerType, L)}});
+      for (const char *Name : {"nct_bitvector_size", "nct_bitvector_words"})
+        Fields.push_back(json::Object{{"name", Name},
+                                     {"type", type(Context.getSizeType(), L)}});
     } else if (UtilityVector) {
       for (const char *Name : {"nct_vector_begin", "nct_vector_end",
                                "nct_vector_capacity"})
@@ -33220,6 +33324,9 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
         const auto PointerBits = Context.getTypeSize(Context.VoidPtrTy);
         for (unsigned I = 0; I != 5; ++I)
           Offsets.push_back(I * PointerBits);
+      } else if (PackedVector) {
+        for (const uint64_t Offset : {0, 64, 128})
+          Offsets.push_back(Offset);
       } else if (UtilityString || UtilityVector) {
         const auto PointerBits = UtilityString
                                      ? Context.getTypeSize(Context.getSizeType())

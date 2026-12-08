@@ -23530,6 +23530,37 @@ class FunctionLowering {
     return binary("*", std::move(Count), quantity(Bytes, Size, L), Size, L);
   }
 
+  Expression recommendSourceVectorCapacity(Expression Capacity, Expression Count,
+                                            QualType Element, SourceLocation L) {
+    const auto Size = type(A.Context.getSizeType(), L);
+    const auto Bits = A.Context.getTypeSize(A.Context.getSizeType());
+    const auto Bytes = A.Context.getTypeSizeInChars(Element).getQuantity();
+    const auto AllocationLimit = llvm::APInt::getMaxValue(Bits)
+        .udiv(llvm::APInt(Bits, Bytes)).getZExtValue();
+    const auto DifferenceLimit = llvm::APInt::getSignedMaxValue(
+        A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
+    const auto Limit = std::min(AllocationLimit, DifferenceLimit);
+    auto Result = temporary(Size, L);
+    const auto Saturate = labelName(), Compare = labelName(), Double = labelName();
+    const auto Requested = labelName(), Ready = labelName();
+    branch(binary(">=", Capacity, quantity(Limit / 2, Size, L), "bool", L),
+           Saturate, Compare, L);
+    label(Saturate, L);
+    assign(Result, quantity(Limit, Size, L), L);
+    jump(Ready, L);
+    label(Compare, L);
+    auto Twice = snapshot(binary("*", std::move(Capacity), quantity(2, Size, L), Size, L), L);
+    branch(binary(">", Twice, Count, "bool", L), Double, Requested, L);
+    label(Double, L);
+    assign(Result, std::move(Twice), L);
+    jump(Ready, L);
+    label(Requested, L);
+    assign(Result, std::move(Count), L);
+    jump(Ready, L);
+    label(Ready, L);
+    return Result;
+  }
+
   Expression allocateVectorBuffer(Expression Place, Expression Count,
                                   const UtilityVectorRecord &Vector, SourceLocation L) {
     const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
@@ -24192,6 +24223,9 @@ class FunctionLowering {
             FillValue = temporary(type(Vector->ElementType, L), L);
             initializeZero(json::Object(*FillValue), Vector->ElementType, L);
           }
+        } else if (Vector->Allocator) {
+          FillAddress = argument(Call->getArg(1),
+                                 Call->getDirectCallee()->getParamDecl(1)->getType());
         } else {
           FillValue = snapshot(expression(Call->getArg(1)), L);
         }
@@ -24298,18 +24332,23 @@ class FunctionLowering {
         jump(Fill, L);
         label(Grow, L);
         assign(TargetSize, json::Object(Requested), L);
-        assign(NewCapacity, json::Object(Requested), L);
-        const auto Double = labelName(), Recommended = labelName();
-        branch(binary(">", binary("*", json::Object(Capacity),
-                                  quantity(2, SizeType, L), SizeType, L),
-                      json::Object(Requested), "bool", L), Double,
-               Recommended, L);
-        label(Double, L);
-        assign(NewCapacity,
-               binary("*", json::Object(Capacity), quantity(2, SizeType, L),
-                      SizeType, L), L);
-        jump(Recommended, L);
-        label(Recommended, L);
+        if (Vector->Allocator) {
+          assign(NewCapacity, recommendSourceVectorCapacity(Capacity, Requested,
+                                                            Vector->ElementType, L), L);
+        } else {
+          assign(NewCapacity, json::Object(Requested), L);
+          const auto Double = labelName(), Recommended = labelName();
+          branch(binary(">", binary("*", json::Object(Capacity),
+                                    quantity(2, SizeType, L), SizeType, L),
+                        json::Object(Requested), "bool", L), Double,
+                 Recommended, L);
+          label(Double, L);
+          assign(NewCapacity,
+                 binary("*", json::Object(Capacity), quantity(2, SizeType, L),
+                        SizeType, L), L);
+          jump(Recommended, L);
+          label(Recommended, L);
+        }
         jump(Allocate, L);
       }
       label(Allocate, L);
@@ -24395,6 +24434,8 @@ class FunctionLowering {
       if (Operation != UtilityOperation::VectorReserve &&
           Vector->MoveElementConstructor)
         ConstructSourceOwned(dereference(json::Object(TargetCurrent), L));
+      else if (Vector->Allocator && FillAddress)
+        assign(dereference(TargetCurrent, L), dereference(*FillAddress, L), L);
       else if (FillValue) {
         if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(TargetCurrent), L),
@@ -26625,6 +26666,318 @@ class FunctionLowering {
                        ReadOnly ? "cptr:u64" : "ptr:u64", L);
     return index(std::move(Words), std::move(Position), "u64", L);
   }
+  Expression packedVectorMember(Expression Vector, const char *Name,
+                                QualType Type, SourceLocation L) {
+    return Expression{{"kind", "member"}, {"type", type(Type, L)}, {"name", Name},
+                      {"args", json::Array{std::move(Vector)}}, {"loc", A.loc(L)}};
+  }
+
+  Expression packedVectorWords(Expression Bits, SourceLocation L) {
+    return binary("/", binary("+", std::move(Bits), quantity(63, "u64", L), "u64", L),
+                  quantity(64, "u64", L), "u64", L);
+  }
+
+  Expression packedVectorMask(Expression Bit, SourceLocation L) {
+    return binary("<<", quantity(1, "u64", L),
+                  binary("%", std::move(Bit), quantity(64, "u64", L), "u64", L), "u64", L);
+  }
+
+  Expression packedVectorWordAddress(Expression Data, Expression Bit,
+                                     QualType Pointer, SourceLocation L) {
+    auto Word = binary("/", std::move(Bit), quantity(64, "u64", L), "u64", L);
+    return binary("+", std::move(Data), cast(std::move(Word), type(A.Context.getPointerDiffType(), L), L),
+                  type(Pointer, L), L);
+  }
+
+  void writePackedBit(Expression Word, Expression Mask, Expression Value, SourceLocation L) {
+    const auto Set = labelName(), Clear = labelName(), Done = labelName();
+    branch(Value, Set, Clear, L);
+    label(Set, L);
+    assign(Word, binary("|", Word, Mask, "u64", L), L);
+    jump(Done, L);
+    label(Clear, L);
+    auto Keep = binary("^", Mask, quantity(UINT64_MAX, "u64", L), "u64", L);
+    assign(Word, binary("&", Word, Keep, "u64", L), L);
+    jump(Done, L);
+    label(Done, L);
+  }
+
+  void fillPackedBits(Expression Data, Expression First, Expression End,
+                      Expression Value, QualType Pointer, SourceLocation L) {
+    auto Position = temporary("u64", L);
+    assign(Position, std::move(First), L);
+    const auto Check = labelName(), Fill = labelName(), Done = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("<", Position, End, "bool", L), Fill, Done, L);
+    label(Fill, L);
+    writePackedBit(dereference(packedVectorWordAddress(Data, Position, Pointer, L), L),
+                   packedVectorMask(Position, L), std::move(Value), L);
+    assign(Position, binary("+", Position, quantity(1, "u64", L), "u64", L), L);
+    jump(Check, L);
+    label(Done, L);
+  }
+
+  Expression recommendPackedVectorWords(Expression Count, Expression Words, SourceLocation L) {
+    auto Minimum = snapshot(packedVectorWords(std::move(Count), L), L);
+    auto Doubled = snapshot(binary("*", Words, quantity(2, "u64", L), "u64", L), L);
+    auto Recommended = temporary("u64", L);
+    const auto Limit = labelName(), Compare = labelName(), UseMinimum = labelName();
+    const auto UseDoubled = labelName(), Done = labelName();
+    // The pinned implementation caps growth once capacity reaches half max_size.
+    branch(binary(">=", Words, quantity((INT64_MAX / 2 + 63) / 64, "u64", L),
+                  "bool", L), Limit, Compare, L);
+    label(Limit, L);
+    assign(Recommended, quantity((static_cast<uint64_t>(INT64_MAX) + 63) / 64, "u64", L), L);
+    jump(Done, L);
+    label(Compare, L);
+    branch(binary("<", Doubled, Minimum, "bool", L), UseMinimum, UseDoubled, L);
+    label(UseMinimum, L);
+    assign(Recommended, std::move(Minimum), L);
+    jump(Done, L);
+    label(UseDoubled, L);
+    assign(Recommended, std::move(Doubled), L);
+    jump(Done, L);
+    label(Done, L);
+    return Recommended;
+  }
+
+  void releasePackedVectorStorage(Expression Data, Expression Words, SourceLocation L) {
+    const auto Drop = labelName(), Done = labelName();
+    branch(cast(Data, "bool", L), Drop, Done, L);
+    label(Drop, L);
+    const auto Word = A.Context.getSizeType();
+    const auto *Deallocate = A.allocatorHeapFunction(false, Word, L);
+    json::Array Args{cast(std::move(Data), type(Deallocate->getParamDecl(0)->getType(), L), L)};
+    if (Deallocate->getNumParams() == 2)
+      Args.push_back(cast(vectorAllocationBytes(std::move(Words), Word, L),
+                          type(Deallocate->getParamDecl(1)->getType(), L), L));
+    chargeCall(Args, L);
+    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Deallocate)},
+                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+    jump(Done, L);
+    label(Done, L);
+  }
+
+  void allocatePackedVectorStorage(Expression Data, Expression Words, Expression Requested,
+                                   QualType Pointer, SourceLocation L,
+                                   std::optional<std::pair<Expression, Expression>> Source = std::nullopt) {
+    const auto Word = A.Context.getSizeType();
+    const auto *Allocate = A.allocatorHeapFunction(true, Word, L);
+    auto OldData = snapshot(Data, L);
+    auto OldWords = snapshot(Words, L);
+    const auto &CopyData = Source ? Source->first : OldData;
+    const auto &CopyWords = Source ? Source->second : OldWords;
+    const auto PointerName = type(Pointer, L);
+    auto Allocation = temporary(type(Allocate->getReturnType(), L), L);
+    json::Array Args{vectorAllocationBytes(Requested, Word, L)};
+    chargeCall(Args, L);
+    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Allocate)},
+                                {"args", std::move(Args)}, {"target", json::Object(Allocation)},
+                                {"loc", A.loc(L)}});
+    auto Fresh = snapshot(cast(std::move(Allocation), PointerName, L), L);
+    auto Position = temporary("u64", L);
+    assign(Position, quantity(0, "u64", L), L);
+    const auto Check = labelName(), Initialize = labelName(), Copy = labelName();
+    const auto Zero = labelName(), Advance = labelName(), Commit = labelName();
+    jump(Check, L);
+    label(Check, L);
+    branch(binary("<", Position, Requested, "bool", L), Initialize, Commit, L);
+    label(Initialize, L);
+    auto Target = index(Fresh, Position, type(Word, L), L);
+    branch(binary("<", Position, CopyWords, "bool", L), Copy, Zero, L);
+    label(Copy, L);
+    assign(Target, index(CopyData, Position, type(Word, L), L), L);
+    jump(Advance, L);
+    label(Zero, L);
+    assign(Target, quantity(0, "u64", L), L);
+    jump(Advance, L);
+    label(Advance, L);
+    assign(Position, binary("+", Position, quantity(1, "u64", L), "u64", L), L);
+    jump(Check, L);
+    label(Commit, L);
+    assign(Data, std::move(Fresh), L);
+    assign(Words, std::move(Requested), L);
+    releasePackedVectorStorage(std::move(OldData), std::move(OldWords), L);
+  }
+
+  Expression utilityPackedVectorOperation(const CallExpr *Call, UtilityOperation Op,
+                                          SourceLocation L) {
+    const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+    const auto *Method = llvm::cast<CXXMethodDecl>(Call->getDirectCallee());
+    const auto *Object = Operator ? Call->getArg(0)
+        : llvm::cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+    const auto Vector = approvedUtilityPackedVectorRecord(
+        A.S, A.Sources, Method->getParent(), A.Context);
+    if (!Vector || !Object)
+      reject(L, "packed vector", "The checked vector<bool> layout is required.");
+    const auto Pointer = Vector->PointerType;
+    const QualType Word = A.Context.getSizeType();
+    std::optional<Expression> RightAddress;
+    // Operator notation evaluates the right operand before the receiver.
+    if (Operator)
+      RightAddress = argument(Call->getArg(1), Method->getParamDecl(0)->getType());
+    auto Self = snapshot(Object->getType()->isPointerType() ? expression(Object)
+        : address(lvalue(Object), Object->getType(), L), L);
+    auto Place = dereference(Self, L);
+    auto Data = packedVectorMember(Place, "nct_bitvector_data", Pointer, L);
+    auto Size = packedVectorMember(Place, "nct_bitvector_size", Word, L);
+    auto Words = packedVectorMember(Place, "nct_bitvector_words", Word, L);
+    auto Capacity = binary("*", Words, quantity(64, "u64", L), "u64", L);
+    switch (Op) {
+    case UtilityOperation::PackedVectorSize:
+      return Size;
+    case UtilityOperation::PackedVectorCapacity:
+      return Capacity;
+    case UtilityOperation::PackedVectorMaxSize:
+      return quantity(INT64_MAX, "u64", L);
+    case UtilityOperation::PackedVectorEmpty:
+      return binary("==", Size, quantity(0, "u64", L), "bool", L);
+    case UtilityOperation::PackedVectorClear:
+      assign(Size, quantity(0, "u64", L), L);
+      return {};
+    case UtilityOperation::PackedVectorPopBack:
+      assign(Size, binary("-", Size, quantity(1, "u64", L), "u64", L), L);
+      return {};
+    case UtilityOperation::PackedVectorReserve: {
+      auto Requested = snapshot(expression(Call->getArg(0)), L);
+      const auto Grow = labelName(), Done = labelName();
+      branch(binary(">", Requested, Capacity, "bool", L), Grow, Done, L);
+      label(Grow, L);
+      allocatePackedVectorStorage(Data, Words, packedVectorWords(Requested, L), Pointer, L);
+      jump(Done, L);
+      label(Done, L);
+      return {};
+    }
+    case UtilityOperation::PackedVectorPushBack: {
+      auto Value = argument(Call->getArg(0), Method->getParamDecl(0)->getType());
+      auto Position = snapshot(Size, L);
+      auto Count = snapshot(binary("+", Position, quantity(1, "u64", L), "u64", L), L);
+      const auto Grow = labelName(), Append = labelName();
+      branch(binary("==", Position, Capacity, "bool", L), Grow, Append, L);
+      label(Grow, L);
+      auto Requested = recommendPackedVectorWords(Count, Words, L);
+      allocatePackedVectorStorage(Data, Words, Requested, Pointer, L);
+      jump(Append, L);
+      label(Append, L);
+      assign(Size, std::move(Count), L);
+      writePackedBit(dereference(packedVectorWordAddress(Data, Position, Pointer, L), L),
+                     packedVectorMask(Position, L), dereference(Value, L), L);
+      return {};
+    }
+    case UtilityOperation::PackedVectorResize:
+    case UtilityOperation::PackedVectorAssign: {
+      auto Count = snapshot(expression(Call->getArg(0)), L);
+      auto Value = argument(Call->getArg(1), Method->getParamDecl(1)->getType());
+      if (Op == UtilityOperation::PackedVectorResize)
+        Value = snapshot(std::move(Value), L);
+      auto First = Op == UtilityOperation::PackedVectorResize ? snapshot(Size, L)
+          : quantity(0, "u64", L);
+      if (Op == UtilityOperation::PackedVectorAssign)
+        assign(Size, First, L);
+      const auto Grow = labelName(), Fill = labelName();
+      branch(binary(">", Count, Capacity, "bool", L), Grow, Fill, L);
+      label(Grow, L);
+      auto Requested = recommendPackedVectorWords(Count, Words, L);
+      allocatePackedVectorStorage(Data, Words, Requested, Pointer, L);
+      jump(Fill, L);
+      label(Fill, L);
+      assign(Size, Count, L);
+      fillPackedBits(Data, std::move(First), std::move(Count),
+                     Op == UtilityOperation::PackedVectorResize ? std::move(Value)
+                         : dereference(std::move(Value), L), Pointer, L);
+      return {};
+    }
+    case UtilityOperation::PackedVectorSwap: {
+      auto Other = dereference(argument(Call->getArg(0), Method->getParamDecl(0)->getType()), L);
+      for (const auto &[Name, FieldType] : {
+               std::pair{"nct_bitvector_data", Pointer},
+               std::pair{"nct_bitvector_size", Word},
+               std::pair{"nct_bitvector_words", Word}}) {
+        auto Left = packedVectorMember(Place, Name, FieldType, L);
+        auto Right = packedVectorMember(Other, Name, FieldType, L);
+        auto Saved = snapshot(Left, L);
+        assign(std::move(Left), Right, L);
+        assign(std::move(Right), std::move(Saved), L);
+      }
+      return {};
+    }
+    case UtilityOperation::PackedVectorCopyAssignment:
+    case UtilityOperation::PackedVectorMoveAssignment: {
+      auto Right = RightAddress ? std::move(*RightAddress)
+          : argument(Call->getArg(0), Method->getParamDecl(0)->getType());
+      auto Other = dereference(Right, L);
+      auto OtherData = packedVectorMember(Other, "nct_bitvector_data", Pointer, L);
+      auto OtherSize = packedVectorMember(Other, "nct_bitvector_size", Word, L);
+      auto OtherWords = packedVectorMember(Other, "nct_bitvector_words", Word, L);
+      auto Release = [&] {
+        releasePackedVectorStorage(Data, Words, L);
+        initializeZero(Data, Pointer, L);
+        initializeZero(Size, Word, L);
+        initializeZero(Words, Word, L);
+      };
+      if (Op == UtilityOperation::PackedVectorMoveAssignment) {
+        Release();
+        assign(Data, OtherData, L);
+        assign(Size, OtherSize, L);
+        assign(Words, OtherWords, L);
+        initializeZero(std::move(OtherData), Pointer, L);
+        initializeZero(std::move(OtherSize), Word, L);
+        initializeZero(std::move(OtherWords), Word, L);
+        return Place;
+      }
+      const auto Assign = labelName(), Grow = labelName(), Copy = labelName();
+      const auto Check = labelName(), Store = labelName(), Finish = labelName(), Done = labelName();
+      const auto Address = type(A.Context.getPointerType(A.Context.VoidTy.withConst()), L);
+      branch(binary("==", cast(Self, Address, L),
+                    cast(std::move(Right), Address, L), "bool", L),
+             Done, Assign, L);
+      label(Assign, L);
+      auto Count = snapshot(OtherSize, L);
+      auto Requested = snapshot(packedVectorWords(Count, L), L);
+      branch(binary(">", Requested, Words, "bool", L), Grow, Copy, L);
+      label(Grow, L);
+      Release();
+      allocatePackedVectorStorage(Data, Words, Requested, Pointer, L,
+                                  std::pair{snapshot(OtherData, L), Requested});
+      jump(Finish, L);
+      label(Copy, L);
+      auto Position = temporary("u64", L);
+      assign(Position, quantity(0, "u64", L), L);
+      jump(Check, L);
+      label(Check, L);
+      branch(binary("<", Position, Requested, "bool", L), Store, Finish, L);
+      label(Store, L);
+      assign(index(Data, Position, type(Word, L), L),
+             index(OtherData, Position, type(Word, L), L), L);
+      assign(Position, binary("+", Position, quantity(1, "u64", L), "u64", L), L);
+      jump(Check, L);
+      label(Finish, L);
+      assign(Size, std::move(Count), L);
+      jump(Done, L);
+      label(Done, L);
+      return Place;
+    }
+    case UtilityOperation::PackedVectorFlip: {
+      auto Position = temporary("u64", L);
+      assign(Position, quantity(0, "u64", L), L);
+      const auto Check = labelName(), Flip = labelName(), Done = labelName();
+      jump(Check, L);
+      label(Check, L);
+      branch(binary("<", Position, Size, "bool", L), Flip, Done, L);
+      label(Flip, L);
+      auto Target = dereference(packedVectorWordAddress(Data, Position, Pointer, L), L);
+      assign(Target, binary("^", Target, packedVectorMask(Position, L), "u64", L), L);
+      assign(Position, binary("+", Position, quantity(1, "u64", L), "u64", L), L);
+      jump(Check, L);
+      label(Done, L);
+      return {};
+    }
+    default:
+      reject(L, "packed vector", "The selected vector<bool> operation is unavailable.");
+    }
+  }
+
   Expression utilityBitsetProxyOperation(const CallExpr *Call,
                                          UtilityOperation Operation,
                                          std::optional<Expression> Destination) {
@@ -26648,16 +27001,7 @@ class FunctionLowering {
                     quantity(0, "u64", L), "bool", L);
     };
     auto Write = [&](Expression Word, Expression Mask, Expression Value) {
-      const auto Set = labelName(), Clear = labelName(), Done = labelName();
-      branch(Value, Set, Clear, L);
-      label(Set, L);
-      assign(Word, binary("|", Word, Mask, "u64", L), L);
-      jump(Done, L);
-      label(Clear, L);
-      auto Keep = binary("^", Mask, quantity(UINT64_MAX, "u64", L), "u64", L);
-      assign(Word, binary("&", Word, Keep, "u64", L), L);
-      jump(Done, L);
-      label(Done, L);
+      writePackedBit(std::move(Word), std::move(Mask), std::move(Value), L);
     };
     if (Operation == UtilityOperation::BitsetProxySwap) {
       // By-value record arguments point to their caller-owned copies.
@@ -26692,15 +27036,34 @@ class FunctionLowering {
     if (Operation == UtilityOperation::BitsetProxySubscript ||
         Operation == UtilityOperation::BitsetConstSubscript) {
       const auto Owner = approvedUtilityBitsetRecord(A.S, A.Sources, Proof->Record, Context);
-      if (!Owner || !Owner->Words)
+      const auto Packed = approvedUtilityPackedVectorRecord(A.S, A.Sources, Proof->Record, Context);
+      if ((!Owner || !Owner->Words) && !Packed)
         reject(L, "bitset subscript storage", "The authenticated nonempty word layout is required.");
       auto Self = CaptureReceiver();
-      auto Bit = snapshot(argument(Call->getArg(Proof->ArgumentOffset),
-                                    M->getParamDecl(0)->getType()), L);
+      Expression Bit;
+      if (M->getNumParams()) {
+        Bit = snapshot(argument(Call->getArg(Proof->ArgumentOffset),
+                                M->getParamDecl(0)->getType()), L);
+      } else if (M->getName() == "front") {
+        Bit = quantity(0, "u64", L);
+      } else {
+        auto Size = packedVectorMember(dereference(Self, L), "nct_bitvector_size",
+                                       Context.getSizeType(), L);
+        Bit = snapshot(binary("-", std::move(Size), quantity(1, "u64", L), "u64", L), L);
+      }
       auto Position = binary("/", Bit, quantity(64, "u64", L), "u64", L);
-      auto Mask = binary("<<", quantity(1, "u64", L),
-          binary("%", Bit, quantity(64, "u64", L), "u64", L), "u64", L);
-      auto Word = bitsetWord(dereference(Self, L), *Owner, Position, L, M->isConst());
+      auto Mask = packedVectorMask(Bit, L);
+      Expression Word;
+      if (Packed) {
+        const auto Pointer = M->isConst() ? Context.getPointerType(Context.getSizeType().withConst())
+                                          : Packed->PointerType;
+        auto Data = packedVectorMember(dereference(Self, L), "nct_bitvector_data",
+                                       Packed->PointerType, L);
+        Word = dereference(packedVectorWordAddress(cast(std::move(Data), type(Pointer, L), L),
+                                                   Bit, Pointer, L), L);
+      } else {
+        Word = bitsetWord(dereference(Self, L), *Owner, Position, L, M->isConst());
+      }
       if (Operation == UtilityOperation::BitsetConstSubscript)
         return binary("!=", binary("&", Word, Mask, "u64", L),
                       quantity(0, "u64", L), "bool", L);
@@ -34689,6 +35052,9 @@ class FunctionLowering {
     if (Operation >= UtilityOperation::BitsetProxySubscript &&
         Operation <= UtilityOperation::BitsetProxySwap)
       return utilityBitsetProxyOperation(Call, Operation, std::move(Destination));
+    if (Operation >= UtilityOperation::PackedVectorSize &&
+        Operation <= UtilityOperation::PackedVectorMoveAssignment)
+      return utilityPackedVectorOperation(Call, Operation, L);
     if (Operation == UtilityOperation::BitsetHash)
       return utilityBitsetHash(Call);
     if (Operation == UtilityOperation::BitsetToString)
@@ -39013,7 +39379,7 @@ class FunctionLowering {
         if (Destination)
           reject(L, "vector assignment",
                  "std::vector assignment cannot initialize a record result.");
-        auto Vector = approvedUtilityVectorRecord(
+        auto Vector = approvedUtilityVectorRuntimeRecord(
             A.S, A.Sources,
             Call->getArg(0)->getType()->getAsCXXRecordDecl(), A.Context);
         if (!Vector)
@@ -39041,8 +39407,6 @@ class FunctionLowering {
         const auto PointerType = type(Vector->PointerType, L);
         const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
         const auto SizeType = type(A.Context.getSizeType(), L);
-        const uint64_t ElementBytes =
-            A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
         auto ElementCount = [&](const Expression &Begin, const Expression &End) {
           auto Count = temporary(SizeType, L);
           assign(Count, quantity(0, SizeType, L), L);
@@ -39061,27 +39425,13 @@ class FunctionLowering {
           auto End = snapshot(LeftMember("nct_vector_end"), L);
           destroyVectorElements(json::Object(Begin), std::move(End), *Vector,
                                 L);
+          if (Vector->Allocator)
+            assign(LeftMember("nct_vector_end"), Begin, L);
           const auto Deallocate = labelName(), Done = labelName();
           branch(cast(json::Object(Begin), "bool", L), Deallocate, Done, L);
           label(Deallocate, L);
-          const auto *Delete =
-              A.allocatorHeapFunction(false, Vector->ElementType, L);
-          json::Array Args;
-          Args.push_back(cast(json::Object(Begin),
-                              type(Delete->getParamDecl(0)->getType(), L), L));
-          if (Delete->getNumParams() == 2) {
-            auto Capacity = snapshot(LeftMember("nct_vector_capacity"), L);
-            auto Count = ElementCount(Begin, Capacity);
-            Args.push_back(cast(
-                binary("*", std::move(Count),
-                       quantity(ElementBytes, SizeType, L), SizeType, L),
-                type(Delete->getParamDecl(1)->getType(), L), L));
-          }
-          chargeCall(Args, L);
-          Body.push_back(json::Object{{"op", "call"},
-                                      {"callee", A.name(Delete)},
-                                      {"args", std::move(Args)},
-                                      {"loc", A.loc(L)}});
+          auto Capacity = snapshot(LeftMember("nct_vector_capacity"), L);
+          deallocateVectorBuffer(Left, Begin, ElementCount(Begin, Capacity), *Vector, L);
           jump(Done, L);
           label(Done, L);
           for (const char *Name : {"nct_vector_begin", "nct_vector_end",
@@ -39090,6 +39440,9 @@ class FunctionLowering {
         };
         if (*Assignment == UtilityVectorAssignment::Move) {
           Release();
+          if (Vector->Allocator)
+            assign(vectorAllocatorStorage(Left, *Vector->Allocator, L),
+                   vectorAllocatorStorage(dereference(RightAddress, L), *Vector->Allocator, L), L);
           for (const char *Name : {"nct_vector_begin", "nct_vector_end",
                                    "nct_vector_capacity"}) {
             auto Pointer = snapshot(RightMember(Name), L);
@@ -39127,38 +39480,14 @@ class FunctionLowering {
         assign(NewBegin, std::move(TargetBegin), L);
         jump(Fill, L);
         label(Grow, L);
-        auto NewCapacity = temporary(SizeType, L);
-        assign(NewCapacity, json::Object(SourceSize), L);
-        const auto Double = labelName(), Allocate = labelName();
-        branch(binary(">", binary("*", json::Object(Capacity),
-                                  quantity(2, SizeType, L), SizeType, L),
-                      json::Object(SourceSize), "bool", L), Double, Allocate,
-               L);
-        label(Double, L);
-        assign(NewCapacity,
-               binary("*", json::Object(Capacity), quantity(2, SizeType, L),
-                      SizeType, L), L);
-        jump(Allocate, L);
-        label(Allocate, L);
+        // The pinned range assignment releases storage before recommending
+        // new capacity. With capacity now zero, the recommendation is size.
         Release();
-        const auto *New =
-            A.allocatorHeapFunction(true, Vector->ElementType, L);
-        json::Array Args;
-        Args.push_back(binary("*", json::Object(NewCapacity),
-                              quantity(ElementBytes, SizeType, L), SizeType,
-                              L));
-        chargeCall(Args, L);
-        auto Allocation = temporary(type(New->getReturnType(), L), L);
-        Body.push_back(json::Object{{"op", "call"},
-                                    {"callee", A.name(New)},
-                                    {"args", std::move(Args)},
-                                    {"target", json::Object(Allocation)},
-                                    {"loc", A.loc(L)}});
-        assign(NewBegin, cast(std::move(Allocation), PointerType, L), L);
+        assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L), L);
         assign(LeftMember("nct_vector_begin"), json::Object(NewBegin), L);
         assign(LeftMember("nct_vector_capacity"),
                binary("+", json::Object(NewBegin),
-                      cast(json::Object(NewCapacity), DifferenceType, L),
+                      cast(json::Object(SourceSize), DifferenceType, L),
                       PointerType, L), L);
         jump(Fill, L);
         label(Fill, L);
@@ -42193,7 +42522,7 @@ class FunctionLowering {
     const auto Word = type(A.Context.UnsignedIntTy, L);
     assign(exceptionHeader(Storage, 0, L), quantity(1, Word, L), L);
     assign(exceptionHeader(Storage, 1, L),
-           quantity(scalarExceptionTag(Type, A.Context), Word, L), L);
+           quantity(A.exceptionTag(Type), Word, L), L);
     return Storage;
   }
 
@@ -42212,6 +42541,20 @@ class FunctionLowering {
     branch(binary("==", std::move(Remaining), quantity(0, Count, L), "bool", L),
            Free, End, L);
     label(Free, L);
+    if (!A.ExceptionDestructions.empty()) {
+      const auto Tag = snapshot(exceptionHeader(Object, 1, L), L);
+      const auto Release = labelName();
+      for (const auto &[Kind, Type] : A.ExceptionDestructions) {
+        const auto Destroy = labelName(), Next = labelName();
+        branch(binary("==", Tag, quantity(Kind, Count, L), "bool", L), Destroy, Next, L);
+        label(Destroy, L);
+        destroy(exceptionValue(Object, Type, L), Type, L);
+        jump(Release, L);
+        label(Next, L);
+      }
+      jump(Release, L);
+      label(Release, L);
+    }
     nativeExceptionHeapCall("free", cast(std::move(Object), "ptr:void", L), L);
     jump(End, L);
     label(End, L);
@@ -42248,7 +42591,11 @@ class FunctionLowering {
     if (const auto *Operand = Throw->getSubExpr()) {
       const auto Type = Operand->getType().getUnqualifiedType();
       Object = createException(Type, L);
-      assign(exceptionValue(Object, Type, L), expression(Operand), L);
+      auto Place = exceptionValue(Object, Type, L);
+      if (Type->isRecordType())
+        initialize(std::move(Place), Operand, L);
+      else
+        assign(std::move(Place), expression(Operand), L);
     } else {
       if (CaughtExceptionObjects.empty())
         reject(L, "rethrow", "A rethrow requires an active local handler.");
@@ -42283,10 +42630,10 @@ class FunctionLowering {
       const auto CatchLocation = Handler->getCatchLoc();
       const auto Next = Variable ? labelName() : std::string();
       if (Variable) {
-        const auto Kind = scalarExceptionTag(Variable->getType(), A.Context);
+        const auto Kind = A.exceptionTag(Variable->getType());
         if (!Kind)
           reject(Variable->getLocation(), "catch parameter",
-                 "A supported arithmetic catch parameter is required.");
+                 "A checked exception parameter type is required.");
         const auto Match = labelName();
         branch(binary("==", Tag, quantity(Kind, Word, CatchLocation),
                       "bool", CatchLocation), Match, Next, CatchLocation);
@@ -42296,12 +42643,28 @@ class FunctionLowering {
       own(Object, A.Context.VoidTy, CatchLocation, Scopes.back(), CleanupKind::Exception);
       if (Variable) {
         const auto Type = Variable->getType();
+        const auto ValueType = Type.getNonReferenceType().getUnqualifiedType();
+        auto Value = exceptionValue(Object, ValueType, CatchLocation);
         // A by-value handler has an independent copy of the exception.
-        auto Value = exceptionValue(Object, Type.getNonReferenceType().getUnqualifiedType(),
-                                    CatchLocation);
-        auto Place = Type->isLValueReferenceType() ? std::move(Value)
-                                                  : snapshot(std::move(Value), CatchLocation);
-        Storage.emplace(Variable->getCanonicalDecl(), std::move(Place));
+        if (Type->isLValueReferenceType()) {
+          Storage.emplace(Variable->getCanonicalDecl(), std::move(Value));
+        } else if (ValueType->isRecordType()) {
+          auto Place = objectTemporary(ValueType, CatchLocation);
+          if (Variable->hasInit()) {
+            const auto *Copy = exceptionCatchCopy(Variable, A.Context);
+            if (!Copy)
+              reject(CatchLocation, "catch copy", "The checked exception copy is unavailable.");
+            constructMemorySource(Place, ValueType, Copy->getConstructor(),
+                                  address(std::move(Value), ValueType, CatchLocation),
+                                  CatchLocation, Copy);
+          } else {
+            assign(Place, std::move(Value), CatchLocation);
+          }
+          own(Place, ValueType, CatchLocation, Scopes.back());
+          Storage.emplace(Variable->getCanonicalDecl(), std::move(Place));
+        } else {
+          Storage.emplace(Variable->getCanonicalDecl(), snapshot(std::move(Value), CatchLocation));
+        }
       }
       CaughtExceptionObjects.push_back(Object);
       statement(Handler->getHandlerBlock());
@@ -44717,6 +45080,81 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                                    Construction->Index, Construction->Input, L);
       return;
     }
+    if (const auto Kind = approvedUtilityPackedVectorConstruction(A.S, A.Sources, C, A.Context)) {
+      const auto Vector = approvedUtilityPackedVectorRecord(
+          A.S, A.Sources, C->getConstructor()->getParent(), A.Context);
+      const auto Pointer = Vector->PointerType;
+      const auto Word = A.Context.getSizeType();
+      if (*Kind == UtilityPackedVectorConstruction::Default) {
+        initializeZero(Place, T, L);
+        return;
+      }
+      if (*Kind == UtilityPackedVectorConstruction::Copy ||
+          *Kind == UtilityPackedVectorConstruction::Move) {
+        auto Source = dereference(argument(C->getArg(0),
+                                           C->getConstructor()->getParamDecl(0)->getType()), L);
+        auto Member = [&](Expression Object, const char *Name, QualType FieldType) {
+          return packedVectorMember(std::move(Object), Name, FieldType, L);
+        };
+        auto SourceData = Member(Source, "nct_bitvector_data", Pointer);
+        auto SourceSize = Member(Source, "nct_bitvector_size", Word);
+        auto SourceWords = Member(Source, "nct_bitvector_words", Word);
+        auto Data = Member(Place, "nct_bitvector_data", Pointer);
+        auto Size = Member(Place, "nct_bitvector_size", Word);
+        auto Words = Member(Place, "nct_bitvector_words", Word);
+        if (*Kind == UtilityPackedVectorConstruction::Move) {
+          assign(Data, SourceData, L);
+          assign(Size, SourceSize, L);
+          assign(Words, SourceWords, L);
+          initializeZero(SourceData, Pointer, L);
+          initializeZero(SourceSize, Word, L);
+          initializeZero(SourceWords, Word, L);
+          return;
+        }
+        initializeZero(Place, T, L);
+        auto Count = snapshot(SourceSize, L);
+        const auto Copy = labelName(), Done = labelName();
+        branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Copy, Done, L);
+        label(Copy, L);
+        auto Requested = snapshot(packedVectorWords(Count, L), L);
+        allocatePackedVectorStorage(Data, Words, Requested, Pointer, L,
+                                    std::pair{snapshot(SourceData, L), Requested});
+        assign(Size, Count, L);
+        jump(Done, L);
+        label(Done, L);
+        return;
+      }
+      auto Count = snapshot(expression(C->getArg(0)), L);
+      std::optional<Expression> Fill;
+      if (*Kind == UtilityPackedVectorConstruction::Fill)
+        Fill = argument(C->getArg(1), C->getConstructor()->getParamDecl(1)->getType());
+      initializeZero(Place, T, L);
+      auto Data = packedVectorMember(Place, "nct_bitvector_data", Pointer, L);
+      auto Words = packedVectorMember(Place, "nct_bitvector_words", Word, L);
+      auto Size = packedVectorMember(Place, "nct_bitvector_size", Word, L);
+      const auto Allocate = labelName(), Done = labelName();
+      branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
+      label(Allocate, L);
+      allocatePackedVectorStorage(Data, Words, packedVectorWords(Count, L), Pointer, L);
+      assign(Size, Count, L);
+      if (Fill) {
+        auto Position = temporary("u64", L);
+        assign(Position, quantity(0, "u64", L), L);
+        const auto Check = labelName(), Store = labelName();
+        branch(dereference(*Fill, L), Check, Done, L);
+        label(Check, L);
+        branch(binary("<", Position, Count, "bool", L), Store, Done, L);
+        label(Store, L);
+        auto Target = dereference(packedVectorWordAddress(Data, Position, Pointer, L), L);
+        assign(Target, binary("|", Target, packedVectorMask(Position, L), "u64", L), L);
+        assign(Position, binary("+", Position, quantity(1, "u64", L), "u64", L), L);
+        jump(Check, L);
+      } else {
+        jump(Done, L);
+      }
+      label(Done, L);
+      return;
+    }
     if (auto Kind = approvedUtilityBitsetConstruction(A.S, A.Sources, C, A.Context)) {
       if (*Kind == UtilityBitsetConstruction::Copy) {
         assign(Place, expression(C->getArg(0)), L);
@@ -46719,7 +47157,8 @@ public:
     const bool ValarrayDestructor =
         approvedUtilityValarrayDestructor(A.S, A.Sources, D, A.Context);
     const bool VectorDestructor =
-        approvedUtilityVectorDestructor(A.S, A.Sources, D, A.Context);
+        approvedUtilityVectorDestructor(A.S, A.Sources, D, A.Context) ||
+        approvedUtilityPackedVectorDestructor(A.S, A.Sources, D, A.Context);
     const bool UnorderedNodeDestructor = associativeNodeDestructor(A.S, A.Sources, D, A.Context);
     if (associativeNodeRecord(A.S, A.Sources, DestroyedRecord, A.Context) && !UnorderedNodeDestructor)
       reject(D ? D->getLocation() : DestroyedRecord->getLocation(), "unordered node destructor",
@@ -46747,8 +47186,9 @@ public:
     if (approvedUtilityValarrayStorage(A.S, A.Sources, DestroyedRecord, A.Context) && !ValarrayDestructor)
       reject(D ? D->getLocation() : DestroyedRecord->getLocation(), "valarray destructor",
              "The selected pinned SDK destruction chain is required.");
-    if (approvedUtilityVectorRuntimeRecord(A.S, A.Sources, DestroyedRecord,
-                                    A.Context) && !VectorDestructor)
+    if ((approvedUtilityVectorRuntimeRecord(A.S, A.Sources, DestroyedRecord, A.Context) ||
+         approvedUtilityPackedVectorRecord(A.S, A.Sources, DestroyedRecord, A.Context)) &&
+        !VectorDestructor)
       reject(D ? D->getLocation() : DestroyedRecord->getLocation(),
              "vector destructor",
              "The pinned std::vector destructor definition is required.");
@@ -46949,6 +47389,12 @@ public:
         destroyValarrayStorage(Fields.Shape, Index, L);
       } else if (const auto Owner = approvedUtilityValarrayStorage(A.S, A.Sources, DestroyedRecord, A.Context)) {
         destroyValarrayStorage(dereference(*ThisPointer, L), Owner->ElementType, L);
+      } else if (const auto Packed = approvedUtilityPackedVectorRecord(
+                     A.S, A.Sources, DestroyedRecord, A.Context)) {
+        auto Place = dereference(*ThisPointer, L);
+        auto Data = packedVectorMember(Place, "nct_bitvector_data", Packed->PointerType, L);
+        auto Words = packedVectorMember(Place, "nct_bitvector_words", A.Context.getSizeType(), L);
+        releasePackedVectorStorage(std::move(Data), std::move(Words), L);
       } else if (auto Vector = approvedUtilityVectorRuntimeRecord(
                      A.S, A.Sources,
                      approvedSeedSequenceRecord(A.S, A.Sources, DestroyedRecord, A.Context)
