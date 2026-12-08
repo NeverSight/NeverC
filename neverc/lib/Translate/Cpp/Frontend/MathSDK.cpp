@@ -47649,7 +47649,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   if (!Allocator && (!SourceAllocator ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
-                      !TrivialSourceRecord)))
+                      !TrivialSourceRecord && !UniqueElement)))
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
@@ -53038,7 +53038,8 @@ static bool sourceAllocatorTrivialPointerRecord(const State &S,
 static std::optional<SourceAllocatorTraitsCall>
 sourceAllocatorLifetime(const State &S, const SourceManager &SM,
                         const Expr *Expression, const FunctionDecl *Wrapper,
-                        bool Construct, const ASTContext &Context) {
+                        bool Construct, bool VectorLifetime,
+                        const ASTContext &Context) {
   const auto *Call = dyn_cast_or_null<CallExpr>(
       Expression ? Expression->IgnoreParenImpCasts() : nullptr);
   const auto *Function = Call ? Call->getDirectCallee() : nullptr;
@@ -53082,10 +53083,12 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
       const auto *Record = definedRecord(Element);
       if (!Member || !Member->isArrow() || !Dtor || Dtor->isDeleted() ||
           Dtor->isVirtual() || Dtor->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
-          !S.owns(SM, Record->getLocation()) ||
           !sourceAllocatorDirectParameter(Member->getBase(), Storage))
         return std::nullopt;
-      if (!Record->hasTrivialDestructor()) {
+      if (!S.owns(SM, Record->getLocation())) {
+        if (!VectorLifetime || !approvedUtilityUniquePtrDestructor(S, SM, Dtor, Context))
+          return std::nullopt;
+      } else if (!Record->hasTrivialDestructor()) {
         const auto *Written = dyn_cast_or_null<CXXDestructorDecl>(Dtor->getDefinition());
         if (!Written || !S.owns(SM, Written->getLocation()) ||
             (!ordinaryDestructor(Written) && !defaultedLifecycle(Written)) ||
@@ -53136,6 +53139,14 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
     Result.Construct = UtilityAllocatorConstructCall{Element, nullptr, nullptr};
     return Result;
   }
+  if (VectorLifetime && Count == 1)
+    if (const auto *Construction = New->getConstructExpr();
+        approvedUtilityUniquePtrConstruction(S, SM, Construction, Context) ==
+            UtilityUniquePtrConstruction::Default) {
+      Result.Construct = UtilityAllocatorConstructCall{Element, Construction,
+                                                      Construction->getConstructor()};
+      return Result;
+    }
 
   const auto Info = utilityAllocatorRecordConstruction(S, SM, Definition, New,
                                                        Element, Count - 1, Context);
@@ -53289,7 +53300,8 @@ static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
       return SourceAllocatorTraitsCall{nullptr, nullptr, Maximum};
   if (Name == "construct" || Name == "destroy")
     if (auto Lifetime = sourceAllocatorLifetime(S, SM, ValueExpr, Definition,
-                                               Name == "construct", Context))
+                                               Name == "construct", InVectorLifetime,
+                                               Context))
       return Lifetime;
   if (CopySelection)
     if (const auto *Copy = variantConstruct(ValueExpr);
