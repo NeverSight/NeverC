@@ -4324,6 +4324,7 @@ struct UtilityVectorAllocator {
   const clang::CXXMethodDecl *ConstructFill = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
+  const clang::CXXMethodDecl *MaximumMethod = nullptr;
 
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
@@ -4653,6 +4654,12 @@ approvedUtilityReverseIteratorAssignment(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXOperatorCallExpr *Assignment,
     const clang::ASTContext &Context);
+inline constexpr bool utilityVectorScalarObserver(UtilityOperation Operation) {
+  return Operation == UtilityOperation::VectorSize ||
+         Operation == UtilityOperation::VectorCapacity ||
+         Operation == UtilityOperation::VectorMaxSize ||
+         Operation == UtilityOperation::VectorEmpty;
+}
 std::optional<UtilityOperation>
 approvedUtilityOperation(const State &S, const clang::SourceManager &SM,
                          const clang::CallExpr *Call,

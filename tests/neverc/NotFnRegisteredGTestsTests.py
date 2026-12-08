@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_temporary_unwind_and_callback_tuples_registered = cls.registered
+        cls.vector_temporary_unwind_and_callback_tuples_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_temporary_unwind_and_callback_tuples_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_temporary_unwind_and_callback_tuples_suffix)
+        cls.vector_temporary_unwind_and_callback_tuples_predecessor = cls.adapter.restore_vector_temporary_unwind_and_callback_tuples_history(
+            cls.registered, cls.vector_temporary_unwind_and_callback_tuples_suffix)
+        cls.registered = cls.vector_temporary_unwind_and_callback_tuples_predecessor
         cls.vector_allocator_move_assignment_unwind_registered = cls.registered
         cls.vector_allocator_move_assignment_unwind_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_allocator_move_assignment_unwind_maintained = cls.adapter.restore_original_gtests(
@@ -6790,6 +6797,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_allocator_move_assignment_unwind_maintained, selected)
         self.assertEqual(report['selected_count'], 27)
         self.assertEqual(report['original_test_names'], 11006)
+
+
+    def test_vector_temporary_unwind_and_callback_tuples_preserves_previous_source(self):
+        self.assertEqual(self.vector_temporary_unwind_and_callback_tuples_maintained + self.vector_temporary_unwind_and_callback_tuples_suffix,
+                         self.vector_temporary_unwind_and_callback_tuples_registered)
+        self.assertEqual(self.adapter.restore_vector_temporary_unwind_and_callback_tuples_history(
+            self.vector_temporary_unwind_and_callback_tuples_registered, self.vector_temporary_unwind_and_callback_tuples_suffix),
+            self.vector_temporary_unwind_and_callback_tuples_predecessor)
+
+    def test_vector_temporary_unwind_and_callback_tuples_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorSourceAllocatorStatefulMaxSizeRunAtBothOptimizations', 'TranslateTest.CoreV2VectorResultExceptionObserverUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCallbackTupleElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorEffectfulMaxSizeRunAtBothOptimizations', 'TranslateTest.CoreV2VectorResultExceptionMemberTemporaryRunAtBothOptimizations']
+        extractor = module('extract_vector_temporary_unwind_and_callback_tuples_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_temporary_unwind_and_callback_tuples_maintained, selected)
+        self.assertEqual(report['selected_count'], 5)
+        self.assertEqual(report['original_test_names'], 11009)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
