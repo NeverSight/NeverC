@@ -47363,11 +47363,11 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool NestedVector =
       ElementRecord &&
       approvedUtilityVectorRecord(S, SM, ElementRecord, Context).has_value();
-  const bool OwningElement =
-      ElementRecord &&
-      (approvedUtilityStringRecord(S, SM, ElementRecord, Context) ||
-       approvedUtilityUniquePtrRecord(S, SM, ElementRecord, Context) ||
-       NestedVector);
+  const auto UniqueElement =
+      approvedUtilityUniquePtrRecord(S, SM, ElementRecord, Context);
+  const bool StringElement =
+      approvedUtilityStringRecord(S, SM, ElementRecord, Context).has_value();
+  const bool OwningElement = StringElement || UniqueElement || NestedVector;
   const bool SourceOwnedElement =
       ElementRecord &&
       (!ElementRecord->hasTrivialDestructor() ||
@@ -47524,10 +47524,13 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        ElementRecord->hasTrivialCopyAssignment() &&
        ElementRecord->hasTrivialMoveAssignment() &&
        ElementRecord->hasTrivialDestructor());
+  const bool CheckedOwnerElement = StringElement || NestedVector ||
+      (UniqueElement && !UniqueElement->CustomDeleter);
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
-                              CheckedRecordElement, Context);
-  if (!Allocator && !SourceAllocator)
+                              CheckedRecordElement || CheckedOwnerElement, Context);
+  if ((!Allocator && !SourceAllocator) ||
+      (SourceAllocator && CheckedOwnerElement && SourceAllocator->hasLifetimeHook()))
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
@@ -48477,14 +48480,16 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const auto VectorType = Context.getRecordType(Vector->Record);
     const auto ConstVector = Context.getLValueReferenceType(VectorType.withConst());
     const bool CustomConstruction = Vector->Allocator->hasConstructionHook();
-    if (!CustomConstruction && Count == 2 &&
+    const bool Copyable = !CustomConstruction &&
+        utilityVectorCopyableElements(S, SM, *Vector, Context);
+    if (Copyable && Count == 2 &&
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
         AllocatorCopy(Constructor->getParamDecl(1)))
       return UtilityVectorConstruction::CopyWithAllocator;
-    if (!CustomConstruction && Count == 2 &&
+    if (Copyable && Count == 2 &&
         AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList())
       return UtilityVectorConstruction::InitializerList;
-    if (!CustomConstruction && Count == 3 &&
+    if (Copyable && Count == 3 &&
         AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange())
       return UtilityVectorConstruction::Range;
     if (Count && Count <= 3 && CheckedCount()) {
@@ -48495,6 +48500,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
           Context.hasSameType(Constructor->getParamDecl(1)->getType(), Fill) &&
           Context.hasSameUnqualifiedType(Construction->getArg(1)->getType(), Vector->ElementType);
       if ((ElementArguments != 1 && !CountValue) ||
+          (CountValue && !Copyable && !CustomConstruction) ||
           (!Explicit && !UseDefaultAllocator()))
         return std::nullopt;
       if (CustomConstruction) {
@@ -48518,7 +48524,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              Member->getMemberDecl() == Vector->Allocator->Storage &&
              Reference && Reference->getDecl() == Parameter;
     };
-    if (!CustomConstruction && Constructor->isCopyConstructor() &&
+    if (Copyable && Constructor->isCopyConstructor() &&
         Vector->Allocator->CopySelectionSupported &&
         Context.hasSameType(Parameter->getType(), ConstVector)) {
       const auto *Select = variantVisitCall(Initializer);
@@ -48750,7 +48756,12 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto Propagate = vectorAllocatorPropagation(S, SM, *Vector->Allocator,
       Copy ? "propagate_on_container_copy_assignment" : "propagate_on_container_move_assignment",
       Context);
-  if (!Propagate)
+  // The checked owning SDK elements can transfer a buffer when the allocator
+  // propagates. Assigning into an existing range requires its own operations.
+  const auto *Element = Vector->ElementType->getAsCXXRecordDecl();
+  const bool PinnedOwner = Vector->OwningElement && Element &&
+                           !S.owns(SM, Element->getLocation());
+  if (!Propagate || (PinnedOwner && (Copy || !*Propagate)))
     return std::nullopt;
   if (*Propagate) {
     const auto *Allocator = definedRecord(Vector->Allocator->Storage->getType());

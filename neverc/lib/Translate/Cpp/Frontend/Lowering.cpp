@@ -24216,11 +24216,13 @@ class FunctionLowering {
       auto Requested = snapshot(expression(Call->getArg(0)), L);
       std::optional<Expression> FillValue;
       std::optional<Expression> FillAddress;
+      const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
+          (Vector->Allocator && Vector->OwningElement);
       if (Operation == UtilityOperation::VectorResizeFill) {
         if (Vector->OwningElement) {
           FillAddress = snapshot(address(lvalue(Call->getArg(1)),
                                          Call->getArg(1)->getType(), L), L);
-          if (!Vector->MoveElementConstructor) {
+          if (!ConstructElementsInPlace) {
             FillValue = temporary(type(Vector->ElementType, L), L);
             initializeZero(json::Object(*FillValue), Vector->ElementType, L);
           }
@@ -24231,20 +24233,18 @@ class FunctionLowering {
           FillValue = snapshot(expression(Call->getArg(1)), L);
         }
       }
-      auto ConstructSourceOwned = [&](Expression Target) {
+      auto ConstructElement = [&](Expression Target) {
         if (Operation == UtilityOperation::VectorResizeFill) {
-          if (!FillAddress || !Vector->CopyElementConstructor)
-            reject(L, "vector resize",
-                   "The selected element copy constructor is unavailable.");
+          if (!FillAddress)
+            reject(L, "vector resize", "The selected fill reference is unavailable.");
           copyVectorElement(std::move(Target),
                             dereference(json::Object(*FillAddress), L),
                             *Vector, L, Call->getArg(1)->getType());
-        } else {
-          if (!Vector->DefaultElementConstructor)
-            reject(L, "vector resize",
-                   "The selected element default constructor is unavailable.");
+        } else if (Vector->DefaultElementConstructor) {
           constructMemoryDefault(std::move(Target), Vector->ElementType,
                                  Vector->DefaultElementConstructor, true, L);
+        } else {
+          initializeZero(std::move(Target), Vector->ElementType, L);
         }
       };
       auto Member = [&](const char *Name) {
@@ -24357,8 +24357,9 @@ class FunctionLowering {
                                                NewCapacity, *Vector, L), L);
       assign(TargetCurrent, json::Object(TargetBegin), L);
       assign(Grew, boolean(true, L), L);
-      if (Operation != UtilityOperation::VectorReserve &&
-          Vector->MoveElementConstructor) {
+      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace) {
+        // The allocator may change the source, and relocation may move from it.
+        // The pinned growth path constructs the tail between these operations.
         auto TailCurrent = temporary(PointerType, L);
         auto TailEnd = snapshot(
             binary("+", json::Object(TargetBegin),
@@ -24378,7 +24379,7 @@ class FunctionLowering {
                       "bool", L),
                TailConstruct, TailDone, L);
         label(TailConstruct, L);
-        ConstructSourceOwned(dereference(json::Object(TailCurrent), L));
+        ConstructElement(dereference(json::Object(TailCurrent), L));
         assign(TailCurrent,
                binary("+", json::Object(TailCurrent),
                       quantity(1, DifferenceType, L), PointerType, L),
@@ -24409,16 +24410,13 @@ class FunctionLowering {
                     quantity(1, DifferenceType, L), PointerType, L), L);
       jump(CopyCheck, L);
       label(Copied, L);
-      if (Vector->MoveElementConstructor) {
-        destroyVectorElementsForward(json::Object(Begin), json::Object(End),
-                                     *Vector, L);
-        if (Operation != UtilityOperation::VectorReserve)
-          assign(TargetCurrent,
-                 binary("+", json::Object(TargetBegin),
-                        cast(json::Object(TargetSize), DifferenceType, L),
-                        PointerType, L),
-                 L);
-      }
+      if (Vector->MoveElementConstructor)
+        destroyVectorElementsForward(json::Object(Begin), json::Object(End), *Vector, L);
+      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace)
+        assign(TargetCurrent,
+               binary("+", json::Object(TargetBegin),
+                      cast(json::Object(TargetSize), DifferenceType, L), PointerType, L),
+               L);
       jump(Fill, L);
       label(Fill, L);
       auto TargetEnd = snapshot(binary("+", json::Object(TargetBegin),
@@ -24432,9 +24430,8 @@ class FunctionLowering {
       branch(binary("!=", json::Object(TargetCurrent), json::Object(TargetEnd),
                     "bool", L), Append, Filled, L);
       label(Append, L);
-      if (Operation != UtilityOperation::VectorReserve &&
-          Vector->MoveElementConstructor)
-        ConstructSourceOwned(dereference(json::Object(TargetCurrent), L));
+      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace)
+        ConstructElement(dereference(json::Object(TargetCurrent), L));
       else if (Vector->Allocator && FillAddress)
         assign(dereference(TargetCurrent, L), dereference(*FillAddress, L), L);
       else if (FillValue) {
