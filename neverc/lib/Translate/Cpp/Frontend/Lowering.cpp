@@ -23528,9 +23528,9 @@ class FunctionLowering {
     return binary("*", std::move(Count), quantity(Bytes, Size, L), Size, L);
   }
 
-  Expression recommendSourceVectorCapacity(Expression Capacity, Expression Count,
-                                            const UtilityVectorRecord &Vector,
-                                            SourceLocation L) {
+  Expression recommendSourceVectorCapacity(const CallExpr *Call, Expression Place,
+                                            Expression Capacity, Expression Count,
+                                            const UtilityVectorRecord &Vector, SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Bits = A.Context.getTypeSize(A.Context.getSizeType());
     const auto Bytes = A.Context.getTypeSizeInChars(Vector.ElementType).getQuantity();
@@ -23538,14 +23538,20 @@ class FunctionLowering {
         llvm::APInt::getMaxValue(Bits).udiv(llvm::APInt(Bits, Bytes)).getZExtValue());
     const auto DifferenceLimit = llvm::APInt::getSignedMaxValue(
         A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
-    const auto Limit = std::min(AllocationLimit, DifferenceLimit);
+    const auto ConstantLimit = std::min(AllocationLimit, DifferenceLimit);
+    auto Limit = Vector.Allocator->MaximumMethod
+        ? vectorAllocatorMaximum(Call, std::move(Place), *Vector.Allocator, L)
+        : quantity(ConstantLimit, Size, L);
+    auto HalfLimit = Vector.Allocator->MaximumMethod
+        ? binary("/", Limit, quantity(2, Size, L), Size, L)
+        : quantity(ConstantLimit / 2, Size, L);
     auto Result = temporary(Size, L);
     const auto Saturate = labelName(), Compare = labelName(), Double = labelName();
     const auto Requested = labelName(), Ready = labelName();
-    branch(binary(">=", Capacity, quantity(Limit / 2, Size, L), "bool", L),
+    branch(binary(">=", Capacity, std::move(HalfLimit), "bool", L),
            Saturate, Compare, L);
     label(Saturate, L);
-    assign(Result, quantity(Limit, Size, L), L);
+    assign(Result, std::move(Limit), L);
     jump(Ready, L);
     label(Compare, L);
     auto Twice = snapshot(binary("*", std::move(Capacity), quantity(2, Size, L), Size, L), L);
@@ -23639,6 +23645,22 @@ class FunctionLowering {
     return Result;
   }
 
+  Expression vectorAllocatorMaximum(const CallExpr *Call, Expression Place,
+                                    const UtilityVectorAllocator &Allocator,
+                                    SourceLocation L) {
+    auto Result = callVectorAllocatorMaximum(Call, std::move(Place), Allocator, L);
+    const auto DifferenceMaximum = llvm::APInt::getSignedMaxValue(
+        A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
+    const auto Limit = quantity(DifferenceMaximum, type(A.Context.getSizeType(), L), L);
+    const auto Cap = labelName(), Done = labelName();
+    branch(binary(">", Result, Limit, "bool", L), Cap, Done, L);
+    label(Cap, L);
+    assign(Result, Limit, L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
   template <typename VectorForFunction, typename MemberObjectFunction, typename ReverseForFunction, typename ReverseValueFunction, typename AllocatorMaximumFunction>
   Expression utilityVectorStorageOperation(
       const CallExpr *Call,
@@ -23675,6 +23697,9 @@ class FunctionLowering {
                       : lvalue(Object);
       if (Operation == UtilityOperation::VectorMaxSize) {
         auto Receiver = snapshot(address(std::move(Base), Object->getType(), L), L);
+        if (Vector->Allocator && Vector->Allocator->MaximumMethod)
+          return vectorAllocatorMaximum(Call, dereference(std::move(Receiver), L),
+                                        *Vector->Allocator, L);
         const auto SizeType = type(A.Context.getSizeType(), L);
         const unsigned SizeBits = integerBits(SizeType);
         const unsigned DifferenceBits =
@@ -23684,18 +23709,6 @@ class FunctionLowering {
                                          : (uint64_t(1) << SizeBits) - 1;
         const uint64_t DifferenceMaximum =
             (uint64_t(1) << (DifferenceBits - 1)) - 1;
-        if (Vector->Allocator && Vector->Allocator->MaximumMethod) {
-          auto Result = callVectorAllocatorMaximum(Call, dereference(std::move(Receiver), L),
-                                                   *Vector->Allocator, L);
-          const auto Limit = quantity(DifferenceMaximum, SizeType, L);
-          const auto Cap = labelName(), Done = labelName();
-          branch(binary(">", Result, Limit, "bool", L), Cap, Done, L);
-          label(Cap, L);
-          assign(Result, Limit, L);
-          jump(Done, L);
-          label(Done, L);
-          return Result;
-        }
         const uint64_t ElementBytes =
             A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
         const uint64_t AllocatorMaximum = Vector->Allocator
@@ -24494,7 +24507,8 @@ class FunctionLowering {
         label(Grow, L);
         assign(TargetSize, json::Object(Requested), L);
         if (Vector->Allocator) {
-          assign(NewCapacity, recommendSourceVectorCapacity(Capacity, Requested, *Vector, L), L);
+          assign(NewCapacity, recommendSourceVectorCapacity(
+              Call, dereference(Receiver, L), Capacity, Requested, *Vector, L), L);
         } else {
           assign(NewCapacity, json::Object(Requested), L);
           const auto Double = labelName(), Recommended = labelName();
