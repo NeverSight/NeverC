@@ -1327,6 +1327,11 @@ enum class UtilityOperation {
   PackedVectorReserve, PackedVectorPushBack, PackedVectorPopBack,
   PackedVectorClear, PackedVectorFlip, PackedVectorResize, PackedVectorAssign,
   PackedVectorSwap, PackedVectorCopyAssignment, PackedVectorMoveAssignment,
+  PackedVectorIteratorBegin, PackedVectorIteratorEnd, PackedVectorIteratorRead,
+  PackedVectorIteratorIncrement, PackedVectorIteratorDecrement,
+  PackedVectorIteratorEqual, PackedVectorIteratorNotEqual, PackedVectorIteratorAssign,
+  PackedVectorIteratorOffset, PackedVectorIteratorReverseAdd,
+  PackedVectorIteratorOrder, PackedVectorIteratorDistance,
   ForwardList,
   List,
   OrderedContainerObserver,
@@ -3996,6 +4001,17 @@ std::optional<UtilityPackedVectorConstruction> approvedUtilityPackedVectorConstr
 bool approvedUtilityPackedVectorDestructor(const State &S,
     const clang::SourceManager &SM, const clang::CXXDestructorDecl *Destructor,
     const clang::ASTContext &Context);
+struct UtilityPackedVectorIterator {
+  const clang::CXXRecordDecl *Record, *Vector;
+  const clang::FieldDecl *Segment, *Offset;
+  bool ReadOnly;
+};
+std::optional<UtilityPackedVectorIterator> approvedUtilityPackedVectorIteratorRecord(
+    const State &S, const clang::SourceManager &SM, const clang::CXXRecordDecl *Record,
+    const clang::ASTContext &Context);
+std::optional<UtilityPackedVectorIterator> approvedUtilityPackedVectorIteratorConstruction(
+    const State &S, const clang::SourceManager &SM, const clang::CXXConstructExpr *Construction,
+    const clang::ASTContext &Context);
 std::optional<UtilityBitsetProxyRecord> approvedUtilityBitsetProxyRecord(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
@@ -4439,7 +4455,12 @@ approvedUtilityVectorConstruction(const State &S,
                                   const clang::SourceManager &SM,
                                   const clang::CXXConstructExpr *Construction,
                                   const clang::ASTContext &Context);
-enum class UtilityVectorAssignment { Copy, Move };
+enum class UtilityVectorAssignmentKind { Copy, Move };
+struct UtilityVectorAssignment {
+  UtilityVectorAssignmentKind Kind;
+  bool PropagateAllocator;
+  const clang::FunctionDecl *AllocatorNotEqual = nullptr;
+};
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,
                                 const clang::CXXOperatorCallExpr *Assignment,
@@ -5197,6 +5218,7 @@ public:
   std::set<const clang::CXXRecordDecl *> RequiredUtilityStrings;
   std::set<const clang::CXXRecordDecl *> RequiredUtilityBitsets;
   std::set<const clang::CXXRecordDecl *> RequiredUtilityBitsetProxies;
+  std::set<const clang::CXXRecordDecl *> RequiredUtilityPackedVectorIterators;
   std::set<const clang::CXXRecordDecl *> RequiredUtilityForwardLists;
   std::set<const clang::CXXRecordDecl *> RequiredUtilityLists;
   std::set<const clang::CXXRecordDecl *> RequiredUtilityOrderedContainers;

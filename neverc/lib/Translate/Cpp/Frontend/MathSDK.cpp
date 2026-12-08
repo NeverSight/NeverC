@@ -48461,6 +48461,74 @@ static std::optional<bool> vectorAllocatorPropagation(
   return std::nullopt;
 }
 
+static const FunctionDecl *vectorAllocatorAssignmentComparison(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CXXMethodDecl *Public, bool Copy, const ASTContext &Context) {
+  auto BodyOf = [&](const CXXMethodDecl *Method) -> const CompoundStmt * {
+    const auto *Definition = Method ? Method->getDefinition() : nullptr;
+    if (!Definition || Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+        !scopedAllocatorFunction(S, SM, Method, false) ||
+        !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h"))
+      return nullptr;
+    return dyn_cast<CompoundStmt>(Definition->getBody());
+  };
+  auto FirstStatement = [](const CompoundStmt *Body) {
+    return Body && !Body->body_empty() ? Body->body_front() : nullptr;
+  };
+  auto Forward = [&](const Stmt *Statement, llvm::StringRef Name, unsigned Parameters) {
+    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
+        variantVisitCall(dyn_cast_or_null<Expr>(Statement)));
+    const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+    return Method && Method->getIdentifier() && Method->getName() == Name &&
+                   Method->getNumParams() == Parameters && Call->getNumArgs() == Parameters
+               ? Method : nullptr;
+  };
+  const auto *Entry = FirstStatement(BodyOf(Public));
+  const CXXMethodDecl *Selected;
+  if (Copy) {
+    const auto *If = dyn_cast_or_null<IfStmt>(Entry);
+    const auto *Statements = If ? dyn_cast<CompoundStmt>(If->getThen()) : nullptr;
+    const auto *Wrapper = Forward(FirstStatement(Statements), "__copy_assign_alloc", 1);
+    Selected = Forward(FirstStatement(BodyOf(Wrapper)), "__copy_assign_alloc", 2);
+  } else {
+    Selected = Forward(Entry, "__move_assign", 2);
+  }
+  const auto *Decision = dyn_cast_or_null<IfStmt>(FirstStatement(BodyOf(Selected)));
+  const auto *Call = Decision ? dyn_cast<CXXOperatorCallExpr>(
+      Decision->getCond()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Function = Call ? Call->getDirectCallee() : nullptr;
+  const auto *Definition = Function ? Function->getDefinition() : nullptr;
+  if (!Call || Call->getNumArgs() != 2 || Call->getOperator() != OO_ExclaimEqual ||
+      !ordinaryOperator(Function) || !Definition ||
+      !S.owns(SM, Function->getLocation()) || !S.owns(SM, Definition->getLocation()) ||
+      !Function->getReturnType()->isBooleanType() ||
+      !Function->getType()->getAs<FunctionProtoType>()->isNothrow())
+    return nullptr;
+  auto Field = [&](unsigned Index) {
+    const auto *Member = dyn_cast<MemberExpr>(Call->getArg(Index)->IgnoreParenImpCasts());
+    return Member && Member->getMemberDecl() == Vector.Allocator->Storage ? Member : nullptr;
+  };
+  const auto *Left = Field(0), *Right = Field(1);
+  const auto *Owner = Right ? variantReference(Right->getBase()) : nullptr;
+  const auto *Helper = cast<CXXMethodDecl>(Selected->getDefinition());
+  if (!Left || !Left->isArrow() || !isa<CXXThisExpr>(Left->getBase()->IgnoreParenImpCasts()) ||
+      !Right || Right->isArrow() || !Owner || Owner->getDecl() != Helper->getParamDecl(0))
+    return nullptr;
+  const auto Allocator = Vector.Allocator->Storage->getType();
+  const auto ConstRef = Context.getLValueReferenceType(Allocator.withConst());
+  if (const auto *Method = dyn_cast<CXXMethodDecl>(Function)) {
+    if (!Method->isConst() || Method->isStatic() || Method->getNumParams() != 1 ||
+        Method->getParent()->getCanonicalDecl() != Allocator->getAsCXXRecordDecl()->getCanonicalDecl() ||
+        !Context.hasSameType(Method->getParamDecl(0)->getType(), ConstRef))
+      return nullptr;
+  } else if (Function->getNumParams() != 2 ||
+             !Context.hasSameType(Function->getParamDecl(0)->getType(), ConstRef) ||
+             !Context.hasSameType(Function->getParamDecl(1)->getType(), ConstRef)) {
+    return nullptr;
+  }
+  return Definition;
+}
+
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                 const CXXOperatorCallExpr *Assignment,
@@ -48499,28 +48567,35 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
       !Context.hasSameUnqualifiedType(Assignment->getArg(1)->getType(),
                                       VectorType))
     return std::nullopt;
-  if (Vector->Allocator) {
-    if (Method->isCopyAssignmentOperator() &&
-        vectorAllocatorPropagation(S, SM, *Vector->Allocator,
-                                   "propagate_on_container_copy_assignment", Context).value_or(true))
-      return std::nullopt;
-    const auto *AllocatorRecord = definedRecord(Vector->Allocator->Storage->getType());
-    if (Method->isMoveAssignmentOperator() &&
-        (!AllocatorRecord || !AllocatorRecord->hasTrivialMoveAssignment() ||
-         !vectorAllocatorPropagation(S, SM, *Vector->Allocator,
-                                     "propagate_on_container_move_assignment", Context).value_or(false)))
-      return std::nullopt;
-  }
-  if (utilityVectorCopyableElements(S, SM, *Vector, Context) &&
+  const bool Copy = utilityVectorCopyableElements(S, SM, *Vector, Context) &&
       Method->isCopyAssignmentOperator() &&
       Parameter->isLValueReferenceType() &&
-      Context.hasSameType(Parameter->getPointeeType(), VectorType.withConst()))
-    return UtilityVectorAssignment::Copy;
-  if (Method->isMoveAssignmentOperator() &&
+      Context.hasSameType(Parameter->getPointeeType(), VectorType.withConst());
+  const bool Move = Method->isMoveAssignmentOperator() &&
       Parameter->isRValueReferenceType() &&
-      Context.hasSameType(Parameter->getPointeeType(), VectorType))
-    return UtilityVectorAssignment::Move;
-  return std::nullopt;
+      Context.hasSameType(Parameter->getPointeeType(), VectorType);
+  if (!Copy && !Move)
+    return std::nullopt;
+  const auto Kind = Copy ? UtilityVectorAssignmentKind::Copy : UtilityVectorAssignmentKind::Move;
+  if (!Vector->Allocator)
+    return UtilityVectorAssignment{Kind, false};
+  const auto Propagate = vectorAllocatorPropagation(S, SM, *Vector->Allocator,
+      Copy ? "propagate_on_container_copy_assignment" : "propagate_on_container_move_assignment",
+      Context);
+  if (!Propagate)
+    return std::nullopt;
+  if (*Propagate) {
+    const auto *Allocator = definedRecord(Vector->Allocator->Storage->getType());
+    if (!(Copy ? Allocator->hasTrivialCopyAssignment() : Allocator->hasTrivialMoveAssignment()))
+      return std::nullopt;
+  }
+  const FunctionDecl *NotEqual = nullptr;
+  if (Copy == *Propagate) {
+    NotEqual = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method, Copy, Context);
+    if (!NotEqual)
+      return std::nullopt;
+  }
+  return UtilityVectorAssignment{Kind, *Propagate, NotEqual};
 }
 
 bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
@@ -53372,6 +53447,79 @@ std::optional<UtilityPackedVectorRecord> approvedUtilityPackedVectorRecord(
   return UtilityPackedVectorRecord{Record, Pointer};
 }
 
+std::optional<UtilityPackedVectorIterator> approvedUtilityPackedVectorIteratorRecord(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Input,
+    const ASTContext &Context) {
+  const auto *Record = Input ? Input->getDefinition() : nullptr;
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Record);
+  constexpr llvm::StringLiteral Header = "__bit_reference";
+  if (!S.coreV2() || !Spec || Spec->getName() != "__bit_iterator" ||
+      Spec->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      Spec->getNumBases() || Spec->isUnion() || !Spec->isStandardLayout() ||
+      !Spec->hasTrivialDestructor() || !bitsetPinnedHeader(S, SM, Spec, Header))
+    return std::nullopt;
+  for (const auto *Declaration : Spec->redecls())
+    if (!bitsetPinned(S, SM, Declaration))
+      return std::nullopt;
+  const auto &Args = Spec->getTemplateArgs();
+  if (Args.size() != 3 || Args[0].getKind() != TemplateArgument::Type ||
+      (!bitsetIntegral(Args[1], 0) && !bitsetIntegral(Args[1], 1)) ||
+      !bitsetIntegral(Args[2], 0))
+    return std::nullopt;
+  const auto Owner = approvedUtilityPackedVectorRecord(
+      S, SM, Args[0].getAsType()->getAsCXXRecordDecl(), Context);
+  if (!Owner)
+    return std::nullopt;
+  const bool ReadOnly = !Args[1].getAsIntegral().isZero();
+  const FieldDecl *Segment = nullptr, *Offset = nullptr;
+  for (const auto *Field : Record->fields()) {
+    if (Field->isBitField() || Field->isMutable() || Field->getAccess() != AS_private ||
+        !bitsetPinnedHeader(S, SM, Field, Header))
+      return std::nullopt;
+    if (!Segment && Field->getName() == "__seg_")
+      Segment = Field;
+    else if (!Offset && Field->getName() == "__ctz_")
+      Offset = Field;
+    else
+      return std::nullopt;
+  }
+  const auto Word = Owner->PointerType->getPointeeType();
+  const auto Pointer = Context.getPointerType(ReadOnly ? Word.withConst() : Word);
+  if (!Segment || !Offset || !Context.hasSameType(Segment->getType(), Pointer) ||
+      !Context.hasSameType(Offset->getType(), Context.UnsignedIntTy))
+    return std::nullopt;
+  const auto &Layout = Context.getASTRecordLayout(Record);
+  if (Layout.getFieldCount() != 2 || Layout.getFieldOffset(0) || Layout.getFieldOffset(1) != 64 ||
+      Segment->getFieldIndex() != 0 || Offset->getFieldIndex() != 1 ||
+      Layout.getSize().getQuantity() != 16 || Layout.getAlignment().getQuantity() != 8)
+    return std::nullopt;
+  return UtilityPackedVectorIterator{Record, Owner->Record, Segment, Offset, ReadOnly};
+}
+
+std::optional<UtilityPackedVectorIterator> approvedUtilityPackedVectorIteratorConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
+    const ASTContext &Context) {
+  const auto *C = Construction ? Construction->getConstructor() : nullptr;
+  const auto Iterator = approvedUtilityPackedVectorIteratorRecord(
+      S, SM, C ? C->getParent() : nullptr, Context);
+  if (!Iterator || C->isVariadic() || C->getNumParams() != Construction->getNumArgs() ||
+      Construction->getConstructionKind() != CXXConstructionKind::Complete ||
+      !bitsetPinnedHeader(S, SM, C, "__bit_reference") || !bitsetPinnedFunction(S, SM, C) ||
+      (!C->isTrivial() && !C->hasBody()))
+    return std::nullopt;
+  if (!C->getNumParams() && C->isDefaultConstructor())
+    return Iterator;
+  if (C->getNumParams() != 1)
+    return std::nullopt;
+  const auto Parameter = C->getParamDecl(0)->getType();
+  const auto Other = approvedUtilityPackedVectorIteratorRecord(
+      S, SM, Parameter.getNonReferenceType()->getAsCXXRecordDecl(), Context);
+  if (Other && Other->Vector == Iterator->Vector &&
+      (Iterator->ReadOnly || !Other->ReadOnly) && Parameter->isReferenceType())
+    return Iterator;
+  return std::nullopt;
+}
+
 std::optional<UtilityPackedVectorConstruction> approvedUtilityPackedVectorConstruction(
     const State &S, const SourceManager &SM, const CXXConstructExpr *Construction,
     const ASTContext &Context) {
@@ -53876,6 +54024,113 @@ static std::optional<UtilityOperation> packedVectorOperation(
       Context.hasSameType(Parameter, Context.getLValueReferenceType(Vector)) &&
       Context.hasSameType(Call->getArg(0)->getType(), Vector) && Call->getArg(0)->isLValue())
     return UtilityOperation::PackedVectorSwap;
+  return std::nullopt;
+}
+
+static std::optional<UtilityOperation> packedVectorIteratorOperation(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const ASTContext &Context) {
+  const auto *Function = Call ? Call->getDirectCallee() : nullptr;
+  if (!Function)
+    return std::nullopt;
+  const auto *Method = dyn_cast<CXXMethodDecl>(Function);
+  const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call);
+  auto Layout = [&](QualType Type) {
+    return approvedUtilityPackedVectorIteratorRecord(
+        S, SM, Type.getNonReferenceType()->getAsCXXRecordDecl(), Context);
+  };
+  if (!Operator && Method && Method->getIdentifier() && !Method->getNumParams() &&
+      !Method->isStatic() && !Call->getNumArgs() && Call->isPRValue()) {
+    const auto Name = Method->getName();
+    if (Name == "begin" || Name == "end" || Name == "cbegin" || Name == "cend") {
+      const auto *Use = directMethodReference(Call);
+      if (!Use || !S.owns(SM, Use->getExprLoc()) || !Method->hasBody() ||
+          !bitsetPinnedHeader(S, SM, Method, "__vector/vector_bool.h") ||
+          !bitsetPinnedFunction(S, SM, Method))
+        return std::nullopt;
+      const auto Iterator = Layout(Call->getType());
+      const bool ReadOnly = Method->isConst() || Name == "cbegin" || Name == "cend";
+      if (Iterator && Iterator->Vector == Method->getParent()->getDefinition() &&
+          Iterator->ReadOnly == ReadOnly &&
+          Context.hasSameType(Method->getReturnType(), Call->getType()))
+        return Name == "begin" || Name == "cbegin" ? UtilityOperation::PackedVectorIteratorBegin
+                                                   : UtilityOperation::PackedVectorIteratorEnd;
+    }
+  }
+  if (!Operator || !bitsetPinnedHeader(S, SM, Function, "__bit_reference") ||
+      !bitsetPinnedFunction(S, SM, Function) || (!Function->hasBody() &&
+      !(Method && Method->isTrivial() && Method->isCopyAssignmentOperator())))
+    return std::nullopt;
+  const auto *Use = directFunctionReference(Call);
+  if (!Use || !S.owns(SM, Use->getExprLoc()) || !Call->getNumArgs())
+    return std::nullopt;
+  const auto Kind = Operator->getOperator();
+  const bool Reverse = !Method && Kind == OO_Plus && Operator->getNumArgs() == 2;
+  const auto Iterator = Layout(Operator->getArg(Reverse ? 1 : 0)->getType());
+  if (!Iterator)
+    return std::nullopt;
+  const auto Type = Context.getRecordType(Iterator->Record);
+  const auto Return = Function->getReturnType();
+  const auto Difference = Context.getPointerDiffType();
+  const auto Ref = Context.getLValueReferenceType(Type);
+  const auto ConstRef = Context.getLValueReferenceType(Type.withConst());
+  if (!Method) {
+    const auto *FriendOwner = dyn_cast<CXXRecordDecl>(Function->getLexicalDeclContext());
+    if (!FriendOwner ||
+        FriendOwner->getCanonicalDecl() != Iterator->Record->getCanonicalDecl() ||
+        Function->getNumParams() != 2 || Operator->getNumArgs() != 2 ||
+        !Context.hasSameType(Function->getParamDecl(1)->getType(), ConstRef) ||
+        !Context.hasSameUnqualifiedType(Operator->getArg(1)->getType(), Type))
+      return std::nullopt;
+    const auto First = Function->getParamDecl(0)->getType();
+    if (Reverse && Context.hasSameType(First, Difference) && Context.hasSameType(Return, Type))
+      return UtilityOperation::PackedVectorIteratorReverseAdd;
+    if (!Context.hasSameType(First, ConstRef))
+      return std::nullopt;
+    if (Kind == OO_Minus && Context.hasSameType(Return, Difference))
+      return UtilityOperation::PackedVectorIteratorDistance;
+    if (!Return->isBooleanType())
+      return std::nullopt;
+    if (Kind == OO_EqualEqual) return UtilityOperation::PackedVectorIteratorEqual;
+    if (Kind == OO_ExclaimEqual) return UtilityOperation::PackedVectorIteratorNotEqual;
+    if (Kind == OO_Less || Kind == OO_LessEqual || Kind == OO_Greater || Kind == OO_GreaterEqual)
+      return UtilityOperation::PackedVectorIteratorOrder;
+    return std::nullopt;
+  }
+  if (Method->getParent()->getCanonicalDecl() != Iterator->Record->getCanonicalDecl() ||
+      Method->isStatic() || Method->isVolatile() || Method->isVariadic() ||
+      Operator->getNumArgs() != Method->getNumParams() + 1)
+    return std::nullopt;
+  const bool WithOffset = Method->getNumParams() == 1 &&
+      Context.hasSameType(Method->getParamDecl(0)->getType(), Difference);
+  if (((Kind == OO_Star && !Method->getNumParams()) || (Kind == OO_Subscript && WithOffset)) &&
+      Method->isConst() && Call->isPRValue()) {
+    const auto Proxy = approvedUtilityBitsetProxyRecord(S, SM, Return->getAsCXXRecordDecl(), Context);
+    if ((Proxy && Proxy->Base == Iterator->Vector && Proxy->ReadOnly == Iterator->ReadOnly) ||
+        (Iterator->ReadOnly && Context.hasSameType(Return, Context.BoolTy)))
+      return Kind == OO_Star ? UtilityOperation::PackedVectorIteratorRead
+                             : UtilityOperation::PackedVectorIteratorOffset;
+  }
+  if (WithOffset && (Kind == OO_Plus || Kind == OO_Minus) &&
+      Method->isConst() && Call->isPRValue() && Context.hasSameType(Return, Type))
+    return UtilityOperation::PackedVectorIteratorOffset;
+  if (Method->isConst() || Operator->getArg(0)->getType().isConstQualified())
+    return std::nullopt;
+  if (Kind == OO_Equal && Method->isCopyAssignmentOperator() && Method->getNumParams() == 1 &&
+      Context.hasSameType(Method->getParamDecl(0)->getType(), ConstRef) &&
+      Context.hasSameType(Return, Ref))
+    return UtilityOperation::PackedVectorIteratorAssign;
+  if (WithOffset && (Kind == OO_PlusEqual || Kind == OO_MinusEqual) &&
+      Call->isLValue() && Context.hasSameType(Return, Ref))
+    return UtilityOperation::PackedVectorIteratorOffset;
+  if (Kind != OO_PlusPlus && Kind != OO_MinusMinus)
+    return std::nullopt;
+  const bool Prefix = !Method->getNumParams() && Context.hasSameType(Return, Ref);
+  const bool Postfix = Method->getNumParams() == 1 && Context.hasSameType(Return, Type) &&
+                       Context.hasSameType(Method->getParamDecl(0)->getType(), Context.IntTy);
+  if (Prefix || Postfix)
+    return Kind == OO_PlusPlus ? UtilityOperation::PackedVectorIteratorIncrement
+                               : UtilityOperation::PackedVectorIteratorDecrement;
   return std::nullopt;
 }
 
@@ -132555,6 +132810,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
   if (approvedUtilityValarrayCall(S, SM, Call, Context)) return UtilityOperation::ValarrayScalar;
   if (const auto Bitset = approvedUtilityBitsetCall(S, SM, Call, Context)) return Bitset->Operation;
   if (const auto Packed = packedVectorOperation(S, SM, Call, Context)) return *Packed;
+  if (const auto Iterator = packedVectorIteratorOperation(S, SM, Call, Context)) return *Iterator;
   if (const auto *M = dyn_cast_or_null<CXXMethodDecl>(Call ? Call->getDirectCallee() : nullptr);
       M && M->getIdentifier() && M->getName() == "destroy" && Call->getNumArgs() == 1 &&
       scopedAllocatorMethodSource(S, SM, M, Context)) {

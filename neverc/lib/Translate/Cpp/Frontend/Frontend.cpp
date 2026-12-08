@@ -818,6 +818,22 @@ static bool exceptionStatementChild(const Stmt *Parent, const Stmt *Child) {
   return false;
 }
 
+static bool exceptionValueChild(const Stmt *Parent, const Stmt *Child) {
+  if (const auto *R = dyn_cast<ReturnStmt>(Parent))
+    return Child == R->getRetValue();
+  if (const auto *I = dyn_cast<IfStmt>(Parent))
+    return Child == I->getCond() && !I->isConstexpr();
+  if (const auto *W = dyn_cast<WhileStmt>(Parent))
+    return Child == W->getCond();
+  if (const auto *D = dyn_cast<DoStmt>(Parent))
+    return Child == D->getCond();
+  if (const auto *F = dyn_cast<ForStmt>(Parent))
+    return Child == F->getCond() || Child == F->getInc();
+  if (const auto *S = dyn_cast<SwitchStmt>(Parent))
+    return Child == S->getCond();
+  return false;
+}
+
 static unsigned scalarExceptionTag(QualType Value, const ASTContext &Context) {
   const QualType Types[] = {
       Context.BoolTy, Context.CharTy, Context.SignedCharTy, Context.UnsignedCharTy,
@@ -14037,6 +14053,12 @@ std::string Adapter::type(QualType T, SourceLocation L, bool AllowVoid,
             if (type(Field->getType(), L, false, Depth + 1).empty()) return {};
           Records.push_back(const_cast<CXXRecordDecl *>(Proxy->Record));
         }
+      } else if (const auto Iterator = approvedUtilityPackedVectorIteratorRecord(S, Sources, D, Context)) {
+        if (RequiredUtilityPackedVectorIterators.insert(Iterator->Record->getCanonicalDecl()).second) {
+          for (const auto *Field : {Iterator->Segment, Iterator->Offset})
+            if (type(Field->getType(), L, false, Depth + 1).empty()) return {};
+          Records.push_back(const_cast<CXXRecordDecl *>(Iterator->Record));
+        }
       } else if (approvedUtilityBitsetRecord(S, Sources, D, Context) &&
                  !requireUtilityBitset(D, L, Depth + 1)) {
         return {};
@@ -14968,6 +14990,9 @@ json::Object Adapter::zero(QualType T, SourceLocation L) {
       Args.push_back(zero(Packed->PointerType, L));
       Args.push_back(zero(Context.getSizeType(), L));
       Args.push_back(zero(Context.getSizeType(), L));
+    } else if (const auto Iterator = approvedUtilityPackedVectorIteratorRecord(S, Sources, R, Context)) {
+      for (const auto *Field : {Iterator->Segment, Iterator->Offset})
+        Args.push_back(zero(Field->getType(), L));
     } else if (approvedUtilityForwardListRecord(S, Sources, R, Context) ||
                approvedUtilityForwardListIteratorRecord(S, Sources, R, Context)) {
       Args.push_back(zero(Context.VoidPtrTy, L));
@@ -18997,6 +19022,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityBitsetConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityPackedVectorConstruction(A.S, A.Sources, C, A.Context) ||
+         approvedUtilityPackedVectorIteratorConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context,
                                                 &LinkedListElementConstruction) ||
          approvedEmptyHashSetConstruction(A.S, A.Sources, C, A.Context) ||
@@ -21727,6 +21753,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
                 .has_value() ||
             approvedUtilityBitsetConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             approvedUtilityPackedVectorConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
+            approvedUtilityPackedVectorIteratorConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             approvedUtilityForwardListConstruction(A.S, A.Sources, Construction, A.Context).has_value() ||
             approvedEmptyHashSetConstruction(A.S, A.Sources, Construction, A.Context) ||
             approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, Construction, A.Context) ||
@@ -24554,6 +24581,7 @@ public:
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityBitsetConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityPackedVectorConstruction(A.S, A.Sources, Construction, A.Context) ||
+           approvedUtilityPackedVectorIteratorConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityForwardListConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedEmptyHashSetConstruction(A.S, A.Sources, Construction, A.Context) ||
            approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, Construction, A.Context) ||
@@ -32196,6 +32224,7 @@ public:
          approvedUtilityUnorderedMapConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityBitsetConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityPackedVectorConstruction(A.S, A.Sources, C, A.Context) ||
+                   approvedUtilityPackedVectorIteratorConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityForwardListConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedEmptyHashSetConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityUnorderedSetListConstruction(A.S, A.Sources, C, A.Context) ||
@@ -32670,13 +32699,13 @@ static bool qualifyExceptionCalls(Adapter &A) {
   struct CallSite {
     Destination To;
     const CallExpr *Call;
-    bool Standalone;
+    bool CheckedContext;
   };
   struct Frame {
     const Stmt *Node;
     const ProtectedRegion *Region;
     const CXXCatchStmt *ActiveHandler;
-    bool Standalone;
+    bool CheckedContext;
   };
   struct Update {
     const FunctionDecl *Function;
@@ -32684,7 +32713,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     unsigned Tag;
   };
   std::map<const FunctionDecl *, std::vector<CallSite>> Calls;
-  std::map<const FunctionDecl *, std::vector<const DeclRefExpr *>> References;
+  std::map<const FunctionDecl *, std::vector<const Expr *>> References;
   std::map<const CXXCatchStmt *, std::vector<Destination>> Rethrows;
   std::map<const FunctionDecl *, std::set<unsigned>> Outgoing;
   std::map<const CXXCatchStmt *, std::set<unsigned>> Incoming;
@@ -32722,9 +32751,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
     while (!Pending.empty()) {
-      const auto [Node, Region, ActiveHandler, Standalone] = Pending.back();
+      const auto [Node, Region, ActiveHandler, CheckedContext] = Pending.back();
       Pending.pop_back();
-      if (!Node || isa<LambdaExpr>(Node))
+      if (!Node || isa<LambdaExpr, CXXNoexceptExpr, UnaryExprOrTypeTraitExpr>(Node))
         continue;
       A.chargeExpansion(1, Node->getBeginLoc());
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(Node)) {
@@ -32737,10 +32766,13 @@ static bool qualifyExceptionCalls(Adapter &A) {
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node))
         if (const auto *Callee = Call->getDirectCallee())
-          Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, Standalone});
+          Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
       if (const auto *Reference = dyn_cast<DeclRefExpr>(Node))
         if (const auto *Target = dyn_cast<FunctionDecl>(Reference->getDecl()))
           References[Target->getCanonicalDecl()].push_back(Reference);
+      if (const auto *Member = dyn_cast<MemberExpr>(Node))
+        if (const auto *Target = dyn_cast<FunctionDecl>(Member->getMemberDecl()))
+          References[Target->getCanonicalDecl()].push_back(Member);
       const auto *Try = dyn_cast<CXXTryStmt>(Node);
       const auto *TryBodyRegion = Try ? &Regions.emplace_back(ProtectedRegion{Try, Region})
                                      : nullptr;
@@ -32750,8 +32782,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
           continue;
         Pending.push_back({Child, Try && Child == Try->getTryBlock() ? TryBodyRegion : Region,
             Handler ? Handler : ActiveHandler,
-            (Standalone && isa<ParenExpr, ExprWithCleanups>(Node)) ||
-                exceptionStatementChild(Node, Child)});
+            (CheckedContext && isa<ParenExpr, ExprWithCleanups, ImplicitCastExpr>(Node)) ||
+                exceptionStatementChild(Node, Child) || exceptionValueChild(Node, Child)});
       }
     }
   };
@@ -32791,15 +32823,16 @@ static bool qualifyExceptionCalls(Adapter &A) {
     return false;
   for (const auto *F : Escaping) {
     const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
+    const auto *Method = dyn_cast<CXXMethodDecl>(F);
     auto Result = F->getReturnType();
     if (A.S.project() || !F->getIdentifier() || F->isMain() || F->isExternC() ||
-        isa<CXXMethodDecl>(F) || !Prototype || Prototype->isNothrow() ||
+        (Method && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
         !(Result->isVoidType() || Result->isScalarType()) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
         })) {
       A.reject(F->getLocation(), "exception function",
-               "Propagation requires an ordinary C++ free function with a scalar or void result and without by-value record parameters.");
+               "Propagation requires a checked C++ function with a scalar or void result and without by-value record parameters.");
       return false;
     }
     std::set<const Expr *> Direct;
@@ -32807,10 +32840,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
       const auto *Reference = directFunctionReference(Site.Call);
       if (!Site.To.Function ||
           isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) ||
-          !Site.Standalone || !isa_and_nonnull<DeclRefExpr>(Reference) ||
+          !Site.CheckedContext || !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference) ||
           !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
         A.reject(Site.Call->getExprLoc(), "exception call",
-                 "A propagating function requires a direct statement call within an ordinary function body.");
+                 "A propagating function requires a checked direct call in a statement, return or control expression.");
         return false;
       }
       A.DirectExceptionCalls.insert(Site.Call);
@@ -32819,7 +32852,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     for (const auto *Use : References[F->getCanonicalDecl()])
       if (!Direct.count(Use)) {
         A.reject(Use->getExprLoc(), "exception function reference",
-                 "A propagating function can only be used as the direct callee of a checked statement.");
+                 "A propagating function can only be used as a checked direct callee.");
         return false;
       }
   }

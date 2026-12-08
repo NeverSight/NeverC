@@ -27100,6 +27100,204 @@ class FunctionLowering {
     return Place;
   }
 
+  void offsetPackedVectorIterator(Expression Segment, Expression Bit,
+                                 Expression Delta, QualType Pointer, bool Subtract,
+                                 SourceLocation L) {
+    const auto Difference = type(A.Context.getPointerDiffType(), L);
+    const auto Zero = quantity(0, Difference, L);
+    const auto One = quantity(1, Difference, L);
+    const auto Width = quantity(64, Difference, L);
+    const auto Direction = Subtract ? "-" : "+";
+    auto Words = temporary(Difference, L);
+    auto Position = temporary(Difference, L);
+    assign(Words, binary(Direction, Zero, binary("/", Delta, Width, Difference, L),
+                         Difference, L), L);
+    assign(Position, binary(Direction, cast(Bit, Difference, L),
+                            binary("%", Delta, Width, Difference, L), Difference, L), L);
+    const auto Below = labelName(), Check = labelName(), Above = labelName();
+    const auto Normalized = labelName(), Advance = labelName(), Done = labelName();
+    branch(binary("<", Position, Zero, "bool", L), Below, Check, L);
+    label(Below, L);
+    assign(Position, binary("+", Position, Width, Difference, L), L);
+    assign(Words, binary("-", Words, One, Difference, L), L);
+    jump(Normalized, L);
+    label(Check, L);
+    branch(binary(">=", Position, Width, "bool", L), Above, Normalized, L);
+    label(Above, L);
+    assign(Position, binary("-", Position, Width, Difference, L), L);
+    assign(Words, binary("+", Words, One, Difference, L), L);
+    jump(Normalized, L);
+    label(Normalized, L);
+    assign(Bit, cast(Position, "uint", L), L);
+    branch(binary("!=", Words, Zero, "bool", L), Advance, Done, L);
+    label(Advance, L);
+    assign(Segment, binary("+", Segment, Words, type(Pointer, L), L), L);
+    jump(Done, L);
+    label(Done, L);
+  }
+
+  Expression utilityPackedVectorIteratorOperation(const CallExpr *Call, UtilityOperation Op,
+                                                   std::optional<Expression> Destination,
+                                                   SourceLocation L) {
+    const auto &Context = A.Context;
+    const auto *Function = Call->getDirectCallee();
+    auto Describe = [&](QualType Type) {
+      const auto Layout = approvedUtilityPackedVectorIteratorRecord(
+          A.S, A.Sources, Type->getAsCXXRecordDecl(), Context);
+      if (!Layout)
+        reject(L, "packed vector iterator", "The checked word and offset layout is required.");
+      return *Layout;
+    };
+    auto Result = [&] {
+      return Destination ? std::move(*Destination) : objectTemporary(Call->getType(), L);
+    };
+    if (Op == UtilityOperation::PackedVectorIteratorBegin ||
+        Op == UtilityOperation::PackedVectorIteratorEnd) {
+      const auto Iterator = Describe(Call->getType());
+      const auto Vector = approvedUtilityPackedVectorRecord(A.S, A.Sources, Iterator.Vector, Context);
+      const auto *Receiver = llvm::cast<CXXMemberCallExpr>(Call)->getImplicitObjectArgument();
+      auto Owner = snapshot(Receiver->getType()->isPointerType() ? expression(Receiver)
+          : address(lvalue(Receiver), Receiver->getType(), L), L);
+      auto Object = dereference(Owner, L);
+      auto Place = Result();
+      const auto Pointer = Iterator.Segment->getType();
+      auto Base = snapshot(packedVectorMember(Object, "nct_bitvector_data", Vector->PointerType, L), L);
+      auto Position = Op == UtilityOperation::PackedVectorIteratorEnd
+          ? snapshot(packedVectorMember(Object, "nct_bitvector_size", Context.getSizeType(), L), L)
+          : quantity(0, "u64", L);
+      auto Segment = fieldStorage(Place, Iterator.Segment, L);
+      assign(Segment, cast(Base, type(Pointer, L), L), L);
+      if (Op == UtilityOperation::PackedVectorIteratorEnd) {
+        const auto Advance = labelName(), Ready = labelName();
+        branch(binary(">=", Position, quantity(64, "u64", L), "bool", L), Advance, Ready, L);
+        label(Advance, L);
+        assign(Segment, packedVectorWordAddress(cast(Base, type(Pointer, L), L),
+                                                Position, Pointer, L), L);
+        jump(Ready, L);
+        label(Ready, L);
+      }
+      auto Offset = binary("%", Position, quantity(64, "u64", L), "u64", L);
+      assign(fieldStorage(Place, Iterator.Offset, L), cast(std::move(Offset), "uint", L), L);
+      return Place;
+    }
+    const auto Kind = llvm::cast<CXXOperatorCallExpr>(Call)->getOperator();
+    const unsigned ReceiverIndex = Op == UtilityOperation::PackedVectorIteratorReverseAdd ? 1 : 0;
+    const auto *Receiver = Call->getArg(ReceiverIndex);
+    const auto Iterator = Describe(Receiver->getType());
+    if (Op == UtilityOperation::PackedVectorIteratorEqual ||
+        Op == UtilityOperation::PackedVectorIteratorNotEqual ||
+        Op == UtilityOperation::PackedVectorIteratorOrder ||
+        Op == UtilityOperation::PackedVectorIteratorDistance) {
+      auto Left = dereference(argument(Call->getArg(0), Function->getParamDecl(0)->getType()), L);
+      auto Right = dereference(argument(Call->getArg(1), Function->getParamDecl(1)->getType()), L);
+      auto LeftWord = fieldStorage(Left, Iterator.Segment, L);
+      auto RightWord = fieldStorage(Right, Iterator.Segment, L);
+      auto LeftOffset = fieldStorage(Left, Iterator.Offset, L);
+      auto RightOffset = fieldStorage(Right, Iterator.Offset, L);
+      auto EqualWord = binary("==", LeftWord, RightWord, "bool", L);
+      if (Op == UtilityOperation::PackedVectorIteratorDistance) {
+        const auto Difference = type(Context.getPointerDiffType(), L);
+        auto Words = temporary(Difference, L);
+        assign(Words, quantity(0, Difference, L), L);
+        const auto Subtract = labelName(), Ready = labelName();
+        branch(std::move(EqualWord), Ready, Subtract, L);
+        label(Subtract, L);
+        assign(Words, binary("-", LeftWord, RightWord, Difference, L), L);
+        jump(Ready, L);
+        label(Ready, L);
+        auto Bits = binary("-", cast(LeftOffset, Difference, L),
+                           cast(RightOffset, Difference, L), Difference, L);
+        return binary("+", binary("*", Words, quantity(64, Difference, L), Difference, L),
+                      std::move(Bits), Difference, L);
+      }
+      if (Op == UtilityOperation::PackedVectorIteratorOrder) {
+        auto Ordered = temporary("bool", L);
+        const auto OffsetOrder = labelName(), WordOrder = labelName(), Done = labelName();
+        branch(std::move(EqualWord), OffsetOrder, WordOrder, L);
+        label(OffsetOrder, L);
+        assign(Ordered, binary(getOperatorSpelling(Kind), LeftOffset, RightOffset, "bool", L), L);
+        jump(Done, L);
+        label(WordOrder, L);
+        const char *Direction = Kind == OO_Less || Kind == OO_LessEqual ? "<" : ">";
+        assign(Ordered, binary(Direction, LeftWord, RightWord, "bool", L), L);
+        jump(Done, L);
+        label(Done, L);
+        return Ordered;
+      }
+      auto EqualOffset = binary("==", LeftOffset, RightOffset, "bool", L);
+      auto Equal = binary("&", cast(std::move(EqualWord), "uint", L),
+                          cast(std::move(EqualOffset), "uint", L), "uint", L);
+      return binary(Op == UtilityOperation::PackedVectorIteratorEqual ? "!=" : "==",
+                    std::move(Equal), quantity(0, "uint", L), "bool", L);
+    }
+    std::optional<Expression> Assigned;
+    if (Op == UtilityOperation::PackedVectorIteratorAssign)
+      Assigned = dereference(argument(Call->getArg(1), Function->getParamDecl(0)->getType()), L);
+    const bool Update = Kind == OO_PlusEqual || Kind == OO_MinusEqual;
+    std::optional<Expression> Delta;
+    if (Update)
+      Delta = snapshot(expression(Call->getArg(1)), L);
+    auto Self = snapshot(address(lvalue(Receiver), Receiver->getType(), L), L);
+    auto Place = dereference(Self, L);
+    auto Segment = fieldStorage(Place, Iterator.Segment, L);
+    auto Offset = fieldStorage(Place, Iterator.Offset, L);
+    if (Assigned) {
+      assign(Place, std::move(*Assigned), L);
+      return Place;
+    }
+    auto Read = [&](Expression Word, Expression Bit) {
+      auto Mask = packedVectorMask(cast(std::move(Bit), "u64", L), L);
+      if (Call->getType()->isBooleanType())
+        return binary("!=", binary("&", dereference(Word, L), std::move(Mask), "u64", L),
+                      quantity(0, "u64", L), "bool", L);
+      const auto Proxy = approvedUtilityBitsetProxyRecord(
+          A.S, A.Sources, Call->getType()->getAsCXXRecordDecl(), Context);
+      auto Value = Result();
+      assign(fieldStorage(Value, Proxy->Word, L), std::move(Word), L);
+      assign(fieldStorage(Value, Proxy->Mask, L), std::move(Mask), L);
+      return Value;
+    };
+    if (Op == UtilityOperation::PackedVectorIteratorRead)
+      return Read(Segment, Offset);
+    if (Op == UtilityOperation::PackedVectorIteratorOffset ||
+        Op == UtilityOperation::PackedVectorIteratorReverseAdd) {
+      if (!Delta)
+        Delta = snapshot(expression(Call->getArg(1 - ReceiverIndex)), L);
+      Expression Position = Place;
+      if (!Update) {
+        Position = Kind == OO_Subscript ? objectTemporary(Context.getRecordType(Iterator.Record), L)
+                                        : Result();
+        assign(Position, Place, L);
+      }
+      auto Word = fieldStorage(Position, Iterator.Segment, L);
+      auto Bit = fieldStorage(Position, Iterator.Offset, L);
+      offsetPackedVectorIterator(Word, Bit, std::move(*Delta), Iterator.Segment->getType(),
+                                 Kind == OO_Minus || Kind == OO_MinusEqual, L);
+      return Kind == OO_Subscript ? Read(std::move(Word), std::move(Bit)) : Position;
+    }
+    std::optional<Expression> Previous;
+    if (Call->getNumArgs() == 2) {
+      discard(Call->getArg(1));
+      Previous = Result();
+      assign(*Previous, Place, L);
+    }
+    const bool Backward = Op == UtilityOperation::PackedVectorIteratorDecrement;
+    const char *Direction = Backward ? "-" : "+";
+    const auto Wrap = labelName(), Step = labelName(), Done = labelName();
+    branch(binary("==", Offset, quantity(Backward ? 0 : 63, "uint", L), "bool", L),
+           Wrap, Step, L);
+    label(Wrap, L);
+    assign(Offset, quantity(Backward ? 63 : 0, "uint", L), L);
+    assign(Segment, binary(Direction, Segment, quantity(1, type(Context.getPointerDiffType(), L), L),
+                           type(Iterator.Segment->getType(), L), L), L);
+    jump(Done, L);
+    label(Step, L);
+    assign(Offset, binary(Direction, Offset, quantity(1, "uint", L), "uint", L), L);
+    jump(Done, L);
+    label(Done, L);
+    return Previous ? std::move(*Previous) : Place;
+  }
+
   Expression utilityBitsetHash(const CallExpr *Call) {
     const auto L = Call->getExprLoc();
     const auto Proof = approvedUtilityBitsetCall(A.S, A.Sources, Call, A.Context);
@@ -35055,6 +35253,9 @@ class FunctionLowering {
     if (Operation >= UtilityOperation::PackedVectorSize &&
         Operation <= UtilityOperation::PackedVectorMoveAssignment)
       return utilityPackedVectorOperation(Call, Operation, L);
+    if (Operation >= UtilityOperation::PackedVectorIteratorBegin &&
+        Operation <= UtilityOperation::PackedVectorIteratorDistance)
+      return utilityPackedVectorIteratorOperation(Call, Operation, std::move(Destination), L);
     if (Operation == UtilityOperation::BitsetHash)
       return utilityBitsetHash(Call);
     if (Operation == UtilityOperation::BitsetToString)
@@ -38337,7 +38538,7 @@ class FunctionLowering {
         A.ExceptionFunctions.count(Callee->getCanonicalDecl());
     if (PropagatesException && !A.DirectExceptionCalls.count(Call))
       reject(L, "exception call",
-             "Integer exception propagation requires a checked direct statement call.");
+             "Exception propagation requires a checked direct call.");
     if (A.S.coreV2()) {
       if (const auto Factory = A.VerifiedBindFactories.find(Call);
           Factory != A.VerifiedBindFactories.end())
@@ -39420,7 +39621,7 @@ class FunctionLowering {
           label(Done, L);
           return Count;
         };
-        auto Release = [&] {
+        auto Release = [&](bool ReleaseEmpty = false) {
           auto Begin = snapshot(LeftMember("nct_vector_begin"), L);
           auto End = snapshot(LeftMember("nct_vector_end"), L);
           destroyVectorElements(json::Object(Begin), std::move(End), *Vector,
@@ -39428,7 +39629,10 @@ class FunctionLowering {
           if (Vector->Allocator)
             assign(LeftMember("nct_vector_end"), Begin, L);
           const auto Deallocate = labelName(), Done = labelName();
-          branch(cast(json::Object(Begin), "bool", L), Deallocate, Done, L);
+          if (ReleaseEmpty)
+            jump(Deallocate, L);
+          else
+            branch(cast(json::Object(Begin), "bool", L), Deallocate, Done, L);
           label(Deallocate, L);
           auto Capacity = snapshot(LeftMember("nct_vector_capacity"), L);
           deallocateVectorBuffer(Left, Begin, ElementCount(Begin, Capacity), *Vector, L);
@@ -39438,28 +39642,60 @@ class FunctionLowering {
                                    "nct_vector_capacity"})
             initializeZero(LeftMember(Name), Vector->PointerType, L);
         };
-        if (*Assignment == UtilityVectorAssignment::Move) {
+        auto Allocator = [&](const Expression &Address) {
+          return vectorAllocatorStorage(dereference(Address, L), *Vector->Allocator, L);
+        };
+        auto AllocatorsDiffer = [&] {
+          const auto T = Vector->Allocator->Storage->getType().withConst();
+          const auto Pointer = type(A.Context.getPointerType(T), L);
+          auto LeftAllocator = cast(address(Allocator(LeftAddress), T, L), Pointer, L);
+          auto RightAllocator = cast(address(Allocator(RightAddress), T, L), Pointer, L);
+          json::Array Arguments{std::move(LeftAllocator), std::move(RightAllocator)};
+          auto Result = temporary("bool", L);
+          chargeCall(Arguments, L);
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Assignment->AllocatorNotEqual)},
+                                     {"args", std::move(Arguments)}, {"target", json::Object(Result)},
+                                     {"loc", A.loc(L)}});
+          return Result;
+        };
+        auto Move = [&] {
           Release();
-          if (Vector->Allocator)
-            assign(vectorAllocatorStorage(Left, *Vector->Allocator, L),
-                   vectorAllocatorStorage(dereference(RightAddress, L), *Vector->Allocator, L), L);
+          if (Assignment->PropagateAllocator)
+            assign(Allocator(LeftAddress), Allocator(RightAddress), L);
           for (const char *Name : {"nct_vector_begin", "nct_vector_end",
                                    "nct_vector_capacity"}) {
             auto Pointer = snapshot(RightMember(Name), L);
             assign(LeftMember(Name), std::move(Pointer), L);
             initializeZero(RightMember(Name), Vector->PointerType, L);
           }
-          return Left;
+        };
+        const auto Copy = labelName(), Done = labelName();
+        if (Assignment->Kind == UtilityVectorAssignmentKind::Move) {
+          if (!Assignment->AllocatorNotEqual) {
+            Move();
+            return Left;
+          }
+          const auto Transfer = labelName();
+          branch(AllocatorsDiffer(), Copy, Transfer, L);
+          label(Transfer, L);
+          Move();
+          jump(Done, L);
+        } else {
+          const auto RightPointerType = type(
+              A.Context.getPointerType(Call->getArg(1)->getType()), L);
+          branch(binary("==", cast(LeftAddress, RightPointerType, L),
+                        RightAddress, "bool", L), Done, Copy, L);
         }
-        const auto Same = labelName(), Copy = labelName(), Done = labelName();
-        const auto RightPointerType = type(
-            A.Context.getPointerType(Call->getArg(1)->getType()), L);
-        branch(binary("==", cast(json::Object(LeftAddress), RightPointerType,
-                                 L), json::Object(RightAddress), "bool", L),
-               Same, Copy, L);
-        label(Same, L);
-        jump(Done, L);
         label(Copy, L);
+        if (Assignment->Kind == UtilityVectorAssignmentKind::Copy && Assignment->PropagateAllocator) {
+          const auto Drop = labelName(), AssignAllocator = labelName();
+          branch(AllocatorsDiffer(), Drop, AssignAllocator, L);
+          label(Drop, L);
+          Release(true);
+          jump(AssignAllocator, L);
+          label(AssignAllocator, L);
+          assign(Allocator(LeftAddress), Allocator(RightAddress), L);
+        }
         auto SourceBegin = snapshot(RightMember("nct_vector_begin"), L);
         auto SourceEnd = snapshot(RightMember("nct_vector_end"), L);
         auto TargetBegin = snapshot(LeftMember("nct_vector_begin"), L);
@@ -45078,6 +45314,19 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       }
       initializeVariantAlternative(std::move(Place), Construction->Variant,
                                    Construction->Index, Construction->Input, L);
+      return;
+    }
+    if (const auto Iterator = approvedUtilityPackedVectorIteratorConstruction(A.S, A.Sources, C, A.Context)) {
+      if (!C->getNumArgs()) {
+        initializeZero(Place, T, L);
+        return;
+      }
+      const auto Other = approvedUtilityPackedVectorIteratorRecord(
+          A.S, A.Sources, C->getArg(0)->getType()->getAsCXXRecordDecl(), A.Context);
+      auto Source = dereference(argument(C->getArg(0), C->getConstructor()->getParamDecl(0)->getType()), L);
+      assign(fieldStorage(Place, Iterator->Segment, L),
+             cast(fieldStorage(Source, Other->Segment, L), type(Iterator->Segment->getType(), L), L), L);
+      assign(fieldStorage(Place, Iterator->Offset, L), fieldStorage(Source, Other->Offset, L), L);
       return;
     }
     if (const auto Kind = approvedUtilityPackedVectorConstruction(A.S, A.Sources, C, A.Context)) {
