@@ -46248,7 +46248,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       const auto SizeType = type(A.Context.getSizeType(), L);
       const auto PointerType = type(Vector->PointerType, L);
       const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
-      std::optional<Expression> Fill, Input, RangeCount;
+      std::optional<Expression> Fill, Input, RuntimeCount;
       std::optional<QualType> InputType;
       QualType InputElementType;
       std::optional<UtilityInitializerListExpression> List;
@@ -46300,8 +46300,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           Input = snapshot(expression(C->getArg(0)), L);
           RangeEnd = snapshot(expression(C->getArg(1)), L);
         }
-        RangeCount = temporary(SizeType, L);
-        assign(*RangeCount, quantity(0, SizeType, L), L);
+        RuntimeCount = temporary(SizeType, L);
+        assign(*RuntimeCount, quantity(0, SizeType, L), L);
         const auto Measure = labelName(), Measured = labelName();
         branch(binary("!=", json::Object(*Input), json::Object(RangeEnd),
                       "bool", L),
@@ -46309,19 +46309,23 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         label(Measure, L);
         auto High = ReverseRange ? json::Object(*Input) : json::Object(RangeEnd);
         auto Low = ReverseRange ? std::move(RangeEnd) : json::Object(*Input);
-        assign(*RangeCount,
+        assign(*RuntimeCount,
                cast(binary("-", std::move(High), std::move(Low), DifferenceType, L),
                     SizeType, L),
                L);
         jump(Measured, L);
         label(Measured, L);
       } else if (*Kind != UtilityVectorConstruction::Default) {
+        const auto *Size = C->getArg(0);
         Expr::EvalResult Evaluated;
-        if (!C->getArg(0)->EvaluateAsInt(Evaluated, A.Context) ||
-            !Evaluated.Val.isInt())
+        if (!Size->HasSideEffects(A.Context) && Size->EvaluateAsInt(Evaluated, A.Context) &&
+            Evaluated.Val.isInt())
+          Count = Evaluated.Val.getInt().getLimitedValue(65537);
+        else if (Vector->Allocator)
+          RuntimeCount = snapshot(expression(Size), L);
+        else
           reject(L, "vector construction",
                  "A checked element count is required.");
-        Count = Evaluated.Val.getInt().getLimitedValue(65537);
         if (*Kind == UtilityVectorConstruction::CountValue) {
           if (Vector->Allocator)
             Fill = argument(C->getArg(1),
@@ -46349,23 +46353,23 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         constructMemoryDefault(vectorAllocatorStorage(Place, *Vector->Allocator, L),
                                Vector->Allocator->Storage->getType(),
                                DefaultVectorAllocator, false, L);
-      if (!Count && !RangeCount)
+      if (!Count && !RuntimeCount)
         return;
-      const auto EmptyRange = labelName();
-      if (RangeCount) {
+      const auto Empty = labelName();
+      if (RuntimeCount) {
         const auto NonEmpty = labelName();
-        branch(binary("!=", json::Object(*RangeCount), quantity(0, SizeType, L),
+        branch(binary("!=", json::Object(*RuntimeCount), quantity(0, SizeType, L),
                       "bool", L),
-               NonEmpty, EmptyRange, L);
+               NonEmpty, Empty, L);
         label(NonEmpty, L);
       }
       auto ElementCount =
-          RangeCount ? json::Object(*RangeCount) : quantity(Count, SizeType, L);
-      auto Begin = snapshot(allocateVectorBuffer(Place, std::move(ElementCount),
+          RuntimeCount ? json::Object(*RuntimeCount) : quantity(Count, SizeType, L);
+      auto Begin = snapshot(allocateVectorBuffer(Place, ElementCount,
                                                  *Vector, L, C), L);
       auto End = snapshot(
           binary("+", json::Object(Begin),
-                 RangeCount ? cast(json::Object(*RangeCount), DifferenceType, L)
+                 RuntimeCount ? cast(json::Object(*RuntimeCount), DifferenceType, L)
                             : quantity(Count, DifferenceType, L),
                  PointerType, L),
           L);
@@ -46410,8 +46414,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           destroyVectorElements(json::Object(Begin), json::Object(Current), *Vector,
                                 L, &Place);
           assign(Member("nct_vector_end"), json::Object(Begin), L);
-          deallocateVectorBuffer(Place, Begin, quantity(Count, SizeType, L),
-                                 *Vector, L);
+          deallocateVectorBuffer(Place, Begin, ElementCount, *Vector, L);
           propagateException(*Exception, L);
           label(Continue, L);
         }
@@ -46458,8 +46461,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       label(Done, L);
       if (ElementHook)
         assign(Member("nct_vector_end"), std::move(Current), L);
-      if (RangeCount)
-        label(EmptyRange, L);
+      if (RuntimeCount)
+        label(Empty, L);
       return;
     }
     if (auto Kind = approvedUtilityStringViewConstruction(A.S, A.Sources, C,

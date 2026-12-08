@@ -48546,6 +48546,11 @@ static bool vectorAllocatorCountConstruction(
   return Selected && Selected->Member == Hook;
 }
 
+static bool utilityAllocatorSafeCount(const Expr *Count, QualType Element,
+                                      const ASTContext &Context,
+                                      bool LimitDifference,
+                                      std::optional<uint64_t> ExplicitMaximum);
+
 std::optional<UtilityVectorConstruction>
 approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
                                   const CXXConstructExpr *Construction,
@@ -48573,13 +48578,17 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       Vector->Allocator ? Vector->Allocator->MaximumCount : std::nullopt;
   auto CheckedCount = [&] {
     const auto *Size = Construction->getArg(0);
+    if (!Context.hasSameType(Constructor->getParamDecl(0)->getType(),
+                             Context.getSizeType()) ||
+        !Context.hasSameType(Size->getType(), Context.getSizeType()))
+      return false;
+    const auto Limit = Maximum.value_or(65536);
     Expr::EvalResult Evaluated;
-    return Context.hasSameType(Constructor->getParamDecl(0)->getType(),
-                               Context.getSizeType()) &&
-           Context.hasSameType(Size->getType(), Context.getSizeType()) &&
-           !Size->HasSideEffects(Context) && Size->EvaluateAsInt(Evaluated, Context) &&
-           Evaluated.Val.isInt() &&
-           Evaluated.Val.getInt().getLimitedValue(65537) <= Maximum.value_or(65536);
+    if (!Size->HasSideEffects(Context) && Size->EvaluateAsInt(Evaluated, Context) &&
+        Evaluated.Val.isInt())
+      return Evaluated.Val.getInt().getLimitedValue(65537) <= Limit;
+    return Vector->Allocator &&
+           utilityAllocatorSafeCount(Size, Vector->ElementType, Context, true, Limit);
   };
   auto CheckedRange = [&] {
     if (Maximum)
