@@ -4321,8 +4321,10 @@ struct UtilityVectorAllocator {
   bool CopySelectionSupported = true;
   const clang::CXXMethodDecl *ConstructDefault = nullptr;
   const clang::CXXMethodDecl *ConstructFill = nullptr;
+  const clang::CXXMethodDecl *Destroy = nullptr;
 
   bool hasConstructionHook() const { return ConstructDefault || ConstructFill; }
+  bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
 };
 struct UtilityVectorRecord {
   const clang::CXXRecordDecl *Record;
@@ -5170,6 +5172,9 @@ public:
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  llvm::DenseMap<const clang::CXXConstructExpr *, const clang::CXXMethodDecl *>
+      VectorConstructionHooks;
+  std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
   unsigned exceptionTag(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);
   // Identity metadata only; authorization is repeated for every typed use.

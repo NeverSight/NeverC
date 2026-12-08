@@ -21842,6 +21842,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
           }
         }
         if (SDKConstruction && VectorConstruction && ElementHook) {
+          A.VectorConstructionHooks.try_emplace(Construction, ElementHook);
           FunctionSource(ElementHook);
           for (auto *Dependencies : ActiveOperationSources)
             if (Dependencies->Definitions.insert(ElementHook).second)
@@ -32753,7 +32754,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
   };
   struct CallSite {
     Destination To;
-    const CallExpr *Call;
+    const Expr *Operation;
     bool CheckedContext;
   };
   struct Frame {
@@ -32805,6 +32806,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
   };
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
+    llvm::SmallPtrSet<const CXXConstructExpr *, 8> LocalVectors;
     while (!Pending.empty()) {
       const auto [Node, Region, ActiveHandler, CheckedContext] = Pending.back();
       Pending.pop_back();
@@ -32822,6 +32824,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
       if (const auto *Call = dyn_cast<CallExpr>(Node))
         if (const auto *Callee = Call->getDirectCallee())
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+      if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node))
+        if (const auto *Hook = A.VectorConstructionHooks.lookup(Construction))
+          Calls[Hook->getCanonicalDecl()].push_back({{F, Region}, Construction,
+                                                     LocalVectors.contains(Construction)});
       if (const auto *Reference = dyn_cast<DeclRefExpr>(Node))
         if (const auto *Target = dyn_cast<FunctionDecl>(Reference->getDecl()))
           References[Target->getCanonicalDecl()].push_back(Reference);
@@ -32837,9 +32843,16 @@ static bool qualifyExceptionCalls(Adapter &A) {
         for (const auto *Declaration : Declarations->decls())
           if (const auto *Variable = dyn_cast<VarDecl>(Declaration);
               Variable && Variable->getKind() == Decl::Var &&
-              !Variable->isImplicit() && Variable->hasLocalStorage() &&
-              Variable->getType()->isScalarType() && Variable->getInit())
-            LocalScalarInitializers.insert(Variable->getInit());
+              !Variable->isImplicit() && Variable->hasLocalStorage() && Variable->getInit()) {
+            if (Variable->getType()->isScalarType())
+              LocalScalarInitializers.insert(Variable->getInit());
+            const Expr *Init = Variable->getInit()->IgnoreParenImpCasts();
+            if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Init))
+              Init = Cleanup->getSubExpr()->IgnoreParenImpCasts();
+            if (const auto *Construction = dyn_cast<CXXConstructExpr>(Init);
+                Construction && A.VectorConstructionHooks.count(Construction))
+              LocalVectors.insert(Construction);
+          }
       for (const auto *Child : Node->children()) {
         if (!Child)
           continue;
@@ -32871,7 +32884,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     PendingUpdates.pop_front();
     if (Function) {
       for (const auto &Site : Calls[Function]) {
-        const auto L = Site.Call->getExprLoc();
+        const auto L = Site.Operation->getExprLoc();
         A.chargeExpansion(1, L);
         Deliver(Site.To, Tag, L);
       }
@@ -32901,19 +32914,26 @@ static bool qualifyExceptionCalls(Adapter &A) {
     }
     std::set<const Expr *> Direct;
     for (const auto &Site : Calls[F->getCanonicalDecl()]) {
-      const auto *Reference = directFunctionReference(Site.Call);
+      const auto L = Site.Operation->getExprLoc();
+      const auto *Call = dyn_cast<CallExpr>(Site.Operation);
+      const auto *Reference = Call ? directFunctionReference(Call) : nullptr;
       // Lifecycle bodies use local handlers. The outgoing-type check above
       // rejects any exception that would need to cross their call boundary.
       if (!Site.To.Function ||
           (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
-          !Site.CheckedContext || !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference) ||
-          !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
-        A.reject(Site.Call->getExprLoc(), "exception call",
-                 "A propagating function requires a checked direct call in a supported expression context.");
+          !Site.CheckedContext ||
+          (Call && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
+          !A.S.owns(A.Sources, L)) {
+        A.reject(L, "exception call",
+                 "A propagating function requires a checked direct call or vector initialization.");
         return false;
       }
-      A.DirectExceptionCalls.insert(Site.Call);
-      Direct.insert(Reference);
+      if (Call) {
+        A.DirectExceptionCalls.insert(Call);
+        Direct.insert(Reference);
+      } else {
+        A.ExceptionVectorConstructions.insert(cast<CXXConstructExpr>(Site.Operation));
+      }
     }
     for (const auto *Use : References[F->getCanonicalDecl()])
       if (!Direct.count(Use)) {

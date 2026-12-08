@@ -23673,7 +23673,7 @@ class FunctionLowering {
         auto First = snapshot(std::move(Begin), L);
         destroyVectorElements(json::Object(First),
                               snapshot(Member("nct_vector_end"), L), *Vector,
-                              L);
+                              L, &Base);
         assign(Member("nct_vector_end"), std::move(First), L);
         return {};
       }
@@ -23780,7 +23780,8 @@ class FunctionLowering {
             snapshot(binary("-", json::Object(End),
                             quantity(1, DifferenceType, L), PointerType, L),
                      L);
-        destroy(dereference(json::Object(NewEnd), L), Vector->ElementType, L);
+        auto Place = dereference(json::Object(Receiver), L);
+        destroyVectorElement(json::Object(NewEnd), *Vector, L, &Place);
         assign(End, std::move(NewEnd), L);
         return {};
       }
@@ -42594,10 +42595,27 @@ class FunctionLowering {
     assign(std::move(To), dereference(json::Object(Source), L), L);
     initializeZero(dereference(std::move(Source), L), Vector.ElementType, L);
   }
+  void destroyVectorElement(Expression Pointer, const UtilityVectorRecord &Vector,
+                            SourceLocation L, const Expression *Place) {
+    const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
+    if (!Allocator || !Allocator->Destroy) {
+      destroy(dereference(std::move(Pointer), L), Vector.ElementType, L);
+      return;
+    }
+    if (!Place)
+      reject(L, "vector destruction", "The selected allocator requires the original vector storage.");
+    json::Array Args{address(vectorAllocatorStorage(*Place, *Allocator, L),
+                             Allocator->Storage->getType(), L),
+                     std::move(Pointer)};
+    chargeCall(Args, L);
+    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Allocator->Destroy)},
+                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+  }
+
   void destroyVectorElements(Expression Begin, Expression End,
-                             const UtilityVectorRecord &Vector,
-                             SourceLocation L) {
-    if (!Vector.OwningElement)
+                             const UtilityVectorRecord &Vector, SourceLocation L,
+                             const Expression *Place = nullptr) {
+    if (!Vector.OwningElement && (!Vector.Allocator || !Vector.Allocator->Destroy))
       return;
     const auto PointerType = type(Vector.PointerType, L);
     const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
@@ -42614,13 +42632,15 @@ class FunctionLowering {
            binary("-", json::Object(Current), quantity(1, DifferenceType, L),
                   PointerType, L),
            L);
-    destroy(dereference(json::Object(Current), L), Vector.ElementType, L);
+    destroyVectorElement(json::Object(Current), Vector, L, Place);
     jump(Check, L);
     label(Done, L);
   }
   void destroyVectorElementsForward(Expression Begin, Expression End,
                                     const UtilityVectorRecord &Vector,
                                     SourceLocation L) {
+    if (Vector.Allocator && Vector.Allocator->Destroy)
+      reject(L, "vector destruction", "Forward destruction requires a checked allocator operation.");
     if (!Vector.OwningElement)
       return;
     const auto PointerType = type(Vector.PointerType, L);
@@ -46100,7 +46120,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                                                    : json::Object(End), L);
       assign(Member("nct_vector_capacity"), json::Object(End), L);
       auto Current = temporary(PointerType, L);
-      assign(Current, std::move(Begin), L);
+      assign(Current, json::Object(Begin), L);
       const auto Check = labelName(), Advance = labelName(), Done = labelName();
       jump(Check, L);
       label(Check, L);
@@ -46114,9 +46134,33 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                          json::Object(Current)};
         if (Fill)
           Args.push_back(json::Object(*Fill));
+        std::optional<Expression> Exception;
+        if (A.ExceptionFunctions.count(ElementHook->getCanonicalDecl())) {
+          if (!A.ExceptionVectorConstructions.count(C))
+            reject(L, "vector construction", "Allocator exception unwinding requires a checked automatic vector initializer.");
+          const auto ObjectPointer = A.Context.VoidPtrTy;
+          Exception = temporary(type(ObjectPointer, L), L);
+          assign(*Exception, A.zero(ObjectPointer, L), L);
+          Args.push_back(address(*Exception, ObjectPointer, L));
+        }
         chargeCall(Args, L);
         Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(ElementHook)},
                                     {"args", std::move(Args)}, {"loc", A.loc(L)}});
+        if (Exception) {
+          const auto Unwind = labelName(), Continue = labelName();
+          branch(binary("!=", *Exception, A.zero(A.Context.VoidPtrTy, L), "bool", L),
+                 Unwind, Continue, L);
+          label(Unwind, L);
+          // Only completed element constructions advance Current.
+          assign(Member("nct_vector_end"), json::Object(Current), L);
+          destroyVectorElements(json::Object(Begin), json::Object(Current), *Vector,
+                                L, &Place);
+          assign(Member("nct_vector_end"), json::Object(Begin), L);
+          deallocateVectorBuffer(Place, Begin, quantity(Count, SizeType, L),
+                                 *Vector, L);
+          propagateException(*Exception, L);
+          label(Continue, L);
+        }
       } else if (*Kind == UtilityVectorConstruction::Count) {
         if (Vector->MoveElementConstructor)
           constructMemoryDefault(dereference(json::Object(Current), L),
@@ -47683,7 +47727,8 @@ public:
         };
         auto Begin = snapshot(Member("nct_vector_begin"), L);
         auto End = snapshot(Member("nct_vector_end"), L);
-        destroyVectorElements(json::Object(Begin), std::move(End), *Vector, L);
+        destroyVectorElements(json::Object(Begin), std::move(End), *Vector,
+                              L, &VectorPlace);
         if (Vector->Allocator)
           assign(Member("nct_vector_end"), Begin, L);
         const auto Release = labelName(), Done = labelName();
