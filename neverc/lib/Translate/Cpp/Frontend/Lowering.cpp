@@ -7508,7 +7508,7 @@ class FunctionLowering {
       const bool PropagatesException =
           Info->Member && A.ExceptionFunctions.count(Info->Member->getCanonicalDecl());
       if (PropagatesException &&
-          (A.AllocatorCallbackCalls.lookup(Call) != Info->Member ||
+          (!llvm::is_contained(A.allocatorCallbacks(Call), Info->Member) ||
            !A.DirectExceptionCalls.count(Call)))
         reject(L, "allocator traits callback",
                "An escaping allocator callback requires a checked propagating traits call.");
@@ -23561,7 +23561,8 @@ class FunctionLowering {
   }
 
   Expression allocateVectorBuffer(Expression Place, Expression Count,
-                                  const UtilityVectorRecord &Vector, SourceLocation L) {
+                                  const UtilityVectorRecord &Vector, SourceLocation L,
+                                  const Expr *Site = nullptr) {
     const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
     const auto *Allocate = Allocator ? static_cast<const FunctionDecl *>(Allocator->Allocate)
                                     : A.allocatorHeapFunction(true, Vector.ElementType, L);
@@ -23573,6 +23574,17 @@ class FunctionLowering {
     } else {
       Args.push_back(vectorAllocationBytes(std::move(Count), Vector.ElementType, L));
     }
+    const bool Propagates = Allocator && A.ExceptionFunctions.count(Allocate->getCanonicalDecl());
+    if (Propagates) {
+      const auto *Call = dyn_cast_or_null<CallExpr>(Site);
+      const auto *Construction = dyn_cast_or_null<CXXConstructExpr>(Site);
+      const bool CheckedCall = Call && A.DirectExceptionCalls.count(Call) &&
+          llvm::is_contained(A.allocatorCallbacks(Call), Allocator->Allocate);
+      if (!CheckedCall && (!Construction || !A.ExceptionVectorConstructions.count(Construction)))
+        reject(L, "vector allocation",
+               "Escaping allocator exceptions require a checked vector call or initializer.");
+    }
+    auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
     auto Storage = temporary(type(Allocate->getReturnType(), L), L);
     Body.push_back(json::Object{{"op", "call"},
@@ -23580,6 +23592,7 @@ class FunctionLowering {
                                 {"args", std::move(Args)},
                                 {"target", json::Object(Storage)},
                                 {"loc", A.loc(L)}});
+    checkCallExceptionResult(Outcome, L);
     return cast(std::move(Storage), type(Vector.PointerType, L), L);
   }
 
@@ -23775,6 +23788,16 @@ class FunctionLowering {
       const auto PointerType = type(Vector->PointerType, L);
       const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
       const auto SizeType = type(A.Context.getSizeType(), L);
+      const bool AllocatorDestroys = Vector->Allocator && Vector->Allocator->Destroy;
+      const auto *AllocatorConstruct =
+          Vector->Allocator && Operation == UtilityOperation::VectorPushBack
+              ? Vector->Allocator->ConstructFill : nullptr;
+      const bool ConstructPropagates = AllocatorConstruct &&
+          A.ExceptionFunctions.count(AllocatorConstruct->getCanonicalDecl());
+      if (AllocatorConstruct &&
+          (!llvm::is_contained(A.allocatorCallbacks(Call), AllocatorConstruct) ||
+           (ConstructPropagates && !A.DirectExceptionCalls.count(Call))))
+        reject(L, "vector append", "The selected allocator construction callback was not checked.");
       if (Operation == UtilityOperation::VectorPopBack) {
         auto End = Member("nct_vector_end");
         auto NewEnd =
@@ -23949,6 +23972,19 @@ class FunctionLowering {
                             L, Call->getArg(0)->getType());
         }
       };
+      auto AllocatorCopy = [&](Expression Target, Expression Source) {
+        const auto &Allocator = *Vector->Allocator;
+        auto Place = dereference(Receiver, L);
+        json::Array Args{address(vectorAllocatorStorage(Place, Allocator, L),
+                                 Allocator.Storage->getType(), L),
+                         std::move(Target),
+                         cast(std::move(Source), type(AllocatorConstruct->getParamDecl(1)->getType(), L), L)};
+        auto Outcome = appendCallExceptionResult(Args, ConstructPropagates, L);
+        chargeCall(Args, L);
+        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(AllocatorConstruct)},
+                                    {"args", std::move(Args)}, {"loc", A.loc(L)}});
+        return Outcome;
+      };
       auto Begin = snapshot(Member("nct_vector_begin"), L);
       auto End = snapshot(Member("nct_vector_end"), L);
       auto Capacity = snapshot(Member("nct_vector_capacity"), L);
@@ -23962,7 +23998,10 @@ class FunctionLowering {
       if (PairEmplace)
         constructVectorPairEmplace(json::Object(*Value), *PairEmplace, Call, 0,
                                    PairSources, L);
-      if (DirectConstructor)
+      if (AllocatorConstruct) {
+        auto Result = AllocatorCopy(End, ScalarAddress ? *ScalarAddress : *SourceAddress);
+        checkCallExceptionResult(Result, L);
+      } else if (DirectConstructor)
         ConstructDirect(dereference(json::Object(End), L));
       else if (SourceAddress)
         ConstructFromSource(dereference(json::Object(End), L));
@@ -24006,7 +24045,20 @@ class FunctionLowering {
       jump(Allocate, L);
       label(Allocate, L);
       auto NewBegin = snapshot(allocateVectorBuffer(dereference(Receiver, L),
-                                                     NewCapacity, *Vector, L), L);
+                                                     NewCapacity, *Vector, L, Call), L);
+      auto CheckGrowth = [&](const std::optional<Expression> &Outcome, auto Cleanup) {
+        if (!Outcome)
+          return;
+        const auto Unwind = labelName(), Continue = labelName();
+        branch(binary("!=", *Outcome, A.zero(A.Context.VoidPtrTy, L),
+                      "bool", L), Unwind, Continue, L);
+        label(Unwind, L);
+        auto Place = dereference(Receiver, L);
+        Cleanup(Place);
+        deallocateVectorBuffer(Place, NewBegin, NewCapacity, *Vector, L);
+        propagateException(*Outcome, L);
+        label(Continue, L);
+      };
       if (NestedEmplace)
         constructVectorNestedEmplace(json::Object(*Value), *Vector, Call, 0,
                                      *NestedEmplace, NestedSources, L);
@@ -24017,13 +24069,18 @@ class FunctionLowering {
       assign(OldCurrent, json::Object(Begin), L);
       auto NewCurrent = temporary(PointerType, L);
       assign(NewCurrent, json::Object(NewBegin), L);
+      std::optional<Expression> AddedElement;
       if (SourceAddress || ScalarAddress || DirectConstructor) {
         auto NewAppend =
             snapshot(binary("+", json::Object(NewBegin),
                             cast(json::Object(Count), DifferenceType, L),
                             PointerType, L),
                      L);
-        if (DirectConstructor)
+        if (AllocatorConstruct) {
+          AddedElement = NewAppend;
+          auto Result = AllocatorCopy(NewAppend, ScalarAddress ? *ScalarAddress : *SourceAddress);
+          CheckGrowth(Result, [](const Expression &) {});
+        } else if (DirectConstructor)
           ConstructDirect(dereference(std::move(NewAppend), L));
         else if (ScalarAddress)
           assign(dereference(std::move(NewAppend), L),
@@ -24038,10 +24095,19 @@ class FunctionLowering {
           binary("!=", json::Object(OldCurrent), json::Object(End), "bool", L),
           Copy, Finish, L);
       label(Copy, L);
-      transferVectorElement(dereference(json::Object(NewCurrent), L),
-                            dereference(json::Object(OldCurrent), L), *Vector,
-                            L);
-      if (Vector->OwningElement && !Vector->MoveElementConstructor)
+      if (AllocatorConstruct) {
+        auto Result = AllocatorCopy(NewCurrent, OldCurrent);
+        CheckGrowth(Result, [&](const Expression &Place) {
+          // Relocation rollback precedes destruction of the newly appended
+          // tail, which is owned by the replacement buffer.
+          destroyVectorElements(NewBegin, NewCurrent, *Vector, L, &Place);
+          destroyVectorElement(*AddedElement, *Vector, L, &Place);
+        });
+      } else {
+        transferVectorElement(dereference(json::Object(NewCurrent), L),
+                              dereference(json::Object(OldCurrent), L), *Vector, L);
+      }
+      if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !AllocatorConstruct)
         destroy(dereference(json::Object(OldCurrent), L), Vector->ElementType,
                 L);
       assign(OldCurrent,
@@ -24052,9 +24118,11 @@ class FunctionLowering {
                     quantity(1, DifferenceType, L), PointerType, L), L);
       jump(Check, L);
       label(Finish, L);
-      if (Vector->MoveElementConstructor)
+      if (Vector->MoveElementConstructor || AllocatorDestroys || AllocatorConstruct) {
+        auto Place = dereference(Receiver, L);
         destroyVectorElementsForward(json::Object(Begin), json::Object(End),
-                                     *Vector, L);
+                                     *Vector, L, &Place);
+      }
       if (!SourceAddress && !ScalarAddress && !DirectConstructor) {
         if (Value)
           transferVectorElement(dereference(json::Object(NewCurrent), L),
@@ -24231,14 +24299,27 @@ class FunctionLowering {
       auto Requested = snapshot(expression(Call->getArg(0)), L);
       std::optional<Expression> FillValue;
       std::optional<Expression> FillAddress;
-      const bool AllocatorDestroys = Vector->Allocator && Vector->Allocator->Destroy;
-      const auto *Relocate = Operation == UtilityOperation::VectorReserve && Vector->Allocator
-                                 ? Vector->Allocator->ConstructFill : nullptr;
-      if (Relocate && A.AllocatorCallbackCalls.lookup(Call) != Relocate)
-        reject(L, "vector reserve", "The selected allocator relocation callback was not checked.");
+      const bool Reserve = Operation == UtilityOperation::VectorReserve;
+      const bool FillResize = Operation == UtilityOperation::VectorResizeFill;
+      const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;
+      const bool AllocatorDestroys = Allocator && Allocator->Destroy;
+      const auto *Relocate = Allocator ? Allocator->ConstructFill : nullptr;
+      const auto *ConstructTail = !Allocator || Reserve ? nullptr
+                                 : FillResize ? Relocate : Allocator->ConstructDefault;
+      auto CheckCallback = [&](const CXXMethodDecl *Callback) {
+        const bool Propagates = Callback &&
+            A.ExceptionFunctions.count(Callback->getCanonicalDecl());
+        if (Callback && (!llvm::is_contained(A.allocatorCallbacks(Call), Callback) ||
+                         (Propagates && !A.DirectExceptionCalls.count(Call))))
+          reject(L, "vector capacity modifier",
+                 "The selected allocator construction callback was not checked.");
+        return Propagates;
+      };
+      const bool RelocationPropagates = CheckCallback(Relocate);
+      const bool TailPropagates = CheckCallback(ConstructTail);
       const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
-          (Vector->Allocator && Vector->OwningElement);
-      if (Operation == UtilityOperation::VectorResizeFill) {
+          (Allocator && Vector->OwningElement) || AllocatorDestroys || ConstructTail || Relocate;
+      if (FillResize) {
         if (Vector->OwningElement) {
           FillAddress = snapshot(address(lvalue(Call->getArg(1)),
                                          Call->getArg(1)->getType(), L), L);
@@ -24253,19 +24334,41 @@ class FunctionLowering {
           FillValue = snapshot(expression(Call->getArg(1)), L);
         }
       }
-      auto ConstructElement = [&](Expression Target) {
-        if (Operation == UtilityOperation::VectorResizeFill) {
+      auto AllocatorConstruct = [&](const CXXMethodDecl *Callback, bool Propagates,
+                                    Expression Target, std::optional<Expression> Source) {
+        auto Place = dereference(Receiver, L);
+        json::Array Args{address(vectorAllocatorStorage(Place, *Allocator, L),
+                                 Allocator->Storage->getType(), L),
+                         std::move(Target)};
+        if (Source)
+          Args.push_back(cast(std::move(*Source),
+                              type(Callback->getParamDecl(1)->getType(), L), L));
+        auto Outcome = appendCallExceptionResult(Args, Propagates, L);
+        chargeCall(Args, L);
+        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Callback)},
+                                    {"args", std::move(Args)}, {"loc", A.loc(L)}});
+        return Outcome;
+      };
+      auto ConstructElement = [&](Expression Target) -> std::optional<Expression> {
+        if (ConstructTail)
+          return AllocatorConstruct(ConstructTail, TailPropagates,
+                                    address(std::move(Target), Vector->ElementType, L), FillAddress);
+        if (FillResize) {
           if (!FillAddress)
             reject(L, "vector resize", "The selected fill reference is unavailable.");
-          copyVectorElement(std::move(Target),
-                            dereference(json::Object(*FillAddress), L),
-                            *Vector, L, Call->getArg(1)->getType());
+          auto Source = dereference(*FillAddress, L);
+          if (Vector->OwningElement)
+            copyVectorElement(std::move(Target), std::move(Source), *Vector,
+                              L, Call->getArg(1)->getType());
+          else
+            assign(std::move(Target), std::move(Source), L);
         } else if (Vector->DefaultElementConstructor) {
           constructMemoryDefault(std::move(Target), Vector->ElementType,
                                  Vector->DefaultElementConstructor, true, L);
         } else {
           initializeZero(std::move(Target), Vector->ElementType, L);
         }
+        return std::nullopt;
       };
       auto Member = [&](const char *Name) {
         return Expression{{"kind", "member"},
@@ -24302,7 +24405,7 @@ class FunctionLowering {
       auto TargetBegin = temporary(PointerType, L);
       auto TargetCurrent = temporary(PointerType, L);
       auto Grew = temporary("bool", L);
-      if (Operation == UtilityOperation::VectorReserve) {
+      if (Reserve) {
         const auto Grow = labelName();
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
@@ -24315,12 +24418,13 @@ class FunctionLowering {
         branch(binary("<", json::Object(Requested), json::Object(Size),
                       "bool", L), Shrink, Expand, L);
         label(Shrink, L);
+        auto Place = dereference(Receiver, L);
         const auto Zero = labelName(), Nonzero = labelName();
         branch(binary("==", json::Object(Requested),
                       quantity(0, SizeType, L), "bool", L), Zero, Nonzero, L);
         label(Zero, L);
         destroyVectorElements(json::Object(Begin), json::Object(End), *Vector,
-                              L);
+                              L, &Place);
         assign(Member("nct_vector_end"), json::Object(Begin), L);
         jump(Done, L);
         label(Nonzero, L);
@@ -24330,7 +24434,7 @@ class FunctionLowering {
                             PointerType, L),
                      L);
         destroyVectorElements(json::Object(KeptEnd), json::Object(End), *Vector,
-                              L);
+                              L, &Place);
         assign(Member("nct_vector_end"), std::move(KeptEnd), L);
         jump(Done, L);
         label(Expand, L);
@@ -24373,10 +24477,11 @@ class FunctionLowering {
       }
       label(Allocate, L);
       assign(TargetBegin, allocateVectorBuffer(dereference(Receiver, L),
-                                               NewCapacity, *Vector, L), L);
+                                               NewCapacity, *Vector, L, Call), L);
       assign(TargetCurrent, json::Object(TargetBegin), L);
       assign(Grew, boolean(true, L), L);
-      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace) {
+      std::optional<Expression> ConstructedTailBegin, ConstructedTailEnd;
+      if (!Reserve && ConstructElementsInPlace) {
         // The allocator may change the source, and relocation may move from it.
         // The pinned growth path constructs the tail between these operations.
         auto TailCurrent = temporary(PointerType, L);
@@ -24390,6 +24495,10 @@ class FunctionLowering {
                       cast(json::Object(Size), DifferenceType, L), PointerType,
                       L),
                L);
+        if (TailPropagates || RelocationPropagates) {
+          ConstructedTailBegin = snapshot(TailCurrent, L);
+          ConstructedTailEnd = TailEnd;
+        }
         const auto TailCheck = labelName(), TailConstruct = labelName();
         const auto TailDone = labelName();
         jump(TailCheck, L);
@@ -24398,7 +24507,12 @@ class FunctionLowering {
                       "bool", L),
                TailConstruct, TailDone, L);
         label(TailConstruct, L);
-        ConstructElement(dereference(json::Object(TailCurrent), L));
+        auto Outcome = ConstructElement(dereference(json::Object(TailCurrent), L));
+        checkCallExceptionResult(Outcome, L, [&] {
+          auto Place = dereference(Receiver, L);
+          destroyVectorElements(*ConstructedTailBegin, TailCurrent, *Vector, L, &Place);
+          deallocateVectorBuffer(Place, TargetBegin, NewCapacity, *Vector, L);
+        });
         assign(TailCurrent,
                binary("+", json::Object(TailCurrent),
                       quantity(1, DifferenceType, L), PointerType, L),
@@ -24416,37 +24530,15 @@ class FunctionLowering {
                     "bool", L), Copy, Copied, L);
       label(Copy, L);
       if (Relocate) {
-        const auto &Allocator = *Vector->Allocator;
-        auto Place = dereference(Receiver, L);
-        json::Array Args{
-            address(vectorAllocatorStorage(Place, Allocator, L), Allocator.Storage->getType(), L),
-            json::Object(TargetCurrent),
-            cast(json::Object(SourceCurrent), type(Relocate->getParamDecl(1)->getType(), L), L)};
-        std::optional<Expression> Exception;
-        const auto ObjectPointer = A.Context.VoidPtrTy;
-        if (A.ExceptionFunctions.count(Relocate->getCanonicalDecl())) {
-          if (!A.DirectExceptionCalls.count(Call))
-            reject(L, "vector reserve", "Allocator relocation unwinding requires a checked reserve call.");
-          Exception = temporary(type(ObjectPointer, L), L);
-          assign(*Exception, A.zero(ObjectPointer, L), L);
-          Args.push_back(address(*Exception, ObjectPointer, L));
-        }
-        chargeCall(Args, L);
-        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Relocate)},
-                                    {"args", std::move(Args)}, {"loc", A.loc(L)}});
-        if (Exception) {
-          const auto Unwind = labelName(), Continue = labelName();
-          branch(binary("!=", *Exception, A.zero(ObjectPointer, L), "bool", L),
-                 Unwind, Continue, L);
-          label(Unwind, L);
-          // The old range still owns its storage. Only the completed copies
-          // in the replacement buffer participate in rollback.
-          destroyVectorElements(json::Object(TargetBegin), json::Object(TargetCurrent),
-                                *Vector, L, &Place);
+        auto Outcome = AllocatorConstruct(Relocate, RelocationPropagates,
+                                          TargetCurrent, SourceCurrent);
+        checkCallExceptionResult(Outcome, L, [&] {
+          auto Place = dereference(Receiver, L);
+          destroyVectorElements(TargetBegin, TargetCurrent, *Vector, L, &Place);
+          if (ConstructedTailBegin)
+            destroyVectorElements(*ConstructedTailBegin, *ConstructedTailEnd, *Vector, L, &Place);
           deallocateVectorBuffer(Place, TargetBegin, NewCapacity, *Vector, L);
-          propagateException(*Exception, L);
-          label(Continue, L);
-        }
+        });
       } else {
         transferVectorElement(dereference(json::Object(TargetCurrent), L),
                               dereference(json::Object(SourceCurrent), L), *Vector, L);
@@ -24468,7 +24560,7 @@ class FunctionLowering {
       } else if (Vector->MoveElementConstructor) {
         destroyVectorElementsForward(json::Object(Begin), json::Object(End), *Vector, L);
       }
-      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace)
+      if (!Reserve && ConstructElementsInPlace)
         assign(TargetCurrent,
                binary("+", json::Object(TargetBegin),
                       cast(json::Object(TargetSize), DifferenceType, L), PointerType, L),
@@ -24486,9 +24578,13 @@ class FunctionLowering {
       branch(binary("!=", json::Object(TargetCurrent), json::Object(TargetEnd),
                     "bool", L), Append, Filled, L);
       label(Append, L);
-      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace)
-        ConstructElement(dereference(json::Object(TargetCurrent), L));
-      else if (Vector->Allocator && FillAddress)
+      if (!Reserve && ConstructElementsInPlace) {
+        auto Outcome = ConstructElement(dereference(json::Object(TargetCurrent), L));
+        checkCallExceptionResult(Outcome, L, [&] {
+          // The pinned in-place construction transaction exposes its completed prefix.
+          assign(Member("nct_vector_end"), TargetCurrent, L);
+        });
+      } else if (Vector->Allocator && FillAddress)
         assign(dereference(TargetCurrent, L), dereference(*FillAddress, L), L);
       else if (FillValue) {
         if (Vector->OwningElement)
@@ -39777,7 +39873,7 @@ class FunctionLowering {
         // The pinned range assignment releases storage before recommending
         // new capacity. With capacity now zero, the recommendation is size.
         Release();
-        assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L), L);
+        assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L, Call), L);
         assign(LeftMember("nct_vector_begin"), json::Object(NewBegin), L);
         if (MoveOwner) {
           assign(OldEnd, json::Object(NewBegin), L);
@@ -40149,12 +40245,18 @@ class FunctionLowering {
   }
   void checkCallExceptionResult(const std::optional<Expression> &Outcome,
                                 SourceLocation L) {
+    checkCallExceptionResult(Outcome, L, [] {});
+  }
+  template <typename Cleanup>
+  void checkCallExceptionResult(const std::optional<Expression> &Outcome,
+                                SourceLocation L, Cleanup CleanupOnFailure) {
     if (Outcome) {
       const auto Unwind = labelName(), Continue = labelName();
       branch(binary("!=", *Outcome,
                     A.zero(A.Context.VoidPtrTy, L),
                     "bool", L), Unwind, Continue, L);
       label(Unwind, L);
+      CleanupOnFailure();
       propagateException(*Outcome, L);
       label(Continue, L);
     }
@@ -46081,7 +46183,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         auto Count = snapshot(cast(binary("-", json::Object(OldEnd),
                                           json::Object(OldBegin), DifferenceType,
                                           L), SizeType, L), L);
-        auto NewBegin = snapshot(allocateVectorBuffer(Place, Count, *Vector, L), L);
+        auto NewBegin = snapshot(allocateVectorBuffer(Place, Count, *Vector, L, C), L);
         auto NewEnd = snapshot(binary("+", json::Object(NewBegin),
                                       cast(json::Object(Count), DifferenceType,
                                            L), PointerType, L), L);
@@ -46122,6 +46224,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       std::optional<QualType> InputType;
       QualType InputElementType;
       std::optional<UtilityInitializerListExpression> List;
+      bool ReverseRange = false;
       uint64_t Count = 0;
       if (*Kind == UtilityVectorConstruction::InitializerList) {
         if (const auto *Argument = dyn_cast<CXXStdInitializerListExpr>(
@@ -46141,8 +46244,20 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         const auto FirstType = C->getArg(0)->getType();
         const auto Wrapped = approvedUtilityWrapIteratorRecord(
             A.S, A.Sources, FirstType->getAsCXXRecordDecl(), A.Context);
+        const auto Reverse = approvedUtilityReverseIteratorRecord(
+            A.S, A.Sources, FirstType->getAsCXXRecordDecl(), A.Context);
         Expression RangeEnd;
-        if (Wrapped) {
+        if (Reverse) {
+          auto First = snapshot(expression(C->getArg(0)), L);
+          auto Last = snapshot(expression(C->getArg(1)), L);
+          InputType = Reverse->PointerType;
+          InputElementType = Reverse->PointerType->getPointeeType();
+          Input = snapshot(reverseIteratorSlot(std::move(First), Reverse->Current,
+                                               *Reverse, L), L);
+          RangeEnd = snapshot(reverseIteratorSlot(std::move(Last), Reverse->Current,
+                                                  *Reverse, L), L);
+          ReverseRange = true;
+        } else if (Wrapped) {
           auto First = snapshot(expression(C->getArg(0)), L);
           auto Last = snapshot(expression(C->getArg(1)), L);
           InputType = Wrapped->IteratorType;
@@ -46164,9 +46279,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                       "bool", L),
                Measure, Measured, L);
         label(Measure, L);
+        auto High = ReverseRange ? json::Object(*Input) : json::Object(RangeEnd);
+        auto Low = ReverseRange ? std::move(RangeEnd) : json::Object(*Input);
         assign(*RangeCount,
-               cast(binary("-", json::Object(RangeEnd), json::Object(*Input),
-                           DifferenceType, L),
+               cast(binary("-", std::move(High), std::move(Low), DifferenceType, L),
                     SizeType, L),
                L);
         jump(Measured, L);
@@ -46218,7 +46334,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       auto ElementCount =
           RangeCount ? json::Object(*RangeCount) : quantity(Count, SizeType, L);
       auto Begin = snapshot(allocateVectorBuffer(Place, std::move(ElementCount),
-                                                 *Vector, L), L);
+                                                 *Vector, L, C), L);
       auto End = snapshot(
           binary("+", json::Object(Begin),
                  RangeCount ? cast(json::Object(*RangeCount), DifferenceType, L)
@@ -46290,6 +46406,11 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         else
           assign(dereference(json::Object(Current), L), json::Object(*Fill), L);
       } else {
+        const auto CursorType = InputType ? *InputType : List->List.Begin->getType();
+        // A reverse iterator stores the position after the selected element.
+        if (ReverseRange)
+          assign(*Input, binary("-", *Input, quantity(1, DifferenceType, L),
+                                type(CursorType, L), L), L);
         if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(Current), L),
                                   dereference(json::Object(*Input), L),
@@ -46297,12 +46418,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         else
           assign(dereference(json::Object(Current), L),
                  dereference(json::Object(*Input), L), L);
-        assign(*Input,
-               binary("+", json::Object(*Input), quantity(1, DifferenceType, L),
-                      type(InputType ? *InputType : List->List.Begin->getType(),
-                           L),
-                      L),
-               L);
+        if (!ReverseRange)
+          assign(*Input, binary("+", *Input, quantity(1, DifferenceType, L),
+                                type(CursorType, L), L), L);
       }
       assign(Current,
              binary("+", json::Object(Current), quantity(1, DifferenceType, L),

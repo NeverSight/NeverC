@@ -19057,3 +19057,7 @@ Checked allocator traits preserve fancy pointer arguments and apply scalar lifet
 ## Allocator callbacks, vector records and local unwinding
 
 Source allocator traits and vector construction propagate checked exceptions. A failed reserve destroys the completed replacement elements and releases the replacement buffer. Checked bitset, string-view and owning elements retain their lifetime behavior.
+
+## Allocator unwind and callback elements
+
+Checked vector resize uses the selected allocator construction and destruction hooks. Copy, range, and initializer-list construction propagate allocation failures. Copy and unequal-allocator move assignment propagate failures during replacement allocation, and propagating moves transfer the existing source buffer. Vectors preserve scalar tuples and function-pointer elements, including vectors with a checked source allocator. Linked lists preserve checked function-pointer values and arrays of function pointers in record elements. Selected vector append operations invoke the source allocator's construction hook.

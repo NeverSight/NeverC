@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_allocator_move_assignment_unwind_registered = cls.registered
+        cls.vector_allocator_move_assignment_unwind_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_allocator_move_assignment_unwind_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_allocator_move_assignment_unwind_suffix)
+        cls.vector_allocator_move_assignment_unwind_predecessor = cls.adapter.restore_vector_allocator_move_assignment_unwind_history(
+            cls.registered, cls.vector_allocator_move_assignment_unwind_suffix)
+        cls.registered = cls.vector_allocator_move_assignment_unwind_predecessor
         cls.allocator_elements_unwind_batch_registered = cls.registered
         cls.allocator_elements_unwind_batch_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.allocator_elements_unwind_batch_maintained = cls.adapter.restore_original_gtests(
@@ -6768,6 +6775,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.allocator_elements_unwind_batch_maintained, selected)
         self.assertEqual(report['selected_count'], 98)
         self.assertEqual(report['original_test_names'], 10984)
+
+
+    def test_vector_allocator_move_assignment_unwind_preserves_previous_source(self):
+        self.assertEqual(self.vector_allocator_move_assignment_unwind_maintained + self.vector_allocator_move_assignment_unwind_suffix,
+                         self.vector_allocator_move_assignment_unwind_registered)
+        self.assertEqual(self.adapter.restore_vector_allocator_move_assignment_unwind_history(
+            self.vector_allocator_move_assignment_unwind_registered, self.vector_allocator_move_assignment_unwind_suffix),
+            self.vector_allocator_move_assignment_unwind_predecessor)
+
+    def test_vector_allocator_move_assignment_unwind_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorSourceAllocatorReverseWrappedElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorScalarVariantElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorAppendDestructionOrderRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorAppendConstructionUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorResizeDestructionOrderRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorResizeConstructionUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorDefaultResizeDualUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorDefaultResizeHookOnlyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorDefaultResizeRelocationOnlyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorScalarTupleElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorScalarTupleElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorAllocateUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCountAllocateAndConstructUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedListsFunctionPointerElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCopyAllocationUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorRangeAndListAllocationUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCopyAssignmentAllocationUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCopyAssignmentFrameUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorFunctionPointerElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorFunctionPointerElementUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorMoveAssignmentAllocationUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorMoveAssignmentCallbackUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2SourceAllocatorReverseRangeAtBothOptimizations', 'TranslateTest.CoreV2ListFunctionPointerElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListRecordFunctionPointerFieldRunAtBothOptimizations', 'TranslateTest.CoreV2ListRecordArrayOfFunctionPointersRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorCustomConstructRunAtBothOptimizations']
+        extractor = module('extract_vector_allocator_move_assignment_unwind_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_allocator_move_assignment_unwind_maintained, selected)
+        self.assertEqual(report['selected_count'], 27)
+        self.assertEqual(report['original_test_names'], 11006)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
