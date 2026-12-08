@@ -6008,6 +6008,26 @@ def restore_allocator_elements_local_unwind_history(source, additions):
     return restored
 
 
+R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_REGISTERED_SHA256 = 'faf9808603023adfa314f54ad62a80f8d89044944fb8f695225e7c47b440e62b'
+R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_MAINTAINED_SHA256 = '9f3edddef52446b47a6863942d0601d913a6dd7971323638af1fd3522229051d'
+
+
+def restore_allocator_pointer_elements_escape_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 11815
+    assert sha(source[start:stop]) == '95b0326238c61091afa2096664bfbea17e73e1f84aef09c78077398aec50aa79'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'ae129b5684a7e7d678a3725d5c6fec7a685c3b176f56ee7066f211fa68f35f09'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6050,6 +6070,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_ALLOCATOR_ELEMENTS_LOCAL_UNWIND_MAINTAINED_SHA256:
         return source
     if source_digest == R19_ALLOCATOR_ELEMENTS_LOCAL_UNWIND_REGISTERED_SHA256:

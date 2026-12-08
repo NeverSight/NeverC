@@ -19049,3 +19049,7 @@ The checked iterator-range replace overload reads an exact string view. Replacem
 ## Allocator callbacks, vector records and local unwinding
 
 Checked allocator traits dispatch to source-owned callbacks with their original receiver and arguments. Vector growth preserves nontrivial moves for records with trivial destruction. Local integer exceptions unwind complete objects to the handler in the same function.
+
+## Allocator callbacks, vector records and local unwinding
+
+Checked allocator traits preserve fancy pointer arguments and apply scalar lifetime fallbacks. Vector storage preserves enum elements, including std::byte. Direct integer exception calls unwind complete objects across checked source functions.
