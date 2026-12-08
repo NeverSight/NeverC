@@ -4339,6 +4339,7 @@ struct UtilityVectorRecord {
   bool OwningElement;
   const clang::CXXConstructorDecl *DefaultElementConstructor;
   const clang::CXXConstructorDecl *CopyElementConstructor;
+  // Construction from an rvalue may select the checked const copy constructor.
   const clang::CXXConstructorDecl *MoveElementConstructor;
   const clang::CXXMethodDecl *ShiftElementAssignment;
   const clang::CXXMethodDecl *CopyElementAssignment;

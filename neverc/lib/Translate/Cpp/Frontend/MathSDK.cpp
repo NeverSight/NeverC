@@ -47494,6 +47494,16 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
           Constructor->getType()->getAs<FunctionProtoType>()->isNothrow())
         MoveElementConstructor = Constructor;
     }
+    if (!MoveElementConstructor && CopyElementConstructor &&
+        CopyElementConstructor->getAccess() == AS_public &&
+        CopyElementConstructor->getType()->getAs<FunctionProtoType>()->isNothrow() &&
+        ElementRecord->hasUserDeclaredCopyConstructor() && !ElementRecord->hasMoveConstructor() &&
+        !ElementRecord->getNumBases() &&
+        llvm::none_of(ElementRecord->decls(), [](const Decl *D) {
+          const auto *Template = dyn_cast<FunctionTemplateDecl>(D);
+          return Template && isa<CXXConstructorDecl>(Template->getTemplatedDecl());
+        }))
+      MoveElementConstructor = CopyElementConstructor;
     if (!MoveElementConstructor)
       return std::nullopt;
     const auto Reference = Context.getLValueReferenceType(ElementType);
