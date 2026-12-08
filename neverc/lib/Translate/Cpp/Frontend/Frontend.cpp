@@ -32004,7 +32004,9 @@ public:
               RegisterAllocatorCallback(Info->Member);
             break;
           }
-          case UtilityOperation::VectorReserve: {
+          case UtilityOperation::VectorReserve:
+          case UtilityOperation::VectorResizeFill:
+          case UtilityOperation::VectorPushBack: {
             const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
