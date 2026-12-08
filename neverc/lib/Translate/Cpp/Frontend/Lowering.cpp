@@ -24151,7 +24151,7 @@ class FunctionLowering {
           destroyVectorElement(*AddedElement, *Vector, L, &Place);
         });
       } else {
-        transferVectorElement(dereference(json::Object(NewCurrent), L),
+        relocateVectorElement(dereference(json::Object(NewCurrent), L),
                               dereference(json::Object(OldCurrent), L), *Vector, L);
       }
       if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !AllocatorConstruct)
@@ -24590,7 +24590,7 @@ class FunctionLowering {
           deallocateVectorBuffer(Place, TargetBegin, NewCapacity, *Vector, L);
         });
       } else {
-        transferVectorElement(dereference(json::Object(TargetCurrent), L),
+        relocateVectorElement(dereference(json::Object(TargetCurrent), L),
                               dereference(json::Object(SourceCurrent), L), *Vector, L);
       }
       if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !Relocate)
@@ -42842,6 +42842,9 @@ class FunctionLowering {
   void transferVectorElement(Expression To, Expression From,
                              const UtilityVectorRecord &Vector,
                              SourceLocation L) {
+    if (Vector.CopyOnRelocation)
+      reject(L, "vector element construction",
+             "This operation cannot invoke a potentially throwing element move.");
     if (Vector.MoveElementConstructor) {
       constructMemorySource(
           std::move(To), Vector.ElementType, Vector.MoveElementConstructor,
@@ -42855,6 +42858,16 @@ class FunctionLowering {
     auto Source = snapshot(address(std::move(From), Vector.ElementType, L), L);
     assign(std::move(To), dereference(json::Object(Source), L), L);
     initializeZero(dereference(std::move(Source), L), Vector.ElementType, L);
+  }
+  void relocateVectorElement(Expression To, Expression From,
+                             const UtilityVectorRecord &Vector, SourceLocation L) {
+    if (Vector.CopyOnRelocation) {
+      constructMemorySource(
+          std::move(To), Vector.ElementType, Vector.CopyElementConstructor,
+          snapshot(address(std::move(From), Vector.ElementType, L), L), L);
+      return;
+    }
+    transferVectorElement(std::move(To), std::move(From), Vector, L);
   }
   void destroyVectorElement(Expression Pointer, const UtilityVectorRecord &Vector,
                             SourceLocation L, const Expression *Place) {

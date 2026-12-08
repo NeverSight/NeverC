@@ -47461,8 +47461,10 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const CXXConstructorDecl *DefaultElementConstructor = nullptr;
   const CXXConstructorDecl *CopyElementConstructor = nullptr;
   const CXXConstructorDecl *MoveElementConstructor = nullptr;
+  const CXXConstructorDecl *ThrowingMoveConstructor = nullptr;
   const CXXMethodDecl *ShiftElementAssignment = nullptr;
   const CXXMethodDecl *CopyElementAssignment = nullptr;
+  bool CopyOnRelocation = false;
   if (SourceOwnedElement) {
     if (!ElementRecord->hasTrivialDestructor()) {
       const auto *Destructor = ElementRecord->getDestructor();
@@ -47490,9 +47492,12 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
         CopyElementConstructor = Constructor;
       if (Constructor->isMoveConstructor() &&
           Context.hasSameType(Parameter,
-                              Context.getRValueReferenceType(ElementType)) &&
-          Constructor->getType()->getAs<FunctionProtoType>()->isNothrow())
-        MoveElementConstructor = Constructor;
+                              Context.getRValueReferenceType(ElementType))) {
+        if (Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
+          MoveElementConstructor = Constructor;
+        else if (Constructor->getAccess() == AS_public)
+          ThrowingMoveConstructor = Constructor;
+      }
     }
     if (!MoveElementConstructor && CopyElementConstructor &&
         CopyElementConstructor->getAccess() == AS_public &&
@@ -47504,6 +47509,16 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
           return Template && isa<CXXConstructorDecl>(Template->getTemplatedDecl());
         }))
       MoveElementConstructor = CopyElementConstructor;
+    if (!MoveElementConstructor && ThrowingMoveConstructor && CopyElementConstructor &&
+        CopyElementConstructor->getAccess() == AS_public &&
+        CopyElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+        (ElementRecord->hasTrivialDestructor() ||
+         ElementRecord->getDestructor()->getType()->castAs<FunctionProtoType>()->isNothrow()) &&
+        (!DefaultElementConstructor ||
+         DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow())) {
+      MoveElementConstructor = ThrowingMoveConstructor;
+      CopyOnRelocation = true;
+    }
     if (!MoveElementConstructor)
       return std::nullopt;
     const auto Reference = Context.getLValueReferenceType(ElementType);
@@ -47546,7 +47561,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto Allocator = approvedUtilityAllocatorRecord(
       S, SM, Arguments.get(1).getAsType()->getAsCXXRecordDecl(), Context);
   if ((Allocator && !Context.hasSameType(Allocator->ElementType, Element)) ||
-      (!Allocator && !AdmitSourceAllocator))
+      (!Allocator && (!AdmitSourceAllocator || CopyOnRelocation)))
     return std::nullopt;
   std::vector<const FieldDecl *> Fields;
   for (const auto *Field : Vector->fields())
@@ -47656,7 +47671,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                              MoveElementConstructor,
                              ShiftElementAssignment,
                              CopyElementAssignment,
-                             SourceAllocator};
+                             SourceAllocator,
+                             CopyOnRelocation};
 }
 
 std::optional<UtilityVectorRecord>
@@ -49314,6 +49330,76 @@ static bool vectorAllocatorBufferAllocation(
       Definition->getParamDecl(0), Vector, Context);
 }
 
+static bool vectorStandardCopyRelocation(
+    const State &S, const SourceManager &SM, const FunctionDecl *Relocate,
+    const IfStmt *Select, const CompoundStmt *Move,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  if (!Move || Move->size() != 6)
+    return false;
+  const Expr *Condition = Select->getCond();
+  // The second term selects the elementwise path for a nontrivially
+  // relocatable type, independently of constant evaluation.
+  for (unsigned I = 0; I != 2; ++I) {
+    const auto *Or = dyn_cast<BinaryOperator>(Condition->IgnoreParenImpCasts());
+    if (!Or || Or->getOpcode() != BO_LOr)
+      return false;
+    Condition = Or->getLHS();
+  }
+  const auto *Or = dyn_cast<BinaryOperator>(Condition->IgnoreParenImpCasts());
+  bool Elementwise = false;
+  if (!Or || Or->getOpcode() != BO_LOr ||
+      !Or->getRHS()->EvaluateAsBooleanCondition(Elementwise, Context) || !Elementwise)
+    return false;
+  const auto *Iterator = variantVisitVariable(Move->body_begin()[2]);
+  const auto *Loop = dyn_cast<WhileStmt>(Move->body_begin()[3]);
+  const auto *LoopBody = Loop ? dyn_cast<CompoundStmt>(Loop->getBody()) : nullptr;
+  const auto *TraitsExpr = LoopBody && LoopBody->size() == 3
+      ? dyn_cast<Expr>(LoopBody->body_front()) : nullptr;
+  const auto *TraitsCall = variantVisitCall(TraitsExpr);
+  const auto *Traits = vectorAllocatorCallDefinition(
+      S, SM, TraitsExpr, "construct", "__memory/allocator_traits.h", 3);
+  if (!Iterator || !Traits || Traits->getNumParams() != 3 ||
+      !variantParameter(TraitsCall->getArg(0), Relocate->getParamDecl(0)) ||
+      !variantParameter(vectorAllocatorRawAddressOperand(
+                            S, SM, TraitsCall->getArg(1), Vector.PointerType, Context),
+                        Relocate->getParamDecl(3)))
+    return false;
+  const auto *Copy = variantVisitCall(TraitsCall->getArg(2));
+  const auto *SelectCopy = Copy ? Copy->getDirectCallee() : nullptr;
+  const auto *Input = Copy && Copy->getNumArgs() == 1
+      ? dyn_cast<UnaryOperator>(Copy->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+  const auto *Source = Input ? variantReference(Input->getSubExpr()) : nullptr;
+  const auto CopyReference = Context.getLValueReferenceType(Vector.ElementType.withConst());
+  if (!SelectCopy || !SelectCopy->getIdentifier() || SelectCopy->getName() != "move_if_noexcept" ||
+      !scopedAllocatorFunction(S, SM, SelectCopy, false) ||
+      !cstddefOrigin(S, SM, SelectCopy->getLocation(), "libcxx", "__utility/move.h") ||
+      !Context.hasSameType(SelectCopy->getReturnType(), CopyReference) ||
+      !Context.hasSameType(Traits->getParamDecl(2)->getType(), CopyReference) ||
+      !Input || Input->getOpcode() != UO_Deref || !Source || Source->getDecl() != Iterator)
+    return false;
+  const auto *TraitsBody = dyn_cast<CompoundStmt>(Traits->getBody());
+  const auto *Create = TraitsBody && TraitsBody->size() == 1
+      ? dyn_cast<Expr>(TraitsBody->body_front()) : nullptr;
+  const auto *Construct = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+      S, SM, Create, "construct", "__memory/allocator.h", 2));
+  const auto *MemberCall = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Create));
+  if (!Construct || !MemberCall || Construct->getNumParams() != 2 ||
+      !variantParameter(MemberCall->getImplicitObjectArgument(), Traits->getParamDecl(0)) ||
+      !variantParameter(MemberCall->getArg(0), Traits->getParamDecl(1)) ||
+      !approvedFunctionalForwardingCall(S, SM, MemberCall->getArg(1), Traits->getParamDecl(2)) ||
+      !approvedUtilityAllocatorRecord(S, SM, Construct->getParent(), Context))
+    return false;
+  const auto *Body = dyn_cast<CompoundStmt>(Construct->getBody());
+  const auto *New = Body && Body->size() == 1
+      ? dyn_cast<CXXNewExpr>(Body->body_front()) : nullptr;
+  const auto *Construction = New ? New->getConstructExpr() : nullptr;
+  return Construction && Construction->getNumArgs() == 1 &&
+         Construction->getConstructor()->getCanonicalDecl() ==
+             Vector.CopyElementConstructor->getCanonicalDecl() &&
+         approvedFunctionalForwardingCall(S, SM, Construction->getArg(0),
+                                          Construct->getParamDecl(1));
+}
+
 static bool vectorAllocatorRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Swap,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
@@ -49328,6 +49414,8 @@ static bool vectorAllocatorRelocation(
   const auto *Select = RelocateBody && !RelocateBody->body_empty()
                            ? dyn_cast<IfStmt>(RelocateBody->body_back()) : nullptr;
   const auto *Move = Select ? dyn_cast<CompoundStmt>(Select->getThen()) : nullptr;
+  if (Vector.CopyOnRelocation)
+    return vectorStandardCopyRelocation(S, SM, Relocate, Select, Move, Vector, Context);
   if (const auto *Hook = Vector.Allocator->ConstructFill) {
     const auto *Loop = Move && Move->size() == 6
                            ? dyn_cast<WhileStmt>(Move->body_begin()[3]) : nullptr;
@@ -49382,7 +49470,7 @@ static bool vectorAllocatorReserveRelocation(
   const auto *Body = dyn_cast<CompoundStmt>(Reserve->getBody());
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
-  if (Vector.Allocator->MaximumMethod) {
+  if (Vector.Allocator && Vector.Allocator->MaximumMethod) {
     if (!Vector.Allocator->MinimumCount || Reserve->getNumParams() != 1 ||
         !Grow || Grow->size() != 3)
       return false;
@@ -49403,11 +49491,11 @@ static bool vectorAllocatorReserveRelocation(
                                        "__throw_length_error", "__vector/vector.h", 0))
       return false;
   }
-  if (Vector.Allocator->allocationMayThrow() &&
+  if (Vector.Allocator && Vector.Allocator->allocationMayThrow() &&
       (!Grow || Grow->size() != 3 ||
        !vectorAllocatorBufferAllocation(S, SM, Grow->body_begin()[1], Vector, Context)))
     return false;
-  if (!Vector.Allocator->hasLifetimeHook())
+  if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
     return true;
   const auto *Swap = Grow && Grow->size() == 3
       ? vectorAllocatorCallDefinition(S, SM, dyn_cast<Expr>(Grow->body_back()),
@@ -49452,13 +49540,13 @@ static bool vectorAllocatorAppendRelocation(
   if (!Slow || Slow->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
     return false;
   const auto *SlowBody = dyn_cast<CompoundStmt>(Slow->getBody());
-  if (Vector.Allocator->allocationMayThrow() &&
+  if (Vector.Allocator && Vector.Allocator->allocationMayThrow() &&
       (!SlowBody || SlowBody->size() != 5 ||
        !vectorAllocatorBufferAllocation(S, SM, SlowBody->body_front(), Vector, Context)))
     return false;
-  if (!Vector.Allocator->hasLifetimeHook())
+  if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
     return true;
-  if (const auto *Hook = Vector.Allocator->ConstructFill) {
+  if (const auto *Hook = Vector.Allocator ? Vector.Allocator->ConstructFill : nullptr) {
     const auto *Fast = InPlace && InPlace->size() == 2
         ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
               S, SM, dyn_cast<Expr>(InPlace->body_front()), "__construct_one_at_end", "__vector/vector.h", 1))
@@ -49584,7 +49672,8 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Trim = Shrink ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
       S, SM, dyn_cast<Expr>(Shrink->getThen()), "__destruct_at_end", "__vector/vector.h", 1)) : nullptr;
   if (!Trim || Trim->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      (Vector.Allocator->Destroy && !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
+      (Vector.Allocator && Vector.Allocator->Destroy &&
+       !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
     return false;
   const auto *Append = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
       S, SM, dyn_cast<Expr>(Compare->getThen()), "__append", "__vector/vector.h", Count));
@@ -49594,11 +49683,12 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Space = AppendBody && AppendBody->size() == 1
                           ? dyn_cast<IfStmt>(AppendBody->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
-  if ((Vector.Allocator->allocationMayThrow() || Vector.Allocator->MaximumMethod) &&
+  if (Vector.Allocator &&
+      (Vector.Allocator->allocationMayThrow() || Vector.Allocator->MaximumMethod) &&
       (!Grow || Grow->size() != 3 ||
        !vectorAllocatorBufferAllocation(S, SM, Grow->body_front(), Vector, Context)))
     return false;
-  if (Vector.Allocator->MaximumMethod) {
+  if (Vector.Allocator && Vector.Allocator->MaximumMethod) {
     const auto *Size = variantVisitVariable(Body->body_front());
     const auto *Expand = dyn_cast<BinaryOperator>(Compare->getCond()->IgnoreParenImpCasts());
     const auto *Current = Expand ? variantReference(Expand->getLHS()) : nullptr;
@@ -49631,10 +49721,10 @@ static bool vectorAllocatorResizeRelocation(
         !vectorAllocatorResizeRecommendation(S, SM, Grow->body_front(), Append, Vector, Context))
       return false;
   }
-  if (!Vector.Allocator->hasLifetimeHook())
+  if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
     return true;
-  const auto *Hook = Count == 1 ? Vector.Allocator->ConstructDefault
-                                : Vector.Allocator->ConstructFill;
+  const auto *Hook = !Vector.Allocator ? nullptr
+      : Count == 1 ? Vector.Allocator->ConstructDefault : Vector.Allocator->ConstructFill;
   if (Hook) {
     if (!Grow || Grow->size() != 3)
       return false;
@@ -135577,6 +135667,22 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
+    if (Vector->CopyOnRelocation) {
+      if (Name == "reserve" &&
+          !vectorAllocatorReserveRelocation(S, SM, Method, *Vector, Context))
+        return std::nullopt;
+      if (Name == "resize" &&
+          !vectorAllocatorResizeRelocation(S, SM, Method, *Vector, Context))
+        return std::nullopt;
+      if (Name == "push_back" &&
+          (Method->getNumParams() != 1 ||
+           !Method->getParamDecl(0)->getType()->isLValueReferenceType() ||
+           !vectorAllocatorAppendRelocation(S, SM, Method, *Vector, Context)))
+        return std::nullopt;
+      if (Name == "insert" || Name == "emplace" || Name == "emplace_back" ||
+          Name == "shrink_to_fit")
+        return std::nullopt;
+    }
     if (Vector->Allocator && (Vector->Allocator->hasLifetimeHook() ||
                               Vector->Allocator->allocationMayThrow() ||
                               Vector->Allocator->MaximumMethod)) {

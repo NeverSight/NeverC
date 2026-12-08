@@ -4344,6 +4344,7 @@ struct UtilityVectorRecord {
   const clang::CXXMethodDecl *ShiftElementAssignment;
   const clang::CXXMethodDecl *CopyElementAssignment;
   std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
+  bool CopyOnRelocation = false;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
