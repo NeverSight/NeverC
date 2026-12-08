@@ -49607,6 +49607,99 @@ static bool vectorAllocatorAppendRelocation(
   return vectorAllocatorRelocation(S, SM, dyn_cast_or_null<CXXMethodDecl>(Swap), Vector, Context);
 }
 
+const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CallExpr *Call, const ASTContext &Context) {
+  const auto *Constructor =
+      approvedUtilityVectorEmplaceConstructor(S, SM, Vector, Call, 0, Context);
+  if (!Constructor || Vector.Allocator || Vector.CopyOnRelocation ||
+      Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return nullptr;
+  const auto *Record = Constructor->getParent();
+  // A failed constructor has no owned subobjects to destroy in this record.
+  if (Record->isUnion() || Record->getNumBases() || Constructor->isDelegatingConstructor() ||
+      llvm::any_of(Constructor->parameters(), [](const ParmVarDecl *Parameter) {
+        return Parameter->hasDefaultArg();
+      }) ||
+      !llvm::all_of(Record->fields(), [](const FieldDecl *Field) {
+        return Field->getType()->isScalarType();
+      }))
+    return nullptr;
+  const auto *Entry = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const auto *Body = Entry ? dyn_cast_or_null<CompoundStmt>(Entry->getBody()) : nullptr;
+  const auto *Space = Body && Body->size() == 4
+      ? dyn_cast<IfStmt>(Body->body_begin()[1]) : nullptr;
+  const auto *InPlace = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+  const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
+  const auto *Growth = Grow && Grow->size() == 1
+      ? dyn_cast<BinaryOperator>(Grow->body_front()) : nullptr;
+  const auto Count = Call->getNumArgs();
+  const auto *Fast = InPlace && InPlace->size() == 2
+      ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+            S, SM, dyn_cast<Expr>(InPlace->body_front()), "__construct_one_at_end",
+            "__vector/vector.h", Count))
+      : nullptr;
+  const auto *Slow = Growth && Growth->getOpcode() == BO_Assign
+      ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+            S, SM, Growth->getRHS(), "__emplace_back_slow_path", "__vector/vector.h", Count))
+      : nullptr;
+  for (const auto *Path : {Fast, Slow}) {
+    if (!Path || Path->getNumParams() != Count || Entry->getNumParams() != Count ||
+        Path->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
+      return nullptr;
+    const auto *Invoke = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(
+        Path == Fast ? dyn_cast<Expr>(InPlace->body_front()) : Growth->getRHS()));
+    if (!Invoke ||
+        !isa<CXXThisExpr>(Invoke->getImplicitObjectArgument()->IgnoreParenImpCasts()))
+      return nullptr;
+    const auto *Statements = dyn_cast<CompoundStmt>(Path->getBody());
+    const auto *Create = Statements && Statements->size() == (Path == Fast ? 3u : 5u)
+        ? variantVisitCall(dyn_cast<Expr>(Statements->body_begin()[1])) : nullptr;
+    const auto *Traits = vectorAllocatorCallDefinition(
+        S, SM, Create, "construct", "__memory/allocator_traits.h", Count + 2);
+    const auto *TraitsMethod = dyn_cast_or_null<CXXMethodDecl>(Traits);
+    if (!TraitsMethod || TraitsMethod->getNumParams() != Count + 2 ||
+        !approvedUtilityAllocatorTraitsRecord(
+                            S, SM, TraitsMethod->getParent(), Context))
+      return nullptr;
+    const auto *TraitsBody = dyn_cast<CompoundStmt>(Traits->getBody());
+    const auto *Forward = TraitsBody && TraitsBody->size() == 1
+        ? dyn_cast<Expr>(TraitsBody->body_front()) : nullptr;
+    const auto *MemberCall = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Forward));
+    const auto *Member = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+        S, SM, Forward, "construct", "__memory/allocator.h", Count + 1));
+    if (!Member || !MemberCall || Member->getNumParams() != Count + 1 ||
+        !approvedUtilityAllocatorRecord(S, SM, Member->getParent(), Context) ||
+        !variantParameter(MemberCall->getImplicitObjectArgument(), Traits->getParamDecl(0)) ||
+        !variantParameter(MemberCall->getArg(0), Traits->getParamDecl(1)))
+      return nullptr;
+    const auto *MemberBody = dyn_cast<CompoundStmt>(Member->getBody());
+    const auto *New = MemberBody && MemberBody->size() == 1
+        ? dyn_cast<CXXNewExpr>(MemberBody->body_front()) : nullptr;
+    const auto *Placement = New && New->getNumPlacementArgs() == 1
+        ? dyn_cast<CastExpr>(New->getPlacementArg(0)->IgnoreParens()) : nullptr;
+    const auto *Construction = New ? New->getConstructExpr() : nullptr;
+    if (!Placement || !New->isGlobalNew() || New->isArray() ||
+        (Placement->getCastKind() != CK_BitCast && Placement->getCastKind() != CK_NoOp) ||
+        !Context.hasSameType(Placement->getType(), Context.VoidPtrTy) ||
+        !variantParameter(Placement->getSubExpr(), Member->getParamDecl(0)) ||
+        !utilityOptionalSwapPlacement(S, SM, New->getOperatorNew(), true, Context) ||
+        (New->getOperatorDelete() &&
+         !utilityOptionalSwapPlacement(S, SM, New->getOperatorDelete(), false, Context)) ||
+        !Construction || Construction->getNumArgs() != Count ||
+        Construction->getConstructor()->getCanonicalDecl() != Constructor->getCanonicalDecl())
+      return nullptr;
+    for (unsigned I = 0; I != Count; ++I)
+      if (!approvedFunctionalForwardingCall(S, SM, Invoke->getArg(I), Entry->getParamDecl(I)) ||
+          !approvedFunctionalForwardingCall(S, SM, Create->getArg(I + 2), Path->getParamDecl(I)) ||
+          !approvedFunctionalForwardingCall(S, SM, MemberCall->getArg(I + 1), Traits->getParamDecl(I + 2)) ||
+          !approvedFunctionalForwardingCall(S, SM, Construction->getArg(I)->IgnoreParenImpCasts(),
+                                            Member->getParamDecl(I + 1)))
+        return nullptr;
+  }
+  return Constructor;
+}
+
 static bool vectorAllocatorResizeRecommendation(
     const State &S, const SourceManager &SM, const Stmt *Buffer,
     const CXXMethodDecl *Append, const UtilityVectorRecord &Vector,

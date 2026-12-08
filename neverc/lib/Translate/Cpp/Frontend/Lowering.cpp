@@ -21521,6 +21521,8 @@ class FunctionLowering {
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 1, A.Context)
               : nullptr;
+      if (DirectConstructor && A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl()))
+        reject(L, "vector emplace", "Propagating element construction requires a checked append operation.");
       const auto ReferenceEmplace =
           Operation == UtilityOperation::VectorEmplace
               ? approvedUtilityVectorReferenceEmplace(A.S, A.Sources, *Vector,
@@ -23875,6 +23877,11 @@ class FunctionLowering {
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 0, A.Context)
               : nullptr;
+      const bool DirectPropagates = DirectConstructor &&
+          A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
+      if (DirectPropagates && (!A.VectorEmplacementConstructors.count(Call) ||
+                               !A.DirectExceptionCalls.count(Call)))
+        reject(L, "vector emplace_back", "The selected constructor's exception path was not checked.");
       const auto ReferenceEmplace =
           Operation == UtilityOperation::VectorEmplaceBack
               ? approvedUtilityVectorReferenceEmplace(A.S, A.Sources, *Vector,
@@ -24010,11 +24017,13 @@ class FunctionLowering {
             snapshot(address(std::move(Target), Vector->ElementType, L), L));
         for (const auto &Argument : DirectArguments)
           Args.push_back(json::Object(Argument));
+        auto Outcome = appendCallExceptionResult(Args, DirectPropagates, L);
         chargeCall(Args, L);
         Body.push_back(json::Object{{"op", "call"},
                                     {"callee", A.name(DirectConstructor)},
                                     {"args", std::move(Args)},
                                     {"loc", A.loc(L)}});
+        return Outcome;
       };
       auto ConstructFromSource = [&](Expression Target) {
         if (SourceConstructor) {
@@ -24058,7 +24067,7 @@ class FunctionLowering {
                                              ScalarAddress ? *ScalarAddress : *SourceAddress);
         checkCallExceptionResult(Result, L);
       } else if (DirectConstructor)
-        ConstructDirect(dereference(json::Object(End), L));
+        checkCallExceptionResult(ConstructDirect(dereference(json::Object(End), L)), L);
       else if (SourceAddress)
         ConstructFromSource(dereference(json::Object(End), L));
       else if (ScalarAddress)
@@ -24138,7 +24147,7 @@ class FunctionLowering {
                                                ScalarAddress ? *ScalarAddress : *SourceAddress);
           CheckGrowth(Result, [](const Expression &) {});
         } else if (DirectConstructor)
-          ConstructDirect(dereference(std::move(NewAppend), L));
+          CheckGrowth(ConstructDirect(dereference(std::move(NewAppend), L)), [](const Expression &) {});
         else if (ScalarAddress)
           assign(dereference(std::move(NewAppend), L),
                  dereference(*ScalarAddress, L), L);

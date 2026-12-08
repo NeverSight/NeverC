@@ -32047,6 +32047,20 @@ public:
               RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
             break;
           }
+          case UtilityOperation::VectorEmplaceBack: {
+            const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
+            const auto Vector = approvedUtilityVectorRecord(
+                A.S, A.Sources, Method->getParent(), A.Context);
+            if (const auto *Constructor = Vector
+                    ? approvedUtilityVectorEmplaceUnwind(A.S, A.Sources, *Vector, C, A.Context)
+                    : nullptr) {
+              A.VectorEmplacementConstructors.try_emplace(C, Constructor);
+              for (auto *Dependencies : ActiveOperationSources)
+                if (Dependencies->Definitions.insert(Constructor).second)
+                  A.chargeExpansion(1, Constructor->getLocation());
+            }
+            break;
+          }
           case UtilityOperation::VectorReserve:
           case UtilityOperation::VectorResize:
           case UtilityOperation::VectorResizeFill:
@@ -32931,11 +32945,16 @@ static bool qualifyExceptionCalls(Adapter &A) {
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+        if (const auto *Constructor = A.VectorEmplacementConstructors.lookup(Call))
+          Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         if (const auto *Observer = dyn_cast<CXXMemberCallExpr>(Call); CheckedContext && Observer)
           if (const auto *Result = exceptionVectorObserverResult(A, Observer))
             DirectRecordResults.insert(Result);
       }
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node)) {
+        const auto *Constructor = Construction->getConstructor();
+        if (A.S.owns(A.Sources, Constructor->getLocation()))
+          Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Construction, false});
         const auto Hooks = A.VectorConstructionHooks.find(Construction);
         if (Hooks != A.VectorConstructionHooks.end())
           for (const auto *Hook : Hooks->second)
@@ -33022,12 +33041,15 @@ static bool qualifyExceptionCalls(Adapter &A) {
   for (const auto *F : Escaping) {
     const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
     const auto *Method = dyn_cast<CXXMethodDecl>(F);
+    const auto *Constructor = dyn_cast<CXXConstructorDecl>(F);
+    const auto &Sites = Calls[F->getCanonicalDecl()];
     auto Result = F->getReturnType();
     const bool VectorResult = Result->isRecordType() &&
         approvedUtilityVectorRuntimeRecord(A.S, A.Sources,
                                            Result->getAsCXXRecordDecl(), A.Context);
-    if (A.S.project() || !F->getIdentifier() || F->isMain() || F->isExternC() ||
-        (Method && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
+    if (A.S.project() || (!F->getIdentifier() && !Constructor) || F->isMain() || F->isExternC() ||
+        (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
+        (Method && !Constructor && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
         !(Result->isVoidType() || Result->isScalarType() || VectorResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
@@ -33037,21 +33059,24 @@ static bool qualifyExceptionCalls(Adapter &A) {
       return false;
     }
     std::set<const Expr *> Direct;
-    for (const auto &Site : Calls[F->getCanonicalDecl()]) {
+    for (const auto &Site : Sites) {
       const auto L = Site.Operation->getExprLoc();
       const auto *Call = dyn_cast<CallExpr>(Site.Operation);
+      const auto *Emplaced = Call ? A.VectorEmplacementConstructors.lookup(Call) : nullptr;
+      const bool Emplacement = Constructor && Emplaced &&
+                               Constructor->getCanonicalDecl() == Emplaced->getCanonicalDecl();
       const bool Forwarded = Call && llvm::any_of(
           A.allocatorCallbacks(Call), [&](const CXXMethodDecl *Callback) {
             return Callback->getCanonicalDecl() == F->getCanonicalDecl();
           });
-      const auto *Reference = Call && !Forwarded ? directFunctionReference(Call) : nullptr;
-      // Lifecycle bodies use local handlers. The outgoing-type check above
-      // rejects any exception that would need to cross their call boundary.
+      const auto *Reference = Call && !Forwarded && !Emplacement
+                                  ? directFunctionReference(Call) : nullptr;
       if (!Site.To.Function ||
+          (Constructor && !Emplacement) ||
           (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
           !(VectorResult ? Call && DirectRecordResults.contains(Call)
                         : Site.CheckedContext) ||
-          (Call && !Forwarded && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
+          (Call && !Forwarded && !Emplacement && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
           !A.S.owns(A.Sources, L)) {
         A.reject(L, "exception call",
                  "A propagating function requires a checked direct call or vector initialization.");

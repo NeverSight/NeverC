@@ -4402,6 +4402,9 @@ const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
     const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call,
     unsigned FirstArgument, const clang::ASTContext &Context);
+const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
+    const State &S, const clang::SourceManager &SM, const UtilityVectorRecord &Vector,
+    const clang::CallExpr *Call, const clang::ASTContext &Context);
 std::optional<FunctionalReferenceRecord> approvedUtilityVectorReferenceEmplace(
     const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call,
@@ -5193,6 +5196,8 @@ public:
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
+      VectorEmplacementConstructors;
   llvm::DenseMap<const clang::CXXConstructExpr *,
                  llvm::SmallVector<const clang::CXXMethodDecl *, 2>>
       VectorConstructionHooks;
