@@ -104,7 +104,8 @@ enum class InstructionKind {
   StaticInitBegin,
   StaticInitEnd,
   RegisterStaticDestructor,
-  NativeHeapCall
+  NativeHeapCall,
+  Terminate
 };
 enum class NativeHeapOperation { None, Malloc, Calloc, Realloc, Free };
 const char *nativeHeapName(NativeHeapOperation Operation);
