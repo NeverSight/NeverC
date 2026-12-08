@@ -47580,8 +47580,10 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        ElementRecord->hasTrivialCopyAssignment() &&
        ElementRecord->hasTrivialMoveAssignment() &&
        ElementRecord->hasTrivialDestructor());
-  const bool CheckedOwnerElement = StringElement || NestedVector ||
-      (UniqueElement && !UniqueElement->CustomDeleter);
+  // The checked unique_ptr representation includes empty, trivial custom
+  // deleters. They share the same ownership transfer and cleanup as default
+  // deleters while retaining their source deletion callback.
+  const bool CheckedOwnerElement = StringElement || NestedVector || UniqueElement;
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               CheckedRecordElement || CheckedOwnerElement, Context);
@@ -49115,7 +49117,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     if (Copy)
       return std::nullopt;
     ElementMoveOwner = approvedUtilityUniquePtrRecord(S, SM, Element, Context);
-    if (!ElementMoveOwner || ElementMoveOwner->CustomDeleter)
+    if (!ElementMoveOwner)
       return std::nullopt;
   }
   if (*Propagate) {
