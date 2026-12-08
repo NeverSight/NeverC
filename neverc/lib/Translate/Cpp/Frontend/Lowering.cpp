@@ -23575,6 +23575,11 @@ class FunctionLowering {
     const auto *Allocate = Allocator ? static_cast<const FunctionDecl *>(Allocator->Allocate)
                                     : A.allocatorHeapFunction(true, Vector.ElementType, L);
     json::Array Args;
+    const auto Return = Allocate->getReturnType();
+    const auto *PointerStorage = Allocator ? Allocator->PointerStorage : nullptr;
+    auto Storage = PointerStorage ? objectTemporary(Return, L) : temporary(type(Return, L), L);
+    if (PointerStorage)
+      Args.push_back(address(Storage, Return, L));
     if (Allocator) {
       if (!Allocate->hasBody())
         reject(L, "vector allocation", "The selected allocator must have a checked definition.");
@@ -23596,13 +23601,14 @@ class FunctionLowering {
     }
     auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
-    auto Storage = temporary(type(Allocate->getReturnType(), L), L);
-    Body.push_back(json::Object{{"op", "call"},
-                                {"callee", A.name(Allocate)},
-                                {"args", std::move(Args)},
-                                {"target", json::Object(Storage)},
-                                {"loc", A.loc(L)}});
+    json::Object Instruction{{"op", "call"}, {"callee", A.name(Allocate)},
+                             {"args", std::move(Args)}, {"loc", A.loc(L)}};
+    if (!PointerStorage)
+      Instruction["target"] = json::Object(Storage);
+    Body.push_back(std::move(Instruction));
     checkCallExceptionResult(Outcome, L);
+    if (PointerStorage)
+      return fieldStorage(std::move(Storage), PointerStorage, L);
     return cast(std::move(Storage), type(Vector.PointerType, L), L);
   }
 
@@ -23615,7 +23621,14 @@ class FunctionLowering {
     if (Allocator) {
       Args.push_back(address(vectorAllocatorStorage(std::move(Place), *Allocator, L),
                              Allocator->Storage->getType(), L));
-      Args.push_back(std::move(Begin));
+      if (const auto *Field = Allocator->PointerStorage) {
+        const auto Pointer = Deallocate->getParamDecl(0)->getType();
+        auto Carrier = objectTemporary(Pointer, L);
+        assign(fieldStorage(Carrier, Field, L), std::move(Begin), L);
+        Args.push_back(address(std::move(Carrier), Pointer, L));
+      } else {
+        Args.push_back(std::move(Begin));
+      }
       Args.push_back(std::move(Count));
     } else {
       Args.push_back(cast(std::move(Begin), type(Deallocate->getParamDecl(0)->getType(), L), L));

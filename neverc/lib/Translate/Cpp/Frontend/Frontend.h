@@ -4327,6 +4327,8 @@ struct UtilityVectorAllocator {
   std::optional<uint64_t> MaximumCount = std::nullopt;
   const clang::CXXMethodDecl *MaximumMethod = nullptr;
   std::optional<uint64_t> MinimumCount = std::nullopt;
+  const clang::FieldDecl *PointerStorage = nullptr;
+  const clang::FieldDecl *ConstPointerStorage = nullptr;
 
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
@@ -5223,6 +5225,7 @@ public:
     return It->second;
   }
   std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
+  bool checkVectorFancyPointerSources();
   unsigned exceptionTag(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);
   // Identity metadata only; authorization is repeated for every typed use.

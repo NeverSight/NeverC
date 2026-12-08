@@ -33226,6 +33226,8 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
   SynchronizeTemplateSourceEvents = {};
   if (HasThrow && !qualifyExceptionCalls(*this))
     return;
+  if (S.coreV2() && !checkVectorFancyPointerSources())
+    return;
   if (S.coreV2())
     orderCoreV2Records(*this);
   const auto &Target = Context.getTargetInfo();
