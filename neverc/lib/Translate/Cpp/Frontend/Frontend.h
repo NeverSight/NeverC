@@ -4319,6 +4319,10 @@ struct UtilityVectorAllocator {
   const clang::ClassTemplateSpecializationDecl *Traits;
   const clang::CXXMethodDecl *SelectOnCopy = nullptr;
   bool CopySelectionSupported = true;
+  const clang::CXXMethodDecl *ConstructDefault = nullptr;
+  const clang::CXXMethodDecl *ConstructFill = nullptr;
+
+  bool hasConstructionHook() const { return ConstructDefault || ConstructFill; }
 };
 struct UtilityVectorRecord {
   const clang::CXXRecordDecl *Record;
@@ -4456,7 +4460,8 @@ approvedUtilityVectorConstruction(const State &S,
                                   const clang::CXXConstructExpr *Construction,
                                   const clang::ASTContext &Context,
                                   const clang::CXXConstructorDecl **DefaultAllocator =
-                                      nullptr);
+                                      nullptr,
+                                  const clang::CXXMethodDecl **ElementHook = nullptr);
 enum class UtilityVectorAssignmentKind { Copy, Move };
 struct UtilityVectorAssignment {
   UtilityVectorAssignmentKind Kind;

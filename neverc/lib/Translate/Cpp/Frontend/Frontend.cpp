@@ -834,9 +834,29 @@ static bool exceptionValueChild(const Stmt *Parent, const Stmt *Child) {
   return false;
 }
 
-static bool forwardsExceptionOperands(const Stmt *Node) {
+static bool forwardsExceptionOperand(const Adapter &A, const Stmt *Node,
+                                     const Stmt *Child) {
+  if (const auto *Call = dyn_cast<CallExpr>(Node)) {
+    if (Call->getStmtClass() != Stmt::CallExprClass && !isa<CXXMemberCallExpr>(Call))
+      return false;
+    const auto *Target = Call->getDirectCallee();
+    const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Target);
+    const auto *Reference = directFunctionReference(Call);
+    // Ordinary calls evaluate the argument before entering the callee.
+    // A scalar slot and scalar/void result add no partial object lifetime.
+    return Target && (!Method || ordinaryMethod(Method)) &&
+           isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference) &&
+           Call->getNumArgs() == 1 && Child == Call->getArg(0) &&
+           Target->getNumParams() == 1 && !Target->isVariadic() &&
+           Target->getParamDecl(0)->getType()->isScalarType() &&
+           (Target->getReturnType()->isScalarType() || Target->getReturnType()->isVoidType()) &&
+           Target->hasBody() && A.S.owns(A.Sources, Target->getLocation()) &&
+           A.S.owns(A.Sources, Call->getExprLoc());
+  }
   if (isa<ParenExpr, ExprWithCleanups, ImplicitCastExpr>(Node))
     return true;
+  if (const auto *Cast = dyn_cast<ExplicitCastExpr>(Node))
+    return Cast->getCastKind() == CK_ToVoid;
   const auto *Expression = dyn_cast<Expr>(Node);
   if (!Expression || !Expression->isPRValue() ||
       !Expression->getType()->isScalarType())
@@ -21706,11 +21726,12 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
             A.S, A.Sources, Construction->getType()->getAsCXXRecordDecl(),
             A.Context);
         const CXXConstructorDecl *DefaultAllocator = nullptr;
+        const CXXMethodDecl *ElementHook = nullptr;
         const auto VectorConstruction =
             Vector && utilityVectorSourceElements(A, *Vector)
                 ? approvedUtilityVectorConstruction(A.S, A.Sources,
                                                     Construction, A.Context,
-                                                    &DefaultAllocator)
+                                                    &DefaultAllocator, &ElementHook)
                 : std::nullopt;
         const auto Unique = utilityUniquePtrSource(
             A, Construction->getType()->getAsCXXRecordDecl());
@@ -21820,7 +21841,13 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
                 A.chargeExpansion(1, DefaultAllocator->getLocation());
           }
         }
-        if (SDKConstruction && VectorConstruction &&
+        if (SDKConstruction && VectorConstruction && ElementHook) {
+          FunctionSource(ElementHook);
+          for (auto *Dependencies : ActiveOperationSources)
+            if (Dependencies->Definitions.insert(ElementHook).second)
+              A.chargeExpansion(1, ElementHook->getLocation());
+        }
+        if (SDKConstruction && VectorConstruction && !ElementHook &&
             Vector->ElementType->isRecordType() &&
             *VectorConstruction != UtilityVectorConstruction::Default &&
             *VectorConstruction != UtilityVectorConstruction::Move) {
@@ -32818,7 +32845,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           continue;
         Pending.push_back({Child, Try && Child == Try->getTryBlock() ? TryBodyRegion : Region,
             Handler ? Handler : ActiveHandler,
-            (CheckedContext && forwardsExceptionOperands(Node)) ||
+            (CheckedContext && forwardsExceptionOperand(A, Node, Child)) ||
                 exceptionStatementChild(Node, Child) || exceptionValueChild(Node, Child) ||
                 LocalScalarInitializers.contains(Child)});
       }
@@ -32882,7 +32909,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           !Site.CheckedContext || !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference) ||
           !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
         A.reject(Site.Call->getExprLoc(), "exception call",
-                 "A propagating function requires a checked direct call in a statement, scalar initializer, return or control expression.");
+                 "A propagating function requires a checked direct call in a supported expression context.");
         return false;
       }
       A.DirectExceptionCalls.insert(Site.Call);

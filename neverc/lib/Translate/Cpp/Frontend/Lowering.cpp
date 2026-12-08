@@ -45866,8 +45866,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
     }
 
     const CXXConstructorDecl *DefaultVectorAllocator = nullptr;
-    if (auto Kind = approvedUtilityVectorConstruction(A.S, A.Sources, C,
-                                                     A.Context, &DefaultVectorAllocator)) {
+    const CXXMethodDecl *ElementHook = nullptr;
+    if (auto Kind = approvedUtilityVectorConstruction(
+            A.S, A.Sources, C, A.Context, &DefaultVectorAllocator, &ElementHook)) {
       auto Vector = approvedUtilityVectorRuntimeRecord(
           A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
       if (!Vector)
@@ -46095,18 +46096,28 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                  PointerType, L),
           L);
       assign(Member("nct_vector_begin"), json::Object(Begin), L);
-      assign(Member("nct_vector_end"), json::Object(End), L);
-      assign(Member("nct_vector_capacity"), std::move(End), L);
+      assign(Member("nct_vector_end"), ElementHook ? json::Object(Begin)
+                                                   : json::Object(End), L);
+      assign(Member("nct_vector_capacity"), json::Object(End), L);
       auto Current = temporary(PointerType, L);
       assign(Current, std::move(Begin), L);
       const auto Check = labelName(), Advance = labelName(), Done = labelName();
       jump(Check, L);
       label(Check, L);
-      branch(binary("!=", json::Object(Current), Member("nct_vector_end"),
-                    "bool", L),
+      branch(binary("!=", json::Object(Current), std::move(End), "bool", L),
              Advance, Done, L);
       label(Advance, L);
-      if (*Kind == UtilityVectorConstruction::Count) {
+      if (ElementHook) {
+        const auto &Allocator = *Vector->Allocator;
+        json::Array Args{address(vectorAllocatorStorage(Place, Allocator, L),
+                                 Allocator.Storage->getType(), L),
+                         json::Object(Current)};
+        if (Fill)
+          Args.push_back(json::Object(*Fill));
+        chargeCall(Args, L);
+        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(ElementHook)},
+                                    {"args", std::move(Args)}, {"loc", A.loc(L)}});
+      } else if (*Kind == UtilityVectorConstruction::Count) {
         if (Vector->MoveElementConstructor)
           constructMemoryDefault(dereference(json::Object(Current), L),
                                  Vector->ElementType,
@@ -46145,6 +46156,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
              L);
       jump(Check, L);
       label(Done, L);
+      if (ElementHook)
+        assign(Member("nct_vector_end"), std::move(Current), L);
       if (RangeCount)
         label(EmptyRange, L);
       return;

@@ -47213,8 +47213,30 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     if (!Named || !Named->getIdentifier())
       continue;
     const auto Name = Named->getName();
-    if (Name == "construct" || Name == "destroy" || Name == "max_size")
+    if (Name == "destroy" || Name == "max_size")
       return std::nullopt;
+    if (Name == "construct") {
+      const auto *Method = dyn_cast<CXXMethodDecl>(Named);
+      const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(
+          Method ? Method->getDefinition() : nullptr);
+      if (!ordinaryMethod(Method) || !Definition || Method->isStatic() ||
+          Method->isConst() || Method->getRefQualifier() != RQ_None ||
+          Method->getAccess() != AS_public || !Method->getReturnType()->isVoidType() ||
+          !Method->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+          !S.owns(SM, Method->getLocation()) || !S.owns(SM, Definition->getLocation()))
+        return std::nullopt;
+      const auto Count = Method->getNumParams();
+      const auto Fill = Context.getLValueReferenceType(Element.withConst());
+      if ((Count != 1 && Count != 2) ||
+          !Context.hasSameType(Method->getParamDecl(0)->getType(), Pointer) ||
+          (Count == 2 && !Context.hasSameType(Method->getParamDecl(1)->getType(), Fill)))
+        return std::nullopt;
+      auto &Selected = Count == 1 ? Allocator.ConstructDefault : Allocator.ConstructFill;
+      if (Selected && Selected->getCanonicalDecl() != Method->getCanonicalDecl())
+        return std::nullopt;
+      Selected = Definition;
+      continue;
+    }
     if (Name == "select_on_container_copy_construction") {
       const auto *Method = dyn_cast<CXXMethodDecl>(Named);
       const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(
@@ -48261,11 +48283,82 @@ static bool vectorAllocatorCopySelection(const State &S, const SourceManager &SM
          Copy->getConstructor()->isTrivial() && Source && Source->getDecl() == Parameter;
 }
 
+static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const ASTContext &Context, bool InVectorConstruction);
+
+static bool vectorAllocatorCountConstruction(
+    const State &S, const SourceManager &SM, const CXXConstructorDecl *Constructor,
+    const UtilityVectorRecord &Vector, const CXXMethodDecl *Hook,
+    const ASTContext &Context) {
+  if (!Hook || !scopedAllocatorFunction(S, SM, Constructor, false))
+    return false;
+  const auto *Body = dyn_cast<CompoundStmt>(Constructor->getBody());
+  const auto *Nonempty =
+      Body && Body->size() == 3 ? dyn_cast<IfStmt>(Body->body_begin()[1]) : nullptr;
+  const auto *Init = Nonempty && !Nonempty->getElse()
+                         ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
+  const auto *Build = Init && Init->size() == 2
+      ? dyn_cast_or_null<CXXMemberCallExpr>(
+            variantVisitCall(dyn_cast<Expr>(Init->body_back()))) : nullptr;
+  const auto *Helper = Build ? Build->getMethodDecl() : nullptr;
+  const unsigned Count = Hook->getNumParams();
+  if (!Helper || !Helper->getIdentifier() || Helper->getName() != "__construct_at_end" ||
+      Helper->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      Build->getNumArgs() != Count || Helper->getNumParams() != Count ||
+      !isa<CXXThisExpr>(Build->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+      !scopedAllocatorFunction(S, SM, Helper, false) ||
+      !cstddefOrigin(S, SM, Helper->getLocation(), "libcxx", "__vector/vector.h"))
+    return false;
+  for (unsigned I = 0; I < Count; ++I) {
+    const auto *Reference = variantReference(Build->getArg(I));
+    if (!Reference || Reference->getDecl() != Constructor->getParamDecl(I))
+      return false;
+  }
+  const auto *Definition = Helper->getDefinition();
+  const auto *Storage = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Loop = Storage && Storage->size() == 3
+                         ? dyn_cast<ForStmt>(Storage->body_back()) : nullptr;
+  const auto *Position = Loop ? variantVisitVariable(Loop->getInit()) : nullptr;
+  const auto *Iteration = Loop ? dyn_cast<CompoundStmt>(Loop->getBody()) : nullptr;
+  const auto *Construct = Iteration && Iteration->size() == 1
+      ? variantVisitCall(dyn_cast<Expr>(Iteration->body_front())) : nullptr;
+  const auto *Traits = dyn_cast_or_null<CXXMethodDecl>(
+      Construct ? Construct->getDirectCallee() : nullptr);
+  if (!Traits || !Traits->getIdentifier() || Traits->getName() != "construct" ||
+      Traits->getParent()->getCanonicalDecl() != Vector.Allocator->Traits->getCanonicalDecl() ||
+      Construct->getNumArgs() != Count + 1 || !Position ||
+      !Context.hasSameType(Position->getType(), Vector.PointerType) ||
+      !variantThisField(Construct->getArg(0), Vector.Allocator->Storage))
+    return false;
+  const auto *Address = variantVisitCall(Construct->getArg(1));
+  const auto *AddressFunction = Address ? Address->getDirectCallee() : nullptr;
+  const auto *Raw = Address && Address->getNumArgs() == 1
+                       ? variantReference(Address->getArg(0)) : nullptr;
+  if (!AddressFunction || !AddressFunction->getIdentifier() ||
+      AddressFunction->getName() != "__to_address" || !Raw || Raw->getDecl() != Position ||
+      AddressFunction->getNumParams() != 1 ||
+      !Context.hasSameType(AddressFunction->getParamDecl(0)->getType(), Vector.PointerType) ||
+      !Context.hasSameType(Address->getType(), Vector.PointerType) ||
+      !scopedAllocatorFunction(S, SM, AddressFunction, false) ||
+      !cstddefOrigin(S, SM, AddressFunction->getLocation(), "libcxx", "__memory/pointer_traits.h"))
+    return false;
+  if (Count == 2) {
+    const auto *Fill = variantReference(Construct->getArg(2));
+    if (!Fill || Fill->getDecl() != Definition->getParamDecl(1))
+      return false;
+  }
+  const auto Selected = sourceAllocatorTraitsCall(
+      S, SM, Construct, Context, /*InVectorConstruction=*/true);
+  return Selected && Selected->Member == Hook;
+}
+
 std::optional<UtilityVectorConstruction>
 approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
                                   const CXXConstructExpr *Construction,
                                   const ASTContext &Context,
-                                  const CXXConstructorDecl **DefaultAllocator) {
+                                  const CXXConstructorDecl **DefaultAllocator,
+                                  const CXXMethodDecl **ElementHook) {
   if (!Construction || Construction->isTypeDependent() ||
       Construction->isValueDependent() ||
       Construction->isInstantiationDependent() ||
@@ -48374,13 +48467,16 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       return UtilityVectorConstruction::Default;
     const auto VectorType = Context.getRecordType(Vector->Record);
     const auto ConstVector = Context.getLValueReferenceType(VectorType.withConst());
-    if (Count == 2 &&
+    const bool CustomConstruction = Vector->Allocator->hasConstructionHook();
+    if (!CustomConstruction && Count == 2 &&
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
         AllocatorCopy(Constructor->getParamDecl(1)))
       return UtilityVectorConstruction::CopyWithAllocator;
-    if (Count == 2 && AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList())
+    if (!CustomConstruction && Count == 2 &&
+        AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList())
       return UtilityVectorConstruction::InitializerList;
-    if (Count == 3 && AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange())
+    if (!CustomConstruction && Count == 3 &&
+        AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange())
       return UtilityVectorConstruction::Range;
     if (Count && Count <= 3 && CheckedCount()) {
       const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
@@ -48392,9 +48488,16 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       if ((ElementArguments != 1 && !CountValue) ||
           (!Explicit && !UseDefaultAllocator()))
         return std::nullopt;
-      if (ElementArguments == 1)
-        return UtilityVectorConstruction::Count;
-      return UtilityVectorConstruction::CountValue;
+      if (CustomConstruction) {
+        const auto *Hook = CountValue ? Vector->Allocator->ConstructFill
+                                      : Vector->Allocator->ConstructDefault;
+        if (!vectorAllocatorCountConstruction(S, SM, Constructor, *Vector, Hook, Context))
+          return std::nullopt;
+        if (ElementHook)
+          *ElementHook = Hook;
+      }
+      return CountValue ? UtilityVectorConstruction::CountValue
+                        : UtilityVectorConstruction::Count;
     }
     if (Count != 1)
       return std::nullopt;
@@ -48406,7 +48509,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              Member->getMemberDecl() == Vector->Allocator->Storage &&
              Reference && Reference->getDecl() == Parameter;
     };
-    if (Constructor->isCopyConstructor() && Vector->Allocator->CopySelectionSupported &&
+    if (!CustomConstruction && Constructor->isCopyConstructor() &&
+        Vector->Allocator->CopySelectionSupported &&
         Context.hasSameType(Parameter->getType(), ConstVector)) {
       const auto *Select = variantVisitCall(Initializer);
       if (Select && Select->getNumArgs() == 1 && SourceAllocator(Select->getArg(0)) &&
@@ -48632,6 +48736,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto Kind = Copy ? UtilityVectorAssignmentKind::Copy : UtilityVectorAssignmentKind::Move;
   if (!Vector->Allocator)
     return UtilityVectorAssignment{Kind, false};
+  if (Vector->Allocator->hasConstructionHook())
+    return std::nullopt;
   const auto Propagate = vectorAllocatorPropagation(S, SM, *Vector->Allocator,
       Copy ? "propagate_on_container_copy_assignment" : "propagate_on_container_move_assignment",
       Context);
@@ -52003,15 +52109,22 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
   return Result;
 }
 
-std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
+static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
-    const ASTContext &Context) {
+    const ASTContext &Context, bool InVectorConstruction) {
   const auto *Wrapper =
       dyn_cast_or_null<CXXMethodDecl>(Call ? Call->getDirectCallee() : nullptr);
   if (!S.coreV2() || !Wrapper || !Wrapper->getIdentifier() ||
       !Wrapper->isStatic() || Wrapper->isVariadic() ||
-      !approvedUtilityReference(S, SM, Call, Wrapper) ||
       Call->getNumArgs() != Wrapper->getNumParams() || !Call->getNumArgs())
+    return std::nullopt;
+  const auto *Reference = InVectorConstruction
+      ? dyn_cast_or_null<DeclRefExpr>(directFunctionReference(Call))
+      : approvedUtilityReference(S, SM, Call, Wrapper);
+  if (!Reference ||
+      (InVectorConstruction &&
+       (Reference->getDecl() != Wrapper || Wrapper->getName() != "construct" ||
+        !cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h"))))
     return std::nullopt;
   const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
       Wrapper->getParent()->getDefinition());
@@ -52199,6 +52312,12 @@ std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
       return std::nullopt;
   }
   return Result;
+}
+
+std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const ASTContext &Context) {
+  return sourceAllocatorTraitsCall(S, SM, Call, Context, /*InVectorConstruction=*/false);
 }
 
 static std::optional<UtilityAllocatorConstructCall>
@@ -134478,6 +134597,9 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("data", "front", "back", "clear", "begin", "end", true)
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
+      return std::nullopt;
+    if (Vector->Allocator && Vector->Allocator->hasConstructionHook() &&
+        (Name == "push_back" || Name == "reserve" || Name == "resize"))
       return std::nullopt;
     const bool CopyableString = approvedUtilityStringRecord(
         S, SM, Vector->ElementType->getAsCXXRecordDecl(), Context).has_value();
