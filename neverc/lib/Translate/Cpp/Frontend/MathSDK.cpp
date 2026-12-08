@@ -49526,6 +49526,150 @@ static bool vectorAllocatorReserveRelocation(
   return vectorAllocatorRelocation(S, SM, dyn_cast_or_null<CXXMethodDecl>(Swap), Vector, Context);
 }
 
+static bool pinnedVectorExceptionRecord(const State &S, const SourceManager &SM,
+                                       const CXXRecordDecl *Record, llvm::StringRef Name,
+                                       llvm::StringRef File) {
+  Record = Record ? Record->getDefinition() : nullptr;
+  if (!Record || !Record->getIdentifier() || Record->getName() != Name ||
+      !scopedAllocatorStdNamespace(Record->getDeclContext()))
+    return false;
+  return llvm::all_of(Record->redecls(), [&](const TagDecl *Declaration) {
+    return approvedStandardSDKDeclaration(S, SM, Declaration) &&
+           cstddefOrigin(S, SM, Declaration->getLocation(), "libcxx", File);
+  });
+}
+
+static const CXXRecordDecl *vectorExceptionBase(const CXXRecordDecl *Record) {
+  Record = Record ? Record->getDefinition() : nullptr;
+  if (!Record || Record->getNumBases() != 1)
+    return nullptr;
+  const auto &Base = *Record->bases_begin();
+  return Base.getAccessSpecifier() == AS_public && !Base.isVirtual()
+             ? Base.getType()->getAsCXXRecordDecl() : nullptr;
+}
+
+static bool approvedUtilityLengthErrorRecord(const State &S, const SourceManager &SM,
+                                             const CXXRecordDecl *Record) {
+  const auto *Logic = vectorExceptionBase(Record);
+  return pinnedVectorExceptionRecord(S, SM, Record, "length_error", "stdexcept") &&
+         pinnedVectorExceptionRecord(S, SM, Logic, "logic_error", "stdexcept") &&
+         pinnedVectorExceptionRecord(S, SM, vectorExceptionBase(Logic),
+                                     "exception", "__exception/exception.h");
+}
+
+bool approvedUtilityVectorLengthErrorHandler(const State &S, const SourceManager &SM,
+                                              const CXXRecordDecl *Record) {
+  if (!Record || !Record->getIdentifier())
+    return false;
+  if (Record->getName() == "length_error")
+    return approvedUtilityLengthErrorRecord(S, SM, Record);
+  if (Record->getName() == "logic_error")
+    return pinnedVectorExceptionRecord(S, SM, Record, "logic_error", "stdexcept") &&
+           pinnedVectorExceptionRecord(S, SM, vectorExceptionBase(Record),
+                                       "exception", "__exception/exception.h");
+  return pinnedVectorExceptionRecord(S, SM, Record, "exception", "__exception/exception.h");
+}
+
+const VarDecl *approvedUtilityVectorLengthErrorObserver(const State &S, const SourceManager &SM,
+                                                       const CXXMemberCallExpr *Call,
+                                                       const ASTContext &Context) {
+  const auto *Method = Call->getMethodDecl();
+  if (!Method || !Method->getIdentifier() || Method->getName() != "what" ||
+      Call->getNumArgs() || Method->getNumParams() || !Method->isConst() ||
+      !Method->isVirtual() || !Method->getType()->getAs<FunctionProtoType>()->isNothrow() ||
+      !Context.hasSameType(Call->getType(), Context.getPointerType(Context.CharTy.withConst())) ||
+      !S.owns(SM, Call->getExprLoc()))
+    return nullptr;
+  const auto *Member = dyn_cast<MemberExpr>(Call->getCallee()->IgnoreParenImpCasts());
+  const auto *Receiver = Call->getImplicitObjectArgument();
+  const auto *Reference = Receiver
+      ? dyn_cast<DeclRefExpr>(Receiver->IgnoreParenImpCasts()) : nullptr;
+  const auto *Variable = Reference ? dyn_cast<VarDecl>(Reference->getDecl()) : nullptr;
+  if (!Member || Member->hasQualifier() || Member->isArrow() ||
+      Member->getMemberDecl()->getCanonicalDecl() != Method->getCanonicalDecl() ||
+      !Variable || !Variable->isExceptionVariable() ||
+      !Variable->getType()->isLValueReferenceType())
+    return nullptr;
+  const auto Type = Variable->getType()->getPointeeType();
+  const auto *Caught = Type->getAsCXXRecordDecl();
+  if (!Type.isConstQualified() || Type.isVolatileQualified() ||
+      !approvedUtilityVectorLengthErrorHandler(S, SM, Caught))
+    return nullptr;
+  const auto *Owner = Method->getParent();
+  const bool Root = Owner->getIdentifier() && Owner->getName() == "exception";
+  const auto Header = Root ? "__exception/exception.h" : "stdexcept";
+  if (!pinnedVectorExceptionRecord(S, SM, Owner, Root ? "exception" : "logic_error", Header) ||
+      !llvm::all_of(Method->redecls(), [&](const FunctionDecl *Declaration) {
+        return approvedStandardSDKDeclaration(S, SM, Declaration) &&
+               cstddefOrigin(S, SM, Declaration->getLocation(), "libcxx", Header);
+      }))
+    return nullptr;
+  return Variable->getCanonicalDecl();
+}
+
+bool approvedUtilityVectorReserveLengthError(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CallExpr *Call, const ASTContext &Context) {
+  if (!Vector.Allocator || !Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount ||
+      !Call || Call->getNumArgs() != 1 ||
+      utilityAllocatorSafeCount(Call->getArg(0), Vector.ElementType, Context, true,
+                               Vector.Allocator->MinimumCount))
+    return false;
+  const auto *Reserve = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  if (!Reserve || !Reserve->getIdentifier() || Reserve->getName() != "reserve" ||
+      !vectorAllocatorReserveRelocation(S, SM, Reserve, Vector, Context))
+    return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Reserve->getBody());
+  const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
+  const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+  const auto *Check = Grow && Grow->size() == 3 ? dyn_cast<IfStmt>(Grow->body_front()) : nullptr;
+  const auto *Failure = Check ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+      S, SM, dyn_cast<Expr>(Check->getThen()), "__throw_length_error", "__vector/vector.h", 0)) : nullptr;
+  const auto *FailureBody = Failure ? dyn_cast_or_null<CompoundStmt>(Failure->getBody()) : nullptr;
+  const auto *Forward = FailureBody && FailureBody->size() == 1
+      ? variantVisitCall(dyn_cast<Expr>(FailureBody->body_front())) : nullptr;
+  const auto *Thrower = vectorAllocatorCallDefinition(
+      S, SM, Forward, "__throw_length_error", "stdexcept", 1);
+  const auto *Message = Forward && Forward->getNumArgs() == 1
+      ? dyn_cast<StringLiteral>(Forward->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+  if (!Failure || !Failure->isStatic() ||
+      Failure->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      !Thrower || isa<CXXMethodDecl>(Thrower) || Thrower->getNumParams() != 1 ||
+      !Message || Message->getString() != Adapter::VectorLengthErrorMessage ||
+      !Context.hasSameType(Thrower->getParamDecl(0)->getType(),
+                           Context.getPointerType(Context.CharTy.withConst())))
+    return false;
+  const auto *ThrowBody = dyn_cast<CompoundStmt>(Thrower->getBody());
+  const auto *Throw = ThrowBody && ThrowBody->size() == 1
+      ? dyn_cast_or_null<CXXThrowExpr>(functionalInvokeStrippedExpression(
+            dyn_cast<Expr>(ThrowBody->body_front()))) : nullptr;
+  const auto *Value = Throw ? functionalInvokeStrippedExpression(Throw->getSubExpr()) : nullptr;
+  const auto *Conversion = dyn_cast_or_null<CXXFunctionalCastExpr>(Value);
+  const auto *Construct = Conversion && Conversion->getCastKind() == CK_ConstructorConversion
+      ? variantConstruct(functionalInvokeStrippedExpression(Conversion->getSubExpr()))
+      : variantConstruct(Value);
+  if (!Construct || Construct->getNumArgs() != 1 ||
+      !Context.hasSameType(Construct->getType(), Value->getType()) ||
+      Construct->getConstructionKind() != CXXConstructionKind::Complete ||
+      !approvedUtilityLengthErrorRecord(S, SM, Construct->getConstructor()->getParent()) ||
+      !variantParameter(Construct->getArg(0), Thrower->getParamDecl(0)))
+    return false;
+  const auto *Ctor = dyn_cast_or_null<CXXConstructorDecl>(Construct->getConstructor()->getDefinition());
+  if (!Ctor || Ctor->getNumParams() != 1 || Ctor->getNumCtorInitializers() != 1 ||
+      !approvedStandardSDKDeclaration(S, SM, Ctor) ||
+      !cstddefOrigin(S, SM, Ctor->getLocation(), "libcxx", "stdexcept"))
+    return false;
+  const auto *Base = *Ctor->init_begin();
+  const auto *Initialize = variantConstruct(Base->getInit());
+  return Base->isBaseInitializer() && Initialize && Initialize->getNumArgs() == 1 &&
+         Initialize->getConstructionKind() == CXXConstructionKind::NonVirtualBase &&
+         Initialize->getConstructor()->getParent()->getCanonicalDecl() ==
+             vectorExceptionBase(Ctor->getParent())->getCanonicalDecl() &&
+         approvedStandardSDKDeclaration(S, SM, Initialize->getConstructor()) &&
+         cstddefOrigin(S, SM, Initialize->getConstructor()->getLocation(), "libcxx", "stdexcept") &&
+         variantParameter(Initialize->getArg(0), Ctor->getParamDecl(0));
+}
+
 static bool vectorAllocatorAppendRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Push,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
@@ -136291,7 +136435,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
           (!Vector->Allocator ||
            utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true,
-                                     MaximumMethod ? Vector->Allocator->MinimumCount : Maximum)))
+                                     MaximumMethod ? Vector->Allocator->MinimumCount : Maximum) ||
+           approvedUtilityVectorReserveLengthError(S, SM, *Vector, Call, Context)))
         return UtilityOperation::VectorReserve;
       if (Name == "resize" &&
           (Method->getNumParams() == 1 || Method->getNumParams() == 2) &&

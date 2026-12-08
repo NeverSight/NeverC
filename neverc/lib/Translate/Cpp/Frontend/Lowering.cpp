@@ -24476,7 +24476,17 @@ class FunctionLowering {
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
         label(Grow, L);
-        if (Allocator && Allocator->MaximumMethod)
+        if (A.VectorReserveLengthErrors.count(Call)) {
+          if (!Allocator || !Allocator->MaximumMethod)
+            reject(L, "vector reserve", "A checked maximum is required before reporting a length error.");
+          auto Maximum = vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
+          const auto Fits = labelName(), Exceeds = labelName();
+          branch(binary(">", json::Object(Requested), std::move(Maximum), "bool", L),
+                 Exceeds, Fits, L);
+          label(Exceeds, L);
+          propagateException(createVectorLengthError(L), L);
+          label(Fits, L);
+        } else if (Allocator && Allocator->MaximumMethod)
           callVectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
         assign(TargetSize, json::Object(Size), L);
         assign(NewCapacity, json::Object(Requested), L);
@@ -38759,6 +38769,13 @@ class FunctionLowering {
       reject(L, "exception call",
              "Exception propagation requires a checked direct call.");
     if (A.S.coreV2()) {
+      if (const auto Observer = A.VectorLengthErrorObservers.find(Call);
+          Observer != A.VectorLengthErrorObservers.end()) {
+        const auto Value = Storage.find(Observer->second);
+        if (Value == Storage.end())
+          reject(L, "length error observer", "The checked catch parameter must be active.");
+        return cast(address(Value->second, A.Context.CharTy, L), T, L);
+      }
       if (const auto Factory = A.VerifiedBindFactories.find(Call);
           Factory != A.VerifiedBindFactories.end())
         return functionalBindFactoryValue(Call, Factory->second, std::move(Destination));
@@ -43056,12 +43073,11 @@ class FunctionLowering {
     Open = false;
   }
 
-  Expression createException(QualType Type, SourceLocation L) {
+  Expression createExceptionStorage(uint64_t Bytes, unsigned Tag, SourceLocation L) {
     if (!A.nativeHeapABI())
       reject(L, "exception storage", "Exception objects require a hosted target ABI.");
     auto Storage = temporary("ptr:void", L);
     const auto Size = type(A.Context.getSizeType(), L);
-    const auto Bytes = exceptionPayloadOffset(Type) + A.Context.getTypeSizeInChars(Type).getQuantity();
     nativeExceptionHeapCall("malloc", quantity(Bytes, Size, L), L, Storage);
     const auto Ready = labelName(), Failed = labelName();
     branch(binary("!=", Storage, A.zero(A.Context.VoidPtrTy, L), "bool", L),
@@ -43071,9 +43087,28 @@ class FunctionLowering {
     label(Ready, L);
     const auto Word = type(A.Context.UnsignedIntTy, L);
     assign(exceptionHeader(Storage, 0, L), quantity(1, Word, L), L);
-    assign(exceptionHeader(Storage, 1, L),
-           quantity(A.exceptionTag(Type), Word, L), L);
+    assign(exceptionHeader(Storage, 1, L), quantity(Tag, Word, L), L);
     return Storage;
+  }
+
+  Expression createException(QualType Type, SourceLocation L) {
+    return createExceptionStorage(exceptionPayloadOffset(Type) + A.Context.getTypeSizeInChars(Type).getQuantity(),
+                                  A.exceptionTag(Type), L);
+  }
+
+  Expression createVectorLengthError(SourceLocation L) {
+    const auto CharType = type(A.Context.CharTy, L);
+    const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
+    constexpr auto Message = Adapter::VectorLengthErrorMessage;
+    auto Object = createExceptionStorage(exceptionPayloadOffset(A.Context.CharTy) + Message.size() + 1,
+                                         Adapter::VectorLengthErrorTag, L);
+    const auto Buffer = address(exceptionValue(Object, A.Context.CharTy, L), A.Context.CharTy, L);
+    for (size_t I = 0; I < Message.size(); ++I)
+      assign(index(Buffer, quantity(I, DifferenceType, L), CharType, L),
+             quantity(Message[I], CharType, L), L);
+    assign(index(Buffer, quantity(Message.size(), DifferenceType, L), CharType, L),
+           quantity(0, CharType, L), L);
+    return Object;
   }
 
   void retainException(Expression Object, SourceLocation L) {
@@ -43179,8 +43214,8 @@ class FunctionLowering {
       const auto *Variable = Handler->getExceptionDecl();
       const auto CatchLocation = Handler->getCatchLoc();
       const auto Next = Variable ? labelName() : std::string();
+      const auto Kind = Variable ? A.exceptionTag(Variable->getType()) : 0;
       if (Variable) {
-        const auto Kind = A.exceptionTag(Variable->getType());
         if (!Kind)
           reject(Variable->getLocation(), "catch parameter",
                  "A checked exception parameter type is required.");
@@ -43191,7 +43226,9 @@ class FunctionLowering {
       }
       Scopes.emplace_back();
       own(Object, A.Context.VoidTy, CatchLocation, Scopes.back(), CleanupKind::Exception);
-      if (Variable) {
+      if (Kind == Adapter::VectorLengthErrorTag) {
+        Storage.emplace(Variable->getCanonicalDecl(), exceptionValue(Object, A.Context.CharTy, CatchLocation));
+      } else if (Variable) {
         const auto Type = Variable->getType();
         const auto ValueType = Type.getNonReferenceType().getUnqualifiedType();
         auto Value = exceptionValue(Object, ValueType, CatchLocation);
@@ -43219,6 +43256,8 @@ class FunctionLowering {
       CaughtExceptionObjects.push_back(Object);
       statement(Handler->getHandlerBlock());
       CaughtExceptionObjects.pop_back();
+      if (Kind == Adapter::VectorLengthErrorTag)
+        Storage.erase(Variable->getCanonicalDecl());
       if (Open) {
         cleanup(Scopes.back());
         jump(End, CatchLocation);

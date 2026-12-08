@@ -4405,6 +4405,13 @@ const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
 const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
     const State &S, const clang::SourceManager &SM, const UtilityVectorRecord &Vector,
     const clang::CallExpr *Call, const clang::ASTContext &Context);
+bool approvedUtilityVectorLengthErrorHandler(const State &S, const clang::SourceManager &SM,
+                                             const clang::CXXRecordDecl *Record);
+const clang::VarDecl *approvedUtilityVectorLengthErrorObserver(
+    const State &S, const clang::SourceManager &SM, const clang::CXXMemberCallExpr *Call,
+    const clang::ASTContext &Context);
+bool approvedUtilityVectorReserveLengthError(const State &S, const clang::SourceManager &SM,
+    const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
 std::optional<FunctionalReferenceRecord> approvedUtilityVectorReferenceEmplace(
     const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call,
@@ -5192,10 +5199,14 @@ public:
       FriendTemplateIdentityOwners;
   std::vector<clang::FunctionDecl *> Functions;
   bool HasThrow = false;
+  static constexpr unsigned VectorLengthErrorTag = 1u << 31;
+  static constexpr llvm::StringLiteral VectorLengthErrorMessage = "vector";
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  std::set<const clang::CallExpr *> VectorReserveLengthErrors;
+  llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorLengthErrorObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
       VectorEmplacementConstructors;
   llvm::DenseMap<const clang::CXXConstructExpr *,

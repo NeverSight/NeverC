@@ -926,6 +926,10 @@ unsigned Adapter::exceptionTag(QualType Type) const {
   const auto Value = Context.getCanonicalType(Type.getNonReferenceType()).getUnqualifiedType();
   if (const auto Scalar = scalarExceptionTag(Value, Context))
     return Scalar;
+  // Vector reserve is the only checked source of an SDK exception object.
+  // Its public base-reference handlers match the same dynamic discriminator.
+  if (approvedUtilityVectorLengthErrorHandler(S, Sources, Value->getAsCXXRecordDecl()))
+    return VectorLengthErrorTag;
   const auto Found = AdditionalExceptionTags.find(Value.getTypePtr());
   return Found == AdditionalExceptionTags.end() ? 0 : Found->second;
 }
@@ -935,6 +939,8 @@ bool Adapter::checkExceptionType(QualType Type, bool Thrown) {
   if (Type->isRValueReferenceType() || Value.isVolatileQualified() ||
       Value.isRestrictQualified() || Value.getAddressSpace() != LangAS::Default)
     return false;
+  if (approvedUtilityVectorLengthErrorHandler(S, Sources, Value->getAsCXXRecordDecl()))
+    return !Thrown && Type->isLValueReferenceType() && Value.isConstQualified();
   Value = Context.getCanonicalType(Value).getUnqualifiedType();
   if (scalarExceptionTag(Value, Context))
     return true;
@@ -26227,6 +26233,12 @@ public:
     if (CheckedInPlaceTags.count(Reference))
       return true; // The lexical template argument is still traversed.
     if (const auto *Variable = dyn_cast<VarDecl>(Reference->getDecl())) {
+      if (Variable->isExceptionVariable() &&
+          A.exceptionTag(Variable->getType()) == Adapter::VectorLengthErrorTag) {
+        A.reject(Reference->getLocation(), "length error handler",
+                 "The checked vector length error supports type matching, what(), and rethrow.");
+        return true;
+      }
       const auto *Space = dyn_cast<NamespaceDecl>(Variable->getDeclContext());
       const auto File = A.S.sdkFile(A.Sources, Variable->getLocation());
       if (Space && Space->getIdentifier() && Space->getName() == "placeholders" &&
@@ -29197,6 +29209,13 @@ public:
   }
 
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
+    if (A.S.coreV2())
+      if (const auto *Caught = approvedUtilityVectorLengthErrorObserver(A.S, A.Sources, Call, A.Context)) {
+        A.VectorLengthErrorObservers.try_emplace(Call, Caught);
+        // The checked virtual observer consumes an exact catch variable with no
+        // operand effects. Its implementation uses the retained message bytes.
+        return WalkUpFromCXXMemberCallExpr(Call);
+      }
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
@@ -30356,7 +30375,8 @@ public:
       if (!A.checkExceptionType(D->getType(), false))
         A.reject(D->getLocation(), "catch parameter",
                  "The handler requires an admitted exception type, an lvalue reference to that type, or an ellipsis.");
-      A.type(D->getType(), D->getLocation());
+      if (A.exceptionTag(D->getType()) != Adapter::VectorLengthErrorTag)
+        A.type(D->getType(), D->getLocation());
       return true;
     }
     if (!owned(D))
@@ -31584,6 +31604,8 @@ public:
       }
     }
     if (const auto *C = dyn_cast<CallExpr>(S)) {
+      if (A.VectorLengthErrorObservers.count(C))
+        return true;
       if (GeneratedArrayAssignments.count(C))
         return true; // Its typed argument subtrees are still visited by RAV.
       if (A.S.coreV2() && ApprovedErasedUtilityCalls.count(C))
@@ -32069,6 +32091,11 @@ public:
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
             if (Vector && Vector->Allocator) {
+              if (*Operation == UtilityOperation::VectorReserve &&
+                  approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) {
+                A.VectorReserveLengthErrors.insert(C);
+                A.HasThrow = true;
+              }
               if (Vector->Allocator->MaximumMethod)
                 RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
               if (Vector->Allocator->allocationMayThrow())
@@ -32941,6 +32968,13 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
+        if (A.VectorReserveLengthErrors.count(Call)) {
+          if (!CheckedContext || !A.S.owns(A.Sources, Call->getExprLoc()))
+            A.reject(Call->getExprLoc(), "vector reserve exception",
+                     "A potentially exceeding reserve requires a checked direct call.");
+          else
+            Deliver({F, Region}, Adapter::VectorLengthErrorTag, Call->getExprLoc());
+        }
         if (const auto *Callee = Call->getDirectCallee())
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         for (const auto *Callback : A.allocatorCallbacks(Call))
@@ -33978,7 +34012,7 @@ public:
              Name != "forward_list" && Name != "map" && Name != "set" &&
              Name != "unordered_set" && Name != "queue" && Name != "stack" &&
              Name != "variant" && Name != "any" && Name != "bitset" &&
-             Name != "valarray" && Name != "scoped_allocator"))) {
+             Name != "valarray" && Name != "scoped_allocator" && Name != "stdexcept"))) {
         reject(L, "include",
                "Only exact #include <type_traits>, #include <cstdint> and "
                "#include <limits>, #include <climits>, #include <cstddef>, #include <utility> and "
@@ -33990,7 +34024,7 @@ public:
                "#include <string_view>, #include <string> and #include "
                "<vector>, <unordered_map>, <deque>, <list>, <forward_list>, "
                "<map>, <set>, <unordered_set>, <queue>, <stack>, <variant>, "
-               "<any>, <bitset>, <valarray> and <scoped_allocator> entries are "
+               "<any>, <bitset>, <valarray>, <scoped_allocator> and <stdexcept> entries are "
                "admitted in cpp-core-v2.");
         return;
       }
