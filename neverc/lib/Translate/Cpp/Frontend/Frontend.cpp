@@ -32016,6 +32016,14 @@ public:
               RegisterAllocatorCallback(Info->Member);
             break;
           }
+          case UtilityOperation::VectorMaxSize: {
+            const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
+            const auto Vector = approvedUtilityVectorRuntimeRecord(
+                A.S, A.Sources, Method->getParent(), A.Context);
+            if (Vector && Vector->Allocator && Vector->Allocator->MaximumMethod)
+              RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
+            break;
+          }
           case UtilityOperation::VectorReserve:
           case UtilityOperation::VectorResize:
           case UtilityOperation::VectorResizeFill:

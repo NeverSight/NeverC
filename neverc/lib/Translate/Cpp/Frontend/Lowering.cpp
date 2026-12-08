@@ -23568,6 +23568,8 @@ class FunctionLowering {
                                     : A.allocatorHeapFunction(true, Vector.ElementType, L);
     json::Array Args;
     if (Allocator) {
+      if (!Allocate->hasBody())
+        reject(L, "vector allocation", "The selected allocator must have a checked definition.");
       Args.push_back(address(vectorAllocatorStorage(std::move(Place), *Allocator, L),
                              Allocator->Storage->getType(), L));
       Args.push_back(std::move(Count));
@@ -23652,7 +23654,7 @@ class FunctionLowering {
         reject(L, "vector access", "The selected std::vector layout is unavailable.");
       auto Base = lvalue(Object);
       if (Operation == UtilityOperation::VectorMaxSize) {
-        snapshot(address(std::move(Base), Object->getType(), L), L);
+        auto Receiver = snapshot(address(std::move(Base), Object->getType(), L), L);
         const auto SizeType = type(A.Context.getSizeType(), L);
         const unsigned SizeBits = integerBits(SizeType);
         const unsigned DifferenceBits =
@@ -23662,6 +23664,29 @@ class FunctionLowering {
                                          : (uint64_t(1) << SizeBits) - 1;
         const uint64_t DifferenceMaximum =
             (uint64_t(1) << (DifferenceBits - 1)) - 1;
+        if (Vector->Allocator && Vector->Allocator->MaximumMethod) {
+          const auto &Allocator = *Vector->Allocator;
+          const auto *Method = Allocator.MaximumMethod;
+          if (!llvm::is_contained(A.allocatorCallbacks(Call), Method))
+            reject(L, "vector max_size", "The selected allocator callback is required.");
+          auto Storage = vectorAllocatorStorage(dereference(std::move(Receiver), L),
+                                                Allocator, L);
+          auto Address = address(std::move(Storage), Allocator.Storage->getType().withConst(), L);
+          json::Array Args{cast(std::move(Address), type(Method->getThisType(), L), L)};
+          auto Result = temporary(SizeType, L);
+          chargeCall(Args, L);
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Method)},
+                                      {"args", std::move(Args)}, {"target", json::Object(Result)},
+                                      {"loc", A.loc(L)}});
+          const auto Limit = quantity(DifferenceMaximum, SizeType, L);
+          const auto Cap = labelName(), Done = labelName();
+          branch(binary(">", Result, Limit, "bool", L), Cap, Done, L);
+          label(Cap, L);
+          assign(Result, Limit, L);
+          jump(Done, L);
+          label(Done, L);
+          return Result;
+        }
         const uint64_t ElementBytes =
             A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
         const uint64_t AllocatorMaximum = Vector->Allocator

@@ -4324,6 +4324,7 @@ struct UtilityVectorAllocator {
   const clang::CXXMethodDecl *ConstructFill = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
+  const clang::CXXMethodDecl *MaximumMethod = nullptr;
 
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();

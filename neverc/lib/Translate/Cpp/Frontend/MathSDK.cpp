@@ -47216,7 +47216,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     const auto Name = Named->getName();
     if (Name == "max_size") {
       const auto *Method = dyn_cast<CXXMethodDecl>(Named);
-      const auto *Definition = Method ? Method->getDefinition() : nullptr;
+      const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(
+          Method ? Method->getDefinition() : nullptr);
       if (!ordinaryMethod(Method) || !Definition || Method->isStatic() ||
           !Method->isConst() || Method->getRefQualifier() != RQ_None ||
           Method->getAccess() != AS_public || Method->getNumParams() ||
@@ -47228,15 +47229,19 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
       const auto *Value = Return ? Return->getRetValue() : nullptr;
       Expr::EvalResult Evaluated;
-      // A literal keeps allocation checks and queries free of skipped effects.
-      if (!Value || !isa<IntegerLiteral>(Value->IgnoreParenImpCasts()) ||
-          !Value->EvaluateAsInt(Evaluated, Context) || !Evaluated.Val.isInt() ||
-          Evaluated.Val.getInt().getLimitedValue(65537) > 65536)
-        return std::nullopt;
-      const auto Maximum = Evaluated.Val.getInt().getZExtValue();
-      if (Allocator.MaximumCount && *Allocator.MaximumCount != Maximum)
-        return std::nullopt;
-      Allocator.MaximumCount = Maximum;
+      // Only the bounded literal case can skip the call during allocation.
+      if (Value && isa<IntegerLiteral>(Value->IgnoreParenImpCasts()) &&
+          Value->EvaluateAsInt(Evaluated, Context) && Evaluated.Val.isInt() &&
+          Evaluated.Val.getInt().getLimitedValue(65537) <= 65536) {
+        const auto Maximum = Evaluated.Val.getInt().getZExtValue();
+        if (Allocator.MaximumCount && *Allocator.MaximumCount != Maximum)
+          return std::nullopt;
+        Allocator.MaximumCount = Maximum;
+      } else {
+        if (Allocator.MaximumMethod && Allocator.MaximumMethod != Definition)
+          return std::nullopt;
+        Allocator.MaximumMethod = Definition;
+      }
       continue;
     }
     if (Name == "construct" || Name == "destroy") {
@@ -47289,20 +47294,23 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     auto &Selected = IsAllocate ? Allocator.Allocate : Allocator.Deallocate;
     if ((Selected && (!Method || Method->getCanonicalDecl() !=
                                     Selected->getCanonicalDecl())) ||
-        !ordinaryMethod(Method) || !Definition || Method->isStatic() ||
+        !ordinaryMethod(Method) || (!Definition && !IsAllocate) || Method->isStatic() ||
         Method->isConst() || Method->getRefQualifier() != RQ_None ||
         Method->getAccess() != AS_public ||
         Method->getNumParams() != (IsAllocate ? 1u : 2u) ||
         (!IsAllocate && !Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
-        !S.owns(SM, Method->getLocation()) || !S.owns(SM, Definition->getLocation()) ||
+        !S.owns(SM, Method->getLocation()) ||
+        (Definition && !S.owns(SM, Definition->getLocation())) ||
         !Context.hasSameType(Method->getParamDecl(IsAllocate ? 0 : 1)->getType(), Size) ||
         (IsAllocate ? !Context.hasSameType(Method->getReturnType(), Pointer)
                     : !Method->getReturnType()->isVoidType() ||
                       !Context.hasSameType(Method->getParamDecl(0)->getType(), Pointer)))
       return std::nullopt;
-    Selected = Definition;
+    Selected = Definition ? Definition : Method;
   }
-  if (!Allocator.Allocate || !Allocator.Deallocate)
+  // A query-only specialization may never instantiate its allocation body.
+  if (!Allocator.Allocate || !Allocator.Deallocate ||
+      (!Allocator.MaximumMethod && !Allocator.Allocate->hasBody()))
     return std::nullopt;
   return Allocator;
 }
@@ -48332,9 +48340,49 @@ static bool vectorAllocatorCopySelection(const State &S, const SourceManager &SM
          Copy->getConstructor()->isTrivial() && Source && Source->getDecl() == Parameter;
 }
 
+enum class SourceAllocatorCallSite { Source, VectorLifetime, VectorMaximum };
+
 static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
-    const ASTContext &Context, bool InVectorLifetime);
+    const ASTContext &Context, SourceAllocatorCallSite Site);
+
+static bool vectorAllocatorMaximumQuery(const State &S, const SourceManager &SM,
+                                        const CXXMethodDecl *Method,
+                                        const UtilityVectorAllocator &Allocator,
+                                        const ASTContext &Context) {
+  const auto *Definition = Method->getDefinition();
+  const auto *Minimum = variantVisitCall(variantReturned(Definition));
+  if (!Definition || !approvedStandardSDKDeclaration(S, SM, Definition) ||
+      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h") ||
+      !Minimum || Minimum->getNumArgs() != 2 ||
+      !utilitySwapSDKFunction(S, SM, Minimum->getDirectCallee(), "min",
+                              "__algorithm/min.h"))
+    return false;
+  const auto *Forward = variantVisitCall(Minimum->getArg(0));
+  const auto *TraitsMethod = dyn_cast_or_null<CXXMethodDecl>(
+      Forward ? Forward->getDirectCallee() : nullptr);
+  if (!TraitsMethod || TraitsMethod->getParent()->getCanonicalDecl() !=
+                           Allocator.Traits->getCanonicalDecl() ||
+      Forward->getNumArgs() != 1 || !variantThisField(Forward->getArg(0), Allocator.Storage))
+    return false;
+  const auto Selected = sourceAllocatorTraitsCall(
+      S, SM, Forward, Context, SourceAllocatorCallSite::VectorMaximum);
+  if (!Selected || Selected->Member != Allocator.MaximumMethod)
+    return false;
+  const auto *Limit = variantVisitCall(Minimum->getArg(1));
+  const auto *LimitMethod = dyn_cast_or_null<CXXMethodDecl>(
+      Limit ? Limit->getDirectCallee() : nullptr);
+  const auto Difference = Context.getPointerDiffType();
+  Expr::EvalResult Evaluated;
+  return LimitMethod && LimitMethod->isStatic() && LimitMethod->getIdentifier() &&
+         LimitMethod->getName() == "max" && LimitMethod->getParent()->getName() == "numeric_limits" &&
+         approvedStandardSDKDeclaration(S, SM, LimitMethod) &&
+         cstddefOrigin(S, SM, LimitMethod->getLocation(), "libcxx", "limits") &&
+         Context.hasSameType(Limit->getType(), Difference) && !Limit->getNumArgs() &&
+         Limit->EvaluateAsInt(Evaluated, Context) && Evaluated.Val.isInt() &&
+         Evaluated.Val.getInt().getZExtValue() ==
+             llvm::APInt::getSignedMaxValue(Context.getTypeSize(Difference)).getZExtValue();
+}
 
 static const Expr *vectorAllocatorRawAddressOperand(
     const State &S, const SourceManager &SM, const Expr *AddressExpression,
@@ -48491,7 +48539,7 @@ static bool vectorAllocatorCountConstruction(
       return false;
   }
   const auto Selected = sourceAllocatorTraitsCall(
-      S, SM, Construct, Context, /*InVectorLifetime=*/true);
+      S, SM, Construct, Context, SourceAllocatorCallSite::VectorLifetime);
   return Selected && Selected->Member == Hook;
 }
 
@@ -48620,7 +48668,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const auto VectorType = Context.getRecordType(Vector->Record);
     const auto ConstVector = Context.getLValueReferenceType(VectorType.withConst());
     const bool CustomConstruction = Vector->Allocator->hasConstructionHook();
-    const bool Copyable = !CustomConstruction &&
+    const bool RuntimeMaximum = Vector->Allocator->MaximumMethod != nullptr;
+    const bool Copyable = !RuntimeMaximum && !CustomConstruction &&
         utilityVectorCopyableElements(S, SM, *Vector, Context);
     const bool ThrowingAllocation = Vector->Allocator->allocationMayThrow();
     auto SizedAllocation = [&] {
@@ -48637,7 +48686,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     if (Copyable && Count == 3 &&
         AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange() && SizedAllocation())
       return UtilityVectorConstruction::Range;
-    if (Count && Count <= 3 && CheckedCount()) {
+    if (!RuntimeMaximum && Count && Count <= 3 && CheckedCount()) {
       const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
       const auto ElementArguments = Count - unsigned(Explicit);
       const auto Fill = Context.getLValueReferenceType(Vector->ElementType.withConst());
@@ -49047,7 +49096,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto *Element = Vector->ElementType->getAsCXXRecordDecl();
   const bool PinnedOwner = Vector->OwningElement && Element &&
                            !S.owns(SM, Element->getLocation());
-  if (!Propagate)
+  if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
     return std::nullopt;
   std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
   if (PinnedOwner && (Copy || !*Propagate)) {
@@ -49148,7 +49197,8 @@ static bool vectorAllocatorDestroyPath(
   const auto *Reference = Previous ? variantReference(Previous->getSubExpr()) : nullptr;
   if (!Reference || Reference->getDecl() != Position || Previous->getOpcode() != UO_PreDec)
     return false;
-  const auto Selected = sourceAllocatorTraitsCall(S, SM, Destroy, Context, /*InVectorLifetime=*/true);
+  const auto Selected = sourceAllocatorTraitsCall(
+      S, SM, Destroy, Context, SourceAllocatorCallSite::VectorLifetime);
   return Selected && Selected->Member == Vector.Allocator->Destroy;
 }
 
@@ -49232,7 +49282,7 @@ static bool vectorAllocatorRelocation(
     const auto *Construction = LoopBody && LoopBody->size() == 3
                                    ? variantVisitCall(dyn_cast<Expr>(LoopBody->body_front())) : nullptr;
     const auto Constructor = sourceAllocatorTraitsCall(
-        S, SM, Construction, Context, /*InVectorLifetime=*/true);
+        S, SM, Construction, Context, SourceAllocatorCallSite::VectorLifetime);
     if (!Constructor || Constructor->Member != Hook)
       return false;
   }
@@ -49252,7 +49302,8 @@ static bool vectorAllocatorRelocation(
   if (!Receiver || Receiver->getDecl() != Drop->getParamDecl(0) ||
       !Position || Position->getDecl() != Drop->getParamDecl(1))
     return false;
-  const auto Selected = sourceAllocatorTraitsCall(S, SM, Destroy, Context, /*InVectorLifetime=*/true);
+  const auto Selected = sourceAllocatorTraitsCall(
+      S, SM, Destroy, Context, SourceAllocatorCallSite::VectorLifetime);
   return Selected && Selected->Member == Vector.Allocator->Destroy;
 }
 
@@ -49340,7 +49391,8 @@ static bool vectorAllocatorAppendRelocation(
           !variantThisField(Create->getArg(0), Vector.Allocator->Storage) ||
           !approvedFunctionalForwardingCall(S, SM, Create->getArg(2), Forwarded))
         return false;
-      const auto Construct = sourceAllocatorTraitsCall(S, SM, Create, Context, /*InVectorLifetime=*/true);
+      const auto Construct = sourceAllocatorTraitsCall(
+          S, SM, Create, Context, SourceAllocatorCallSite::VectorLifetime);
       if (!Construct || Construct->Member != Hook)
         return false;
     }
@@ -49416,7 +49468,8 @@ static bool vectorAllocatorResizeRelocation(
           !variantThisField(Construct->getArg(0), Allocator) ||
           (Count == 2 && !variantParameter(Construct->getArg(2), Owner->getParamDecl(1))))
         return false;
-      const auto Selected = sourceAllocatorTraitsCall(S, SM, Construct, Context, /*InVectorLifetime=*/true);
+      const auto Selected = sourceAllocatorTraitsCall(
+          S, SM, Construct, Context, SourceAllocatorCallSite::VectorLifetime);
       return Selected && Selected->Member == Hook;
     };
     const auto *BufferAllocator = vectorSplitBufferAllocator(BufferType, Vector, Context);
@@ -52783,26 +52836,31 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
 
 static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
-    const ASTContext &Context, bool InVectorLifetime) {
+    const ASTContext &Context, SourceAllocatorCallSite Site) {
   const auto *Wrapper =
       dyn_cast_or_null<CXXMethodDecl>(Call ? Call->getDirectCallee() : nullptr);
   if (!S.coreV2() || !Wrapper || !Wrapper->getIdentifier() ||
       !Wrapper->isStatic() || Wrapper->isVariadic() ||
       Call->getNumArgs() != Wrapper->getNumParams() || !Call->getNumArgs())
     return std::nullopt;
-  const auto *Reference = InVectorLifetime
-      ? dyn_cast_or_null<DeclRefExpr>(directFunctionReference(Call))
-      : approvedUtilityReference(S, SM, Call, Wrapper);
-  const bool InVectorRelocation = InVectorLifetime && Reference &&
+  const auto *Reference = Site == SourceAllocatorCallSite::Source
+      ? approvedUtilityReference(S, SM, Call, Wrapper)
+      : dyn_cast_or_null<DeclRefExpr>(directFunctionReference(Call));
+  if (!Reference || Reference->getDecl() != Wrapper)
+    return std::nullopt;
+  const bool InVectorLifetime = Site == SourceAllocatorCallSite::VectorLifetime;
+  const bool InVectorRelocation = InVectorLifetime &&
       cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx",
                    "__memory/uninitialized_algorithms.h");
-  if (!Reference ||
-      (InVectorLifetime &&
-       (Reference->getDecl() != Wrapper ||
-        (Wrapper->getName() != "construct" && Wrapper->getName() != "destroy") ||
-        (!cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h") &&
-         !cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__split_buffer") &&
-         !InVectorRelocation))))
+  if (InVectorLifetime &&
+      ((Wrapper->getName() != "construct" && Wrapper->getName() != "destroy") ||
+       (!cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h") &&
+        !cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__split_buffer") &&
+        !InVectorRelocation)))
+    return std::nullopt;
+  if (Site == SourceAllocatorCallSite::VectorMaximum &&
+      (Wrapper->getName() != "max_size" ||
+       !cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h")))
     return std::nullopt;
   const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
       Wrapper->getParent()->getDefinition());
@@ -53007,7 +53065,7 @@ static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
 std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     const ASTContext &Context) {
-  return sourceAllocatorTraitsCall(S, SM, Call, Context, /*InVectorLifetime=*/false);
+  return sourceAllocatorTraitsCall(S, SM, Call, Context, SourceAllocatorCallSite::Source);
 }
 
 static std::optional<UtilityAllocatorConstructCall>
@@ -135335,7 +135393,11 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     }
     const auto Maximum =
         Vector->Allocator ? Vector->Allocator->MaximumCount : std::nullopt;
-    if (Maximum && Name == "push_back")
+    const auto *MaximumMethod =
+        Vector->Allocator ? Vector->Allocator->MaximumMethod : nullptr;
+    // Growth needs the selected limit at the same point as the SDK operation.
+    if ((Name == "push_back" && (Maximum || MaximumMethod)) ||
+        (MaximumMethod && (Name == "reserve" || Name == "resize")))
       return std::nullopt;
     if (Vector->Allocator && Vector->Allocator->Destroy &&
         (Name == "clear" || Name == "pop_back") &&
@@ -135367,7 +135429,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           return UtilityOperation::VectorSize;
         if (Name == "capacity")
           return UtilityOperation::VectorCapacity;
-        if (Name == "max_size")
+        if (Name == "max_size" &&
+            (!MaximumMethod || vectorAllocatorMaximumQuery(S, SM, Method, *Vector->Allocator, Context)))
           return UtilityOperation::VectorMaxSize;
       }
       if (Name == "empty" && Method->getReturnType()->isBooleanType())
