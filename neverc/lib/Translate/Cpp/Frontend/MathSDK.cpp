@@ -47165,7 +47165,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       !Record->hasTrivialDestructor() ||
       !(Element->isIntegerType() || Element->isFloatingType() ||
         fixedScalarEnumLayout(Element, Context) || Element->isObjectPointerType() ||
-        CheckedRecordElement))
+        Element->isFunctionPointerType() || CheckedRecordElement))
     return std::nullopt;
 
   auto Alias = [&](llvm::StringRef Name) {
