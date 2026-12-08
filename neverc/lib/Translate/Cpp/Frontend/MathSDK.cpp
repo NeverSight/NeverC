@@ -47421,13 +47421,14 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       ElementRecord->hasTrivialDestructor() && ValueOptional &&
       utilityVectorOptionalValue(S, SM, Context, ValueOptional->ElementType);
   const auto ValueTuple = approvedUtilityTupleRecord(S, SM, ElementRecord, Context);
-  const bool ScalarTupleElement = ValueTuple &&
+  const bool TrivialTupleElement = ValueTuple && !ValueTuple->RequiresSelectedElementOperations &&
       ElementRecord->hasTrivialCopyConstructor() &&
       ElementRecord->hasTrivialMoveConstructor() &&
       ElementRecord->hasTrivialDestructor() &&
       llvm::all_of(ValueTuple->Elements, [&](const UtilityTupleElement &Entry) {
         const auto Type = Entry.getType();
         return utilityScalar(Context, Type) ||
+               approvedFunctionalReferenceRecord(S, SM, Type->getAsCXXRecordDecl(), Context) ||
                (Type->isFunctionPointerType() &&
                 utilityArrayStorableValue(S, SM, Context, Type));
       });
@@ -47527,7 +47528,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
         Element->isObjectPointerType() || Element->isFunctionPointerType() ||
         TrivialSourceRecord || FunctionTraitElement ||
         ReferenceWrapperElement || ValuePairElement || ValueArrayElement ||
-        ValueOptionalElement || ScalarTupleElement || TrivialSDKValueElement ||
+        ValueOptionalElement || TrivialTupleElement || TrivialSDKValueElement ||
         OwningElement || SourceOwnedElement) ||
       Element->isIncompleteType())
     return std::nullopt;
@@ -47600,7 +47601,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
     return std::nullopt;
   const bool CheckedRecordElement = TrivialSourceRecord || ReferenceWrapperElement ||
       ValuePairElement || ValueArrayElement || ValueOptionalElement ||
-      ScalarTupleElement || TrivialSDKValueElement ||
+      TrivialTupleElement || TrivialSDKValueElement ||
       (SourceOwnedElement && DefaultElementConstructor &&
        DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
        CopyElementConstructor && CopyElementConstructor->isTrivial() &&
