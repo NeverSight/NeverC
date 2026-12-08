@@ -47284,13 +47284,17 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
         return std::nullopt;
       const auto Count = Method->getNumParams();
       const auto Fill = Context.getLValueReferenceType(Element.withConst());
+      const bool Move = Count == 2 &&
+          Context.hasSameType(Method->getParamDecl(1)->getType(),
+                              Context.getRValueReferenceType(Element));
       if ((Count != 1 && (Name == "destroy" || Count != 2)) ||
           !Context.hasSameType(Method->getParamDecl(0)->getType(), Pointer) ||
-          (Count == 2 && !Context.hasSameType(Method->getParamDecl(1)->getType(), Fill)))
+          (Count == 2 && !Move &&
+           !Context.hasSameType(Method->getParamDecl(1)->getType(), Fill)))
         return std::nullopt;
       auto &Selected = Name == "destroy" ? Allocator.Destroy
                        : Count == 1 ? Allocator.ConstructDefault
-                                    : Allocator.ConstructFill;
+                       : Move ? Allocator.ConstructMove : Allocator.ConstructFill;
       if (Selected && Selected->getCanonicalDecl() != Method->getCanonicalDecl())
         return std::nullopt;
       Selected = Definition;
@@ -47339,6 +47343,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   // A query-only specialization may never instantiate its allocation body.
   if (!Allocator.Allocate || !Allocator.Deallocate ||
       (!Allocator.MaximumMethod && !Allocator.Allocate->hasBody()))
+    return std::nullopt;
+  if (Allocator.ConstructMove && !Element->isScalarType())
     return std::nullopt;
   return Allocator;
 }
@@ -49431,7 +49437,7 @@ static bool vectorAllocatorRelocation(
     if (!Vector.Allocator)
       return true;
   }
-  if (const auto *Hook = Vector.Allocator->ConstructFill) {
+  if (const auto *Hook = Vector.Allocator->constructionForValue(true)) {
     const auto *Loop = Move && Move->size() == 6
                            ? dyn_cast<WhileStmt>(Move->body_begin()[3]) : nullptr;
     const auto *LoopBody = Loop ? dyn_cast<CompoundStmt>(Loop->getBody()) : nullptr;
@@ -49562,7 +49568,10 @@ static bool vectorAllocatorAppendRelocation(
     return false;
   if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
     return true;
-  if (const auto *Hook = Vector.Allocator ? Vector.Allocator->ConstructFill : nullptr) {
+  const auto *Hook = Vector.Allocator
+      ? Vector.Allocator->constructionForValue(Parameter->getType()->isRValueReferenceType())
+      : nullptr;
+  if (Hook || (Vector.Allocator && Vector.Allocator->ConstructMove)) {
     const auto *Fast = InPlace && InPlace->size() == 2
         ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
               S, SM, dyn_cast<Expr>(InPlace->body_front()), "__construct_one_at_end", "__vector/vector.h", 1))
@@ -49587,7 +49596,7 @@ static bool vectorAllocatorAppendRelocation(
         return false;
       const auto Construct = sourceAllocatorTraitsCall(
           S, SM, Create, Context, SourceAllocatorCallSite::VectorLifetime);
-      if (!Construct || Construct->Member != Hook)
+      if (!Construct || Construct->Member != Hook || (!Hook && !Construct->Construct))
         return false;
     }
   }
@@ -49741,7 +49750,7 @@ static bool vectorAllocatorResizeRelocation(
     return true;
   const auto *Hook = !Vector.Allocator ? nullptr
       : Count == 1 ? Vector.Allocator->ConstructDefault : Vector.Allocator->ConstructFill;
-  if (Hook) {
+  if (Hook || (Vector.Allocator && Vector.Allocator->ConstructMove)) {
     if (!Grow || Grow->size() != 3)
       return false;
     const auto *Buffer = variantVisitVariable(Grow->body_front());
@@ -49777,7 +49786,7 @@ static bool vectorAllocatorResizeRelocation(
         return false;
       const auto Selected = sourceAllocatorTraitsCall(
           S, SM, Construct, Context, SourceAllocatorCallSite::VectorLifetime);
-      return Selected && Selected->Member == Hook;
+      return Selected && Selected->Member == Hook && (Hook || Selected->Construct);
     };
     const auto *BufferAllocator = vectorSplitBufferAllocator(BufferType, Vector, Context);
     if (!BufferAllocator || !CheckLoop(FastBody->body_back(), Fast, Vector.Allocator->Storage) ||
@@ -135695,7 +135704,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         (Allocator && (Allocator->hasLifetimeHook() ||
                        Allocator->allocationMayThrow() || Allocator->MaximumMethod))) {
       const bool FillHookMissing = Allocator && Allocator->hasConstructionHook() &&
-                                   !Allocator->ConstructFill;
+                                   !Allocator->ConstructFill && !Allocator->ConstructMove;
       if ((Name == "resize" &&
            ((Method->getNumParams() == 2 && FillHookMissing) ||
             !vectorAllocatorResizeRelocation(S, SM, Method, *Vector, Context))) ||

@@ -4322,6 +4322,7 @@ struct UtilityVectorAllocator {
   bool CopySelectionSupported = true;
   const clang::CXXMethodDecl *ConstructDefault = nullptr;
   const clang::CXXMethodDecl *ConstructFill = nullptr;
+  const clang::CXXMethodDecl *ConstructMove = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
   const clang::CXXMethodDecl *MaximumMethod = nullptr;
@@ -4330,7 +4331,10 @@ struct UtilityVectorAllocator {
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
   }
-  bool hasConstructionHook() const { return ConstructDefault || ConstructFill; }
+  const clang::CXXMethodDecl *constructionForValue(bool RValue) const {
+    return RValue && ConstructMove ? ConstructMove : ConstructFill;
+  }
+  bool hasConstructionHook() const { return ConstructDefault || ConstructFill || ConstructMove; }
   bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
 };
 struct UtilityVectorRecord {

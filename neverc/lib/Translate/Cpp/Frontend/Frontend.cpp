@@ -32059,8 +32059,15 @@ public:
                 RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
               if (Vector->Allocator->allocationMayThrow())
                 RegisterAllocatorCallback(Vector->Allocator->Allocate);
-              if (const auto *Fill = Vector->Allocator->ConstructFill)
-                RegisterAllocatorCallback(Fill);
+              if (const auto *Relocate = Vector->Allocator->constructionForValue(true))
+                RegisterAllocatorCallback(Relocate);
+              if (*Operation == UtilityOperation::VectorResizeFill)
+                if (const auto *Fill = Vector->Allocator->ConstructFill)
+                  RegisterAllocatorCallback(Fill);
+              if (*Operation == UtilityOperation::VectorPushBack)
+                if (const auto *Append = Vector->Allocator->constructionForValue(
+                        Method->getParamDecl(0)->getType()->isRValueReferenceType()))
+                  RegisterAllocatorCallback(Append);
               if (*Operation == UtilityOperation::VectorResize)
                 if (const auto *Default = Vector->Allocator->ConstructDefault)
                   RegisterAllocatorCallback(Default);
