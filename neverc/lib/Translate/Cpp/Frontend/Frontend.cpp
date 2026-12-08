@@ -850,6 +850,29 @@ static const CallExpr *directExceptionResultInitializer(const Expr *Initializer,
              ? Call : nullptr;
 }
 
+static const CallExpr *exceptionVectorObserverResult(const Adapter &A,
+                                                     const CXXMemberCallExpr *Call) {
+  const auto *Object = Call->getImplicitObjectArgument();
+  const auto *Value = Object ? Object->IgnoreParenImpCasts() : nullptr;
+  if (const auto *Temporary = dyn_cast_or_null<MaterializeTemporaryExpr>(Value)) {
+    if (!fullExpressionTemporary(Temporary, A.Context))
+      return nullptr;
+    Value = Temporary->getSubExpr()->IgnoreParenImpCasts();
+  }
+  const auto *Binding = dyn_cast_or_null<CXXBindTemporaryExpr>(Value);
+  if (!Binding || !Binding->isPRValue())
+    return nullptr;
+  const auto *Result = directExceptionResultInitializer(
+      Binding, Binding->getType(), A.Context);
+  if (!Result)
+    return nullptr;
+
+  // Materialization initializes the result before registering its cleanup.
+  // The scalar observation does not give the caller access to the temporary.
+  const auto Operation = approvedUtilityOperation(A.S, A.Sources, Call, A.Context);
+  return Operation && utilityVectorScalarObserver(*Operation) ? Result : nullptr;
+}
+
 static bool forwardsExceptionOperand(const Adapter &A, const Stmt *Node,
                                      const Stmt *Child) {
   if (const auto *Call = dyn_cast<CallExpr>(Node)) {
@@ -32016,6 +32039,14 @@ public:
               RegisterAllocatorCallback(Info->Member);
             break;
           }
+          case UtilityOperation::VectorMaxSize: {
+            const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
+            const auto Vector = approvedUtilityVectorRuntimeRecord(
+                A.S, A.Sources, Method->getParent(), A.Context);
+            if (Vector && Vector->Allocator && Vector->Allocator->MaximumMethod)
+              RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
+            break;
+          }
           case UtilityOperation::VectorReserve:
           case UtilityOperation::VectorResize:
           case UtilityOperation::VectorResizeFill:
@@ -32891,6 +32922,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+        if (const auto *Observer = dyn_cast<CXXMemberCallExpr>(Call); CheckedContext && Observer)
+          if (const auto *Result = exceptionVectorObserverResult(A, Observer))
+            DirectRecordResults.insert(Result);
       }
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node)) {
         const auto Hooks = A.VectorConstructionHooks.find(Construction);

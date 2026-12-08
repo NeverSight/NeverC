@@ -456534,7 +456534,7 @@ int main() {
   }
 }
 
-TEST_F(TranslateTest, CoreV2RejectVectorSourceAllocatorEffectfulMaxSizeRejected) {
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorEffectfulMaxSizeRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-vector-source-allocator-effectful-max-size.cpp");
   writeFile(Source, R"r19containers(#include <cstdlib>
 #include <vector>
@@ -456564,10 +456564,17 @@ int main() {
   return items.max_size() != 4 || calls != 1;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
-              Result.err.find("TR0203") != std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-vector-source-allocator-effectful-max-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-vector-source-allocator-effectful-max-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectVectorSourceAllocatorReserveOverMaxSizeRejected) {
@@ -456964,7 +456971,7 @@ int main() {
   }
 }
 
-TEST_F(TranslateTest, CoreV2RejectVectorResultExceptionMemberTemporaryRejected) {
+TEST_F(TranslateTest, CoreV2VectorResultExceptionMemberTemporaryRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-vector-result-exception-member-temporary.cpp");
   writeFile(Source, R"r19containers(#include <vector>
 
@@ -456982,10 +456989,17 @@ int main() {
   }
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
-              Result.err.find("TR0203") != std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-vector-result-exception-member-temporary.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-vector-result-exception-member-temporary" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectVectorSourceAllocatorOwningHookRelocationRunAtBothOptimizations) {
@@ -459633,6 +459647,206 @@ int main() {
   for (const std::string &Optimization : {"-O0", "-O2"}) {
     SCOPED_TRACE(Optimization);
     const auto Executable = tmpFile("vector-source-allocator-move-assignment-callback-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorStatefulMaxSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-stateful-max-size.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <limits>
+#include <vector>
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+
+  size_type limit;
+  int* queries;
+
+  T* allocate(size_type count) noexcept {
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+
+  void deallocate(T* address, size_type) noexcept { std::free(address); }
+
+  size_type max_size() const noexcept {
+    ++*queries;
+    return limit;
+  }
+};
+
+int main() {
+  using Vector = std::vector<int, Arena<int>>;
+  int small_queries = 0;
+  int large_queries = 0;
+  Arena<int> allocator{5, &small_queries};
+  const Vector small(allocator);
+  allocator.limit = 9;
+  const Arena<int> large_allocator{~Arena<int>::size_type(0), &large_queries};
+  const Vector large(large_allocator);
+  if (small_queries || large_queries)
+    return 1;
+  if (small.max_size() != 5 || small_queries != 1 || large_queries)
+    return 2;
+  const auto difference_maximum = std::numeric_limits<Vector::difference_type>::max();
+  if (large.max_size() != static_cast<Vector::size_type>(difference_maximum) || large_queries != 1)
+    return 3;
+  return small.max_size() != 5 || small_queries != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-stateful-max-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-stateful-max-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorResultExceptionObserverUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-result-exception-observer-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Events {
+  int live, freed, ended;
+};
+
+struct OnExit {
+  int digit;
+  Events* events;
+  ~OnExit() { events->ended = events->ended * 10 + digit; }
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Events* events;
+
+  T* allocate(size_type count) noexcept {
+    ++events->live;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+
+  void deallocate(T* address, size_type) noexcept {
+    --events->live;
+    ++events->freed;
+    std::free(address);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+Values make_values(const Arena<int>& allocator, bool fail) {
+  OnExit checked{fail ? 2 : 1, allocator.events};
+  if (fail)
+    throw allocator.events->live == 1 ? 5 : 6;
+  return Values(2, 7, allocator);
+}
+
+int main() {
+  Events events{};
+  const Arena<int> allocator{&events};
+  try {
+    OnExit outside{3, &events};
+    if (make_values(allocator, false).size() == 2 &&
+        make_values(allocator, true).empty())
+      return 1;
+    return 2;
+  } catch (int error) {
+    if (error != 5 || events.live != 0 || events.freed != 1 || events.ended != 123)
+      return 3;
+  }
+  try {
+    const auto capacity = make_values(allocator, false).capacity();
+    if (capacity != 2 || events.live != 0 || events.freed != 2 || events.ended != 1231)
+      return 4;
+  } catch (int) {
+    return 5;
+  }
+  return 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-result-exception-observer-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-result-exception-observer-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorCallbackTupleElementsRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-callback-tuple-elements.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <tuple>
+#include <vector>
+
+struct Counts {
+  int allocations, deallocations;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counts* counts;
+
+  T* allocate(size_type count) noexcept {
+    ++counts->allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+
+  void deallocate(T* address, size_type) noexcept {
+    ++counts->deallocations;
+    std::free(address);
+  }
+};
+
+int increase(int n) { return n + 2; }
+int decrease(int n) { return n - 2; }
+
+int main() {
+  using Callback = int (*)(int);
+  using Item = std::tuple<int, Callback>;
+  Counts counts{};
+  const Arena<Item> arena{&counts};
+  const Item source(7, static_cast<Callback>(increase));
+  {
+    std::vector<Item, Arena<Item>> items(2, source, arena);
+    std::get<1>(items[0]) = decrease;
+    items.push_back(items[0]);
+    items.resize(4);
+    if (items.size() != 4 || counts.allocations != 2 || counts.deallocations != 1)
+      return 1;
+    if (std::get<1>(items[2])(std::get<0>(items[2])) != 5 ||
+        std::get<1>(items[1])(std::get<0>(items[1])) != 9 ||
+        std::get<1>(items[3]) != nullptr)
+      return 2;
+  }
+  return counts.allocations != counts.deallocations;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-callback-tuple-elements.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-callback-tuple-elements" + Optimization);
     auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
     ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
     auto Run = exec(Executable.string(), {});

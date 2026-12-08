@@ -19061,3 +19061,7 @@ Source allocator traits and vector construction propagate checked exceptions. A 
 ## Allocator unwind and callback elements
 
 Checked vector resize uses the selected allocator construction and destruction hooks. Copy, range, and initializer-list construction propagate allocation failures. Copy and unequal-allocator move assignment propagate failures during replacement allocation, and propagating moves transfer the existing source buffer. Vectors preserve scalar tuples and function-pointer elements, including vectors with a checked source allocator. Linked lists preserve checked function-pointer values and arrays of function pointers in record elements. Selected vector append operations invoke the source allocator's construction hook.
+
+## Stateful vector allocators, callback tuples and temporary unwinding
+
+A checked vector max_size query calls max_size on the stored allocator and clamps the result to difference_type's maximum. Vectors preserve checked function-pointer tuple elements through construction, growth and resize. A checked scalar observation of a returned vector preserves full-expression cleanup when a subsequent call throws.

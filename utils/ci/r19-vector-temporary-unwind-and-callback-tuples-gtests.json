@@ -1,0 +1,101 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-source-allocator-stateful-max-size",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorStatefulMaxSizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5c48bb09f2e449429f4627135967b083e4f8d2802390efbd3dfeb7c5fac6adef",
+      "original_case_source_sha256": "5c48bb09f2e449429f4627135967b083e4f8d2802390efbd3dfeb7c5fac6adef",
+      "gtest_body_sha256": "76ff01b08c130af2285a2923c87f38aa8544017bcdfb304c927b4796dbe3117e"
+    },
+    {
+      "name": "vector-result-exception-observer-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorResultExceptionObserverUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "11bd93f55438cb79ad343a545b0112669b4c13328c8b60da249f31dda81e43b6",
+      "original_case_source_sha256": "11bd93f55438cb79ad343a545b0112669b4c13328c8b60da249f31dda81e43b6",
+      "gtest_body_sha256": "8f4da345b29f07395d2610e2a32aa7ba29ebfba73c146a4f88a2b7ea21ad2e77"
+    },
+    {
+      "name": "vector-source-allocator-callback-tuple-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCallbackTupleElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e5be918258be73797fdc6f477c3966114ec5ad85cfbf2ac0935c640f6c466958",
+      "original_case_source_sha256": "e5be918258be73797fdc6f477c3966114ec5ad85cfbf2ac0935c640f6c466958",
+      "gtest_body_sha256": "e91635af494d3ba54239456c178d907cac993b34f8ef399dcc14c811c46ef4c8"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-source-allocator-stateful-max-size",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <limits>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n\n  size_type limit;\n  int* queries;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n\n  size_type max_size() const noexcept {\n    ++*queries;\n    return limit;\n  }\n};\n\nint main() {\n  using Vector = std::vector<int, Arena<int>>;\n  int small_queries = 0;\n  int large_queries = 0;\n  Arena<int> allocator{5, &small_queries};\n  const Vector small(allocator);\n  allocator.limit = 9;\n  const Arena<int> large_allocator{~Arena<int>::size_type(0), &large_queries};\n  const Vector large(large_allocator);\n  if (small_queries || large_queries)\n    return 1;\n  if (small.max_size() != 5 || small_queries != 1 || large_queries)\n    return 2;\n  const auto difference_maximum = std::numeric_limits<Vector::difference_type>::max();\n  if (large.max_size() != static_cast<Vector::size_type>(difference_maximum) || large_queries != 1)\n    return 3;\n  return small.max_size() != 5 || small_queries != 2;\n}\n",
+      "source_sha256": "5c48bb09f2e449429f4627135967b083e4f8d2802390efbd3dfeb7c5fac6adef"
+    },
+    {
+      "name": "vector-result-exception-observer-unwind",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Events {\n  int live, freed, ended;\n};\n\nstruct OnExit {\n  int digit;\n  Events* events;\n  ~OnExit() { events->ended = events->ended * 10 + digit; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Events* events;\n\n  T* allocate(size_type count) noexcept {\n    ++events->live;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    --events->live;\n    ++events->freed;\n    std::free(address);\n  }\n};\n\nusing Values = std::vector<int, Arena<int>>;\n\nValues make_values(const Arena<int>& allocator, bool fail) {\n  OnExit checked{fail ? 2 : 1, allocator.events};\n  if (fail)\n    throw allocator.events->live == 1 ? 5 : 6;\n  return Values(2, 7, allocator);\n}\n\nint main() {\n  Events events{};\n  const Arena<int> allocator{&events};\n  try {\n    OnExit outside{3, &events};\n    if (make_values(allocator, false).size() == 2 &&\n        make_values(allocator, true).empty())\n      return 1;\n    return 2;\n  } catch (int error) {\n    if (error != 5 || events.live != 0 || events.freed != 1 || events.ended != 123)\n      return 3;\n  }\n  try {\n    const auto capacity = make_values(allocator, false).capacity();\n    if (capacity != 2 || events.live != 0 || events.freed != 2 || events.ended != 1231)\n      return 4;\n  } catch (int) {\n    return 5;\n  }\n  return 0;\n}\n",
+      "source_sha256": "11bd93f55438cb79ad343a545b0112669b4c13328c8b60da249f31dda81e43b6",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "section": "exception"
+    },
+    {
+      "name": "vector-source-allocator-callback-tuple-elements",
+      "source": "#include <cstdlib>\n#include <tuple>\n#include <vector>\n\nstruct Counts {\n  int allocations, deallocations;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counts* counts;\n\n  T* allocate(size_type count) noexcept {\n    ++counts->allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    ++counts->deallocations;\n    std::free(address);\n  }\n};\n\nint increase(int n) { return n + 2; }\nint decrease(int n) { return n - 2; }\n\nint main() {\n  using Callback = int (*)(int);\n  using Item = std::tuple<int, Callback>;\n  Counts counts{};\n  const Arena<Item> arena{&counts};\n  const Item source(7, static_cast<Callback>(increase));\n  {\n    std::vector<Item, Arena<Item>> items(2, source, arena);\n    std::get<1>(items[0]) = decrease;\n    items.push_back(items[0]);\n    items.resize(4);\n    if (items.size() != 4 || counts.allocations != 2 || counts.deallocations != 1)\n      return 1;\n    if (std::get<1>(items[2])(std::get<0>(items[2])) != 5 ||\n        std::get<1>(items[1])(std::get<0>(items[1])) != 9 ||\n        std::get<1>(items[3]) != nullptr)\n      return 2;\n  }\n  return counts.allocations != counts.deallocations;\n}\n",
+      "source_sha256": "e5be918258be73797fdc6f477c3966114ec5ad85cfbf2ac0935c640f6c466958",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "section": "allocator"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorSourceAllocatorStatefulMaxSizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorResultExceptionObserverUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCallbackTupleElementsRunAtBothOptimizations"
+  ],
+  "promoted_formal_cases": [
+    {
+      "name": "reject-vector-source-allocator-effectful-max-size",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorEffectfulMaxSizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "24b8a0a610672e87b92ecbd60dbca32865388a5dd65c2f6f41b1542e22573f31",
+      "original_case_source_sha256": "24b8a0a610672e87b92ecbd60dbca32865388a5dd65c2f6f41b1542e22573f31",
+      "gtest_body_sha256": "ce672628e145de55bd186f5faee770c7ab503f02e38a7a1bbd765ac0fec47bd7"
+    },
+    {
+      "name": "reject-vector-result-exception-member-temporary",
+      "formal_test_name": "TranslateTest.CoreV2VectorResultExceptionMemberTemporaryRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "844cfd5b539e8e692cff8d4ae1905940dc2f013aafab0839eb2f0b5282d21c3c",
+      "original_case_source_sha256": "844cfd5b539e8e692cff8d4ae1905940dc2f013aafab0839eb2f0b5282d21c3c",
+      "gtest_body_sha256": "b4e50e8edcd6be5dfb18e6a2b9cc23a6da708eac6b68a0d0b3d80cb5350dba0a"
+    }
+  ],
+  "planned_generated_c23_executions": 10,
+  "native_reference_selected_executions": 10,
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11009,
+  "current_python_registry_tests": 564,
+  "registered_source_sha256": "84eac8cc44cd22f9718a06fc03000f8b7f4f5b14f3635ce5a8f7715ddefb04f9",
+  "maintained_original_sha256": "4f6242d9aeb942c7f1071ae624f17056f454848b26b5bf6238893c8ab6b92ac3",
+  "previous_registered_source_sha256": "c6a71867a1b6da3fdade83f3337b243ac09896e2feb826737be8debc307d74eb",
+  "restorer_sha256": "c1b19e584a95f72c05314cefbf53a0e538392373e681f43eb264928b615e4437",
+  "extractor_sha256": "793017cc694a86bc36c4bc93adc05fcf10e45cc5825a678a92ead943f9778fab",
+  "source_proof_sha256": "dd2d648e16cb839ba5f91a5839031f0ee81aa9dda1ae4860b34f0f2daa21a397",
+  "original750_proof_sha256": "3667ae37a1d09bb1691774c3da9d7201a32f5b473b393ac3f785d7c73992d67e",
+  "native_reference_proofs": {
+    "vector-temporary-unwind-and-callback-tuples": "476ac34cdfcd20ef0a4080e3be4010b6e769e23974576dd83efe53de043883f8"
+  },
+  "native_reference_sources": {
+    "vector-source-allocator-stateful-max-size": "5c48bb09f2e449429f4627135967b083e4f8d2802390efbd3dfeb7c5fac6adef",
+    "vector-result-exception-observer-unwind": "11bd93f55438cb79ad343a545b0112669b4c13328c8b60da249f31dda81e43b6",
+    "vector-source-allocator-callback-tuple-elements": "e5be918258be73797fdc6f477c3966114ec5ad85cfbf2ac0935c640f6c466958",
+    "reject-vector-source-allocator-effectful-max-size": "24b8a0a610672e87b92ecbd60dbca32865388a5dd65c2f6f41b1542e22573f31",
+    "reject-vector-result-exception-member-temporary": "844cfd5b539e8e692cff8d4ae1905940dc2f013aafab0839eb2f0b5282d21c3c"
+  },
+  "native_reference_authentication_sha256": "f63e46826265cc440f357c83cdde207a709070535722ccbb2e055a0eee27914c"
+}
