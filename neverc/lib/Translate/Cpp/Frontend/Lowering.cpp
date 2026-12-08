@@ -23782,6 +23782,7 @@ class FunctionLowering {
       std::optional<Expression> SourceAddress;
       std::optional<Expression> ScalarAddress;
       const CXXConstructorDecl *SourceConstructor = nullptr;
+      bool MoveFromSource = false;
       const auto *DirectConstructor =
           Operation == UtilityOperation::VectorEmplaceBack
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
@@ -23885,18 +23886,24 @@ class FunctionLowering {
           SourceAddress =
               snapshot(address(lvalue(Argument), Argument->getType(), L), L);
         } else if (Vector->OwningElement) {
-          Value = temporary(type(Vector->ElementType, L), L);
           const auto *Argument = Call->getArg(0);
           const auto Parameter =
               Call->getDirectCallee()->getParamDecl(0)->getType();
-          if (Parameter->isRValueReferenceType() &&
-              A.Context.hasSameType(Parameter->getPointeeType(),
-                                    Vector->ElementType))
-            transferVectorElement(json::Object(*Value), lvalue(Argument),
-                                  *Vector, L);
-          else
-            copyVectorElement(json::Object(*Value), lvalue(Argument), *Vector,
-                              L, Argument->getType());
+          MoveFromSource = Parameter->isRValueReferenceType() &&
+                           A.Context.hasSameType(Parameter->getPointeeType(), Vector->ElementType);
+          if (Vector->Allocator) {
+            // Capture the argument before allocation. The new element still
+            // observes the argument after any effects of the allocator.
+            SourceAddress = snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+          } else {
+            Value = temporary(type(Vector->ElementType, L), L);
+            if (MoveFromSource)
+              transferVectorElement(json::Object(*Value), lvalue(Argument),
+                                    *Vector, L);
+            else
+              copyVectorElement(json::Object(*Value), lvalue(Argument), *Vector,
+                                L, Argument->getType());
+          }
         } else if (Vector->Allocator) {
           // The allocator can modify the value referred to by the argument.
           ScalarAddress = argument(Call->getArg(0),
@@ -23922,6 +23929,17 @@ class FunctionLowering {
                                     {"args", std::move(Args)},
                                     {"loc", A.loc(L)}});
       };
+      auto ConstructFromSource = [&](Expression Target) {
+        if (SourceConstructor) {
+          constructMemorySource(std::move(Target), Vector->ElementType,
+                                SourceConstructor, json::Object(*SourceAddress), L);
+        } else if (MoveFromSource) {
+          transferVectorElement(std::move(Target), dereference(*SourceAddress, L), *Vector, L);
+        } else {
+          copyVectorElement(std::move(Target), dereference(*SourceAddress, L), *Vector,
+                            L, Call->getArg(0)->getType());
+        }
+      };
       auto Begin = snapshot(Member("nct_vector_begin"), L);
       auto End = snapshot(Member("nct_vector_end"), L);
       auto Capacity = snapshot(Member("nct_vector_capacity"), L);
@@ -23938,9 +23956,7 @@ class FunctionLowering {
       if (DirectConstructor)
         ConstructDirect(dereference(json::Object(End), L));
       else if (SourceAddress)
-        constructMemorySource(dereference(json::Object(End), L),
-                              Vector->ElementType, SourceConstructor,
-                              json::Object(*SourceAddress), L);
+        ConstructFromSource(dereference(json::Object(End), L));
       else if (ScalarAddress)
         assign(dereference(End, L), dereference(*ScalarAddress, L), L);
       else if (Value)
@@ -24004,9 +24020,7 @@ class FunctionLowering {
           assign(dereference(std::move(NewAppend), L),
                  dereference(*ScalarAddress, L), L);
         else
-          constructMemorySource(dereference(std::move(NewAppend), L),
-                                Vector->ElementType, SourceConstructor,
-                                json::Object(*SourceAddress), L);
+          ConstructFromSource(dereference(std::move(NewAppend), L));
       }
       const auto Check = labelName(), Copy = labelName(), Finish = labelName();
       jump(Check, L);
@@ -24208,6 +24222,7 @@ class FunctionLowering {
       auto Requested = snapshot(expression(Call->getArg(0)), L);
       std::optional<Expression> FillValue;
       std::optional<Expression> FillAddress;
+      const bool AllocatorDestroys = Vector->Allocator && Vector->Allocator->Destroy;
       const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
           (Vector->Allocator && Vector->OwningElement);
       if (Operation == UtilityOperation::VectorResizeFill) {
@@ -24390,7 +24405,7 @@ class FunctionLowering {
       transferVectorElement(dereference(json::Object(TargetCurrent), L),
                             dereference(json::Object(SourceCurrent), L),
                             *Vector, L);
-      if (Vector->OwningElement && !Vector->MoveElementConstructor)
+      if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys)
         destroy(dereference(json::Object(SourceCurrent), L),
                 Vector->ElementType, L);
       assign(SourceCurrent,
@@ -24401,8 +24416,12 @@ class FunctionLowering {
                     quantity(1, DifferenceType, L), PointerType, L), L);
       jump(CopyCheck, L);
       label(Copied, L);
-      if (Vector->MoveElementConstructor)
+      if (AllocatorDestroys) {
+        auto Place = dereference(Receiver, L);
+        destroyVectorElementsForward(json::Object(Begin), json::Object(End), *Vector, L, &Place);
+      } else if (Vector->MoveElementConstructor) {
         destroyVectorElementsForward(json::Object(Begin), json::Object(End), *Vector, L);
+      }
       if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace)
         assign(TargetCurrent,
                binary("+", json::Object(TargetBegin),
@@ -42673,10 +42692,11 @@ class FunctionLowering {
   }
   void destroyVectorElementsForward(Expression Begin, Expression End,
                                     const UtilityVectorRecord &Vector,
-                                    SourceLocation L) {
-    if (Vector.Allocator && Vector.Allocator->Destroy)
+                                    SourceLocation L, const Expression *Place = nullptr) {
+    const bool AllocatorDestroys = Vector.Allocator && Vector.Allocator->Destroy;
+    if (AllocatorDestroys && !Place)
       reject(L, "vector destruction", "Forward destruction requires a checked allocator operation.");
-    if (!Vector.OwningElement)
+    if (!Vector.OwningElement && !AllocatorDestroys)
       return;
     const auto PointerType = type(Vector.PointerType, L);
     const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
@@ -42689,7 +42709,7 @@ class FunctionLowering {
     branch(binary("!=", json::Object(Current), json::Object(Last), "bool", L),
            Drop, Done, L);
     label(Drop, L);
-    destroy(dereference(json::Object(Current), L), Vector.ElementType, L);
+    destroyVectorElement(json::Object(Current), Vector, L, Place);
     assign(Current,
            binary("+", json::Object(Current), quantity(1, DifferenceType, L),
                   PointerType, L),

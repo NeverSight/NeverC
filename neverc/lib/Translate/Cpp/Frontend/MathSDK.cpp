@@ -48907,6 +48907,60 @@ bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
                     vectorAllocatorDestroyPath(S, SM, Destructor, *Vector, Context));
 }
 
+static bool vectorAllocatorReserveDestruction(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Reserve,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  auto Body = [](const FunctionDecl *Function) {
+    return Function ? dyn_cast<CompoundStmt>(Function->getBody()) : nullptr;
+  };
+  auto Callee = [&](const Stmt *Statement, llvm::StringRef Name,
+                    llvm::StringRef Header, unsigned Arguments) -> const FunctionDecl * {
+    const auto *Call = variantVisitCall(dyn_cast_or_null<Expr>(Statement));
+    const auto *Function = Call ? Call->getDirectCallee() : nullptr;
+    const auto *Definition = Function ? Function->getDefinition() : nullptr;
+    return Definition && Function->getIdentifier() && Function->getName() == Name &&
+                   Call->getNumArgs() == Arguments && scopedAllocatorFunction(S, SM, Function, false) &&
+                   cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", Header)
+               ? Definition : nullptr;
+  };
+  const auto *Statements = Body(Reserve);
+  const auto *Space = Statements && Statements->size() == 1
+                          ? dyn_cast<IfStmt>(Statements->body_front()) : nullptr;
+  const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+  const auto *Swap = Grow && Grow->size() == 3
+      ? dyn_cast_or_null<CXXMethodDecl>(Callee(Grow->body_back(),
+            "__swap_out_circular_buffer", "__vector/vector.h", 1))
+      : nullptr;
+  if (!Swap || Swap->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
+    return false;
+  const auto *SwapBody = Body(Swap);
+  const auto *Relocate = SwapBody && SwapBody->size() == 10
+      ? Callee(SwapBody->body_begin()[2], "__uninitialized_allocator_relocate",
+               "__memory/uninitialized_algorithms.h", 4)
+      : nullptr;
+  const auto *RelocateBody = Body(Relocate);
+  const auto *Select = RelocateBody && !RelocateBody->body_empty()
+                           ? dyn_cast<IfStmt>(RelocateBody->body_back()) : nullptr;
+  const auto *Move = Select ? dyn_cast<CompoundStmt>(Select->getThen()) : nullptr;
+  const auto *Drop = Move && !Move->body_empty()
+      ? Callee(Move->body_back(), "__allocator_destroy", "__memory/uninitialized_algorithms.h", 3)
+      : nullptr;
+  const auto *DropBody = Body(Drop);
+  const auto *Loop = DropBody && DropBody->size() == 1
+                         ? dyn_cast<ForStmt>(DropBody->body_front()) : nullptr;
+  const auto *Destroy = Loop ? variantVisitCall(dyn_cast<Expr>(Loop->getBody())) : nullptr;
+  if (!Destroy || Destroy->getNumArgs() != 2)
+    return false;
+  const auto *Receiver = variantReference(Destroy->getArg(0));
+  const auto *Position = variantReference(vectorAllocatorRawAddressOperand(
+      S, SM, Destroy->getArg(1), Vector.PointerType, Context));
+  if (!Receiver || Receiver->getDecl() != Drop->getParamDecl(0) ||
+      !Position || Position->getDecl() != Drop->getParamDecl(1))
+    return false;
+  const auto Selected = sourceAllocatorTraitsCall(S, SM, Destroy, Context, /*InVectorLifetime=*/true);
+  return Selected && Selected->Member == Vector.Allocator->Destroy;
+}
+
 std::optional<UtilityStringViewConstruction>
 approvedUtilityStringViewConstruction(const State &S, const SourceManager &SM,
                                       const CXXConstructExpr *Construction,
@@ -52273,7 +52327,10 @@ static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
       (InVectorLifetime &&
        (Reference->getDecl() != Wrapper ||
         (Wrapper->getName() != "construct" && Wrapper->getName() != "destroy") ||
-        !cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h"))))
+        (!cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h") &&
+         !(Wrapper->getName() == "destroy" &&
+           cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx",
+                         "__memory/uninitialized_algorithms.h"))))))
     return std::nullopt;
   const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
       Wrapper->getParent()->getDefinition());
@@ -134747,9 +134804,14 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
-    if (Vector->Allocator && Vector->Allocator->hasLifetimeHook() &&
-        (Name == "push_back" || Name == "reserve" || Name == "resize"))
-      return std::nullopt;
+    if (Vector->Allocator && Vector->Allocator->hasLifetimeHook()) {
+      if (Name == "push_back" || Name == "resize")
+        return std::nullopt;
+      if (Name == "reserve" &&
+          (Vector->Allocator->hasConstructionHook() ||
+           !vectorAllocatorReserveDestruction(S, SM, Method, *Vector, Context)))
+        return std::nullopt;
+    }
     const auto Maximum =
         Vector->Allocator ? Vector->Allocator->MaximumCount : std::nullopt;
     if (Maximum && Name == "push_back")
