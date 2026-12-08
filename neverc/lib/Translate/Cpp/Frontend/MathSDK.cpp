@@ -47156,14 +47156,16 @@ static const CXXRecordDecl *definedRecord(QualType Type);
 static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
-                      QualType Element, const ASTContext &Context) {
+                      QualType Element, bool TrivialSourceRecord,
+                      const ASTContext &Context) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
   if (Value.isNull() || !Context.hasSameType(Value, Element) ||
       Record->isEmpty() || !Record->hasTrivialCopyConstructor() ||
       !Record->hasTrivialDestructor() ||
       !(Element->isIntegerType() || Element->isFloatingType() ||
-        fixedScalarEnumLayout(Element, Context) || Element->isObjectPointerType()))
+        fixedScalarEnumLayout(Element, Context) || Element->isObjectPointerType() ||
+        TrivialSourceRecord))
     return std::nullopt;
 
   auto Alias = [&](llvm::StringRef Name) {
@@ -47490,7 +47492,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
   const auto SourceAllocator = Allocator ? std::nullopt
-      : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element, Context);
+      : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
+                              TrivialSourceRecord, Context);
   if (!Allocator && !SourceAllocator)
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
@@ -48270,6 +48273,15 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx",
                      "__vector/vector.h"))
     return std::nullopt;
+  auto CheckedCount = [&] {
+    const auto *Size = Construction->getArg(0);
+    Expr::EvalResult Evaluated;
+    return Context.hasSameType(Constructor->getParamDecl(0)->getType(),
+                               Context.getSizeType()) &&
+           Context.hasSameType(Size->getType(), Context.getSizeType()) &&
+           !Size->HasSideEffects(Context) && Size->EvaluateAsInt(Evaluated, Context) &&
+           Evaluated.Val.isInt() && Evaluated.Val.getInt().getLimitedValue(65537) <= 65536;
+  };
   if (Vector->Allocator) {
     const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(Constructor->getDefinition());
     if (!Definition || !approvedStandardSDKDeclaration(S, SM, Definition) ||
@@ -48299,6 +48311,17 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
         AllocatorCopy(Constructor->getParamDecl(1)))
       return UtilityVectorConstruction::CopyWithAllocator;
+    if ((Count == 2 || Count == 3) && CheckedCount() &&
+        AllocatorCopy(Constructor->getParamDecl(Count - 1))) {
+      if (Count == 2)
+        return UtilityVectorConstruction::Count;
+      const auto Fill = Context.getLValueReferenceType(Vector->ElementType.withConst());
+      if (Context.hasSameType(Constructor->getParamDecl(1)->getType(), Fill) &&
+          Context.hasSameUnqualifiedType(Construction->getArg(1)->getType(),
+                                        Vector->ElementType))
+        return UtilityVectorConstruction::CountValue;
+      return std::nullopt;
+    }
     if (Count != 1)
       return std::nullopt;
     const auto *Parameter = Constructor->getParamDecl(0);
@@ -48402,16 +48425,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       return UtilityVectorConstruction::Range;
   }
   if ((Construction->getNumArgs() != 1 && Construction->getNumArgs() != 2) ||
-      !Context.hasSameType(Constructor->getParamDecl(0)->getType(),
-                           Context.getSizeType()) ||
-      !Context.hasSameType(Construction->getArg(0)->getType(),
-                           Context.getSizeType()) ||
-      Construction->getArg(0)->HasSideEffects(Context))
-    return std::nullopt;
-  Expr::EvalResult Evaluated;
-  if (!Construction->getArg(0)->EvaluateAsInt(Evaluated, Context) ||
-      !Evaluated.Val.isInt() ||
-      Evaluated.Val.getInt().getLimitedValue(65537) > 65536)
+      !CheckedCount())
     return std::nullopt;
   if (Construction->getNumArgs() == 1) {
     if (Vector->MoveElementConstructor &&

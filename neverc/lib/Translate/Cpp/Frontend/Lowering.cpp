@@ -46046,16 +46046,28 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                  "A checked element count is required.");
         Count = Evaluated.Val.getInt().getLimitedValue(65537);
         if (*Kind == UtilityVectorConstruction::CountValue) {
-          if (Vector->OwningElement)
+          if (Vector->Allocator)
+            Fill = argument(C->getArg(1),
+                            C->getConstructor()->getParamDecl(1)->getType());
+          else if (Vector->OwningElement)
             Fill = snapshot(address(lvalue(C->getArg(1)),
                                     C->getArg(1)->getType(), L), L);
           else
             Fill = snapshot(expression(C->getArg(1)), L);
         }
       }
+      std::optional<Expression> AllocatorSource;
+      if (Vector->Allocator) {
+        const unsigned Index = C->getNumArgs() - 1;
+        AllocatorSource =
+            argument(C->getArg(Index), C->getConstructor()->getParamDecl(Index)->getType());
+      }
       for (const char *Name :
            {"nct_vector_begin", "nct_vector_end", "nct_vector_capacity"})
         initializeZero(Member(Name), Vector->PointerType, L);
+      if (AllocatorSource)
+        assign(vectorAllocatorStorage(Place, *Vector->Allocator, L),
+               dereference(std::move(*AllocatorSource), L), L);
       if (!Count && !RangeCount)
         return;
       const auto EmptyRange = labelName();
@@ -46066,23 +46078,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                NonEmpty, EmptyRange, L);
         label(NonEmpty, L);
       }
-      const auto *Function =
-          A.allocatorHeapFunction(true, Vector->ElementType, L);
-      const uint64_t ElementBytes =
-          A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
-      json::Array Args;
-      Args.push_back(RangeCount ? binary("*", json::Object(*RangeCount),
-                                         quantity(ElementBytes, SizeType, L),
-                                         SizeType, L)
-                                : quantity(Count * ElementBytes, SizeType, L));
-      chargeCall(Args, L);
-      auto Allocation = temporary(type(Function->getReturnType(), L), L);
-      Body.push_back(json::Object{{"op", "call"},
-                                  {"callee", A.name(Function)},
-                                  {"args", std::move(Args)},
-                                  {"target", json::Object(Allocation)},
-                                  {"loc", A.loc(L)}});
-      auto Begin = snapshot(cast(std::move(Allocation), PointerType, L), L);
+      auto ElementCount =
+          RangeCount ? json::Object(*RangeCount) : quantity(Count, SizeType, L);
+      auto Begin = snapshot(allocateVectorBuffer(Place, std::move(ElementCount),
+                                                 *Vector, L), L);
       auto End = snapshot(
           binary("+", json::Object(Begin),
                  RangeCount ? cast(json::Object(*RangeCount), DifferenceType, L)
@@ -46110,7 +46109,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           initializeZero(dereference(json::Object(Current), L),
                          Vector->ElementType, L);
       } else if (*Kind == UtilityVectorConstruction::CountValue) {
-        if (Vector->OwningElement)
+        if (Vector->Allocator)
+          assign(dereference(json::Object(Current), L),
+                 dereference(json::Object(*Fill), L), L);
+        else if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(Current), L),
                                   dereference(json::Object(*Fill), L), *Vector,
                                   L, C->getArg(1)->getType());

@@ -32777,13 +32777,22 @@ static bool qualifyExceptionCalls(Adapter &A) {
       const auto *TryBodyRegion = Try ? &Regions.emplace_back(ProtectedRegion{Try, Region})
                                      : nullptr;
       const auto *Handler = dyn_cast<CXXCatchStmt>(Node);
+      llvm::SmallPtrSet<const Stmt *, 4> LocalScalarInitializers;
+      if (const auto *Declarations = dyn_cast<DeclStmt>(Node))
+        for (const auto *Declaration : Declarations->decls())
+          if (const auto *Variable = dyn_cast<VarDecl>(Declaration);
+              Variable && Variable->getKind() == Decl::Var &&
+              !Variable->isImplicit() && Variable->hasLocalStorage() &&
+              Variable->getType()->isScalarType() && Variable->getInit())
+            LocalScalarInitializers.insert(Variable->getInit());
       for (const auto *Child : Node->children()) {
         if (!Child)
           continue;
         Pending.push_back({Child, Try && Child == Try->getTryBlock() ? TryBodyRegion : Region,
             Handler ? Handler : ActiveHandler,
             (CheckedContext && isa<ParenExpr, ExprWithCleanups, ImplicitCastExpr>(Node)) ||
-                exceptionStatementChild(Node, Child) || exceptionValueChild(Node, Child)});
+                exceptionStatementChild(Node, Child) || exceptionValueChild(Node, Child) ||
+                LocalScalarInitializers.contains(Child)});
       }
     }
   };
@@ -32843,7 +32852,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           !Site.CheckedContext || !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference) ||
           !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
         A.reject(Site.Call->getExprLoc(), "exception call",
-                 "A propagating function requires a checked direct call in a statement, return or control expression.");
+                 "A propagating function requires a checked direct call in a statement, scalar initializer, return or control expression.");
         return false;
       }
       A.DirectExceptionCalls.insert(Site.Call);
