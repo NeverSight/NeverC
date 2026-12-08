@@ -48381,9 +48381,12 @@ static bool vectorAllocatorAllocationResult(
 }
 
 static bool vectorAllocatorCountAllocation(
-    const State &S, const SourceManager &SM, const CXXConstructorDecl *Constructor,
-    const UtilityVectorRecord &Vector, const ASTContext &Context) {
-  const auto *Body = dyn_cast<CompoundStmt>(Constructor->getBody());
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Entry,
+    unsigned CountIndex, const UtilityVectorRecord &Vector,
+    const ASTContext &Context) {
+  if (CountIndex >= Entry->getNumParams())
+    return false;
+  const auto *Body = dyn_cast<CompoundStmt>(Entry->getBody());
   const auto *Nonempty = Body && Body->size() == 3 ? dyn_cast<IfStmt>(Body->body_begin()[1]) : nullptr;
   const auto *Init = Nonempty ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
   const auto *Call = Init && Init->size() == 2
@@ -48392,7 +48395,7 @@ static bool vectorAllocatorCountAllocation(
   if (!Method || !Method->getIdentifier() || Method->getName() != "__vallocate" ||
       Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
       Method->getNumParams() != 1 || Call->getNumArgs() != 1 ||
-      !variantParameter(Call->getArg(0), Constructor->getParamDecl(0)) ||
+      !variantParameter(Call->getArg(0), Entry->getParamDecl(CountIndex)) ||
       !isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
       !scopedAllocatorFunction(S, SM, Method, false))
     return false;
@@ -48405,6 +48408,25 @@ static bool vectorAllocatorCountAllocation(
       ? variantVisitVariable(Allocate->body_begin()[1]) : nullptr;
   return vectorAllocatorAllocationResult(S, SM, Result, Vector.Allocator->Storage,
                                          Definition->getParamDecl(0), Vector, Context);
+}
+
+static bool vectorAllocatorSizedRangeAllocation(
+    const State &S, const SourceManager &SM, const CXXConstructorDecl *Constructor,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const auto *Body = dyn_cast<CompoundStmt>(Constructor->getBody());
+  const auto *Call = Body && (Body->size() == 1 || Body->size() == 2)
+      ? dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(dyn_cast<Expr>(Body->body_back()))) : nullptr;
+  const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || Method->getName() != "__init_with_size" ||
+      Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      Method->getNumParams() != 3 || Call->getNumArgs() != 3 ||
+      !isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+      !scopedAllocatorFunction(S, SM, Method, false))
+    return false;
+  const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(Method->getDefinition());
+  return Definition &&
+         cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h") &&
+         vectorAllocatorCountAllocation(S, SM, Definition, 2, Vector, Context);
 }
 
 static bool vectorAllocatorCountConstruction(
@@ -48593,15 +48615,19 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const bool Copyable = !CustomConstruction &&
         utilityVectorCopyableElements(S, SM, *Vector, Context);
     const bool ThrowingAllocation = Vector->Allocator->allocationMayThrow();
-    if (!ThrowingAllocation && Copyable && Count == 2 &&
+    auto SizedAllocation = [&] {
+      return !ThrowingAllocation ||
+             vectorAllocatorSizedRangeAllocation(S, SM, Constructor, *Vector, Context);
+    };
+    if (Copyable && Count == 2 &&
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
-        AllocatorCopy(Constructor->getParamDecl(1)))
+        AllocatorCopy(Constructor->getParamDecl(1)) && SizedAllocation())
       return UtilityVectorConstruction::CopyWithAllocator;
-    if (!ThrowingAllocation && Copyable && Count == 2 &&
-        AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList())
+    if (Copyable && Count == 2 &&
+        AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList() && SizedAllocation())
       return UtilityVectorConstruction::InitializerList;
-    if (!ThrowingAllocation && Copyable && Count == 3 &&
-        AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange())
+    if (Copyable && Count == 3 &&
+        AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange() && SizedAllocation())
       return UtilityVectorConstruction::Range;
     if (Count && Count <= 3 && CheckedCount()) {
       const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
@@ -48615,7 +48641,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
           (!Explicit && !UseDefaultAllocator()))
         return std::nullopt;
       if (ThrowingAllocation &&
-          !vectorAllocatorCountAllocation(S, SM, Constructor, *Vector, Context))
+          !vectorAllocatorCountAllocation(S, SM, Constructor, 0, *Vector, Context))
         return std::nullopt;
       if (CustomConstruction) {
         const auto *Hook = CountValue ? Vector->Allocator->ConstructFill
@@ -48638,9 +48664,9 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              Member->getMemberDecl() == Vector->Allocator->Storage &&
              Reference && Reference->getDecl() == Parameter;
     };
-    if (!ThrowingAllocation && Copyable && Constructor->isCopyConstructor() &&
+    if (Copyable && Constructor->isCopyConstructor() &&
         Vector->Allocator->CopySelectionSupported &&
-        Context.hasSameType(Parameter->getType(), ConstVector)) {
+        Context.hasSameType(Parameter->getType(), ConstVector) && SizedAllocation()) {
       const auto *Select = variantVisitCall(Initializer);
       if (Select && Select->getNumArgs() == 1 && SourceAllocator(Select->getArg(0)) &&
           vectorAllocatorCopySelection(S, SM, Select, *Vector->Allocator, Context))

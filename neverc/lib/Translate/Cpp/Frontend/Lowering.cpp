@@ -46183,7 +46183,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         auto Count = snapshot(cast(binary("-", json::Object(OldEnd),
                                           json::Object(OldBegin), DifferenceType,
                                           L), SizeType, L), L);
-        auto NewBegin = snapshot(allocateVectorBuffer(Place, Count, *Vector, L), L);
+        auto NewBegin = snapshot(allocateVectorBuffer(Place, Count, *Vector, L, C), L);
         auto NewEnd = snapshot(binary("+", json::Object(NewBegin),
                                       cast(json::Object(Count), DifferenceType,
                                            L), PointerType, L), L);

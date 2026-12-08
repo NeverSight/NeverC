@@ -21870,8 +21870,9 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
           if (ElementHook)
             RegisterVectorHook(ElementHook);
           if (Vector->Allocator && Vector->Allocator->allocationMayThrow() &&
-              (*VectorConstruction == UtilityVectorConstruction::Count ||
-               *VectorConstruction == UtilityVectorConstruction::CountValue))
+              *VectorConstruction != UtilityVectorConstruction::Default &&
+              *VectorConstruction != UtilityVectorConstruction::Allocator &&
+              *VectorConstruction != UtilityVectorConstruction::Move)
             RegisterVectorHook(Vector->Allocator->Allocate);
         }
         if (SDKConstruction && VectorConstruction && !ElementHook &&
