@@ -4322,6 +4322,7 @@ struct UtilityVectorAllocator {
   const clang::CXXMethodDecl *ConstructDefault = nullptr;
   const clang::CXXMethodDecl *ConstructFill = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
+  std::optional<uint64_t> MaximumCount = std::nullopt;
 
   bool hasConstructionHook() const { return ConstructDefault || ConstructFill; }
   bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
@@ -4469,6 +4470,7 @@ struct UtilityVectorAssignment {
   UtilityVectorAssignmentKind Kind;
   bool PropagateAllocator;
   const clang::FunctionDecl *AllocatorNotEqual = nullptr;
+  std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
 };
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,

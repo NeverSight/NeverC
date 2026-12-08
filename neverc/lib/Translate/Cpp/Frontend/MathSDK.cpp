@@ -47196,7 +47196,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   for (const auto *Method : Traits->methods()) {
     if (!Method->getIdentifier() ||
         (Method->getName() != "allocate" && Method->getName() != "deallocate" &&
-         Method->getName() != "select_on_container_copy_construction"))
+         Method->getName() != "select_on_container_copy_construction" &&
+         Method->getName() != "max_size"))
       continue;
     for (const auto *Declaration : Method->redecls())
       if (Declaration->getTemplateSpecializationKind() == TSK_ExplicitSpecialization ||
@@ -47213,8 +47214,31 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     if (!Named || !Named->getIdentifier())
       continue;
     const auto Name = Named->getName();
-    if (Name == "max_size")
-      return std::nullopt;
+    if (Name == "max_size") {
+      const auto *Method = dyn_cast<CXXMethodDecl>(Named);
+      const auto *Definition = Method ? Method->getDefinition() : nullptr;
+      if (!ordinaryMethod(Method) || !Definition || Method->isStatic() ||
+          !Method->isConst() || Method->getRefQualifier() != RQ_None ||
+          Method->getAccess() != AS_public || Method->getNumParams() ||
+          !Method->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+          !Context.hasSameType(Method->getReturnType(), Size) ||
+          !S.owns(SM, Method->getLocation()) || !S.owns(SM, Definition->getLocation()))
+        return std::nullopt;
+      const auto *Body = dyn_cast<CompoundStmt>(Definition->getBody());
+      const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+      const auto *Value = Return ? Return->getRetValue() : nullptr;
+      Expr::EvalResult Evaluated;
+      // A literal keeps allocation checks and queries free of skipped effects.
+      if (!Value || !isa<IntegerLiteral>(Value->IgnoreParenImpCasts()) ||
+          !Value->EvaluateAsInt(Evaluated, Context) || !Evaluated.Val.isInt() ||
+          Evaluated.Val.getInt().getLimitedValue(65537) > 65536)
+        return std::nullopt;
+      const auto Maximum = Evaluated.Val.getInt().getZExtValue();
+      if (Allocator.MaximumCount && *Allocator.MaximumCount != Maximum)
+        return std::nullopt;
+      Allocator.MaximumCount = Maximum;
+      continue;
+    }
     if (Name == "construct" || Name == "destroy") {
       const auto *Method = dyn_cast<CXXMethodDecl>(Named);
       const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(
@@ -48388,6 +48412,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx",
                      "__vector/vector.h"))
     return std::nullopt;
+  const auto Maximum =
+      Vector->Allocator ? Vector->Allocator->MaximumCount : std::nullopt;
   auto CheckedCount = [&] {
     const auto *Size = Construction->getArg(0);
     Expr::EvalResult Evaluated;
@@ -48395,9 +48421,12 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
                                Context.getSizeType()) &&
            Context.hasSameType(Size->getType(), Context.getSizeType()) &&
            !Size->HasSideEffects(Context) && Size->EvaluateAsInt(Evaluated, Context) &&
-           Evaluated.Val.isInt() && Evaluated.Val.getInt().getLimitedValue(65537) <= 65536;
+           Evaluated.Val.isInt() &&
+           Evaluated.Val.getInt().getLimitedValue(65537) <= Maximum.value_or(65536);
   };
   auto CheckedRange = [&] {
+    if (Maximum)
+      return false;
     const auto *Primary = Constructor->getPrimaryTemplate();
     if (!Primary || !approvedStandardSDKDeclaration(S, SM, Primary) ||
         !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx", "__vector/vector.h"))
@@ -48422,8 +48451,10 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     if (!List || !Context.hasSameType(List->ElementType, Vector->ElementType) ||
         !Context.hasSameUnqualifiedType(Argument->getType(), Context.getRecordType(List->Record)))
       return false;
-    if (const auto *Elements = dyn_cast<CXXStdInitializerListExpr>(Argument))
-      return approvedUtilityInitializerListExpression(S, SM, Elements, Context).has_value();
+    if (const auto *Elements = dyn_cast<CXXStdInitializerListExpr>(Argument)) {
+      const auto Values = approvedUtilityInitializerListExpression(S, SM, Elements, Context);
+      return Values && (!Maximum || Values->Size <= *Maximum);
+    }
     return approvedUtilityInitializerListConstruction(
                S, SM, dyn_cast<CXXConstructExpr>(Argument), Context) ==
            UtilityInitializerListConstruction::Default;
@@ -48635,7 +48666,8 @@ static std::optional<bool> vectorAllocatorPropagation(
 
 static const FunctionDecl *vectorAllocatorAssignmentComparison(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
-    const CXXMethodDecl *Public, bool Copy, const ASTContext &Context) {
+    const CXXMethodDecl *Public, bool Copy, bool SizedMoveRange,
+    const ASTContext &Context) {
   auto BodyOf = [&](const CXXMethodDecl *Method) -> const CompoundStmt * {
     const auto *Definition = Method ? Method->getDefinition() : nullptr;
     if (!Definition || Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
@@ -48666,6 +48698,14 @@ static const FunctionDecl *vectorAllocatorAssignmentComparison(
     Selected = Forward(Entry, "__move_assign", 2);
   }
   const auto *Decision = dyn_cast_or_null<IfStmt>(FirstStatement(BodyOf(Selected)));
+  if (SizedMoveRange) {
+    const auto *Unequal = Decision ? dyn_cast<CompoundStmt>(Decision->getThen()) : nullptr;
+    const auto *Assign = Unequal && Unequal->size() == 2
+                             ? Forward(Unequal->body_back(), "assign", 2)
+                             : nullptr;
+    if (!BodyOf(Forward(FirstStatement(BodyOf(Assign)), "__assign_with_size", 3)))
+      return nullptr;
+  }
   const auto *Call = Decision ? dyn_cast<CXXOperatorCallExpr>(
       Decision->getCond()->IgnoreParenImpCasts()) : nullptr;
   const auto *Function = Call ? Call->getDirectCallee() : nullptr;
@@ -48756,13 +48796,19 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto Propagate = vectorAllocatorPropagation(S, SM, *Vector->Allocator,
       Copy ? "propagate_on_container_copy_assignment" : "propagate_on_container_move_assignment",
       Context);
-  // The checked owning SDK elements can transfer a buffer when the allocator
-  // propagates. Assigning into an existing range requires its own operations.
   const auto *Element = Vector->ElementType->getAsCXXRecordDecl();
   const bool PinnedOwner = Vector->OwningElement && Element &&
                            !S.owns(SM, Element->getLocation());
-  if (!Propagate || (PinnedOwner && (Copy || !*Propagate)))
+  if (!Propagate)
     return std::nullopt;
+  std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
+  if (PinnedOwner && (Copy || !*Propagate)) {
+    if (Copy)
+      return std::nullopt;
+    ElementMoveOwner = approvedUtilityUniquePtrRecord(S, SM, Element, Context);
+    if (!ElementMoveOwner || ElementMoveOwner->CustomDeleter)
+      return std::nullopt;
+  }
   if (*Propagate) {
     const auto *Allocator = definedRecord(Vector->Allocator->Storage->getType());
     if (!(Copy ? Allocator->hasTrivialCopyAssignment() : Allocator->hasTrivialMoveAssignment()))
@@ -48770,11 +48816,12 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   }
   const FunctionDecl *NotEqual = nullptr;
   if (Copy == *Propagate) {
-    NotEqual = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method, Copy, Context);
+    NotEqual = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method, Copy,
+                                                    ElementMoveOwner.has_value(), Context);
     if (!NotEqual)
       return std::nullopt;
   }
-  return UtilityVectorAssignment{Kind, *Propagate, NotEqual};
+  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner};
 }
 
 static bool vectorAllocatorDestroyPath(
@@ -51816,9 +51863,9 @@ utilityAllocatorMemberConstruct(const State &S, const SourceManager &SM,
                                            ArgumentCount, Context);
 }
 
-static bool utilityAllocatorSafeCount(const Expr *Count, QualType Element,
-                                      const ASTContext &Context,
-                                      bool LimitDifference = false) {
+static bool utilityAllocatorSafeCount(
+    const Expr *Count, QualType Element, const ASTContext &Context,
+    bool LimitDifference = false, std::optional<uint64_t> ExplicitMaximum = std::nullopt) {
   if (!Count || Count->isTypeDependent() || Count->isValueDependent() ||
       Count->isInstantiationDependent() || Element.isNull() ||
       Element->isVoidType() ||
@@ -51832,7 +51879,7 @@ static bool utilityAllocatorSafeCount(const Expr *Count, QualType Element,
   // For one-byte elements every already-converted size_t count is within
   // max_size, so the pinned allocator's length-error branch is unreachable.
   // Runtime lowering still evaluates the complete count expression once.
-  if (Bytes == 1 && !LimitDifference)
+  if (Bytes == 1 && !LimitDifference && !ExplicitMaximum)
     return true;
   auto Maximum = llvm::APInt::getMaxValue(Bits).udiv(
       llvm::APInt(Bits, static_cast<uint64_t>(Bytes)));
@@ -51841,6 +51888,11 @@ static bool utilityAllocatorSafeCount(const Expr *Count, QualType Element,
         Context.getTypeSize(Context.getPointerDiffType())).zextOrTrunc(Bits);
     if (Difference.ult(Maximum))
       Maximum = Difference;
+  }
+  if (ExplicitMaximum) {
+    const auto Bound = llvm::APInt(Bits, *ExplicitMaximum);
+    if (Bound.ult(Maximum))
+      Maximum = Bound;
   }
   if (auto Value = Count->getIntegerConstantExpr(Context))
     return !Value->isNegative() && Value->extOrTrunc(Bits).ule(Maximum);
@@ -134699,6 +134751,10 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     if (Vector->Allocator && Vector->Allocator->hasLifetimeHook() &&
         (Name == "push_back" || Name == "reserve" || Name == "resize"))
       return std::nullopt;
+    const auto Maximum =
+        Vector->Allocator ? Vector->Allocator->MaximumCount : std::nullopt;
+    if (Maximum && Name == "push_back")
+      return std::nullopt;
     if (Vector->Allocator && Vector->Allocator->Destroy &&
         (Name == "clear" || Name == "pop_back") &&
         !vectorAllocatorDestroyPath(S, SM, Method, *Vector, Context))
@@ -135155,7 +135211,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                               Context.getSizeType()) &&
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
           (!Vector->Allocator ||
-           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true)))
+           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true, Maximum)))
         return UtilityOperation::VectorReserve;
       if (Name == "resize" &&
           (Method->getNumParams() == 1 || Method->getNumParams() == 2) &&
@@ -135164,7 +135220,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                               Context.getSizeType()) &&
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
           (!Vector->Allocator ||
-           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true))) {
+           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true, Maximum))) {
         if (Method->getNumParams() == 1) {
           if (!Vector->MoveElementConstructor ||
               Vector->DefaultElementConstructor)

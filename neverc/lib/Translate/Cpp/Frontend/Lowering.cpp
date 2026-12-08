@@ -7233,19 +7233,8 @@ class FunctionLowering {
         if (!MoveSourceAddress || !MoveSourceOwner)
           reject(L, "unique pointer move assignment",
                  "The checked source owner was not captured.");
-        auto SourceMember = [&] {
-          return UniquePtrMember(
-              dereference(json::Object(*MoveSourceAddress), L),
-              *MoveSourceOwner);
-        };
-        auto Pointer = snapshot(SourceMember(), L);
-        assign(SourceMember(), A.zero(MoveSourceOwner->PointerType, L), L);
-        auto Previous = snapshot(Member(), L);
-        assign(Member(),
-               cast(std::move(Pointer), type(Info->Owner.PointerType, L), L),
-               L);
-        deallocateUniquePtr(std::move(Previous), json::Object(*Receiver),
-                            Info->Owner, L);
+        moveAssignUniquePtr(*Receiver, Info->Owner, *MoveSourceAddress,
+                            *MoveSourceOwner, L);
         return dereference(std::move(*Receiver), L);
       }
       if (Expected == UtilityUniquePtrOperation::NullAssign) {
@@ -23531,12 +23520,13 @@ class FunctionLowering {
   }
 
   Expression recommendSourceVectorCapacity(Expression Capacity, Expression Count,
-                                            QualType Element, SourceLocation L) {
+                                            const UtilityVectorRecord &Vector,
+                                            SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Bits = A.Context.getTypeSize(A.Context.getSizeType());
-    const auto Bytes = A.Context.getTypeSizeInChars(Element).getQuantity();
-    const auto AllocationLimit = llvm::APInt::getMaxValue(Bits)
-        .udiv(llvm::APInt(Bits, Bytes)).getZExtValue();
+    const auto Bytes = A.Context.getTypeSizeInChars(Vector.ElementType).getQuantity();
+    const auto AllocationLimit = Vector.Allocator->MaximumCount.value_or(
+        llvm::APInt::getMaxValue(Bits).udiv(llvm::APInt(Bits, Bytes)).getZExtValue());
     const auto DifferenceLimit = llvm::APInt::getSignedMaxValue(
         A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
     const auto Limit = std::min(AllocationLimit, DifferenceLimit);
@@ -23652,7 +23642,9 @@ class FunctionLowering {
             (uint64_t(1) << (DifferenceBits - 1)) - 1;
         const uint64_t ElementBytes =
             A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
-        const uint64_t AllocatorMaximum = SizeMaximum / ElementBytes;
+        const uint64_t AllocatorMaximum = Vector->Allocator
+            ? Vector->Allocator->MaximumCount.value_or(SizeMaximum / ElementBytes)
+            : SizeMaximum / ElementBytes;
         return quantity(AllocatorMaximum < DifferenceMaximum
                             ? AllocatorMaximum
                             : DifferenceMaximum,
@@ -24334,8 +24326,7 @@ class FunctionLowering {
         label(Grow, L);
         assign(TargetSize, json::Object(Requested), L);
         if (Vector->Allocator) {
-          assign(NewCapacity, recommendSourceVectorCapacity(Capacity, Requested,
-                                                            Vector->ElementType, L), L);
+          assign(NewCapacity, recommendSourceVectorCapacity(Capacity, Requested, *Vector, L), L);
         } else {
           assign(NewCapacity, json::Object(Requested), L);
           const auto Double = labelName(), Recommended = labelName();
@@ -39700,12 +39691,16 @@ class FunctionLowering {
         auto TargetCapacity = snapshot(LeftMember("nct_vector_capacity"), L);
         auto SourceSize = ElementCount(SourceBegin, SourceEnd);
         auto Capacity = ElementCount(TargetBegin, TargetCapacity);
+        const auto &MoveOwner = Assignment->ElementMoveOwner;
+        auto OldEnd = MoveOwner ? temporary(PointerType, L) : Expression{};
         const auto Reuse = labelName(), Grow = labelName(), Fill = labelName();
         branch(binary("<=", json::Object(SourceSize), json::Object(Capacity),
                       "bool", L), Reuse, Grow, L);
         auto NewBegin = temporary(PointerType, L);
         label(Reuse, L);
-        if (Vector->OwningElement) {
+        if (MoveOwner) {
+          assign(OldEnd, LeftMember("nct_vector_end"), L);
+        } else if (Vector->OwningElement) {
           auto TargetEnd = snapshot(LeftMember("nct_vector_end"), L);
           destroyVectorElements(json::Object(TargetBegin), std::move(TargetEnd),
                                 *Vector, L);
@@ -39719,6 +39714,10 @@ class FunctionLowering {
         Release();
         assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L), L);
         assign(LeftMember("nct_vector_begin"), json::Object(NewBegin), L);
+        if (MoveOwner) {
+          assign(OldEnd, json::Object(NewBegin), L);
+          assign(LeftMember("nct_vector_end"), json::Object(NewBegin), L);
+        }
         assign(LeftMember("nct_vector_capacity"),
                binary("+", json::Object(NewBegin),
                       cast(json::Object(SourceSize), DifferenceType, L),
@@ -39735,7 +39734,19 @@ class FunctionLowering {
         branch(binary("!=", json::Object(SourceCurrent), json::Object(SourceEnd),
                       "bool", L), Advance, Finish, L);
         label(Advance, L);
-        if (Vector->OwningElement)
+        if (MoveOwner) {
+          const auto Overwrite = labelName(), Construct = labelName(), Next = labelName();
+          branch(binary("<", json::Object(TargetCurrent), json::Object(OldEnd), "bool", L),
+                 Overwrite, Construct, L);
+          label(Overwrite, L);
+          moveAssignUniquePtr(TargetCurrent, *MoveOwner, SourceCurrent, *MoveOwner, L);
+          jump(Next, L);
+          label(Construct, L);
+          transferVectorElement(dereference(json::Object(TargetCurrent), L),
+                                dereference(json::Object(SourceCurrent), L), *Vector, L);
+          jump(Next, L);
+          label(Next, L);
+        } else if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(TargetCurrent), L),
                                   dereference(json::Object(SourceCurrent), L),
                                   *Vector, L);
@@ -39750,6 +39761,20 @@ class FunctionLowering {
                       quantity(1, DifferenceType, L), PointerType, L), L);
         jump(Check, L);
         label(Finish, L);
+        if (MoveOwner) {
+          const auto Trim = labelName(), UpdateEnd = labelName();
+          // An empty, unallocated target has two null pointers here.
+          branch(binary("!=", json::Object(NewBegin), json::Object(OldEnd), "bool", L),
+                 Trim, UpdateEnd, L);
+          label(Trim, L);
+          const auto Destroy = labelName();
+          branch(binary("<", json::Object(TargetCurrent), json::Object(OldEnd), "bool", L),
+                 Destroy, UpdateEnd, L);
+          label(Destroy, L);
+          destroyVectorElements(json::Object(TargetCurrent), std::move(OldEnd), *Vector, L);
+          jump(UpdateEnd, L);
+          label(UpdateEnd, L);
+        }
         assign(LeftMember("nct_vector_end"), std::move(TargetCurrent), L);
         jump(Done, L);
         label(Done, L);
@@ -40441,6 +40466,19 @@ class FunctionLowering {
       return;
     }
     deallocateSingle(std::move(Pointer), Owner.ElementType, Function, L);
+  }
+  void moveAssignUniquePtr(const Expression &TargetAddress,
+                           const UtilityUniquePtrRecord &Target,
+                           const Expression &SourceAddress,
+                           const UtilityUniquePtrRecord &Source,
+                           SourceLocation L) {
+    auto SourceMember = uniquePtrStoredPointer(dereference(SourceAddress, L), Source, L);
+    auto Incoming = snapshot(SourceMember, L);
+    assign(std::move(SourceMember), A.zero(Source.PointerType, L), L);
+    auto TargetMember = uniquePtrStoredPointer(dereference(TargetAddress, L), Target, L);
+    auto Previous = snapshot(TargetMember, L);
+    assign(std::move(TargetMember), cast(std::move(Incoming), type(Target.PointerType, L), L), L);
+    deallocateUniquePtr(std::move(Previous), TargetAddress, Target, L);
   }
   void deallocate(const CXXDeleteExpr *Delete) {
     if (Delete->isArrayForm()) {
