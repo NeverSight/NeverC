@@ -39873,7 +39873,7 @@ class FunctionLowering {
         // The pinned range assignment releases storage before recommending
         // new capacity. With capacity now zero, the recommendation is size.
         Release();
-        assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L), L);
+        assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L, Call), L);
         assign(LeftMember("nct_vector_begin"), json::Object(NewBegin), L);
         if (MoveOwner) {
           assign(OldEnd, json::Object(NewBegin), L);

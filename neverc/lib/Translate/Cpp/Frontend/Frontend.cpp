@@ -31652,14 +31652,21 @@ public:
           A.S.coreV2() && approvedUtilityStringViewAssignment(
                               A.S, A.Sources, Operator, A.Context)
                               .has_value();
-      const bool UtilityVectorAssignment =
-          A.S.coreV2() && approvedUtilityVectorAssignment(
-                              A.S, A.Sources, Operator, A.Context)
-                              .has_value();
+      const auto UtilityVectorAssignment = A.S.coreV2()
+          ? approvedUtilityVectorAssignment(A.S, A.Sources, Operator, A.Context)
+          : std::nullopt;
       const bool UtilityStringAssignment =
           A.S.coreV2() && approvedUtilityStringAssignment(
                               A.S, A.Sources, Operator, A.Context)
                               .has_value();
+      auto RegisterAllocatorCallback = [&](const CXXMethodDecl *Callback) {
+        auto &Callbacks = A.AllocatorCallbackCalls[C];
+        if (!llvm::is_contained(Callbacks, Callback))
+          Callbacks.push_back(Callback);
+        for (auto *Dependencies : ActiveOperationSources)
+          if (Dependencies->Definitions.insert(Callback).second)
+            A.chargeExpansion(1, Callback->getLocation());
+      };
       const auto MonostateComparison = approvedUtilityMonostateComparison(A.S, A.Sources, C, A.Context);
       const auto MonostateHash = approvedUtilityMonostateHash(A.S, A.Sources, C, A.Context);
       const auto VariantComparison = approvedUtilityVariantComparison(A.S, A.Sources, C, A.Context);
@@ -31999,14 +32006,6 @@ public:
             if (Source->Method)
               AlgorithmPredicateMethods.emplace(
                   Source->Method->getCanonicalDecl(), L);
-          auto RegisterAllocatorCallback = [&](const CXXMethodDecl *Callback) {
-            auto &Callbacks = A.AllocatorCallbackCalls[C];
-            if (!llvm::is_contained(Callbacks, Callback))
-              Callbacks.push_back(Callback);
-            for (auto *Dependencies : ActiveOperationSources)
-              if (Dependencies->Definitions.insert(Callback).second)
-                A.chargeExpansion(1, Callback->getLocation());
-          };
           switch (*Operation) {
           case UtilityOperation::MemorySourceAllocatorTraits: {
             const auto Info =
@@ -32230,8 +32229,11 @@ public:
         return true;
       if (A.S.coreV2() && UtilityStringAssignment)
         return true;
-      if (A.S.coreV2() && UtilityVectorAssignment)
+      if (UtilityVectorAssignment) {
+        if (const auto *Allocator = UtilityVectorAssignment->AllocationCallback)
+          RegisterAllocatorCallback(Allocator);
         return true;
+      }
       if (A.S.coreV2() && UtilityOptionalAssignment)
         return true;
       if (A.S.coreV2() && UtilityWrapIteratorAssignment)

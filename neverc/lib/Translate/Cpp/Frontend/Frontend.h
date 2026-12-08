@@ -4475,6 +4475,7 @@ struct UtilityVectorAssignment {
   bool PropagateAllocator;
   const clang::FunctionDecl *AllocatorNotEqual = nullptr;
   std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
+  const clang::CXXMethodDecl *AllocationCallback = nullptr;
 };
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,
