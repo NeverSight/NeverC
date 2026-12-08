@@ -19053,3 +19053,7 @@ Checked allocator traits dispatch to source-owned callbacks with their original 
 ## Allocator callbacks, vector records and local unwinding
 
 Checked allocator traits preserve fancy pointer arguments and apply scalar lifetime fallbacks. Vector storage preserves enum elements, including std::byte. Direct integer exception calls unwind complete objects across checked source functions.
+
+## Allocator callbacks, vector records and local unwinding
+
+Source allocator traits and vector construction propagate checked exceptions. A failed reserve destroys the completed replacement elements and releases the replacement buffer. Checked bitset, string-view and owning elements retain their lifetime behavior.

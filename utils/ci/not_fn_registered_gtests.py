@@ -6028,6 +6028,26 @@ def restore_allocator_pointer_elements_escape_history(source, additions):
     return restored
 
 
+R19_ALLOCATOR_ELEMENTS_UNWIND_BATCH_REGISTERED_SHA256 = '4c319a2b33e3170e13ed972a177f7518d04488556d5e6797d18fb0603a5b98cd'
+R19_ALLOCATOR_ELEMENTS_UNWIND_BATCH_MAINTAINED_SHA256 = 'a4ba85f31684117ecdc4735872346a6dd4ac922ae9da826eb5a075bb6ea2b806'
+
+
+def restore_allocator_elements_unwind_batch_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_ALLOCATOR_ELEMENTS_UNWIND_BATCH_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 175544
+    assert sha(source[start:stop]) == '5e939e606fed0a731145adfe4be959cb321ae8833bac004ac6e7280f6dd96cd1'
+    restored = source[:start] + source[stop:]
+    for active, archived in [(b'TEST_F(TranslateTest, CoreV2ExceptionScalarInitializerUnwindsAtBothOptimizations) {\n  const auto Source = tmpFile("reject-exception-throwing-initializer.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n\nint raise(int value) { throw value; }\n\nint main() {\n  std::array<int, 1> state{11};\n  try {\n    int value = raise(state[0]);\n    return value;\n  } catch (const int &value) {\n    return value != state[0];\n  }\n}\n)r19containers");\n  const auto Output = tmpFile("scalar-initializer-unwind.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("scalar-initializer-unwind" + Optimization);\n    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2RejectExceptionThrowingInitializerRejected) {\n  const auto Source = tmpFile("reject-exception-throwing-initializer.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n\nint raise(int value) { throw value; }\n\nint main() {\n  std::array<int, 1> state{11};\n  try {\n    int value = raise(state[0]);\n    return value;\n  } catch (const int &value) {\n    return value != state[0];\n  }\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'faf9808603023adfa314f54ad62a80f8d89044944fb8f695225e7c47b440e62b'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6070,6 +6090,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_ALLOCATOR_ELEMENTS_UNWIND_BATCH_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_ALLOCATOR_ELEMENTS_UNWIND_BATCH_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_ALLOCATOR_ELEMENTS_UNWIND_BATCH_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_ALLOCATOR_POINTER_ELEMENTS_ESCAPE_REGISTERED_SHA256:

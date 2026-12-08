@@ -1514,3 +1514,7 @@ The cumulative and original regressions passed 17,922 and 750 source requests ac
 ## R19 Allocator callbacks, vector records and local unwinding
 
 The cumulative and original regressions passed 17,970 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,099 tests with 2,219 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Allocator callbacks, vector records and local unwinding
+
+The cumulative and original regressions passed 18,552 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,196 tests with 2,299 generated C23 programs matching native C++ at each of O0 and O2.

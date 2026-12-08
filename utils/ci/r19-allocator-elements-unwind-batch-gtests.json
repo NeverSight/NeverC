@@ -1,0 +1,1765 @@
+{
+  "positive_cases": [
+    {
+      "name": "allocator-traits-record-lifetime",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorTraitsRecordLifetimeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8e3a110b0d2702de040ab7bbdf1cbe108c94a1f0c375aa754b2e07cca50f72fe",
+      "original_case_source_sha256": "8e3a110b0d2702de040ab7bbdf1cbe108c94a1f0c375aa754b2e07cca50f72fe",
+      "gtest_body_sha256": "90b59772c294ee31b838cdfb9d64cd1d63bbe3e2cd1a372176171bad70676ac9"
+    },
+    {
+      "name": "vector-source-allocator",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b87bce900e6d5c303de8f5cc09637c4d78927986a05485d79439a25fb7ed4726",
+      "original_case_source_sha256": "b87bce900e6d5c303de8f5cc09637c4d78927986a05485d79439a25fb7ed4726",
+      "gtest_body_sha256": "68d9569b0e358a708b2c2bcd9bfccd5e45183eda04d432f80b397c31de5c9f6e"
+    },
+    {
+      "name": "vector-source-allocator-copy-move",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCopyMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a5fbb67634f518be5f330c746ac722cabcd4a8d9d7c4bd6e392fcb0e73ba3227",
+      "original_case_source_sha256": "a5fbb67634f518be5f330c746ac722cabcd4a8d9d7c4bd6e392fcb0e73ba3227",
+      "gtest_body_sha256": "72050fa3513ebbb4f6d43ea22be3ec76bed86dcbebeaa8761d4681d07b890631"
+    },
+    {
+      "name": "vector-record-default-member-initializer",
+      "formal_test_name": "TranslateTest.CoreV2VectorRecordDefaultMemberInitializerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1df5ee0f69048ccab5e374e9908893def312f4446ad1f91a453518f63e0a9121",
+      "original_case_source_sha256": "1df5ee0f69048ccab5e374e9908893def312f4446ad1f91a453518f63e0a9121",
+      "gtest_body_sha256": "b3fb0647514a42b6ed3def61f647a608c90f77802fce8e1aadda10be6ee546de"
+    },
+    {
+      "name": "exception-typed-handler-forwarding",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionTypedHandlerForwardingRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6ea8ee132f6fd4f2a0903211c0d670d876312888672f149ee7c01f4d4f8da1c2",
+      "original_case_source_sha256": "6ea8ee132f6fd4f2a0903211c0d670d876312888672f149ee7c01f4d4f8da1c2",
+      "gtest_body_sha256": "6bcc1cf6fad565c977b34c55d3a4a92a58ed8878d7b3f66942ceb5b620c89cd8"
+    },
+    {
+      "name": "exception-typed-handler-rethrow",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionTypedHandlerRethrowRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ff00c3cd66ea973ae9cb74579068651eb2fbc00413724e377872315ffd752d21",
+      "original_case_source_sha256": "ff00c3cd66ea973ae9cb74579068651eb2fbc00413724e377872315ffd752d21",
+      "gtest_body_sha256": "0f1ed2a212d3eda294b105b2f6c320909db425e4b71b03c6b349d0abddf66c59"
+    },
+    {
+      "name": "vector-packed-bool-resize-assign",
+      "formal_test_name": "TranslateTest.CoreV2VectorPackedBoolResizeAssignRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b804f2dfc52b3e2015db2895210affad7a9d4acab7c6385d64c992f80f0791b1",
+      "original_case_source_sha256": "b804f2dfc52b3e2015db2895210affad7a9d4acab7c6385d64c992f80f0791b1",
+      "gtest_body_sha256": "802032ba279701b38a3c83f57ea63df035428a75c5da230525184c2d4183febe"
+    },
+    {
+      "name": "vector-packed-bool-assignment-swap",
+      "formal_test_name": "TranslateTest.CoreV2VectorPackedBoolAssignmentSwapRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "00e96ff78c33ecc17da8a4e6920d1b82dcaabb2172a6001db44fe34fad9bc1c0",
+      "original_case_source_sha256": "00e96ff78c33ecc17da8a4e6920d1b82dcaabb2172a6001db44fe34fad9bc1c0",
+      "gtest_body_sha256": "e1511eb234e745ea260efea2f3a78b9a859994aa1c4956cd719650b192e61ecc"
+    },
+    {
+      "name": "vector-source-allocator-resize",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorResizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1871b1667263096c3b94ff7ec0ebca460b91aab3a0623c73d812d0bb3c7cf436",
+      "original_case_source_sha256": "1871b1667263096c3b94ff7ec0ebca460b91aab3a0623c73d812d0bb3c7cf436",
+      "gtest_body_sha256": "061bc51e528330aeb5a5f48adff49e143505a13ffd788ecf326162f5db3a6bb1"
+    },
+    {
+      "name": "vector-source-allocator-assignment",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "80c7df152ab37fae57f6b8877d4cf944025162ff83b6baf5720f26e4f8169f6a",
+      "original_case_source_sha256": "80c7df152ab37fae57f6b8877d4cf944025162ff83b6baf5720f26e4f8169f6a",
+      "gtest_body_sha256": "64c8dbe15448c443edd93fbc964fbacf1eedfb6991b3198074bbc71929eb68ca"
+    },
+    {
+      "name": "exception-source-record-rethrow",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionSourceRecordRethrowRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e9616ec227b92097754959a0b4fb1aef691f662f069f2d5ebd059012e9b8a7c3",
+      "original_case_source_sha256": "e9616ec227b92097754959a0b4fb1aef691f662f069f2d5ebd059012e9b8a7c3",
+      "gtest_body_sha256": "d12510acf7eedfefbd5621fb6d185e84af9c5ac9a78d1a521442a58121c9c9df"
+    },
+    {
+      "name": "exception-fixed-enum-and-record-catch-all",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionFixedEnumAndRecordCatchAllRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "29007ee027eb69da9ac98a2def590e52c548497840841e6cd3b4a4a3a5f3a888",
+      "original_case_source_sha256": "29007ee027eb69da9ac98a2def590e52c548497840841e6cd3b4a4a3a5f3a888",
+      "gtest_body_sha256": "60d928f232356a5b37757ae17bddaffb15432aff307b5f060feb0f3bee839f56"
+    },
+    {
+      "name": "vector-packed-bool-iterator-random-access",
+      "formal_test_name": "TranslateTest.CoreV2VectorPackedBoolIteratorRandomAccessRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "89aa69790248d5eb6ce7365a40b20a956036b46e9b9a5a7d335547d8b2fe0fde",
+      "original_case_source_sha256": "89aa69790248d5eb6ce7365a40b20a956036b46e9b9a5a7d335547d8b2fe0fde",
+      "gtest_body_sha256": "6a8df542f878f5ed234cd6719e999eaffe9c74673a6b2b5e5088826a6bf2b307"
+    },
+    {
+      "name": "vector-packed-bool-range-for",
+      "formal_test_name": "TranslateTest.CoreV2VectorPackedBoolRangeForRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4cfb3a52d48c5f30167cd02fe4e33d963cbda905122f4a2acebbc0ca1f137bb9",
+      "original_case_source_sha256": "4cfb3a52d48c5f30167cd02fe4e33d963cbda905122f4a2acebbc0ca1f137bb9",
+      "gtest_body_sha256": "2e81a55b714b42e93dd8f53e804ef936451ce63b750e0b7213c804290d8fba43"
+    },
+    {
+      "name": "vector-source-allocator-compare-move",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCompareMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "62d240d7d5b965fb23013a313b72905edcd2d0810f0d17e4bcff321824ff4dd3",
+      "original_case_source_sha256": "62d240d7d5b965fb23013a313b72905edcd2d0810f0d17e4bcff321824ff4dd3",
+      "gtest_body_sha256": "1889d75d685e65bb9fa45e98fec794bb155449b718d41cf5c0980f5d62d068e2"
+    },
+    {
+      "name": "vector-source-allocator-propagating-copy",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorPropagatingCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9daee698af69147fe3e23221091ea4a0f07fed036efe5271cd3f474b0f12ba99",
+      "original_case_source_sha256": "9daee698af69147fe3e23221091ea4a0f07fed036efe5271cd3f474b0f12ba99",
+      "gtest_body_sha256": "97c10c5126b863689989fe3f222865292d5b0cc526bf1bf80bef5e7c28ff6b08"
+    },
+    {
+      "name": "exception-member-return-and-condition",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionMemberReturnAndConditionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d2a4db7aa1f2284ae9574d0f8ea33702cb76a37a2e4b1ef3bdc50b9745ab857c",
+      "original_case_source_sha256": "d2a4db7aa1f2284ae9574d0f8ea33702cb76a37a2e4b1ef3bdc50b9745ab857c",
+      "gtest_body_sha256": "2d1acfe7f59de812b373711b8b852153db3c4dddd3a937019dd6e51f2851b9ea"
+    },
+    {
+      "name": "exception-member-loop-condition",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionMemberLoopConditionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "08f430bbe050e906289cbed8d42b1e19f72007156b17fdf1498f9b76fbd8ab9d",
+      "original_case_source_sha256": "08f430bbe050e906289cbed8d42b1e19f72007156b17fdf1498f9b76fbd8ab9d",
+      "gtest_body_sha256": "f9fe02f091d8260406c3fc28017d5c96cb547f0db3cb75abcedaf7c3f1ca863d"
+    },
+    {
+      "name": "vector-source-allocator-trivial-record",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorTrivialRecordRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9e77d27c7ba9f51d914fa6019a00c89d89bed54779eb8487c16f729b76d53775",
+      "original_case_source_sha256": "9e77d27c7ba9f51d914fa6019a00c89d89bed54779eb8487c16f729b76d53775",
+      "gtest_body_sha256": "22a353d328890f951d3dd49db56f486013ee0e2760ae977668f983f5fe9b67d0"
+    },
+    {
+      "name": "vector-source-allocator-count-construction",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCountConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f1c0582abd7fac4b7f56825c9c8c87b0fcda8cb12ac33a83e30a5a3429e4ca9c",
+      "original_case_source_sha256": "f1c0582abd7fac4b7f56825c9c8c87b0fcda8cb12ac33a83e30a5a3429e4ca9c",
+      "gtest_body_sha256": "9d36a6684caee14ee017067f051dbc866627add464530db6b135d0974536139e"
+    },
+    {
+      "name": "vector-source-allocator-scalar-count",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorScalarCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "98db2b713cb7d548b3bd13267ee0d2786b2da9895d560a0e10ec7bd74f56f26b",
+      "original_case_source_sha256": "98db2b713cb7d548b3bd13267ee0d2786b2da9895d560a0e10ec7bd74f56f26b",
+      "gtest_body_sha256": "4c28bc16cb791cb8e1fe346ac4be63e36f1c7b58c9c4fcea9b4c1fe670bbb6af"
+    },
+    {
+      "name": "vector-source-allocator-record-assignment",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorRecordAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "82a81a93ba70fc2ab82fa6bc42c9dd397dac4ef699bd54380be799cdaa631d5a",
+      "original_case_source_sha256": "82a81a93ba70fc2ab82fa6bc42c9dd397dac4ef699bd54380be799cdaa631d5a",
+      "gtest_body_sha256": "d730a9384e319e5d57e4a923eee0b74145e4e394f6ad827b6f67283734bd1cf7"
+    },
+    {
+      "name": "exception-scalar-initializer-unwind",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionScalarInitializerUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bc3aa27158eaffebc6be86b273a458db793eed0ce9e41051adc2e83ce0b92626",
+      "original_case_source_sha256": "bc3aa27158eaffebc6be86b273a458db793eed0ce9e41051adc2e83ce0b92626",
+      "gtest_body_sha256": "d0e6a5682a22762cae6c46c627d958532634f15cbc9f6a194ee4b590b9d215c8"
+    },
+    {
+      "name": "exception-scalar-initializer-typed-rethrow",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionScalarInitializerTypedRethrowRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "07bda6f2e53c7db1b396ed7c389ff9eb636842f55f6f247bdc186594c632e72f",
+      "original_case_source_sha256": "07bda6f2e53c7db1b396ed7c389ff9eb636842f55f6f247bdc186594c632e72f",
+      "gtest_body_sha256": "527d78b84833aa02a2c95fe421bbdfaf973a1fc9795f682df81269ad6fc92071"
+    },
+    {
+      "name": "vector-source-allocator-record-defaults",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorRecordDefaultsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "600e9e558819385c21856b87a05c239a77f1a560db59ae15876e1b4dc88d91c2",
+      "original_case_source_sha256": "600e9e558819385c21856b87a05c239a77f1a560db59ae15876e1b4dc88d91c2",
+      "gtest_body_sha256": "dc265f5c29ff6705e16f86646bcf9f5dd5e5c846fe7703993893e2ac550d05ef"
+    },
+    {
+      "name": "vector-default-stateful-source-allocator",
+      "formal_test_name": "TranslateTest.CoreV2VectorDefaultStatefulSourceAllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5a217ffe871c86d67bb2dc856ec972815ad133b20c0fa80672be90f60b8d2ae2",
+      "original_case_source_sha256": "5a217ffe871c86d67bb2dc856ec972815ad133b20c0fa80672be90f60b8d2ae2",
+      "gtest_body_sha256": "ef1d3bf1f482ba83a693f498ef1372c30b686b3e56441a744e8a530c71af3053"
+    },
+    {
+      "name": "vector-default-source-allocator-member-initializer",
+      "formal_test_name": "TranslateTest.CoreV2VectorDefaultSourceAllocatorMemberInitializerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ab80e5b646faaf630a5614b13a2831a2d643b9fc0322994dee38d68dc6974be5",
+      "original_case_source_sha256": "ab80e5b646faaf630a5614b13a2831a2d643b9fc0322994dee38d68dc6974be5",
+      "gtest_body_sha256": "4bbe8e250ccf0eede4a7acffe16f885ad7eedadccf305621bbee5915e109c609"
+    },
+    {
+      "name": "exception-composed-operands-raii",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionComposedOperandsRaiiRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ff032ede029d97759605f9a54a946b9d593605bed4fbc2cb2d142e21e09636df",
+      "original_case_source_sha256": "ff032ede029d97759605f9a54a946b9d593605bed4fbc2cb2d142e21e09636df",
+      "gtest_body_sha256": "c1f006751313d60059cba09c905948f861ff880cd3aeda568f3fae701cbba347"
+    },
+    {
+      "name": "exception-lifecycle-local-handlers",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionLifecycleLocalHandlersRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "660bf380ed938ce7454162cba425bf92c35c3c0961381ea6eef9d73cf662e7ca",
+      "original_case_source_sha256": "660bf380ed938ce7454162cba425bf92c35c3c0961381ea6eef9d73cf662e7ca",
+      "gtest_body_sha256": "d35885e0337d03817bd63a64c6febf8fd82308783c8d07ef4fa86eb04ba74ac1"
+    },
+    {
+      "name": "exception-lifecycle-nested-active-handler",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionLifecycleNestedActiveHandlerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b34756a798d1a5cfebff5b6d092d61a11e93fa5c046b0616a3d7027450d059f6",
+      "original_case_source_sha256": "b34756a798d1a5cfebff5b6d092d61a11e93fa5c046b0616a3d7027450d059f6",
+      "gtest_body_sha256": "9f59bf198d78ae3476548861301bd861e929ffd2f54efba5a0b63ba4b2d11aee"
+    },
+    {
+      "name": "vector-source-allocator-range-construction",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorRangeConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d24bf175794f01e05b80c07e25d6f9bfa03531acb245434f555c51703bb9ed18",
+      "original_case_source_sha256": "d24bf175794f01e05b80c07e25d6f9bfa03531acb245434f555c51703bb9ed18",
+      "gtest_body_sha256": "99da98319acd923dc0fec1ca1bd4c5ee8b8496b10d54eef059f10bfb802f780f"
+    },
+    {
+      "name": "vector-source-allocator-initializer-list",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorInitializerListRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ab15297daf8b43d4cf5f181bfc8337b51bd30c12bfb0604596fa46058a3f6e4b",
+      "original_case_source_sha256": "ab15297daf8b43d4cf5f181bfc8337b51bd30c12bfb0604596fa46058a3f6e4b",
+      "gtest_body_sha256": "edf4a93b1d5ad842e16cb959dec99aaecdfe41ca34be17fdfb2b45bf6a285f6e"
+    },
+    {
+      "name": "vector-source-allocator-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorArrayElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "279807b2c45c1c02e770ce94105c0acb8dee3357c8d1e91d0d833a89c72144e5",
+      "original_case_source_sha256": "279807b2c45c1c02e770ce94105c0acb8dee3357c8d1e91d0d833a89c72144e5",
+      "gtest_body_sha256": "3798b632bd6e68e58bea08737e5637b29cac10aa65bdf7b1e238b42265ecb7e8"
+    },
+    {
+      "name": "vector-source-allocator-optional-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorOptionalElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "adc8c58e37f9978bd510fa6d4693bbfaafeccb91c688b401b58752c3ac4404a9",
+      "original_case_source_sha256": "adc8c58e37f9978bd510fa6d4693bbfaafeccb91c688b401b58752c3ac4404a9",
+      "gtest_body_sha256": "c08dc63ab2782b5b3cb4972e0f95566ee1c1bdf2ec5d7387bd86f45bda309fc0"
+    },
+    {
+      "name": "vector-source-allocator-pair-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorPairElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "31d0ac15b0fb681cbcaeaf21c1e17d8c34286b4d5af4ffc1bce325361ca9fe99",
+      "original_case_source_sha256": "31d0ac15b0fb681cbcaeaf21c1e17d8c34286b4d5af4ffc1bce325361ca9fe99",
+      "gtest_body_sha256": "602fc5577291cb389cf9bab3c0e084b55c90b969294a408707e7b1ad3eb3a061"
+    },
+    {
+      "name": "vector-source-allocator-reference-wrapper",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorReferenceWrapperRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5b9543dd298fe8f04427c0f6f246b81474fc903d390938a0879b83b6110c4667",
+      "original_case_source_sha256": "5b9543dd298fe8f04427c0f6f246b81474fc903d390938a0879b83b6110c4667",
+      "gtest_body_sha256": "05b4f93577a555da8b39e66f167ef5a2ec2b96415c9e50e249cdf0632b80aa76"
+    },
+    {
+      "name": "reject-vector-source-record-allocator-custom-construction",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceRecordAllocatorCustomConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "62fb6f82cd701f14e73212c98fd604e230dfd58951b5e3884587f8a612e33623",
+      "original_case_source_sha256": "62fb6f82cd701f14e73212c98fd604e230dfd58951b5e3884587f8a612e33623",
+      "gtest_body_sha256": "ae5eb55e971a05f3283cda378aa6ee44cb219ac3fcaba5d7e928c95ddf1f99e0"
+    },
+    {
+      "name": "vector-source-allocator-default-construction-hook",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorDefaultConstructionHookRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a9fc2a48a003b3aa983cbed508adab90c796905387fdc00f3843bb95e2114b0c",
+      "original_case_source_sha256": "a9fc2a48a003b3aa983cbed508adab90c796905387fdc00f3843bb95e2114b0c",
+      "gtest_body_sha256": "0ee7669dec2daea885ba3bb58942a60071438c20508576306e8af044abeb3264"
+    },
+    {
+      "name": "vector-source-allocator-fill-alias",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorFillAliasRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "278f2cc5e6ab339e6f7097773d0b7d32684da0ab2f3aa92cb6cfb636cdecbc4a",
+      "original_case_source_sha256": "278f2cc5e6ab339e6f7097773d0b7d32684da0ab2f3aa92cb6cfb636cdecbc4a",
+      "gtest_body_sha256": "25bdf04624320ebd884f4db634eb8a5c41c379efdf9aa236e3d0dad65b6736b8"
+    },
+    {
+      "name": "vector-source-allocator-overloaded-hooks",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorOverloadedHooksRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6e2eccf9027fffbb0fb092f744a2726d51118370aced138a6bcfa72cc291f942",
+      "original_case_source_sha256": "6e2eccf9027fffbb0fb092f744a2726d51118370aced138a6bcfa72cc291f942",
+      "gtest_body_sha256": "64ed5fb7581b417726dde881f2e3fd4c04816c6ff26bf145627d540bbbaa6855"
+    },
+    {
+      "name": "exception-direct-scalar-argument",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionDirectScalarArgumentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "05c3454f90de308ad215d24a7a0e251a90474497808548fc9e82e02b6ca99bfb",
+      "original_case_source_sha256": "05c3454f90de308ad215d24a7a0e251a90474497808548fc9e82e02b6ca99bfb",
+      "gtest_body_sha256": "0af3b50b7215db8decc6187fb2c16c4c0f7dcdd3972f57115f9ba3fe05ec0726"
+    },
+    {
+      "name": "exception-direct-scalar-argument-temporary",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionDirectScalarArgumentTemporaryRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "88e974baad9fb3a4002f68f7e1fa3cb4301d23ee75d974e360fb6044afcd73a9",
+      "original_case_source_sha256": "88e974baad9fb3a4002f68f7e1fa3cb4301d23ee75d974e360fb6044afcd73a9",
+      "gtest_body_sha256": "2afe43fc789f26134580449aa473d7c3c19bc27f6e57765d95f30ba2fc45e67d"
+    },
+    {
+      "name": "exception-scalar-argument-to-throwing-callee",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionScalarArgumentToThrowingCalleeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "08fbc95b92e5af913d32a4f0a9ca4ed798ac1a205015c7abe65919789d33d14c",
+      "original_case_source_sha256": "08fbc95b92e5af913d32a4f0a9ca4ed798ac1a205015c7abe65919789d33d14c",
+      "gtest_body_sha256": "e4b8fe92cb2b2b7557831afd960cc6ae9be9168fef8724ceecac7574ebea3176"
+    },
+    {
+      "name": "reject-vector-allocator-throwing-construction-hook",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorThrowingConstructionHookRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "acc6cad5e36db7f0dcb63c6bf139cd983d2ed916427dba2ace5913e400677bea",
+      "original_case_source_sha256": "acc6cad5e36db7f0dcb63c6bf139cd983d2ed916427dba2ace5913e400677bea",
+      "gtest_body_sha256": "aea8e196e9376253b3db98cdc037aad45257461ccfd0c176594ea9859c923523"
+    },
+    {
+      "name": "vector-source-allocator-destroy-hook",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorDestroyHookRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7de95469d3bcb21113121f85bf5247cc69709a876b1e2f8077ef452b26e4f70a",
+      "original_case_source_sha256": "7de95469d3bcb21113121f85bf5247cc69709a876b1e2f8077ef452b26e4f70a",
+      "gtest_body_sha256": "d83d89e4c8c65adfa1de18f3b6f8c26f3ef8c8cd19de1ff85de99bb4b0d53243"
+    },
+    {
+      "name": "vector-source-allocator-combined-lifetime-hooks",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCombinedLifetimeHooksRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4b497b5b82da2284404b7fae79718a004f0e4856c502bebc6c61e47277559bc3",
+      "original_case_source_sha256": "4b497b5b82da2284404b7fae79718a004f0e4856c502bebc6c61e47277559bc3",
+      "gtest_body_sha256": "ee379dd9e909488ee68e64b93148d5cad50ff1fd20ea346ecd0d9324dd94a498"
+    },
+    {
+      "name": "vector-source-allocator-destroy-copied-values",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorDestroyCopiedValuesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3be5651729df40e2ede2772f1f2e8c86772835ace0062fd0ad1642b1f2640870",
+      "original_case_source_sha256": "3be5651729df40e2ede2772f1f2e8c86772835ace0062fd0ad1642b1f2640870",
+      "gtest_body_sha256": "b89adf721c1a254ae3020d03743c40507b443428821488bd77ae817dde4e46ef"
+    },
+    {
+      "name": "vector-source-allocator-destroy-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorDestroyArrayElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4b13ff92bf32dbc3a5656bb409e5e63fe840587fceb6baae7e59c154aaf4f19a",
+      "original_case_source_sha256": "4b13ff92bf32dbc3a5656bb409e5e63fe840587fceb6baae7e59c154aaf4f19a",
+      "gtest_body_sha256": "a240e010e5501779f50ce3e975679a5130d28b8ae3bc10a1187c811955828f35"
+    },
+    {
+      "name": "vector-source-allocator-destroy-optional-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorDestroyOptionalElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d15c637a283f4ec71ebf73b627365e244c14ef985dd355f41e51dfdd6af50155",
+      "original_case_source_sha256": "d15c637a283f4ec71ebf73b627365e244c14ef985dd355f41e51dfdd6af50155",
+      "gtest_body_sha256": "610b21c7f52c15c937e462d2b919760bde1f324932ea0bcbe740df40bdbed576"
+    },
+    {
+      "name": "vector-source-allocator-destroy-during-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorDestroyDuringUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "19c54914b2380056d3d56435e38249e7b95b55c2bc393bf91dd7b864f943410a",
+      "original_case_source_sha256": "19c54914b2380056d3d56435e38249e7b95b55c2bc393bf91dd7b864f943410a",
+      "gtest_body_sha256": "5f372ebd7c2c737b5437a4b4e938dfd90965c48192b27ef1eeea21d5d3d17503"
+    },
+    {
+      "name": "vector-allocator-first-element-failure",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorFirstElementFailureRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "93b029da3468f50d7addef8a7f3fa384558851f0ccac8f272a37c336b89892d6",
+      "original_case_source_sha256": "93b029da3468f50d7addef8a7f3fa384558851f0ccac8f272a37c336b89892d6",
+      "gtest_body_sha256": "f0f151c6381fd130e81c956f307d86a6fa030581428c19a600b8e86e2f347f7c"
+    },
+    {
+      "name": "vector-allocator-partial-elements-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorPartialElementsUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "251fe83d679bc540817e2c063b295693db65451d14b330745059cd8db849f3a5",
+      "original_case_source_sha256": "251fe83d679bc540817e2c063b295693db65451d14b330745059cd8db849f3a5",
+      "gtest_body_sha256": "98546cf9f3b278f7f85549a558b42de881418ab0afe5435cf71bf455127d7e32"
+    },
+    {
+      "name": "reject-vector-source-allocator-owning-destruction-hook",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorOwningDestructionHookRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "46c0223d634ac071388363da2f54e04a6313dbf4ab3e8045ea988a10b76162fb",
+      "original_case_source_sha256": "46c0223d634ac071388363da2f54e04a6313dbf4ab3e8045ea988a10b76162fb",
+      "gtest_body_sha256": "2c40a6e44ca35f9a2ff577767719a5d42a8dd3df39320edbe6b3a1d356ac28ec"
+    },
+    {
+      "name": "reject-vector-source-allocator-unequal-unique-move",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorUnequalUniqueMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3179e1fe3de2192560d8f15568a99bf3248ec7925b2dba83fcd9ebec2283fd59",
+      "original_case_source_sha256": "3179e1fe3de2192560d8f15568a99bf3248ec7925b2dba83fcd9ebec2283fd59",
+      "gtest_body_sha256": "8dbc06ae5c6020b50eeb6da3b598de0fcec53c2745164faebe7d848981ae4c6f"
+    },
+    {
+      "name": "vector-source-allocator-nested-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorNestedElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "55c765c41f55f64ec1df060b48328e7cd52fe2813b56c0b69f6950ed66e87e3a",
+      "original_case_source_sha256": "55c765c41f55f64ec1df060b48328e7cd52fe2813b56c0b69f6950ed66e87e3a",
+      "gtest_body_sha256": "5c68a9af5e1399bc999ccbe9111b2fd6288092a3fc0c655942fd4ee057917689"
+    },
+    {
+      "name": "vector-source-allocator-nested-unique-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorNestedUniqueElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5d7d594d6a191967222689f56147ff5b30f9b1f0070b64fe86f00499f63a3789",
+      "original_case_source_sha256": "5d7d594d6a191967222689f56147ff5b30f9b1f0070b64fe86f00499f63a3789",
+      "gtest_body_sha256": "c61000833f18cd1d76c85a2e27cf0d686e22a6051af4587040258d8636658951"
+    },
+    {
+      "name": "vector-source-allocator-propagating-unique-move",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorPropagatingUniqueMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b42dee2b33a23f28e5ba49a869f8c9c94a9df919a544e1291f7ae2ce9d2b02de",
+      "original_case_source_sha256": "b42dee2b33a23f28e5ba49a869f8c9c94a9df919a544e1291f7ae2ce9d2b02de",
+      "gtest_body_sha256": "5b31b27595e36bdb93a3e70e211b16e2084de0c8da10e02824a9f99969a921a5"
+    },
+    {
+      "name": "vector-source-allocator-string-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorStringElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8e0b7636d1b9cab73cdf4a156562491ea857eccae36c915d94f6ce75cef4b502",
+      "original_case_source_sha256": "8e0b7636d1b9cab73cdf4a156562491ea857eccae36c915d94f6ce75cef4b502",
+      "gtest_body_sha256": "818775586b49b33964f8486cc265bd77f499fd6306f3357aef634308c306222d"
+    },
+    {
+      "name": "vector-source-allocator-string-resize",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorStringResizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "45f364ca2c0bc77a371838fa151d8c92debd430b92b21a45818462e56dc7f582",
+      "original_case_source_sha256": "45f364ca2c0bc77a371838fa151d8c92debd430b92b21a45818462e56dc7f582",
+      "gtest_body_sha256": "d16dcf8ac975cc743a7d3da9655d776cd7931fddb0e8df33a504417909be61a7"
+    },
+    {
+      "name": "vector-source-allocator-unique-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorUniqueElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f1e7decdafffabc7b06df891360f5cca67bbf8b5d495ad6f425ee672d98ac5d9",
+      "original_case_source_sha256": "f1e7decdafffabc7b06df891360f5cca67bbf8b5d495ad6f425ee672d98ac5d9",
+      "gtest_body_sha256": "1285eff565ddb2d68b71ac1a3726b1b0d07a508d8f00d3b63d12bedbc408839e"
+    },
+    {
+      "name": "vector-source-allocator-constant-max-size",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorConstantMaxSizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cff8187fda2cf12cf62bbfc95cd77951465130cae23fe005cfa65aede448d586",
+      "original_case_source_sha256": "cff8187fda2cf12cf62bbfc95cd77951465130cae23fe005cfa65aede448d586",
+      "gtest_body_sha256": "2100d84f211a2953015a54fff48f536c9706d470bd91f92385024e319d07e07a"
+    },
+    {
+      "name": "vector-source-allocator-max-size-initializer-list",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorMaxSizeInitializerListRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e13b3cf14db3ddfa1a0faf424579abd28f4889236da59c38cdcb6576e0bf6d7c",
+      "original_case_source_sha256": "e13b3cf14db3ddfa1a0faf424579abd28f4889236da59c38cdcb6576e0bf6d7c",
+      "gtest_body_sha256": "9bfa57c43a1b078a9f206a365cc557ea0f599b0913df54d49dd74ed07407ef24"
+    },
+    {
+      "name": "vector-source-allocator-zero-max-size",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorZeroMaxSizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "876ab05dd677b1a4f09b19357dbf37110eff1ba9c348cb11d8b85812c936f0e0",
+      "original_case_source_sha256": "876ab05dd677b1a4f09b19357dbf37110eff1ba9c348cb11d8b85812c936f0e0",
+      "gtest_body_sha256": "025f4c4414e1558741fe287e3198baa019b5d9a8c892a38a1eea3e9c4ecf3d0f"
+    },
+    {
+      "name": "vector-source-allocator-unique-array-move",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorUniqueArrayMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cd227e77e4416386d9ae3675458a828b3b158e358d4877e2c287aa623558a8bf",
+      "original_case_source_sha256": "cd227e77e4416386d9ae3675458a828b3b158e358d4877e2c287aa623558a8bf",
+      "gtest_body_sha256": "a9c3bbe055f5712a2266b4634c3bb3c11d829442dcbb2acb8d20d56cacacc660"
+    },
+    {
+      "name": "vector-source-allocator-unique-move-lifetime",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorUniqueMoveLifetimeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f178dd54429f13e9e266bac4f2cff12b96219d5786962968e9b3736639b3903a",
+      "original_case_source_sha256": "f178dd54429f13e9e266bac4f2cff12b96219d5786962968e9b3736639b3903a",
+      "gtest_body_sha256": "ff871a7063b0bf786e8b3162e26b0db4f5bbcfbcd0fed96fa087373e8bbae91e"
+    },
+    {
+      "name": "reject-vector-source-allocator-owning-hook-relocation",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorOwningHookRelocationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3ef33919950329fc2d1bfdb4b5b624e744374a773550e554910c2d995bd98208",
+      "original_case_source_sha256": "3ef33919950329fc2d1bfdb4b5b624e744374a773550e554910c2d995bd98208",
+      "gtest_body_sha256": "af4d74f19645826cca915fcf42849b5adba2253ebe479e54d548da40c3407037"
+    },
+    {
+      "name": "vector-result-exception-propagation",
+      "formal_test_name": "TranslateTest.CoreV2VectorResultExceptionPropagationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b8199cf69729fedbf3ff1a3bf438e957afd43cd1f1e8077753283a8097712823",
+      "original_case_source_sha256": "b8199cf69729fedbf3ff1a3bf438e957afd43cd1f1e8077753283a8097712823",
+      "gtest_body_sha256": "3f001acff2b9deb3fda9b96fa3c894b35324cc86651c3b26cf1fdd5deea70632"
+    },
+    {
+      "name": "vector-source-allocator-nested-destruction-hook",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorNestedDestructionHookRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0e35d477999879130672e9b2aba4d282cee3358bfd51264e60088bb6bf889435",
+      "original_case_source_sha256": "0e35d477999879130672e9b2aba4d282cee3358bfd51264e60088bb6bf889435",
+      "gtest_body_sha256": "a79c9952f1502ca5775e4fc38282d4bf7d454051e789765a45cf6ad697bc5123"
+    },
+    {
+      "name": "vector-source-allocator-string-construction-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorStringConstructionUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "784c5b9c11b0c6fd7594afde5961527094d72a2986e2eeded271838077fb76ac",
+      "original_case_source_sha256": "784c5b9c11b0c6fd7594afde5961527094d72a2986e2eeded271838077fb76ac",
+      "gtest_body_sha256": "238baf39c0c68df1a13e1e41cfa0b4c7110bc05cbd07d12d35c1976593f0408c"
+    },
+    {
+      "name": "vector-source-allocator-unique-destruction-hook",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorUniqueDestructionHookRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "59b3170b8ed667318450e7b0d63bde6d8c45baae909e5239fb2004c5c5532bc1",
+      "original_case_source_sha256": "59b3170b8ed667318450e7b0d63bde6d8c45baae909e5239fb2004c5c5532bc1",
+      "gtest_body_sha256": "8cb8a83dd150c838601b6339348c0648b456c0a2d4ff6ffe63c4c2bd20af4965"
+    },
+    {
+      "name": "reject-vector-source-allocator-custom-construction-relocation",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorCustomConstructionRelocationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dba923a0cb6347d448b7fa7804f6661eded5817b7f6649c35c6b69bdd34dc150",
+      "original_case_source_sha256": "dba923a0cb6347d448b7fa7804f6661eded5817b7f6649c35c6b69bdd34dc150",
+      "gtest_body_sha256": "b6df434796a02f49109c300f02c5448a9cfb4f3cd8579c09290eb4a1caaf2562"
+    },
+    {
+      "name": "vector-source-allocator-owning-push-order",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorOwningPushOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e1399970924966d648889e943de5d2286599cd8cb405022152236ffe87ce448e",
+      "original_case_source_sha256": "e1399970924966d648889e943de5d2286599cd8cb405022152236ffe87ce448e",
+      "gtest_body_sha256": "7ef3981ed6b5ba05651c356b1dc313d595363319b8136e3755c0900d9d46ec06"
+    },
+    {
+      "name": "vector-source-allocator-reserve-destruction-order",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorReserveDestructionOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "568b44a597058cdd4de66e535824acc4df79068b873366a234240bd4e167a69e",
+      "original_case_source_sha256": "568b44a597058cdd4de66e535824acc4df79068b873366a234240bd4e167a69e",
+      "gtest_body_sha256": "6328aaff102a52173d49b5ade9c588376cf89a0b522df86b48621ffed96c7a84"
+    },
+    {
+      "name": "vector-source-allocator-reserve-unique-destruction",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorReserveUniqueDestructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "afd140051fbdb930023bc209df5e88013b6f18b6ed49a22267456f13207df442",
+      "original_case_source_sha256": "afd140051fbdb930023bc209df5e88013b6f18b6ed49a22267456f13207df442",
+      "gtest_body_sha256": "26ccfa0bff74e14ced2f2ed7422adf1adef5a2b0c2f01504673244cfc4d050d2"
+    },
+    {
+      "name": "vector-source-allocator-reserve-construction-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorReserveConstructionUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d6c5743ff5622e0881e227a0733ca94a24fc180a22568e4a365bd8a2550f5bf3",
+      "original_case_source_sha256": "d6c5743ff5622e0881e227a0733ca94a24fc180a22568e4a365bd8a2550f5bf3",
+      "gtest_body_sha256": "a16e3187023e74bc3b90d41e5ad491e1331f1684c20f271ffb92fbd53361cc8b"
+    },
+    {
+      "name": "allocator-traits-custom-allocate-unwind",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorTraitsCustomAllocateUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ea406e56f969eb7bcf7277016a65bed536e95b82c5b3df85f3be9b4310fb90ee",
+      "original_case_source_sha256": "ea406e56f969eb7bcf7277016a65bed536e95b82c5b3df85f3be9b4310fb90ee",
+      "gtest_body_sha256": "036395c412a30fbc5eb6a9178d489ed81bd3de8376c6ab9e0453aa81336ad682"
+    },
+    {
+      "name": "allocator-traits-custom-construct-unwind",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorTraitsCustomConstructUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "79db2c9a2667fe281528770d33d287245786137ef3458593a3c910529ada8710",
+      "original_case_source_sha256": "79db2c9a2667fe281528770d33d287245786137ef3458593a3c910529ada8710",
+      "gtest_body_sha256": "caf17265adfb1ba359143e21f987ea1f3551c70343c6332096b5a4126756a610"
+    },
+    {
+      "name": "vector-source-allocator-bitset-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorBitsetElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ac7f7b457a33e89c4bdd2cdb01664ce3756a3390472e9e8eb664f25fd314ba0c",
+      "original_case_source_sha256": "ac7f7b457a33e89c4bdd2cdb01664ce3756a3390472e9e8eb664f25fd314ba0c",
+      "gtest_body_sha256": "754243bb50796f44fba4ec0ca09be6e5a153bfffa75b2f0bb0710b28da974d10"
+    },
+    {
+      "name": "vector-source-allocator-string-view-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorStringViewElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "086ebf6629975fe0c13efe1b6b4c98f4032bcb8627874876c39dd8042ab9ced7",
+      "original_case_source_sha256": "086ebf6629975fe0c13efe1b6b4c98f4032bcb8627874876c39dd8042ab9ced7",
+      "gtest_body_sha256": "2d2b33d798c94fdf4866b56477dd1970aa1039e0d4e6dac40ba9730f88c800e7"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "reject-exception-unmatched-type",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionUnmatchedTypeRejected",
+      "expected": "reject",
+      "source_sha256": "a1387f624ff749ef0314aeaeb6105c1c77326d72430855e429b91e83c4775350",
+      "original_case_source_sha256": "a1387f624ff749ef0314aeaeb6105c1c77326d72430855e429b91e83c4775350",
+      "gtest_body_sha256": "8ce531468491b336a0db05c954153f920706c1815b318f360eb967327376016f"
+    },
+    {
+      "name": "reject-vector-allocator-custom-construct",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorCustomConstructRejected",
+      "expected": "reject",
+      "source_sha256": "9d1e77ef03fe47f5e6814b7a51f61b960dd5a7d996251de5c3859f036429ea01",
+      "original_case_source_sha256": "9d1e77ef03fe47f5e6814b7a51f61b960dd5a7d996251de5c3859f036429ea01",
+      "gtest_body_sha256": "20be2398cbd553c55aa070e34268d5ad679431e355f64606cfc3aebb75eb32e0"
+    },
+    {
+      "name": "reject-exception-through-constructor-initializer",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionThroughConstructorInitializerRejected",
+      "expected": "reject",
+      "source_sha256": "ab55055e2fa9a0efdfaba0f3a1ab6a6c664d1ec52e74cb05f22ceed1c6f405c5",
+      "original_case_source_sha256": "ab55055e2fa9a0efdfaba0f3a1ab6a6c664d1ec52e74cb05f22ceed1c6f405c5",
+      "gtest_body_sha256": "3ecd8224c1e412c4cd1bc721d6545a7d5e9258a7dcb389e6531eda9c818fd755"
+    },
+    {
+      "name": "reject-exception-overaligned-record",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionOveralignedRecordRejected",
+      "expected": "reject",
+      "source_sha256": "a25e46ad6cbfa7ebb94e0d03fb064f4bf68b355f7decfb9531734ef94fba66df",
+      "original_case_source_sha256": "a25e46ad6cbfa7ebb94e0d03fb064f4bf68b355f7decfb9531734ef94fba66df",
+      "gtest_body_sha256": "91e7d905e16982acd5c91447e9214e2bfcbaded9bd39e3d5c865608a324250dc"
+    },
+    {
+      "name": "reject-packed-vector-unchecked-bit-allocator",
+      "formal_test_name": "TranslateTest.CoreV2RejectPackedVectorUncheckedBitAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "9437031ddbe97b74b793ab033ae884173d75c4a84bcbdb06809ef5847d6ca8c3",
+      "original_case_source_sha256": "9437031ddbe97b74b793ab033ae884173d75c4a84bcbdb06809ef5847d6ca8c3",
+      "gtest_body_sha256": "c4404e54d1b3926d8242ef6cf8026ec852c2f7b7e512488bc8e01ad00b9d5ed4"
+    },
+    {
+      "name": "reject-source-vector-allocator-unchecked-comparison",
+      "formal_test_name": "TranslateTest.CoreV2RejectSourceVectorAllocatorUncheckedComparisonRejected",
+      "expected": "reject",
+      "source_sha256": "55c36f1c5c1fcbd930439de48d5091667014f0a8649e6396774bab438cda270b",
+      "original_case_source_sha256": "55c36f1c5c1fcbd930439de48d5091667014f0a8649e6396774bab438cda270b",
+      "gtest_body_sha256": "f4fb61dd696bbd385241139391f78143c4924a189f69cc6dc470faf938f63b50"
+    },
+    {
+      "name": "reject-vector-source-allocator-dynamic-count",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorDynamicCountRejected",
+      "expected": "reject",
+      "source_sha256": "3400c0d35a4c605320db4e0cfedcd8ee498b329954a8a2a0c1cd3e6a0b0cfd05",
+      "original_case_source_sha256": "3400c0d35a4c605320db4e0cfedcd8ee498b329954a8a2a0c1cd3e6a0b0cfd05",
+      "gtest_body_sha256": "409d19963fe59d09d484f174019594d95cdae7241710f901118d336c94883e63"
+    },
+    {
+      "name": "reject-exception-indirect-scalar-initializer",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionIndirectScalarInitializerRejected",
+      "expected": "reject",
+      "source_sha256": "6d91bd9be5a8b2f2f6a81e15b2deab65c878ae60f90d0befde6096591105d47a",
+      "original_case_source_sha256": "6d91bd9be5a8b2f2f6a81e15b2deab65c878ae60f90d0befde6096591105d47a",
+      "gtest_body_sha256": "28234470c3b39f7df259b92fccabb1a83c029d018fc40d77a36595c8669a8a43"
+    },
+    {
+      "name": "reject-vector-default-potentially-throwing-source-allocator",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorDefaultPotentiallyThrowingSourceAllocatorRejected",
+      "expected": "reject",
+      "source_sha256": "88f130257e8f05a349caf580970723c1729b645f42bc14a3ba494dc55886c551",
+      "original_case_source_sha256": "88f130257e8f05a349caf580970723c1729b645f42bc14a3ba494dc55886c551",
+      "gtest_body_sha256": "bbf429c87ae16974ce3fcbd9adcca2696fb1ba666c22f91177fd9954402033db"
+    },
+    {
+      "name": "reject-exception-lifecycle-escape",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionLifecycleEscapeRejected",
+      "expected": "reject",
+      "source_sha256": "bba14dc9f2d7866f2666354bea90c953c58ff65117df9b1ce54da1cfbb3cb55c",
+      "original_case_source_sha256": "bba14dc9f2d7866f2666354bea90c953c58ff65117df9b1ce54da1cfbb3cb55c",
+      "gtest_body_sha256": "49ca427d713bdacd205baa16e2739fa0e025842003f04f1c514de6229488f67e"
+    },
+    {
+      "name": "reject-vector-source-allocator-reverse-range",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorReverseRangeRejected",
+      "expected": "reject",
+      "source_sha256": "5e87bfc5362f0c722291795240fb69cfd1470c8f27c41e7b54eb9ab48c3087ad",
+      "original_case_source_sha256": "5e87bfc5362f0c722291795240fb69cfd1470c8f27c41e7b54eb9ab48c3087ad",
+      "gtest_body_sha256": "4531f8250fa533a2418dbfa4da5bb09415a490c33540491a1ab3cb986ecdee83"
+    },
+    {
+      "name": "reject-exception-indirect-scalar-argument",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionIndirectScalarArgumentRejected",
+      "expected": "reject",
+      "source_sha256": "24402c30fa20dd171e6cbaee6498bc6e65bbfa42d2975970d1f63ee006fc158e",
+      "original_case_source_sha256": "24402c30fa20dd171e6cbaee6498bc6e65bbfa42d2975970d1f63ee006fc158e",
+      "gtest_body_sha256": "75def48d941ffb7461b39887cc39d08028fc16fe93cf3e1a92d9ded71c39830d"
+    },
+    {
+      "name": "reject-vector-allocator-throwing-destruction-hook",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorThrowingDestructionHookRejected",
+      "expected": "reject",
+      "source_sha256": "2564b00e5cf95925902f931dc452daee830f055607f3933f0c901a5389578017",
+      "original_case_source_sha256": "2564b00e5cf95925902f931dc452daee830f055607f3933f0c901a5389578017",
+      "gtest_body_sha256": "505f084881ec06216ec7ed8fb480aecffa9db0509dd5f0a825758f7df89dcd06"
+    },
+    {
+      "name": "reject-vector-allocator-throwing-construction-dynamic-owner",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorThrowingConstructionDynamicOwnerRejected",
+      "expected": "reject",
+      "source_sha256": "088b052fb6f6483672af8bf1bd7fe0d032fd1c31acedfa9c53243a0afe8ccf8b",
+      "original_case_source_sha256": "088b052fb6f6483672af8bf1bd7fe0d032fd1c31acedfa9c53243a0afe8ccf8b",
+      "gtest_body_sha256": "9f235625869aff01959983b3d68bc34a62b1bb48b6c303d3342bb8c8f3982a18"
+    },
+    {
+      "name": "reject-vector-source-allocator-effectful-max-size",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorEffectfulMaxSizeRejected",
+      "expected": "reject",
+      "source_sha256": "24b8a0a610672e87b92ecbd60dbca32865388a5dd65c2f6f41b1542e22573f31",
+      "original_case_source_sha256": "24b8a0a610672e87b92ecbd60dbca32865388a5dd65c2f6f41b1542e22573f31",
+      "gtest_body_sha256": "964c31d08f09f2ea41f6daa9db073bae42a8d46e648e4e770b61559c75c0d66c"
+    },
+    {
+      "name": "reject-vector-source-allocator-reserve-over-max-size",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSourceAllocatorReserveOverMaxSizeRejected",
+      "expected": "reject",
+      "source_sha256": "9e30746260cf46ecd2b5bd72e8a0415e3cdc62e4f2134bcb2fecabc89063443f",
+      "original_case_source_sha256": "9e30746260cf46ecd2b5bd72e8a0415e3cdc62e4f2134bcb2fecabc89063443f",
+      "gtest_body_sha256": "c072726120923bd5bec461f37d27c27bf9ccacbb1e8692aaf381859e9dc14d15"
+    },
+    {
+      "name": "reject-vector-result-exception-member-temporary",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorResultExceptionMemberTemporaryRejected",
+      "expected": "reject",
+      "source_sha256": "844cfd5b539e8e692cff8d4ae1905940dc2f013aafab0839eb2f0b5282d21c3c",
+      "original_case_source_sha256": "844cfd5b539e8e692cff8d4ae1905940dc2f013aafab0839eb2f0b5282d21c3c",
+      "gtest_body_sha256": "25b5c92f47a75040f556a854ab7bdafde71a29033d7300cab04d0af4d82f1652"
+    },
+    {
+      "name": "reject-allocator-traits-noexcept-wrapper-exception",
+      "formal_test_name": "TranslateTest.CoreV2RejectAllocatorTraitsNoexceptWrapperExceptionRejected",
+      "expected": "reject",
+      "source_sha256": "20b7f8732cd07d853b340c4ace501b18c982a7f1327369bbb4d92879dc960eff",
+      "original_case_source_sha256": "20b7f8732cd07d853b340c4ace501b18c982a7f1327369bbb4d92879dc960eff",
+      "gtest_body_sha256": "4944f13592c319a6807e8ae37043b3d68f0871c20ba654509b621f363eb3a415"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "allocator-traits-record-lifetime",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\n\nstruct Element {\n  int *trace;\n  int value;\n\n  Element(int &order, int input) noexcept : trace(&order), value(input) {\n    *trace = *trace * 10 + 1;\n  }\n  Element(const Element &other) noexcept\n      : trace(other.trace), value(other.value + 1) {\n    *trace = *trace * 10 + 2;\n  }\n  ~Element() noexcept { *trace = *trace * 10 + value; }\n};\n\nstruct Arena {\n  using value_type = Element;\n};\n\nint main() {\n  using Traits = std::allocator_traits<Arena>;\n  Arena arena;\n  std::allocator<Element> storage;\n  auto *elements = storage.allocate(2);\n  int order = 0;\n  Traits::construct(arena, elements, order, 4);\n  Traits::construct(arena, elements + 1, *elements);\n  if (order != 12 || elements[0].value != 4 || elements[1].value != 5)\n    return 1;\n  Traits::destroy(arena, elements + 1);\n  Traits::destroy(arena, elements);\n  storage.deallocate(elements, 2);\n  return order != 1254;\n}\n",
+      "source_sha256": "8e3a110b0d2702de040ab7bbdf1cbe108c94a1f0c375aa754b2e07cca50f72fe",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n\n  int *source, *requests, *releases;\n  unsigned serial;\n\n  T *allocate(size_type size) noexcept {\n    ++serial;\n    ++*source;\n    *requests = *requests * 10 + static_cast<int>(size);\n    return static_cast<T *>(std::malloc(size * sizeof(T)));\n  }\n  void deallocate(T *pointer, size_type size) noexcept {\n    *releases = *releases * 10 + static_cast<int>(size);\n    std::free(pointer);\n  }\n};\n\nint main() {\n  int source = 5, requests = 0, releases = 0;\n  Arena<int> allocator{&source, &requests, &releases, 4};\n  {\n    std::vector<int, Arena<int>> values(allocator);\n    values.reserve(2);\n    values.push_back(source);\n    values.push_back(18);\n    values.push_back(source);\n    if (values.size() != 3 || values.capacity() != 4 ||\n        values[0] != 6 || values[1] != 18 || values[2] != 7 ||\n        requests != 24 || releases != 2)\n      return 1;\n    values.reserve(5);\n    values.pop_back();\n    if (values.get_allocator().serial != 7 || allocator.serial != 4 ||\n        values.back() != 18 || source != 8 || releases != 24)\n      return 2;\n    values.clear();\n    if (!values.empty() || values.capacity() != 5)\n      return 3;\n  }\n  return requests != 245 || releases != 245;\n}\n",
+      "source_sha256": "b87bce900e6d5c303de8f5cc09637c4d78927986a05485d79439a25fb7ed4726",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-copy-move",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n\n  int *allocations, *releases, *selections;\n  int identity;\n\n  T *allocate(size_type size) noexcept {\n    *allocations = *allocations * 100 + identity * 10 + static_cast<int>(size);\n    return static_cast<T *>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T *pointer, size_type size) noexcept {\n    *releases = *releases * 100 + identity * 10 + static_cast<int>(size);\n    std::free(pointer);\n  }\n\n  Arena select_on_container_copy_construction() const noexcept {\n    ++*selections;\n    return {allocations, releases, selections, identity + 1};\n  }\n};\n\nint main() {\n  int allocations = 0, releases = 0, selections = 0;\n  const Arena<int> first{&allocations, &releases, &selections, 1};\n  const Arena<int> alternate{&allocations, &releases, &selections, 3};\n  {\n    std::vector<int, Arena<int>> original(first);\n    original.reserve(3);\n    original.push_back(5);\n    original.push_back(19);\n    auto copied = original;\n    if (copied.data() == original.data() ||\n        copied.get_allocator().identity != 2 || selections != 1 ||\n        copied[0] != 5 || copied[1] != 19)\n      return 1;\n\n    const auto *buffer = copied.data();\n    auto moved = std::move(copied);\n    if (moved.data() != buffer || moved.get_allocator().identity != 2 ||\n        !copied.empty() || allocations != 1322)\n      return 2;\n\n    std::vector<int, Arena<int>> explicitCopy(original, alternate);\n    if (explicitCopy.get_allocator().identity != 3 || selections != 1 ||\n        explicitCopy.size() != 2 || explicitCopy.back() != 19)\n      return 3;\n  }\n  return allocations != 132232 || releases != 322213;\n}\n",
+      "source_sha256": "a5fbb67634f518be5f330c746ac722cabcd4a8d9d7c4bd6e392fcb0e73ba3227",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-record-default-member-initializer",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <vector>\n\nint initializations = 0;\n\nint nextValue() noexcept {\n  return ++initializations * 3;\n}\n\nstruct Item {\n  int value = nextValue();\n};\n\nint main() {\n  std::vector<Item> values(2);\n  if (initializations != 2 || values[0].value != 3 || values[1].value != 6)\n    return 1;\n  values.reserve(3);\n  values.push_back(values[0]);\n  values.resize(5);\n  if (values.size() != 5 || initializations != 4 ||\n      values[2].value != 3 || values[3].value != 9 || values[4].value != 12)\n    return 2;\n  values.emplace_back();\n  return values.size() != 6 || initializations != 5 || values.back().value != 15;\n}\n",
+      "source_sha256": "1df5ee0f69048ccab5e374e9908893def312f4446ad1f91a453518f63e0a9121",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-typed-handler-forwarding",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Trace {\n  int *order;\n  int digit;\n  ~Trace() { *order = *order * 10 + digit; }\n};\n\nvoid raiseDouble(int &order) {\n  Trace local{&order, 1};\n  throw 2.5;\n}\n\nvoid skipWrongHandler(int &order) {\n  try {\n    Trace local{&order, 2};\n    raiseDouble(order);\n  } catch (int) {\n    order = -1;\n  }\n}\n\nint main() {\n  std::array<int, 2> state{0, 123};\n  try {\n    Trace local{&state[0], 3};\n    skipWrongHandler(state[0]);\n    return 1;\n  } catch (float) {\n    return 2;\n  } catch (const double &value) {\n    return value != 2.5 || state[0] != state[1];\n  }\n}\n",
+      "source_sha256": "6ea8ee132f6fd4f2a0903211c0d670d876312888672f149ee7c01f4d4f8da1c2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-typed-handler-rethrow",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nvoid raise(bool rounded) {\n  if (rounded)\n    throw static_cast<short>(9);\n  throw 3.5;\n}\n\nvoid reroute(bool rounded, const short *&first) {\n  try {\n    raise(rounded);\n  } catch (short &value) {\n    first = &value;\n    value += 4;\n    throw;\n  } catch (...) {\n    throw;\n  }\n}\n\nint main() {\n  std::array<int, 2> expected{13, 7};\n  const short *first = nullptr;\n  try {\n    reroute(true, first);\n    return 1;\n  } catch (int) {\n    return 2;\n  } catch (const short &value) {\n    if (&value != first || value != expected[0])\n      return 3;\n  } catch (...) {\n    return 6;\n  }\n  try {\n    reroute(false, first);\n    return 4;\n  } catch (const double &value) {\n    return value * 2 != expected[1];\n  } catch (...) {\n    return 5;\n  }\n}\n",
+      "source_sha256": "ff00c3cd66ea973ae9cb74579068651eb2fbc00413724e377872315ffd752d21",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-exception-unmatched-type",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <array>\n\nvoid raise() { throw 2.5; }\n\nint main() {\n  std::array<int, 1> result{1};\n  try {\n    raise();\n  } catch (int value) {\n    result[0] = value;\n  }\n  return result[0];\n}\n",
+      "source_sha256": "a1387f624ff749ef0314aeaeb6105c1c77326d72430855e429b91e83c4775350",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-vector-allocator-custom-construct",
+      "section": "vector",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n\n  int calls;\n  T *allocate(size_type size) noexcept {\n    return static_cast<T *>(std::malloc(size * sizeof(T)));\n  }\n  void deallocate(T *pointer, size_type) noexcept { std::free(pointer); }\n  void construct(T *pointer, const T &value) noexcept {\n    ++calls;\n    ::new (static_cast<void *>(pointer)) T(value + 1);\n  }\n};\n\nint main() {\n  Arena<int> allocator{0};\n  std::vector<int, Arena<int>> vector(allocator);\n  const int input = 7;\n  vector.push_back(input);\n  return vector[0] != 8;\n}\n",
+      "source_sha256": "9d1e77ef03fe47f5e6814b7a51f61b960dd5a7d996251de5c3859f036429ea01",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-packed-bool-resize-assign",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <vector>\n\nbool fill(int& calls) {\n  ++calls;\n  return true;\n}\n\nint main() {\n  std::vector<bool> bits(65, true);\n  bits[63] = false;\n  bits.resize(5);\n  if (bits.size() != 5 || bits.capacity() != 128 || !bits.back())\n    return 1;\n  bits.resize(70);\n  if (!bits[4] || bits[5] || bits[63] || bits[64] || bits[69])\n    return 2;\n  int calls = 0;\n  unsigned target = 129;\n  bits.resize(target, fill(calls));\n  if (calls != 1 || bits.capacity() != 256 || bits.size() != 129 ||\n      bits[69] || !bits[70] || !bits[127] || !bits[128])\n    return 3;\n  bits.assign(66, bits[64]);\n  if (bits.size() != 66 || bits.capacity() != 256 || bits[0] || bits[64])\n    return 4;\n  bits.assign(300, true);\n  if (bits.size() != 300 || bits.capacity() != 512 ||\n      !bits[64] || !bits[255] || !bits.back())\n    return 5;\n  bits.assign(0, fill(calls));\n  return !bits.empty() || bits.capacity() != 512 || calls != 2 ? 6 : 0;\n}\n",
+      "source_sha256": "b804f2dfc52b3e2015db2895210affad7a9d4acab7c6385d64c992f80f0791b1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-packed-bool-assignment-swap",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <utility>\n#include <vector>\n\nusing Bits = std::vector<bool>;\n\nBits& selected(Bits& value, int& sequence, int marker) {\n  sequence = sequence * 10 + marker;\n  return value;\n}\n\nint main() {\n  Bits left(2, true);\n  Bits right(129, true);\n  right[64] = false;\n  int order = 0;\n  Bits& assigned = (selected(left, order, 2) = selected(right, order, 1));\n  if (order != 12 || &assigned != &left || left.size() != 129 ||\n      left.capacity() != 192 || left[64] || !left[128])\n    return 1;\n  left[64] = true;\n  if (right[64])\n    return 2;\n  const Bits& alias = left;\n  left = alias;\n  if (left.size() != 129 || !left[64])\n    return 3;\n  Bits small(1, false);\n  left = small;\n  if (left.size() != 1 || left.capacity() != 192 || left.front())\n    return 4;\n  auto proxy = right[64];\n  left.swap(right);\n  proxy = true;\n  if (left.size() != 129 || !left[64] || right.size() != 1 || right[0])\n    return 5;\n  Bits moved(300, true);\n  Bits& moved_ref = moved.operator=(std::move(left));\n  if (&moved_ref != &moved || moved.size() != 129 ||\n      moved.capacity() != 192 || !moved[64] || !left.empty() || left.capacity())\n    return 6;\n  right = std::move(right);\n  return !right.empty() || right.capacity() ? 7 : 0;\n}\n",
+      "source_sha256": "00e96ff78c33ecc17da8a4e6920d1b82dcaabb2172a6001db44fe34fad9bc1c0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-resize",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct State {\n  const void* owner;\n  int* value;\n  unsigned long long visits;\n};\n\nvoid released(State&, decltype(sizeof(0))) noexcept;\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    if (count >= 8)\n      *state->value += 10;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    released(*state, count);\n    std::free(address);\n  }\n};\n\nusing Values = std::vector<int, Arena<int>>;\n\nvoid released(State& state, decltype(sizeof(0)) count) noexcept {\n  const auto& vector = *static_cast<const Values*>(state.owner);\n  state.visits = state.visits * 10000 + count * 1000 + vector.capacity() * 10 + vector.size();\n}\n\nint main() {\n  int value = 4;\n  State state{nullptr, &value, 0};\n  {\n    const Arena<int> allocator{&state};\n    Values vector(allocator);\n    state.owner = &vector;\n    vector.reserve(2);\n    vector.push_back(31);\n    vector.push_back(32);\n    vector.resize(3, value);\n    if (state.visits != 2043 || vector.back() != 4)\n      return 1;\n    vector.resize(5, value);\n    if (state.visits != 20434085 || value != 14 ||\n        vector[2] != 4 || vector[3] != 14 || vector[4] != 14)\n      return 2;\n    vector.resize(1);\n    vector.resize(2);\n    if (vector.capacity() != 8 || vector[0] != 31 || vector[1] != 0)\n      return 3;\n  }\n  return state.visits != 204340858080ULL ? 4 : 0;\n}\n",
+      "source_sha256": "1871b1667263096c3b94ff7ec0ebca460b91aab3a0623c73d812d0bb3c7cf436",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-assignment",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nstruct State {\n  unsigned allocations;\n  unsigned releases;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_move_assignment = std::true_type;\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    state->allocations = state->allocations * 10 + static_cast<unsigned>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    state->releases = state->releases * 10 + static_cast<unsigned>(count);\n    std::free(address);\n  }\n};\n\nint main() {\n  State a{0, 0}, b{0, 0};\n  {\n    const Arena<int> a_allocator{&a}, b_allocator{&b};\n    std::vector<int, Arena<int>> left(a_allocator), right(b_allocator);\n    left.reserve(3);\n    left.push_back(1);\n    right.reserve(4);\n    right.push_back(2);\n    right.push_back(3);\n    right.push_back(4);\n    right.push_back(5);\n    (left = right)[0] = 90;\n    if (a.allocations != 34 || a.releases != 3 || b.allocations != 4 ||\n        left.capacity() != 4 || left.size() != 4 || right.front() != 2 ||\n        left.front() != 90 || left.get_allocator().state != &a)\n      return 1;\n    const auto& alias = left;\n    left = alias;\n    if (a.allocations != 34 || left.front() != 90)\n      return 2;\n    const auto* old = right.data();\n    left = std::move(right);\n    if (a.releases != 34 || b.releases || left.data() != old ||\n        left.get_allocator().state != &b || left.back() != 5 ||\n        !right.empty() || right.capacity())\n      return 3;\n  }\n  return a.releases != 34 || b.releases != 4 ? 4 : 0;\n}\n",
+      "source_sha256": "80c7df152ab37fae57f6b8877d4cf944025162ff83b6baf5720f26e4f8169f6a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-source-record-rethrow",
+      "section": "exceptions",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Event {\n  int* order;\n  int digit;\n  ~Event() noexcept { *order = *order * 10 + digit; }\n};\n\nstruct Problem {\n  int* order;\n  int code;\n  Problem(int* steps, int value) noexcept : order(steps), code(value) {}\n  Problem(const Problem& input) noexcept : order(input.order), code(input.code) {\n    *order = *order * 10 + 3;\n  }\n  ~Problem() noexcept { *order = *order * 10 + 6; }\n};\n\nProblem* original = nullptr;\n\nvoid raise_problem(int& order, int code) {\n  Event leaving{&order, 1};\n  throw Problem(&order, code);\n}\n\nvoid relay_problem(int& order) {\n  try {\n    std::array<int, 1> codes{11};\n    raise_problem(order, codes[0]);\n  } catch (Problem& error) {\n    original = &error;\n    error.code += 1;\n    Event leaving{&order, 2};\n    throw;\n  }\n}\n\nint main() {\n  int order = 0;\n  try {\n    try {\n      relay_problem(order);\n    } catch (Problem& error) {\n      if (&error != original || error.code != 12)\n        return 1;\n      error.code = 13;\n      throw;\n    }\n  } catch (Problem error) {\n    Event leaving{&order, 4};\n    if (&error == original || error.code != 13 || order != 123)\n      return 2;\n  }\n  return order != 123466 ? 3 : 0;\n}\n",
+      "source_sha256": "e9616ec227b92097754959a0b4fb1aef691f662f069f2d5ebd059012e9b8a7c3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-fixed-enum-and-record-catch-all",
+      "section": "exceptions",
+      "expected": "accept",
+      "source": "#include <array>\n\nenum class Start : unsigned { stopped = 2 };\nenum class End : unsigned { finished = 2 };\n\nstruct Marker {\n  int* order;\n  int digit;\n  ~Marker() noexcept { *order = *order * 10 + digit; }\n};\n\nvoid signal(int& order, bool enumeration) {\n  std::array<int, 1> amount{7};\n  if (enumeration)\n    throw End::finished;\n  throw Marker{&order, amount[0]};\n}\n\nint main() {\n  int order = 0;\n  try {\n    signal(order, true);\n  } catch (Start) {\n    return 1;\n  } catch (const End& status) {\n    if (status != End::finished)\n      return 2;\n    order = 1;\n  } catch (const Marker&) {\n    return 6;\n  }\n  try {\n    try {\n      signal(order, false);\n    } catch (const End&) {\n      return 3;\n    } catch (...) {\n      order = order * 10 + 2;\n      throw;\n    }\n  } catch (const Marker& marker) {\n    if (marker.digit != 7 || order != 12)\n      return 4;\n    order = 123;\n  }\n  return order != 1237 ? 5 : 0;\n}\n",
+      "source_sha256": "29007ee027eb69da9ac98a2def590e52c548497840841e6cd3b4a4a3a5f3a888",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-exception-through-constructor-initializer",
+      "section": "exceptions",
+      "expected": "reject",
+      "source": "#include <array>\n\nint produce() {\n  throw 4;\n}\n\nstruct Object {\n  int value;\n  Object() : value(produce()) {}\n};\n\nint main() {\n  try {\n    Object value;\n    std::array<int, 1> result{value.value};\n    return result[0];\n  } catch (int code) {\n    return code != 4;\n  }\n}\n",
+      "source_sha256": "ab55055e2fa9a0efdfaba0f3a1ab6a6c664d1ec52e74cb05f22ceed1c6f405c5",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-exception-overaligned-record",
+      "section": "exceptions",
+      "expected": "reject",
+      "source": "#include <array>\n\nstruct alignas(64) Problem {\n  int code;\n};\n\nint main() {\n  std::array<int, 1> result{4};\n  try {\n    throw Problem{result[0]};\n  } catch (...) {\n    return 0;\n  }\n}\n",
+      "source_sha256": "a25e46ad6cbfa7ebb94e0d03fb064f4bf68b355f7decfb9531734ef94fba66df",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-packed-bool-iterator-random-access",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <vector>\n\nint main() {\n  std::vector<bool> bits(180);\n  auto first = bits.begin();\n  auto last = bits.end();\n  if (last - first != 180 || first - last != -180 ||\n      !(first < last) || !(last > first) || first >= last)\n    return 1;\n  auto middle = first + 65;\n  middle[-2] = true;\n  middle[63] = true;\n  if (!bits[63] || !bits[128] || bits[64] ||\n      middle - first != 65 || middle + (-65) != first)\n    return 2;\n  auto moved = 128 + first;\n  moved -= 65;\n  if (moved != first + 63 || !*moved || !(moved <= moved) || !(middle >= moved))\n    return 3;\n  moved += 66;\n  auto neighbor = moved - 1;\n  if (moved - first != 129 || !*neighbor || neighbor >= moved || neighbor > moved)\n    return 4;\n  const auto& read_only = bits;\n  const auto cbegin = read_only.cbegin();\n  const auto cend = read_only.cend();\n  if (cend - cbegin != 180 || !cbegin[128] || cbegin[64])\n    return 5;\n  std::vector<bool> empty;\n  auto start = empty.begin();\n  return ((start + 0) - empty.end()) != 0 ? 6 : 0;\n}\n",
+      "source_sha256": "89aa69790248d5eb6ce7365a40b20a956036b46e9b9a5a7d335547d8b2fe0fde",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-packed-bool-range-for",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <vector>\n\nint main() {\n  std::vector<bool> bits(129, true);\n  unsigned index = 0;\n  for (auto bit : bits) {\n    bit = index == 0 || index == 64 || index == 128;\n    ++index;\n  }\n  const auto& read_only = bits;\n  unsigned count = 0;\n  for (bool bit : read_only)\n    count += bit ? 1 : 0;\n  unsigned empty_count = 0;\n  const std::vector<bool> empty;\n  for (bool bit : empty)\n    empty_count += bit ? 1 : 0;\n  return index != 129 || count != 3 || empty_count ||\n         !bits[0] || !bits[64] || !bits[128] || bits[63] || bits[65];\n}\n",
+      "source_sha256": "4cfb3a52d48c5f30167cd02fe4e33d963cbda905122f4a2acebbc0ca1f137bb9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-compare-move",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <utility>\n#include <vector>\n\nstruct State {\n  int group, allocations, releases, comparisons;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    state->allocations = state->allocations * 10 + static_cast<int>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type count) noexcept {\n    state->releases = state->releases * 10 + static_cast<int>(count);\n    std::free(pointer);\n  }\n\n  bool operator==(const Arena& other) const noexcept {\n    return state->group == other.state->group;\n  }\n  bool operator!=(const Arena& other) const noexcept {\n    ++state->comparisons;\n    return state->group != other.state->group;\n  }\n};\n\nint main() {\n  State a{1, 0, 0, 0}, b{1, 0, 0, 0}, c{2, 0, 0, 0};\n  {\n    const Arena<int> aa{&a}, bb{&b}, cc{&c};\n    std::vector<int, Arena<int>> left(aa), equal(bb), unequal(cc);\n    left.reserve(1);\n    left.push_back(7);\n    equal.reserve(2);\n    equal.push_back(11);\n    equal.push_back(12);\n    unequal.reserve(4);\n    unequal.push_back(21);\n    unequal.push_back(22);\n    unequal.push_back(23);\n    const auto* original = equal.data();\n    left = std::move(equal);\n    if (left.data() != original || left.get_allocator().state != &a ||\n        a.releases != 1 || a.comparisons != 1 || !equal.empty() || b.releases)\n      return 1;\n    const auto* separate = unequal.data();\n    left = std::move(unequal);\n    if (left.data() == separate || unequal.data() != separate ||\n        a.comparisons != 2 || a.allocations != 13 || a.releases != 12 ||\n        left.size() != 3 || left.capacity() != 3 || left.back() != 23 ||\n        unequal.size() != 3 || unequal.back() != 23 ||\n        left.get_allocator().state != &a || unequal.get_allocator().state != &c)\n      return 2;\n  }\n  return a.releases != 123 || b.releases || c.releases != 4 ? 3 : 0;\n}\n",
+      "source_sha256": "62d240d7d5b965fb23013a313b72905edcd2d0810f0d17e4bcff321824ff4dd3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-propagating-copy",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <type_traits>\n#include <vector>\n\nstruct State {\n  int group, allocations, releases, empty_releases, comparisons;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::true_type;\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    state->allocations = state->allocations * 10 + static_cast<int>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type count) noexcept {\n    if (!pointer)\n      ++state->empty_releases;\n    else\n      state->releases = state->releases * 10 + static_cast<int>(count);\n    std::free(pointer);\n  }\n\n  bool operator==(const Arena& other) const noexcept {\n    return state->group == other.state->group;\n  }\n  bool operator!=(const Arena& other) const noexcept {\n    ++state->comparisons;\n    return state->group != other.state->group;\n  }\n};\n\nint main() {\n  State a{1, 0, 0, 0, 0}, b{2, 0, 0, 0, 0}, c{2, 0, 0, 0, 0};\n  {\n    const Arena<int> aa{&a}, bb{&b}, cc{&c};\n    std::vector<int, Arena<int>> left(aa), first(bb), second(cc);\n    first.reserve(2);\n    first.push_back(11);\n    first.push_back(12);\n    second.reserve(1);\n    second.push_back(20);\n    left = first;\n    if (a.comparisons != 1 || a.empty_releases != 1 || b.allocations != 22 ||\n        left.get_allocator().state != &b || left.data() == first.data() ||\n        left.size() != 2 || left.back() != 12)\n      return 1;\n    const auto* buffer = left.data();\n    left = second;\n    if (b.comparisons != 1 || b.releases || c.allocations != 1 ||\n        left.get_allocator().state != &c || left.data() != buffer ||\n        left.size() != 1 || left.capacity() != 2 || left.front() != 20)\n      return 2;\n  }\n  return a.releases || b.releases != 2 || c.releases != 12 ? 3 : 0;\n}\n",
+      "source_sha256": "9daee698af69147fe3e23221091ea4a0f07fed036efe5271cd3f474b0f12ba99",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-member-return-and-condition",
+      "section": "exceptions",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Guard {\n  int* trace;\n  int digit;\n  ~Guard() noexcept { *trace = *trace * 10 + digit; }\n};\n\nstruct Reader {\n  int* trace;\n  int code;\n\n  int get(bool fail) const {\n    Guard local{trace, 1};\n    if (fail)\n      throw code;\n    return code;\n  }\n\n  int read(bool fail) const {\n    Guard local{trace, 2};\n    return get(fail);\n  }\n};\n\nint relay(const Reader* reader, bool fail, int& trace) {\n  Guard local{&trace, 3};\n  return reader->read(fail);\n}\n\nint main() {\n  int trace = 0;\n  std::array<int, 1> expected{7};\n  const Reader reader{&trace, expected[0]};\n  try {\n    Guard outer{&trace, 4};\n    if (relay(&reader, false, trace)) {\n      if (trace != 123)\n        return 1;\n    } else {\n      return 2;\n    }\n    if (relay(&reader, true, trace))\n      return 3;\n  } catch (int code) {\n    return code != expected[0] || trace != 1231234 ? 4 : 0;\n  }\n  return 5;\n}\n",
+      "source_sha256": "d2a4db7aa1f2284ae9574d0f8ea33702cb76a37a2e4b1ef3bdc50b9745ab857c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-member-loop-condition",
+      "section": "exceptions",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Watch {\n  int* counter;\n  ~Watch() noexcept { ++*counter; }\n};\n\nstruct Counter {\n  int* drops;\n  int probes;\n  bool test() {\n    Watch local{drops};\n    ++probes;\n    if (probes == 3)\n      throw probes;\n    return true;\n  }\n};\n\nint main() {\n  int drops = 0, loops = 0;\n  Counter counter{&drops, 0};\n  std::array<int, 1> expected{3};\n  try {\n    while (counter.test())\n      ++loops;\n  } catch (const int& code) {\n    return code != expected[0] || loops != 2 || drops != 3 ? 1 : 0;\n  }\n  return 2;\n}\n",
+      "source_sha256": "08f430bbe050e906289cbed8d42b1e19f72007156b17fdf1498f9b76fbd8ab9d",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-packed-vector-unchecked-bit-allocator",
+      "section": "vector",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n\n  Arena() noexcept = default;\n\n  template<class U>\n  Arena(const Arena<U>&) noexcept {}\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    std::free(address);\n  }\n};\n\nint main() {\n  std::vector<bool, Arena<bool>> bits(3, true);\n  auto first = bits.begin();\n  return !*first;\n}\n",
+      "source_sha256": "9437031ddbe97b74b793ab033ae884173d75c4a84bcbdb06809ef5847d6ca8c3",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-source-vector-allocator-unchecked-comparison",
+      "section": "vector",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type) noexcept {\n    std::free(pointer);\n  }\n\n  bool operator==(const Arena& other) const noexcept {\n    return group == other.group;\n  }\n\n  bool operator!=(const Arena& other) const {\n    if (group < 0)\n      throw group;\n    return group != other.group;\n  }\n};\n\nint main() {\n  const Arena<int> first{1}, second{2};\n  std::vector<int, Arena<int>> left(first), right(second);\n  right.push_back(5);\n  try {\n    left = std::move(right);\n  } catch (int code) {\n    return code;\n  }\n  return left.size() != 1;\n}\n",
+      "source_sha256": "55c36f1c5c1fcbd930439de48d5091667014f0a8649e6396774bab438cda270b",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-trivial-record",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <utility>\n#include <vector>\n\nstruct Point {\n  int x;\n  long y;\n};\n\nstruct State {\n  Point* observed;\n  int allocations, deallocations;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    ++state->allocations;\n    state->observed->x += static_cast<int>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type) noexcept {\n    ++state->deallocations;\n    std::free(pointer);\n  }\n};\n\nint main() {\n  Point point{10, 137};\n  State state{&point, 0, 0};\n  const Arena<Point> arena{&state};\n  {\n    std::vector<Point, Arena<Point>> points(arena);\n    points.push_back(point);\n    if (points.front().x != 11 || points.front().y != 137)\n      return 1;\n    points.reserve(2);\n    points.push_back(Point{4, 7});\n    points.resize(4, point);\n    if (point.x != 17 || points[0].x != 11 || points[1].y != 7 ||\n        points[2].x != 17 || points[3].y != 137 ||\n        state.allocations != 3 || state.deallocations != 2)\n      return 2;\n    std::vector<Point, Arena<Point>> copy(points, arena);\n    if (point.x != 21 || copy[2].x != 17 || copy.data() == points.data())\n      return 3;\n    std::vector<Point, Arena<Point>> moved(std::move(copy));\n    moved.resize(2);\n    moved.resize(3);\n    if (!copy.empty() || moved[2].x != 0 || moved[2].y != 0 ||\n        moved.get_allocator().state != &state)\n      return 4;\n  }\n  return state.allocations != 4 || state.deallocations != 4 ? 5 : 0;\n}\n",
+      "source_sha256": "9e77d27c7ba9f51d914fa6019a00c89d89bed54779eb8487c16f729b76d53775",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-count-construction",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Reading {\n  int value, serial;\n};\n\nstruct State {\n  Reading* input;\n  int reserved, released;\n};\n\ntemplate<class T>\nstruct Allocator {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    state->reserved = state->reserved * 10 + static_cast<int>(count);\n    ++state->input->serial;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type count) noexcept {\n    state->released = state->released * 10 + static_cast<int>(count);\n    std::free(pointer);\n  }\n};\n\nint main() {\n  Reading seed{8, 10};\n  State state{&seed, 0, 0};\n  const Allocator<Reading> allocator{&state};\n  {\n    std::vector<Reading, Allocator<Reading>> empty(0, seed, allocator);\n    if (!empty.empty() || empty.get_allocator().state != &state ||\n        state.reserved || seed.serial != 10)\n      return 1;\n\n    std::vector<Reading, Allocator<Reading>> zeroes(2, allocator);\n    if (zeroes.size() != 2 || zeroes[0].value || zeroes[1].serial ||\n        zeroes.get_allocator().state != &state || state.reserved != 2)\n      return 2;\n\n    std::vector<Reading, Allocator<Reading>> copies(3, seed, allocator);\n    if (state.reserved != 23 || seed.serial != 12 ||\n        copies.front().serial != 12 || copies.back().value != 8 ||\n        copies[1].serial != 12 || copies.capacity() != 3)\n      return 3;\n  }\n  return state.released != 32 ? 4 : 0;\n}\n",
+      "source_sha256": "f1c0582abd7fac4b7f56825c9c8c87b0fcda8cb12ac33a83e30a5a3429e4ca9c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-scalar-count",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* events;\n\n  T* allocate(size_type count) noexcept {\n    *events = *events * 10 + static_cast<int>(count);\n    return static_cast<T*>(std::malloc(sizeof(T) * count));\n  }\n\n  void deallocate(T* pointer, size_type count) noexcept {\n    *events = *events * 10 + static_cast<int>(count);\n    std::free(pointer);\n  }\n};\n\nint main() {\n  int events = 1;\n  Arena<int> arena{&events};\n  {\n    std::vector<int, Arena<int>> empty(0, arena);\n    std::vector<int, Arena<int>> filled(3, events, arena);\n    if (!empty.empty() || empty.get_allocator().events != &events ||\n        filled.front() != 13 || filled.back() != 13 || filled.capacity() != 3)\n      return 1;\n  }\n  return events != 133 ? 2 : 0;\n}\n",
+      "source_sha256": "98db2b713cb7d548b3bd13267ee0d2786b2da9895d560a0e10ec7bd74f56f26b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-record-assignment",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nstruct Coordinate {\n  int value;\n  unsigned tag;\n};\n\nstruct Counts {\n  int allocations, releases;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_move_assignment = std::true_type;\n  Counts* counts;\n\n  T* allocate(size_type count) noexcept {\n    ++counts->allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type) noexcept {\n    ++counts->releases;\n    std::free(pointer);\n  }\n};\n\nint main() {\n  Counts a{}, b{};\n  const Arena<Coordinate> first{&a}, second{&b};\n  {\n    std::vector<Coordinate, Arena<Coordinate>> target(1, Coordinate{9, 1}, first);\n    std::vector<Coordinate, Arena<Coordinate>> source(3, Coordinate{5, 2}, second);\n    source[1].tag = 6;\n    target = source;\n    if (target[1].tag != 6 || target.data() == source.data() ||\n        target.get_allocator().counts != &a)\n      return 1;\n    auto* storage = source.data();\n    target = std::move(source);\n    if (target.data() != storage || target.back().value != 5 ||\n        !source.empty() || target.get_allocator().counts != &b)\n      return 2;\n  }\n  return a.allocations != 2 || a.releases != 2 ||\n         b.allocations != 1 || b.releases != 1 ? 3 : 0;\n}\n",
+      "source_sha256": "82a81a93ba70fc2ab82fa6bc42c9dd397dac4ef699bd54380be799cdaa631d5a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-scalar-initializer-unwind",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <vector>\n\nstruct Mark {\n  int* trace;\n  int digit;\n  ~Mark() { *trace = *trace * 10 + digit; }\n};\n\nstruct Source {\n  int read(bool fails, const Mark&) const {\n    if (fails)\n      throw 42;\n    return 3;\n  }\n};\n\nint run(const Source& source, int& trace, bool fails) {\n  const Mark scope{&trace, 1};\n  std::vector<int> values;\n  values.push_back(4);\n  const int first = 8, second = source.read(fails, Mark{&trace, 2});\n  return values.front() + first + second;\n}\n\nint main() {\n  const Source source{};\n  int trace = 0;\n  try {\n    const int completed = run(source, trace, false);\n    if (completed != 15 || trace != 21)\n      return 1;\n  } catch (...) {\n    return 2;\n  }\n  trace = 0;\n  try {\n    const Mark scope{&trace, 3};\n    const int first = run(source, trace, true);\n    return first + 2;\n  } catch (int value) {\n    if (value != 42 || trace != 213)\n      return 3;\n  }\n  trace = 0;\n  try {\n    if (int result = source.read(true, Mark{&trace, 4}))\n      return result + 5;\n  } catch (int value) {\n    return value != 42 || trace != 4 ? 4 : 0;\n  }\n  return 5;\n}\n",
+      "source_sha256": "bc3aa27158eaffebc6be86b273a458db793eed0ce9e41051adc2e83ce0b92626",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-scalar-initializer-typed-rethrow",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nenum class Outcome : unsigned { stopped = 3 };\n\nstruct Record {\n  int* trace;\n  int value;\n  ~Record() { *trace = *trace * 10 + value; }\n};\n\nint read(bool fails, int& trace) {\n  const Record inner{&trace, 1};\n  if (fails)\n    throw Outcome::stopped;\n  return 17;\n}\n\nint forward(bool fails, int& trace) {\n  const Record outer{&trace, 2};\n  try {\n    const int result = read(fails, trace);\n    return result;\n  } catch (const Outcome& result) {\n    if (result == Outcome::stopped)\n      trace = trace * 10 + 3;\n    throw;\n  }\n}\n\nint main() {\n  int trace = 0;\n  std::array<int, 1> expected{17};\n  try {\n    const int normal = forward(false, trace);\n    if (normal != expected[0] || trace != 12)\n      return 1;\n    trace = 0;\n    if (int const failed = forward(true, trace); failed)\n      return 2;\n  } catch (unsigned) {\n    return 3;\n  } catch (Outcome value) {\n    return value != Outcome::stopped || trace != 132 ? 4 : 0;\n  }\n  return 5;\n}\n",
+      "source_sha256": "07bda6f2e53c7db1b396ed7c389ff9eb636842f55f6f247bdc186594c632e72f",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-source-allocator-dynamic-count",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* events;\n\n  T* allocate(size_type count) noexcept {\n    ++*events;\n    return static_cast<T*>(std::malloc(sizeof(T) * count));\n  }\n\n  void deallocate(T* pointer, size_type) noexcept {\n    std::free(pointer);\n  }\n};\n\nint main(int count, char**) {\n  int events = 0;\n  const Arena<int> arena{&events};\n  const auto size = static_cast<Arena<int>::size_type>(count);\n  std::vector<int, Arena<int>> values(size, arena);\n  return values.size() != size || events != 1;\n}\n",
+      "source_sha256": "3400c0d35a4c605320db4e0cfedcd8ee498b329954a8a2a0c1cd3e6a0b0cfd05",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-exception-indirect-scalar-initializer",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <vector>\n\nint read(const std::vector<int>& values) {\n  throw values.front();\n}\n\nint main() {\n  std::vector<int> values;\n  values.push_back(8);\n  auto* indirect = &read;\n  try {\n    const int result = indirect(values);\n    return result;\n  } catch (int result) {\n    return result != 8;\n  }\n}\n",
+      "source_sha256": "6d91bd9be5a8b2f2f6a81e15b2deab65c878ae60f90d0befde6096591105d47a",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-record-defaults",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint allocations;\nint initializations;\nint releases;\n\nint start_value() noexcept {\n  ++initializations;\n  return allocations * 10 + initializations;\n}\n\nstruct Entry {\n  int value = start_value();\n  int marker = 8;\n\n  Entry() noexcept = default;\n  Entry(const Entry&) = default;\n  Entry(Entry&&) noexcept = default;\n  Entry& operator=(const Entry&) = default;\n  Entry& operator=(Entry&&) noexcept = default;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* count;\n\n  T* allocate(size_type size) noexcept {\n    ++*count;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type) noexcept {\n    ++releases;\n    std::free(pointer);\n  }\n};\n\nint main() {\n  Arena<Entry> arena{&allocations};\n  {\n    std::vector<Entry, Arena<Entry>> values(2, arena);\n    if (values[0].value != 11 || values[1].value != 12 || values.front().marker != 8)\n      return 1;\n    Entry seed;\n    std::vector<Entry, Arena<Entry>> filled(2, seed, arena);\n    if (filled[0].value != 13 || filled[1].value != 13 || initializations != 3)\n      return 2;\n    values.resize(3);\n    if (values[0].value != 11 || values[2].value != 34 || allocations != 3 ||\n        initializations != 4 || releases != 1)\n      return 3;\n    values.push_back(seed);\n    if (values.back().value != 13 || initializations != 4 || allocations != 3)\n      return 4;\n  }\n  return releases != 3 ? 5 : 0;\n}\n",
+      "source_sha256": "600e9e558819385c21856b87a05c239a77f1a560db59ae15876e1b4dc88d91c2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-default-stateful-source-allocator",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint initialized;\nint allocations;\nint released;\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n\n  Arena() noexcept : group(++initialized) {}\n\n  T* allocate(size_type count) noexcept {\n    allocations = allocations * 10 + group;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* pointer, size_type) noexcept {\n    released = released * 10 + group;\n    std::free(pointer);\n  }\n};\n\nint main() {\n  {\n    std::vector<int, Arena<int>> values;\n    if (!values.empty() || values.get_allocator().group != 1 || allocations)\n      return 1;\n    values.reserve(2);\n    std::vector<int, Arena<int>> zeros(2);\n    std::vector<int, Arena<int>> filled(2, 7);\n    if (allocations != 123 || initialized != 3 || zeros.front() != 0 ||\n        zeros.get_allocator().group != 2 || filled.get_allocator().group != 3 ||\n        filled.back() != 7)\n      return 2;\n  }\n  return released != 321 ? 3 : 0;\n}\n",
+      "source_sha256": "5a217ffe871c86d67bb2dc856ec972815ad133b20c0fa80672be90f60b8d2ae2",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-default-source-allocator-member-initializer",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint owners;\nint visits;\n\nint next_owner() noexcept { return ++owners; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int owner = next_owner();\n\n  T* allocate(size_type size) noexcept {\n    visits = visits * 10 + owner;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    visits = visits * 10 + owner;\n    std::free(storage);\n  }\n};\n\nint main() {\n  {\n    std::vector<unsigned, Arena<unsigned>> first(1, 42u);\n    std::vector<unsigned, Arena<unsigned>> second;\n    second.push_back(9u);\n    if (first.front() != 42u || second.front() != 9u || owners != 2 ||\n        first.get_allocator().owner != 1 || second.get_allocator().owner != 2)\n      return 1;\n  }\n  return visits != 1221 ? 2 : 0;\n}\n",
+      "source_sha256": "ab80e5b646faaf630a5614b13a2831a2d643b9fc0322994dee38d68dc6974be5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-composed-operands-raii",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <vector>\n\nstruct Mark {\n  int* trace;\n  int digit;\n  ~Mark() { *trace = *trace * 10 + digit; }\n};\n\nint read(bool throws, const Mark& mark) {\n  if (throws)\n    throw mark.digit;\n  return mark.digit;\n}\n\nint value(bool fails, int& trace) {\n  const Mark local{&trace, 1};\n  std::vector<int> values(1, 10);\n  return read(fails, Mark{&trace, 2}) * 2 + values.front();\n}\n\nint main() {\n  int trace = 0;\n  try {\n    const bool run = false;\n    if (run && read(true, Mark{&trace, 4}) > 0)\n      return 1;\n    if (trace)\n      return 2;\n    const int result = run ? read(true, Mark{&trace, 3}) : value(false, trace);\n    if (result != 14 || trace != 21)\n      return 3;\n    trace = 0;\n    if (read(false, Mark{&trace, 5}) > 0 && value(true, trace) > 0)\n      return 4;\n  } catch (int value) {\n    return value != 2 || trace != 215 ? 5 : 0;\n  }\n  return 6;\n}\n",
+      "source_sha256": "ff032ede029d97759605f9a54a946b9d593605bed4fbc2cb2d142e21e09636df",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-lifecycle-local-handlers",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <vector>\n\nstruct Mark {\n  int* trace;\n  int number;\n  ~Mark() { *trace = *trace * 10 + number; }\n};\n\nint convert(const std::vector<int>& values) {\n  throw values.front();\n}\n\nstruct Session {\n  int* trace;\n\n  explicit Session(int& history) noexcept : trace(&history) {\n    try {\n      const Mark mark{trace, 1};\n      const std::vector<int> values(1, 2);\n      int result = convert(values);\n      *trace = result + 90;\n    } catch (int result) {\n      *trace = *trace * 10 + result;\n    }\n  }\n\n  ~Session() {\n    try {\n      const Mark mark{trace, 3};\n      const std::vector<int> values(1, 4);\n      convert(values);\n    } catch (const int& result) {\n      *trace = *trace * 10 + result;\n    }\n  }\n};\n\nint main() {\n  int trace = 0;\n  {\n    Session session(trace);\n    if (trace != 12)\n      return 1;\n  }\n  return trace != 1234 ? 2 : 0;\n}\n",
+      "source_sha256": "660bf380ed938ce7454162cba425bf92c35c3c0961381ea6eef9d73cf662e7ca",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-lifecycle-nested-active-handler",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Mark {\n  int* history;\n  int digit;\n  ~Mark() { *history = *history * 10 + digit; }\n};\n\nvoid checked_failure(int value) { throw value; }\n\nstruct Session {\n  int* history;\n\n  ~Session() {\n    try {\n      const Mark local{history, 1};\n      checked_failure(2);\n    } catch (int value) {\n      *history = *history * 10 + value;\n    }\n  }\n};\n\nenum class Result { stop = 4 };\n\nvoid run(int& trace) {\n  Session session{&trace};\n  throw Result::stop;\n}\n\nint main() {\n  int trace = 0;\n  try {\n    const Mark outside{&trace, 3};\n    run(trace);\n  } catch (int) {\n    return 1;\n  } catch (const Result& original) {\n    std::array<int, 1> expected{123};\n    return original != Result::stop || trace != expected[0] ? 2 : 0;\n  }\n  return 3;\n}\n",
+      "source_sha256": "b34756a798d1a5cfebff5b6d092d61a11e93fa5c046b0616a3d7027450d059f6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-default-potentially-throwing-source-allocator",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n\n  Arena() : group(5) {}\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  std::vector<int, Arena<int>> values(1);\n  return values[0] || values.get_allocator().group != 5;\n}\n",
+      "source_sha256": "88f130257e8f05a349caf580970723c1729b645f42bc14a3ba494dc55886c551",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-exception-lifecycle-escape",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <array>\n\nvoid report(int number) { throw number; }\n\nstruct Guard {\n  int code;\n\n  ~Guard() noexcept(false) {\n    try {\n      report(code);\n    } catch (unsigned) {\n      code = 0;\n    }\n  }\n};\n\nint main() {\n  std::array<int, 1> values{7};\n  try {\n    const Guard guard{values[0]};\n  } catch (const int& value) {\n    return value != 7;\n  }\n  return 1;\n}\n",
+      "source_sha256": "bba14dc9f2d7866f2666354bea90c953c58ff65117df9b1ce54da1cfbb3cb55c",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-range-construction",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Point {\n  int value, sequence;\n};\n\nstruct State {\n  Point* input;\n  int allocations, releases;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    ++state->allocations;\n    state->input[1].value += 7;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    state->releases += static_cast<int>(count);\n    std::free(address);\n  }\n};\n\nint main() {\n  Point source[3]{{4, 1}, {5, 2}, {6, 3}};\n  State state{source, 0, 0};\n  const Arena<Point> arena{&state};\n  {\n    std::vector<Point, Arena<Point>> empty(source, source, arena);\n    if (!empty.empty() || empty.get_allocator().state != &state || state.allocations)\n      return 1;\n    const Point* beginning = source;\n    std::vector<Point, Arena<Point>> first(beginning, beginning + 3, arena);\n    if (first[1].value != 12 || first.back().sequence != 3 || state.allocations != 1)\n      return 2;\n    std::vector<Point, Arena<Point>> copy(first.cbegin(), first.cend(), arena);\n    if (copy[1].value != 12 || copy.front().value != 4 || source[1].value != 19 ||\n        copy.data() == first.data() || state.allocations != 2)\n      return 3;\n  }\n  return state.releases != 6 ? 4 : 0;\n}\n",
+      "source_sha256": "d24bf175794f01e05b80c07e25d6f9bfa03531acb245434f555c51703bb9ed18",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-initializer-list",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Point {\n  int value, sequence;\n};\n\nstruct Counts {\n  int allocated, freed;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counts* counts;\n\n  T* allocate(size_type size) noexcept {\n    counts->allocated += static_cast<int>(size);\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type size) noexcept {\n    counts->freed += static_cast<int>(size);\n    std::free(address);\n  }\n};\n\nPoint capture(const Counts& counts, int sequence) noexcept {\n  return Point{counts.allocated + 5, sequence};\n}\n\nint main() {\n  Counts counts{};\n  const Arena<Point> arena{&counts};\n  {\n    std::vector<Point, Arena<Point>> empty({}, arena);\n    if (!empty.empty() || empty.get_allocator().counts != &counts || counts.allocated)\n      return 1;\n    std::vector<Point, Arena<Point>> points({capture(counts, 1), capture(counts, 2)}, arena);\n    if (points.size() != 2 || points.front().value != 5 ||\n        points.back().value != 5 || points[1].sequence != 2 || counts.allocated != 2)\n      return 2;\n  }\n  return counts.freed != 2 ? 3 : 0;\n}\n",
+      "source_sha256": "ab15297daf8b43d4cf5f181bfc8337b51bd30c12bfb0604596fa46058a3f6e4b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-array-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <array>\n#include <cstdlib>\n#include <vector>\n\nstruct Calls {\n  int allocated, released;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Calls* calls;\n\n  T* allocate(size_type size) noexcept {\n    ++calls->allocated;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    ++calls->released;\n    std::free(address);\n  }\n};\n\nint main() {\n  using Row = std::array<int, 2>;\n  Calls calls{0, 0};\n  const Arena<Row> arena{&calls};\n  {\n    const Row source{3, 5};\n    std::vector<Row, Arena<Row>> rows(2, source, arena);\n    if (rows[0][0] != 3 || rows[1][1] != 5 || calls.allocated != 1)\n      return 1;\n    rows.resize(3);\n    if (rows[1][1] != 5 || rows[2][0] != 0 || rows[2][1] != 0)\n      return 2;\n    rows.back()[1] = 7;\n    std::vector<Row, Arena<Row>> copy(rows, arena);\n    if (copy.back()[1] != 7 || copy.get_allocator().calls != &calls ||\n        copy.data() == rows.data() || calls.allocated != 3)\n      return 3;\n  }\n  return calls.released != 3 ? 4 : 0;\n}\n",
+      "source_sha256": "279807b2c45c1c02e770ce94105c0acb8dee3357c8d1e91d0d833a89c72144e5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-optional-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <optional>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* holds;\n\n  T* allocate(size_type size) noexcept {\n    ++*holds;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    --*holds;\n    std::free(address);\n  }\n};\n\nint main() {\n  using Slot = std::optional<int>;\n  int holds = 0;\n  const Arena<Slot> arena{&holds};\n  {\n    const Slot source{9};\n    std::vector<Slot, Arena<Slot>> values(2, source, arena);\n    values[0].reset();\n    values.push_back(source);\n    values.resize(4);\n    if (values[0].has_value() || !values[1].has_value() ||\n        values.back().has_value() || *values[2] != 9 || holds != 1)\n      return 1;\n    std::vector<Slot, Arena<Slot>> copy(values, arena);\n    copy[1].reset();\n    if (!values[1].has_value() || copy[1].has_value() || *copy[2] != 9 || holds != 2)\n      return 2;\n  }\n  return holds != 0 ? 3 : 0;\n}\n",
+      "source_sha256": "adc8c58e37f9978bd510fa6d4693bbfaafeccb91c688b401b58752c3ac4404a9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-pair-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* allocated;\n\n  T* allocate(size_type size) noexcept {\n    *allocated = *allocated * 10 + static_cast<int>(size);\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Item = std::pair<int, short>;\n  int allocated = 0;\n  const Arena<Item> arena{&allocated};\n  const Item source{11, 17};\n  std::vector<Item, Arena<Item>> entries(2, source, arena);\n  entries.resize(3);\n  entries[1].first = 5;\n  entries.reserve(8);\n  if (allocated != 248 || entries.size() != 3)\n    return 1;\n  return entries[0].first != 11 || entries[1].first != 5 ||\n         entries[1].second != 17 || entries[2].first || entries[2].second ? 2 : 0;\n}\n",
+      "source_sha256": "31d0ac15b0fb681cbcaeaf21c1e17d8c34286b4d5af4ffc1bce325361ca9fe99",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-reference-wrapper",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <functional>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* allocations;\n\n  T* allocate(size_type size) noexcept {\n    ++*allocations;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Ref = std::reference_wrapper<int>;\n  int first = 3, second = 5, allocations = 0;\n  const Arena<Ref> arena{&allocations};\n  std::vector<Ref, Arena<Ref>> values(arena);\n  values.push_back(std::ref(first));\n  values.push_back(std::ref(second));\n  values.front().get() += 4;\n  values.reserve(4);\n  values.back().get() += 9;\n  std::vector<Ref, Arena<Ref>> copy(values, arena);\n  if (&copy.front().get() != &first || &copy.back().get() != &second ||\n      allocations != 4 || copy.data() == values.data())\n    return 1;\n  return first != 7 || second != 14 ? 2 : 0;\n}\n",
+      "source_sha256": "5b9543dd298fe8f04427c0f6f246b81474fc903d390938a0879b83b6110c4667",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-source-record-allocator-custom-construction",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\nstruct Point {\n  int value;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* constructed;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n\n  void construct(T* address, const T& source) noexcept {\n    ++*constructed;\n    ::new (static_cast<void*>(address)) T{source.value + 1};\n  }\n};\n\nint main() {\n  int constructed = 0;\n  const Arena<Point> arena{&constructed};\n  const Point source{4};\n  std::vector<Point, Arena<Point>> values(2, source, arena);\n  return constructed != 2 || values[0].value != 5;\n}\n",
+      "source_sha256": "62fb6f82cd701f14e73212c98fd604e230dfd58951b5e3884587f8a612e33623",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-source-allocator-reverse-range",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* calls;\n\n  T* allocate(size_type count) noexcept {\n    ++*calls;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n};\n\nint main() {\n  int calls = 0;\n  const Arena<int> arena{&calls};\n  int source[]{2, 3, 5};\n  std::reverse_iterator<int*> first(source + 3), last(source);\n  std::vector<int, Arena<int>> values(first, last, arena);\n  return calls != 1 || values[0] != 5 || values[2] != 2;\n}\n",
+      "source_sha256": "5e87bfc5362f0c722291795240fb69cfd1470c8f27c41e7b54eb9ab48c3087ad",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-default-construction-hook",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <utility>\n#include <vector>\n\nstruct Point {\n  int value;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* allocated;\n  int* released;\n  int constructed;\n\n  T* allocate(size_type count) noexcept {\n    ++*allocated;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    ++*released;\n    std::free(address);\n  }\n\n  void construct(T* address) noexcept {\n    ::new (static_cast<void*>(address)) T{++constructed};\n  }\n};\n\nint main() {\n  int allocated = 0, released = 0;\n  const Arena<Point> arena{&allocated, &released, 4};\n  {\n    std::vector<Point, Arena<Point>> empty(0, arena);\n    if (!empty.empty() || empty.get_allocator().constructed != 4 || allocated)\n      return 1;\n    std::vector<Point, Arena<Point>> values(3, arena);\n    if (allocated != 1 || values.size() != 3 ||\n        values[0].value != 5 || values[1].value != 6 || values[2].value != 7 ||\n        values.get_allocator().constructed != 7)\n      return 2;\n    std::vector<Point, Arena<Point>> moved(std::move(values));\n    if (!values.empty() || moved.size() != 3 || moved.back().value != 7 ||\n        moved.get_allocator().constructed != 7 || released)\n      return 3;\n  }\n  return released != 1 || arena.constructed != 4;\n}\n",
+      "source_sha256": "a9fc2a48a003b3aa983cbed508adab90c796905387fdc00f3843bb95e2114b0c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-fill-alias",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  T* original;\n  int calls;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n  void construct(T* address, const T& source) noexcept {\n    ++calls;\n    const T result = &source == original ? source : 0;\n    ++*original;\n    ::new (static_cast<void*>(address)) T(result);\n  }\n};\n\nint main() {\n  int original = 7;\n  const Arena<int> arena{&original, 0};\n  std::vector<int, Arena<int>> values(3, original, arena);\n  return values.size() != 3 || values[0] != 7 || values[1] != 8 ||\n         values[2] != 9 || original != 10 || arena.calls != 0 ||\n         values.get_allocator().calls != 3;\n}\n",
+      "source_sha256": "278f2cc5e6ab339e6f7097773d0b7d32684da0ab2f3aa92cb6cfb636cdecbc4a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-overloaded-hooks",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int calls;\n\n  Arena() noexcept : calls(3) {}\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n  void construct(T* address) noexcept {\n    ::new (static_cast<void*>(address)) T(++calls);\n  }\n  void construct(T* address, const T& source) noexcept {\n    calls += 2;\n    ::new (static_cast<void*>(address)) T(source + calls);\n  }\n};\n\nint main() {\n  const int input = 5;\n  std::vector<int, Arena<int>> count(2);\n  std::vector<int, Arena<int>> fill(2, input);\n  if (count[0] != 4 || count[1] != 5 || count.get_allocator().calls != 5)\n    return 1;\n  if (fill[0] != 10 || fill[1] != 12 || fill.get_allocator().calls != 7)\n    return 2;\n  fill.clear();\n  return !fill.empty() || fill.get_allocator().calls != 7;\n}\n",
+      "source_sha256": "6e2eccf9027fffbb0fb092f744a2726d51118370aced138a6bcfa72cc291f942",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-direct-scalar-argument",
+      "section": "exception",
+      "expected": "accept",
+      "source": "struct Guard {\n  int* log;\n  int digit;\n  ~Guard() { *log = *log * 10 + digit; }\n};\n\nint failing(int* log) {\n  Guard before_throw{log, 2};\n  throw 19;\n}\n\nstruct Receiver {\n  int* log;\n  int take(int value) { *log = *log * 10 + 9; return value; }\n};\n\nReceiver* select_receiver(Receiver* receiver) {\n  *receiver->log = *receiver->log * 10 + 1;\n  return receiver;\n}\n\nint failing_call(Receiver* receiver) {\n  Guard before_call{receiver->log, 3};\n  return select_receiver(receiver)->take(failing(receiver->log));\n}\n\nint main() {\n  int log = 0;\n  Receiver receiver{&log};\n  try {\n    (void)failing_call(&receiver);\n    return 1;\n  } catch (int code) {\n    return code != 19 || log != 123;\n  }\n}\n",
+      "source_sha256": "05c3454f90de308ad215d24a7a0e251a90474497808548fc9e82e02b6ca99bfb",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-direct-scalar-argument-temporary",
+      "section": "exception",
+      "expected": "accept",
+      "source": "struct Guard {\n  int* log;\n  ~Guard() { *log = *log * 10 + 2; }\n  int raise() {\n    *log = *log * 10 + 1;\n    throw static_cast<unsigned>(9);\n  }\n};\n\nint consume(int value) { return value + 100; }\n\nint main() {\n  int log = 0;\n  try {\n    int result = consume(Guard{&log}.raise());\n    return result;\n  } catch (unsigned value) {\n    return value != 9 || log != 12;\n  }\n}\n",
+      "source_sha256": "88e974baad9fb3a4002f68f7e1fa3cb4301d23ee75d974e360fb6044afcd73a9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-scalar-argument-to-throwing-callee",
+      "section": "exception",
+      "expected": "accept",
+      "source": "struct Guard {\n  int* order;\n  ~Guard() { *order = *order * 10 + 3; }\n  int prepare() { *order = *order * 10 + 1; return 5; }\n};\n\nint receive(int code) { throw code; }\n\nint run(int* order) {\n  return receive(Guard{order}.prepare());\n}\n\nint main() {\n  int order = 0;\n  try {\n    return run(&order);\n  } catch (int reason) {\n    return reason != 5 || order != 13;\n  }\n}\n",
+      "source_sha256": "08fbc95b92e5af913d32a4f0a9ca4ed798ac1a205015c7abe65919789d33d14c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-allocator-throwing-construction-hook",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* attempts;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n\n  void construct(T* address, const T& source) {\n    if (++*attempts == 2)\n      throw 7;\n    ::new (static_cast<void*>(address)) T(source);\n  }\n};\n\nint main() {\n  int attempts = 0;\n  const Arena<int> allocator{&attempts};\n  try {\n    const std::vector<int, Arena<int>> values(3, 5, allocator);\n    return 1;\n  } catch (int reason) {\n    return attempts != 2 || reason != 7;\n  }\n}\n",
+      "source_sha256": "acc6cad5e36db7f0dcb63c6bf139cd983d2ed916427dba2ace5913e400677bea",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-exception-indirect-scalar-argument",
+      "section": "exception",
+      "expected": "reject",
+      "source": "int fail(unsigned reason) { throw reason; }\nint forward(int code) { return code; }\n\nint main() {\n  int (*callee)(int) = forward;\n  try {\n    return callee(fail(3u));\n  } catch (unsigned reason) {\n    return reason != 3;\n  }\n}\n",
+      "source_sha256": "24402c30fa20dd171e6cbaee6498bc6e65bbfa42d2975970d1f63ee006fc158e",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-destroy-hook",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <utility>\n#include <vector>\n\nstruct Point { int value; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* order;\n  int destroyed;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type count) noexcept {\n    *order = *order * 10 + destroyed;\n    std::free(address);\n  }\n  void destroy(T* address) noexcept {\n    ++destroyed;\n    *order = *order * 10 + address->value;\n    address->~T();\n  }\n};\n\nint main() {\n  int order = 0;\n  const Arena<Point> arena{&order, 0};\n  {\n    Point input[]{{1}, {2}, {3}};\n    std::vector<Point, Arena<Point>> values(input, input + 3, arena);\n    values.pop_back();\n    if (order != 3 || values.size() != 2 ||\n        values.get_allocator().destroyed != 1)\n      return 1;\n    std::vector<Point, Arena<Point>> moved(std::move(values));\n    if (!values.empty() || moved.get_allocator().destroyed != 1)\n      return 2;\n    moved.clear();\n    if (order != 321 || !moved.empty() || moved.get_allocator().destroyed != 3)\n      return 3;\n    moved.clear();\n    if (order != 321)\n      return 4;\n  }\n  if (order != 3213 || arena.destroyed != 0)\n    return 5;\n  order = 0;\n  {\n    std::vector<Point, Arena<Point>> filled(2, Point{6}, arena);\n    if (order || filled.size() != 2)\n      return 6;\n  }\n  return order != 662;\n}\n",
+      "source_sha256": "7de95469d3bcb21113121f85bf5247cc69709a876b1e2f8077ef452b26e4f70a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-combined-lifetime-hooks",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\nstruct Point { int value; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* order;\n  int constructed;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    *order = *order * 10 + constructed;\n    std::free(address);\n  }\n  void construct(T* address) noexcept {\n    ::new (static_cast<void*>(address)) T{++constructed};\n  }\n  void destroy(T* address) noexcept {\n    *order = *order * 10 + address->value;\n    address->~T();\n  }\n};\n\nint main() {\n  int order = 0;\n  const Arena<Point> arena{&order, 0};\n  {\n    std::vector<Point, Arena<Point>> storage(3, arena);\n    if (storage.size() != 3 || storage.back().value != 3 ||\n        storage.get_allocator().constructed != 3)\n      return 1;\n    storage.pop_back();\n    if (storage.back().value != 2 || order != 3)\n      return 2;\n  }\n  return order != 3213;\n}\n",
+      "source_sha256": "4b497b5b82da2284404b7fae79718a004f0e4856c502bebc6c61e47277559bc3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-destroy-copied-values",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Point { int value; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* final_count;\n  int calls;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    *final_count = *final_count * 10 + calls;\n    std::free(address);\n  }\n  void destroy(T* address) noexcept {\n    ++calls;\n    address->~T();\n  }\n};\n\nint main() {\n  int source_count = 0, copy_count = 0;\n  const Arena<Point> source_allocator{&source_count, 0};\n  const Arena<Point> copy_allocator{&copy_count, 0};\n  {\n    std::vector<Point, Arena<Point>> source(2, Point{8}, source_allocator);\n    {\n      std::vector<Point, Arena<Point>> copy(source, copy_allocator);\n      copy.clear();\n      if (!copy.empty() || source.size() != 2 || source.get_allocator().calls ||\n          copy.get_allocator().calls != 2)\n        return 1;\n    }\n    if (copy_count != 2 || source_count)\n      return 2;\n  }\n  return source_count != 2 || copy_count != 2;\n}\n",
+      "source_sha256": "3be5651729df40e2ede2772f1f2e8c86772835ace0062fd0ad1642b1f2640870",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-destroy-array-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <array>\n#include <cstdlib>\n#include <memory>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* order;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    std::free(address);\n  }\n  void destroy(T* address) noexcept {\n    *order = *order * 10 + (*address)[0];\n    std::destroy_at(address);\n  }\n};\n\nint main() {\n  using Row = std::array<int, 2>;\n  int order = 0;\n  const Arena<Row> arena{&order};\n  {\n    std::vector<Row, Arena<Row>> rows({Row{2, 3}, Row{4, 5}}, arena);\n    if (rows[0][1] != 3 || rows[1][1] != 5)\n      return 1;\n  }\n  return order != 42;\n}\n",
+      "source_sha256": "4b13ff92bf32dbc3a5656bb409e5e63fe840587fceb6baae7e59c154aaf4f19a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-destroy-optional-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <optional>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* order;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type size) noexcept {\n    *order = *order * 10 + static_cast<int>(size);\n    std::free(address);\n  }\n  void destroy(T* address) noexcept {\n    T& slot = *address;\n    *order = *order * 10 + (slot.has_value() ? *slot : 0);\n    std::destroy_at(address);\n  }\n};\n\nint main() {\n  using Slot = std::optional<int>;\n  int order = 0;\n  const Arena<Slot> arena{&order};\n  {\n    const Slot example{2};\n    std::vector<Slot, Arena<Slot>> values(3, example, arena);\n    values[1].reset();\n    values.pop_back();\n    if (values.size() != 2 || order != 2)\n      return 1;\n    values.clear();\n    if (order != 202)\n      return 2;\n  }\n  return order != 2023;\n}\n",
+      "source_sha256": "d15c637a283f4ec71ebf73b627365e244c14ef985dd355f41e51dfdd6af50155",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-destroy-during-unwind",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Element { unsigned value; };\n\nstruct Guard {\n  unsigned* order;\n  ~Guard() { *order = *order * 10 + 9; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  unsigned* order;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    *order = *order * 10 + 5;\n    std::free(address);\n  }\n  void destroy(T* address) noexcept {\n    *order = *order * 10 + address->value;\n    address->~T();\n  }\n};\n\nvoid fail(unsigned* order) {\n  Guard scope{order};\n  const Arena<Element> arena{order};\n  Element source[]{{2}, {4}};\n  std::vector<Element, Arena<Element>> values(source, source + 2, arena);\n  throw 7u;\n}\n\nint main() {\n  unsigned order = 0;\n  try {\n    fail(&order);\n    return 1;\n  } catch (unsigned reason) {\n    return reason != 7 || order != 4259;\n  }\n}\n",
+      "source_sha256": "19c54914b2380056d3d56435e38249e7b95b55c2bc393bf91dd7b864f943410a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-allocator-first-element-failure",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\nstruct Value { int value; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* events;\n\n  T* allocate(size_type count) noexcept {\n    *events = *events * 10 + 1;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    *events = *events * 10 + 3;\n    std::free(address);\n  }\n\n  void construct(T*) {\n    *events = *events * 10 + 2;\n    throw 19u;\n  }\n\n  void destroy(T* address) noexcept {\n    *events = *events * 10 + 9;\n    address->~T();\n  }\n};\n\nint main() {\n  int events = 0;\n  const Arena<Value> arena{&events};\n  try {\n    std::vector<Value, Arena<Value>> values(4, arena);\n    return 1;\n  } catch (unsigned reason) {\n    return reason != 19 || events != 123;\n  }\n}\n",
+      "source_sha256": "93b029da3468f50d7addef8a7f3fa384558851f0ccac8f272a37c336b89892d6",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-allocator-partial-elements-unwind",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\nstruct Value { int value; };\n\nstruct State { int order, attempts, releases; };\n\nstruct Scope {\n  State* state;\n  ~Scope() { state->order = state->order * 10 + 8; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    state->order = state->order * 10 + 1;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    state->releases += static_cast<int>(count);\n    state->order = state->order * 10 + 7;\n    std::free(address);\n  }\n\n  void construct(T* address, const T& source) {\n    ++state->attempts;\n    if (state->attempts == 3) {\n      state->order = state->order * 10 + 5;\n      throw 31;\n    }\n    ::new (static_cast<void*>(address)) T{source.value + state->attempts};\n  }\n\n  void destroy(T* address) noexcept {\n    state->order = state->order * 10 + address->value;\n    address->~T();\n  }\n};\n\nvoid build(State* state) {\n  Scope later{state};\n  const Arena<Value> arena{state};\n  std::vector<Value, Arena<Value>> values(4, Value{1}, arena);\n}\n\nint main() {\n  State state{};\n  try {\n    build(&state);\n    return 1;\n  } catch (int reason) {\n    return reason != 31 || state.attempts != 3 ||\n           state.releases != 4 || state.order != 153278;\n  }\n}\n",
+      "source_sha256": "251fe83d679bc540817e2c063b295693db65451d14b330745059cd8db849f3a5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-allocator-throwing-destruction-hook",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Point { int value; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* count;\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n  void destroy(T* address) {\n    ++*count;\n    address->~T();\n  }\n};\n\nint main() {\n  int count = 0;\n  {\n    const Arena<Point> arena{&count};\n    std::vector<Point, Arena<Point>> values(2, Point{4}, arena);\n  }\n  return count != 2;\n}\n",
+      "source_sha256": "2564b00e5cf95925902f931dc452daee830f055607f3933f0c901a5389578017",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-vector-allocator-throwing-construction-dynamic-owner",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* attempts;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n\n  void construct(T* address, const T& source) {\n    if (++*attempts == 2)\n      throw 11;\n    ::new (static_cast<void*>(address)) T(source);\n  }\n};\n\nint main() {\n  int attempts = 0;\n  const Arena<int> arena{&attempts};\n  try {\n    auto* values = new std::vector<int, Arena<int>>(3, 1, arena);\n    delete values;\n    return 1;\n  } catch (int reason) {\n    return attempts != 2 || reason != 11;\n  }\n}\n",
+      "source_sha256": "088b052fb6f6483672af8bf1bd7fe0d032fd1c31acedfa9c53243a0afe8ccf8b",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-vector-source-allocator-owning-destruction-hook",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <string>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* calls;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    std::free(address);\n  }\n  void destroy(T* address) noexcept {\n    ++*calls;\n    std::destroy_at(address);\n  }\n};\n\nint main() {\n  int calls = 0;\n  const Arena<std::string> arena{&calls};\n  {\n    const std::string text(\"The allocator must destroy each independent string\");\n    std::vector<std::string, Arena<std::string>> values(2, text, arena);\n  }\n  return calls != 2;\n}\n",
+      "source_sha256": "46c0223d634ac071388363da2f54e04a6313dbf4ab3e8045ea988a10b76162fb",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-source-allocator-unequal-unique-move",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int id;\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n  bool operator==(const Arena& other) const noexcept { return id == other.id; }\n  bool operator!=(const Arena& other) const noexcept { return id != other.id; }\n};\n\nint main() {\n  using Owner = std::unique_ptr<int>;\n  const Arena<Owner> left{1}, right{2};\n  std::vector<Owner, Arena<Owner>> target(left), source(right);\n  source.push_back(Owner(new int(7)));\n  target = std::move(source);\n  return target.get_allocator().id != 1 || !target[0] || *target[0] != 7;\n}\n",
+      "source_sha256": "3179e1fe3de2192560d8f15568a99bf3248ec7925b2dba83fcd9ebec2283fd59",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-nested-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* balance;\n\n  T* allocate(size_type count) noexcept {\n    ++*balance;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    --*balance;\n    std::free(address);\n  }\n};\n\nint main() {\n  using Row = std::vector<int>;\n  int balance = 0;\n  const Arena<Row> arena{&balance};\n  const Row row(2, 5);\n  {\n    std::vector<Row, Arena<Row>> rows(2, row, arena);\n    if (rows[0].data() == rows[1].data() || rows[0].data() == row.data())\n      return 1;\n    int* first = rows[0].data();\n    rows.reserve(4);\n    if (rows[0].data() != first || rows[1][1] != 5 || balance != 1)\n      return 2;\n    Row inserted(3, 7);\n    int* stored = inserted.data();\n    rows.push_back(std::move(inserted));\n    if (!inserted.empty() || rows.back().data() != stored || rows.back().size() != 3)\n      return 3;\n    rows.clear();\n    if (!rows.empty() || balance != 1)\n      return 4;\n  }\n  return balance != 0;\n}\n",
+      "source_sha256": "55c765c41f55f64ec1df060b48328e7cd52fe2813b56c0b69f6950ed66e87e3a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-nested-unique-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\nstruct Value {\n  int* destroyed;\n  ~Value() { ++*destroyed; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* live;\n  T* allocate(size_type count) noexcept {\n    ++*live;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    --*live;\n    std::free(address);\n  }\n};\n\nint main() {\n  using Inner = std::vector<std::unique_ptr<Value>>;\n  int live = 0, destroyed = 0;\n  const Arena<Inner> allocator{&live};\n  {\n    Inner row;\n    row.push_back(std::unique_ptr<Value>(new Value{&destroyed}));\n    auto* object = row[0].get();\n    std::vector<Inner, Arena<Inner>> rows(allocator);\n    rows.push_back(std::move(row));\n    rows.reserve(5);\n    if (!row.empty() || rows[0][0].get() != object || live != 1 || destroyed)\n      return 1;\n  }\n  return live != 0 || destroyed != 1;\n}\n",
+      "source_sha256": "5d7d594d6a191967222689f56147ff5b30f9b1f0070b64fe86f00499f63a3789",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-propagating-unique-move",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nstruct Value {\n  int digit;\n  int* destroyed;\n  ~Value() { *destroyed = *destroyed * 10 + digit; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_move_assignment = std::true_type;\n  int* live;\n\n  T* allocate(size_type count) noexcept {\n    ++*live;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    --*live;\n    std::free(address);\n  }\n};\n\nint main() {\n  int left = 0, right = 0, destroyed = 0;\n  using Owner = std::unique_ptr<Value>;\n  const Arena<Owner> left_allocator{&left}, right_allocator{&right};\n  {\n    std::vector<Owner, Arena<Owner>> target(left_allocator), source(right_allocator);\n    target.push_back(Owner(new Value{2, &destroyed}));\n    source.push_back(Owner(new Value{3, &destroyed}));\n    auto* original = source[0].get();\n    target = std::move(source);\n    if (!source.empty() || target[0].get() != original ||\n        target.get_allocator().live != &right || left || right != 1 || destroyed != 2)\n      return 1;\n  }\n  return left || right || destroyed != 23;\n}\n",
+      "source_sha256": "b42dee2b33a23f28e5ba49a869f8c9c94a9df919a544e1291f7ae2ce9d2b02de",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-string-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <string>\n#include <utility>\n#include <vector>\n\nstruct Counts { int allocated, released; };\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counts* counts;\n\n  T* allocate(size_type count) noexcept {\n    ++counts->allocated;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    ++counts->released;\n    std::free(address);\n  }\n};\n\nint main() {\n  Counts counts{};\n  const Arena<std::string> arena{&counts};\n  const std::string text(\"A counted allocation owns this longer string\");\n  {\n    std::vector<std::string, Arena<std::string>> values(2, text, arena);\n    if (values[0].data() == text.data() || values[1].data() == values[0].data())\n      return 1;\n    const char* first = values[0].data();\n    values.reserve(6);\n    if (values[0].data() != first || values[1][2] != 'c' ||\n        counts.allocated != 2 || counts.released != 1)\n      return 2;\n    std::vector<std::string, Arena<std::string>> copy(values, arena);\n    copy[0][0] = '!';\n    values.pop_back();\n    if (values[0][0] != 'A' || copy[0][0] != '!' || copy.size() != 2 ||\n        counts.allocated != 3 || counts.released != 1)\n      return 3;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "8e0b7636d1b9cab73cdf4a156562491ea857eccae36c915d94f6ce75cef4b502",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-string-resize",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <string>\n#include <vector>\n\nstruct State { int live, changed; std::string* fill; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n  T* allocate(size_type count) noexcept {\n    ++state->live;\n    if (count == 4) {\n      ++state->changed;\n      (*state->fill)[0] = 'X';\n    }\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    --state->live;\n    std::free(address);\n  }\n};\n\nint main() {\n  std::string input(\"This external string must not share its storage with the fill value\");\n  State state{0, 0, &input};\n  const Arena<std::string> arena{&state};\n  {\n    std::vector<std::string, Arena<std::string>> words(1, arena);\n    words.resize(2);\n    if (!words[0].empty() || !words[1].empty())\n      return 1;\n    words.resize(4, input);\n    if (words[2].size() != input.size() || words[3].data() == words[2].data() ||\n        words[2].data() == input.data() || words[2][0] != 'X' ||\n        state.live != 1 || state.changed != 1)\n      return 2;\n    words.reserve(8);\n    const auto* retained = words[2].data();\n    words.resize(5, words[2]);\n    if (words.back()[0] != 'X' || words.back().data() == retained ||\n        words[2].data() != retained)\n      return 3;\n    words.resize(3);\n    if (words.size() != 3 || words.back()[1] != 'h' || state.live != 1)\n      return 4;\n    words.resize(9, words[2]);\n    if (words[8][0] != 'X' || words[8].data() == retained ||\n        words[2].data() != retained || state.live != 1)\n      return 5;\n  }\n  return state.live != 0;\n}\n",
+      "source_sha256": "45f364ca2c0bc77a371838fa151d8c92debd430b92b21a45818462e56dc7f582",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-unique-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\nstruct Value {\n  int name;\n  int* destroyed;\n  ~Value() { *destroyed = *destroyed * 10 + name; }\n};\n\nstruct HeapCalls { int allocated, released; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  HeapCalls* calls;\n\n  T* allocate(size_type count) noexcept {\n    calls->allocated = calls->allocated * 10 + static_cast<int>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    calls->released = calls->released * 10 + static_cast<int>(count);\n    std::free(address);\n  }\n};\n\nint main() {\n  int destroyed = 0;\n  HeapCalls calls{};\n  using Owner = std::unique_ptr<Value>;\n  const Arena<Owner> arena{&calls};\n  {\n    std::vector<Owner, Arena<Owner>> owners(1, arena);\n    if (owners[0].get() != nullptr)\n      return 1;\n    Owner input(new Value{3, &destroyed});\n    auto* borrowed = input.get();\n    owners.push_back(std::move(input));\n    if (input.get() || owners[1].get() != borrowed || destroyed)\n      return 2;\n    owners.reserve(5);\n    auto moved = std::move(owners);\n    if (!owners.empty() || moved[1].get() != borrowed || destroyed ||\n        moved.get_allocator().calls != &calls || calls.allocated != 125)\n      return 3;\n    moved.pop_back();\n    if (destroyed != 3 || moved.size() != 1)\n      return 4;\n  }\n  return destroyed != 3 || calls.released != 125;\n}\n",
+      "source_sha256": "f1e7decdafffabc7b06df891360f5cca67bbf8b5d495ad6f425ee672d98ac5d9",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-source-allocator-effectful-max-size",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* calls;\n\n  T* allocate(size_type n) noexcept {\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type) noexcept { std::free(p); }\n\n  size_type max_size() const noexcept {\n    ++*calls;\n    return 4;\n  }\n};\n\nint main() {\n  int calls = 0;\n  const Arena<int> allocator{&calls};\n  std::vector<int, Arena<int>> items(allocator);\n  return items.max_size() != 4 || calls != 1;\n}\n",
+      "source_sha256": "24b8a0a610672e87b92ecbd60dbca32865388a5dd65c2f6f41b1542e22573f31",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-vector-source-allocator-reserve-over-max-size",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int tag;\n  size_type max_size() const noexcept { return 5; }\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    std::free(address);\n  }\n};\n\nint main() {\n  const Arena<int> allocator{1};\n  std::vector<int, Arena<int>> values(2, 0, allocator);\n  try {\n    values.reserve(6);\n    return 1;\n  } catch (...) {\n    return values.size() == 2 ? 0 : 2;\n  }\n}\n",
+      "source_sha256": "9e30746260cf46ecd2b5bd72e8a0415e3cdc62e4f2134bcb2fecabc89063443f",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-constant-max-size",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counts { int allocated, freed; };\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counts* counts;\n\n  size_type max_size() const noexcept { return 5; }\n  T* allocate(size_type count) noexcept {\n    counts->allocated = counts->allocated * 10 + static_cast<int>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type count) noexcept {\n    counts->freed = counts->freed * 10 + static_cast<int>(count);\n    std::free(address);\n  }\n};\n\nint main() {\n  Counts counts{};\n  const Arena<int> allocator{&counts};\n  {\n    std::vector<int, Arena<int>> values(2, 9, allocator);\n    if (values.max_size() != 5 || values.capacity() != 2 || counts.allocated != 2)\n      return 1;\n    values.resize(3);\n    if (values.capacity() != 5 || values.size() != 3 || values[2] != 0 ||\n        values[1] != 9 || counts.allocated != 25 || counts.freed != 2)\n      return 2;\n    values.reserve(5);\n    values.resize(5, 8);\n    if (values.size() != 5 || values.back() != 8 || counts.allocated != 25)\n      return 3;\n  }\n  return counts.freed != 25;\n}\n",
+      "source_sha256": "cff8187fda2cf12cf62bbfc95cd77951465130cae23fe005cfa65aede448d586",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-max-size-initializer-list",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* calls;\n\n  size_type max_size() const noexcept { return 3; }\n  T* allocate(size_type count) noexcept {\n    ++*calls;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    --*calls;\n    std::free(address);\n  }\n};\n\nint main() {\n  int calls = 0;\n  const Arena<int> allocator{&calls};\n  {\n    const std::vector<int, Arena<int>> empty({}, allocator);\n    if (empty.max_size() != 3 || !empty.empty() || calls)\n      return 1;\n    const std::vector<int, Arena<int>> values({1, 5, 9}, allocator);\n    if (values.max_size() != 3 || values.back() != 9 || calls != 1)\n      return 2;\n  }\n  return calls != 0;\n}\n",
+      "source_sha256": "e13b3cf14db3ddfa1a0faf424579abd28f4889236da59c38cdcb6576e0bf6d7c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-zero-max-size",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct EmptyArena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* calls;\n\n  T* allocate(size_type n) noexcept {\n    ++*calls;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type) noexcept {\n    ++*calls;\n    std::free(p);\n  }\n\n  size_type max_size() const noexcept { return 0; }\n};\n\nint main() {\n  int calls = 0;\n  const EmptyArena<char> allocator{&calls};\n  {\n    std::vector<char, EmptyArena<char>> a(0, allocator);\n    std::vector<char, EmptyArena<char>> b({}, allocator);\n    a.reserve(0);\n    a.resize(0);\n    if (a.max_size() != 0 || b.max_size() != 0 || a.capacity() || b.capacity())\n      return 1;\n  }\n  return calls != 0;\n}\n",
+      "source_sha256": "876ab05dd677b1a4f09b19357dbf37110eff1ba9c348cb11d8b85812c936f0e0",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-unique-array-move",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int id;\n\n  T* allocate(size_type n) noexcept {\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type) noexcept { std::free(p); }\n  bool operator==(const Arena& other) const noexcept { return id == other.id; }\n  bool operator!=(const Arena& other) const noexcept { return id != other.id; }\n};\n\nint main() {\n  using Array = std::unique_ptr<int[]>;\n  const Arena<Array> left{1}, right{2};\n  std::vector<Array, Arena<Array>> target(left), source(right);\n  target.reserve(2);\n  target.push_back(Array(new int[2]{2, 5}));\n  source.push_back(Array(new int[2]{3, 7}));\n  source.push_back(Array(new int[3]{11, 13, 17}));\n  const int* original = source[1].get();\n  target = std::move(source);\n  if (source.size() != 2 || source[0] || source[1] || target.size() != 2)\n    return 1;\n  return target[0][1] != 7 || target[1].get() != original ||\n         target[1][2] != 17 || target.get_allocator().id != 1;\n}\n",
+      "source_sha256": "cd227e77e4416386d9ae3675458a828b3b158e358d4877e2c287aa623558a8bf",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-unique-move-lifetime",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\nstruct Item {\n  int digit;\n  int* trace;\n  ~Item() { *trace = *trace * 10 + digit; }\n};\n\nstruct Ledger {\n  int live;\n  decltype(sizeof(0)) count;\n  int before_allocate;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Ledger* ledger;\n  int* trace;\n\n  T* allocate(size_type count) noexcept {\n    ++ledger->live;\n    ledger->count = count;\n    ledger->before_allocate = *trace;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    --ledger->live;\n    std::free(address);\n  }\n\n  bool operator==(const Arena& other) const noexcept {\n    return ledger == other.ledger;\n  }\n\n  bool operator!=(const Arena& other) const noexcept {\n    return ledger != other.ledger;\n  }\n};\n\nusing Owner = std::unique_ptr<Item>;\nusing Items = std::vector<Owner, Arena<Owner>>;\n\nint shrink_in_place() {\n  Ledger left{}, right{};\n  int trace = 0;\n  const Arena<Owner> a{&left, &trace}, b{&right, &trace};\n  {\n    Items target(a), source(b);\n    target.reserve(5);\n    target.push_back(Owner(new Item{1, &trace}));\n    target.push_back(Owner(new Item{2, &trace}));\n    target.push_back(Owner(new Item{3, &trace}));\n    source.push_back(Owner(new Item{7, &trace}));\n    auto* original = target.data();\n    auto* incoming = source[0].get();\n    target = std::move(source);\n    if (target.data() != original || target.size() != 1 ||\n        target[0].get() != incoming || source.size() != 1 || source[0] ||\n        left.live != 1 || right.live != 1 || left.count != 5 || trace != 132)\n      return 1;\n  }\n  return left.live || right.live || trace != 1327;\n}\n\nint extend_in_place() {\n  Ledger left{}, right{};\n  int trace = 0;\n  const Arena<Owner> a{&left, &trace}, b{&right, &trace};\n  {\n    Items target(a), source(b);\n    target.reserve(4);\n    target.push_back(Owner(new Item{1, &trace}));\n    source.push_back(Owner(new Item{4, &trace}));\n    source.push_back(Owner(new Item{5, &trace}));\n    source.push_back(Owner(new Item{6, &trace}));\n    auto* original = target.data();\n    target = std::move(source);\n    if (target.data() != original || target.size() != 3 ||\n        target[0]->digit != 4 || target[1]->digit != 5 || target[2]->digit != 6 ||\n        source.size() != 3 || source[0] || source[1] || source[2] ||\n        left.live != 1 || right.live != 1 || left.count != 4 || trace != 1)\n      return 1;\n  }\n  return left.live || right.live || trace != 1654;\n}\n\nint replace_storage() {\n  Ledger left{}, right{};\n  int trace = 0;\n  const Arena<Owner> a{&left, &trace}, b{&right, &trace};\n  {\n    Items target(a), source(b);\n    target.push_back(Owner(new Item{1, &trace}));\n    source.push_back(Owner(new Item{5, &trace}));\n    source.push_back(Owner(new Item{6, &trace}));\n    auto* original = source.data();\n    target = std::move(source);\n    if (target.size() != 2 || target[0]->digit != 5 || target[1]->digit != 6 ||\n        source.data() != original || source.size() != 2 || source[0] || source[1] ||\n        left.live != 1 || right.live != 1 || left.count != 2 ||\n        left.before_allocate != 1 || trace != 1)\n      return 1;\n  }\n  return left.live || right.live || trace != 165;\n}\n\nint transfer_equal_allocators() {\n  Ledger ledger{};\n  int trace = 0;\n  const Arena<Owner> allocator{&ledger, &trace};\n  {\n    Items target(allocator), source(allocator);\n    target.push_back(Owner(new Item{2, &trace}));\n    source.push_back(Owner(new Item{9, &trace}));\n    auto* original = source.data();\n    target = std::move(source);\n    if (target.data() != original || target.size() != 1 ||\n        target[0]->digit != 9 || !source.empty() || ledger.live != 1 || trace != 2)\n      return 1;\n  }\n  return ledger.live || trace != 29;\n}\n\nint main() {\n  if (shrink_in_place()) return 1;\n  if (extend_in_place()) return 2;\n  if (replace_storage()) return 3;\n  if (transfer_equal_allocators()) return 4;\n  return 0;\n}\n",
+      "source_sha256": "f178dd54429f13e9e266bac4f2cff12b96219d5786962968e9b3736639b3903a",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-result-exception-member-temporary",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <vector>\n\nstd::vector<int> make_values(bool fail) {\n  if (fail)\n    throw 5;\n  return std::vector<int>(2, 7);\n}\n\nint main() {\n  try {\n    return make_values(false).size() != 2;\n  } catch (int number) {\n    return number != 5;\n  }\n}\n",
+      "source_sha256": "844cfd5b539e8e692cff8d4ae1905940dc2f013aafab0839eb2f0b5282d21c3c",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-vector-source-allocator-owning-hook-relocation",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <string>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* destroyed;\n\n  T* allocate(size_type n) noexcept {\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type) noexcept { std::free(p); }\n\n  void destroy(T* p) noexcept {\n    ++*destroyed;\n    std::destroy_at(p);\n  }\n};\n\nint main() {\n  int destroyed = 0;\n  const Arena<std::string> allocator{&destroyed};\n  {\n    std::vector<std::string, Arena<std::string>> items(1, allocator);\n    items.reserve(4);\n    if (items.size() != 1 || items.capacity() != 4 || destroyed != 1)\n      return 1;\n  }\n  return destroyed != 2;\n}\n",
+      "source_sha256": "3ef33919950329fc2d1bfdb4b5b624e744374a773550e554910c2d995bd98208",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-result-exception-propagation",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Fault { int code; };\nstruct BeforeExit {\n  int digit;\n  int* ended;\n  ~BeforeExit() { *ended = *ended * 10 + digit; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* live;\n\n  T* allocate(size_type n) noexcept {\n    ++*live;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type) noexcept {\n    --*live;\n    std::free(p);\n  }\n};\n\nusing Values = std::vector<int, Arena<int>>;\n\nValues make_values(const Arena<int>& allocator, bool fail, int& ended) {\n  BeforeExit scope{1, &ended};\n  Values already_live(1, 3, allocator);\n  if (fail)\n    throw Fault{already_live[0] + 4};\n  return Values(2, 5, allocator);\n}\n\nValues forward_values(const Arena<int>& allocator, bool fail, int& ended) {\n  BeforeExit scope{2, &ended};\n  return make_values(allocator, fail, ended);\n}\n\nint main() {\n  int live = 0, ended = 0;\n  const Arena<int> allocator{&live};\n  try {\n    BeforeExit outside{3, &ended};\n    Values result = forward_values(allocator, true, ended);\n    return 1;\n  } catch (const Fault& error) {\n    if (error.code != 7 || live != 0 || ended != 123)\n      return 2;\n  }\n\n  ended = 0;\n  try {\n    Values result = forward_values(allocator, false, ended);\n    if (live != 1 || ended != 12 || result.size() != 2 || result.back() != 5)\n      return 3;\n  } catch (const Fault&) {\n    return 4;\n  }\n  return live != 0;\n}\n",
+      "source_sha256": "b8199cf69729fedbf3ff1a3bf438e957afd43cd1f1e8077753283a8097712823",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-nested-destruction-hook",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* sequence;\n  int* buffers;\n\n  T* allocate(size_type n) noexcept {\n    ++*buffers;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type n) noexcept {\n    --*buffers;\n    *sequence = *sequence * 10 + static_cast<int>(n);\n    std::free(p);\n  }\n\n  void destroy(T* p) noexcept {\n    *sequence = *sequence * 10 + (*p).front();\n    std::destroy_at(p);\n  }\n};\n\nint main() {\n  int sequence = 0, buffers = 0;\n  using Row = std::vector<int>;\n  const Arena<Row> allocator{&sequence, &buffers};\n  const Row original(2, 7);\n  {\n    std::vector<Row, Arena<Row>> rows(2, original, allocator);\n    rows[0][0] = 1;\n    rows[1][0] = 2;\n    if (rows[0].data() == original.data() || rows[0].data() == rows[1].data())\n      return 1;\n    rows.pop_back();\n    if (sequence != 2 || rows.size() != 1)\n      return 2;\n  }\n  return sequence != 212 || buffers != 0 || original.front() != 7;\n}\n",
+      "source_sha256": "0e35d477999879130672e9b2aba4d282cee3358bfd51264e60088bb6bf889435",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-string-construction-unwind",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n#include <string>\n#include <vector>\n\nstruct ConstructionError { int attempt; };\nstruct State {\n  int attempts;\n  int fail;\n  int trace;\n  int buffers;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type n) noexcept {\n    ++state->buffers;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type n) noexcept {\n    state->trace = state->trace * 10 + static_cast<int>(n);\n    --state->buffers;\n    std::free(p);\n  }\n\n  void construct(T* p, const T& fill) {\n    const int attempt = ++state->attempts;\n    if (attempt == state->fail)\n      throw ConstructionError{attempt};\n    ::new (static_cast<void*>(p)) T(fill);\n    (*p)[0] = static_cast<char>('0' + attempt);\n  }\n\n  void destroy(T* p) noexcept {\n    state->trace = state->trace * 10 + ((*p)[0] - '0');\n    std::destroy_at(p);\n  }\n};\n\nint main() {\n  const std::string fill(\"Copies of this long string own independent storage.\");\n  State state{0, 3, 0, 0};\n  const Arena<std::string> allocator{&state};\n  try {\n    std::vector<std::string, Arena<std::string>> values(4, fill, allocator);\n    return 1;\n  } catch (const ConstructionError& failed) {\n    if (failed.attempt != 3 || state.trace != 214 || state.buffers != 0)\n      return 2;\n  }\n  if (fill[0] != 'C')\n    return 3;\n  state = State{0, 0, 0, 0};\n  try {\n    std::vector<std::string, Arena<std::string>> values(3, fill, allocator);\n    if (values[0].data() == fill.data() || values[1].data() == values[0].data())\n      return 4;\n    values.pop_back();\n    if (state.trace != 3 || values.size() != 2)\n      return 5;\n    values.clear();\n    if (state.trace != 321 || state.buffers != 1 || !values.empty())\n      return 6;\n  } catch (const ConstructionError&) {\n    return 7;\n  }\n  return state.trace != 3213 || state.buffers != 0;\n}\n",
+      "source_sha256": "784c5b9c11b0c6fd7594afde5961527094d72a2986e2eeded271838077fb76ac",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-unique-destruction-hook",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\nstruct Item {\n  int digit;\n  int* sequence;\n  ~Item() { *sequence = *sequence * 10 + digit; }\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* sequence;\n\n  T* allocate(size_type n) noexcept {\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type n) noexcept {\n    *sequence = *sequence * 10 + static_cast<int>(n);\n    std::free(p);\n  }\n\n  void destroy(T* p) noexcept {\n    *sequence = *sequence * 10 + (*p ? 9 : 0);\n    std::destroy_at(p);\n  }\n};\n\nint main() {\n  int sequence = 0;\n  using Owner = std::unique_ptr<Item>;\n  const Arena<Owner> allocator{&sequence};\n  {\n    std::vector<Owner, Arena<Owner>> items(2, allocator);\n    items[0].reset(new Item{1, &sequence});\n    items[1].reset(new Item{2, &sequence});\n    items.clear();\n    if (sequence != 9291 || !items.empty() || items.capacity() != 2)\n      return 1;\n  }\n  return sequence != 92912;\n}\n",
+      "source_sha256": "59b3170b8ed667318450e7b0d63bde6d8c45baae909e5239fb2004c5c5532bc1",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-vector-source-allocator-custom-construction-relocation",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* constructed;\n\n  T* allocate(size_type n) noexcept {\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type) noexcept { std::free(p); }\n\n  void construct(T* p, const T& value) noexcept {\n    ++*constructed;\n    ::new (static_cast<void*>(p)) T(value + 10);\n  }\n  void destroy(T* p) noexcept { std::destroy_at(p); }\n};\n\nint main() {\n  int constructed = 0;\n  const Arena<int> allocator{&constructed};\n  std::vector<int, Arena<int>> values(2, 3, allocator);\n  values.reserve(6);\n  return constructed != 4 || values[0] != 23 || values[1] != 23;\n}\n",
+      "source_sha256": "dba923a0cb6347d448b7fa7804f6661eded5817b7f6649c35c6b69bdd34dc150",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-owning-push-order",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <string>\n#include <utility>\n#include <vector>\n\nstruct State { std::string* source; int changes; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type count) noexcept {\n    if (state->source)\n      (*state->source)[0] = static_cast<char>('A' + ++state->changes);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type) noexcept { std::free(p); }\n};\n\nint main() {\n  State state{};\n  const Arena<std::string> arena{&state};\n  const std::string initial(\"The original string is long enough to own allocated storage.\");\n  std::vector<std::string, Arena<std::string>> values(1, initial, arena);\n  state.source = &values[0];\n  values.push_back(values[0]);\n  if (state.changes != 1 || values[0][0] != 'B' || values[1][0] != 'B' ||\n      values[0].data() == values[1].data() || values[1].data() == initial.data())\n    return 1;\n  std::string replacement(\"The second input will be moved into the vector after allocation.\");\n  const auto* original = replacement.data();\n  state.source = &replacement;\n  values.push_back(std::move(replacement));\n  return state.changes != 2 || !replacement.empty() || values[2][0] != 'C' ||\n         values[2].data() != original || values[0][0] != 'B';\n}\n",
+      "source_sha256": "e1399970924966d648889e943de5d2286599cd8cb405022152236ffe87ce448e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-reserve-destruction-order",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  unsigned long long* trace;\n\n  T* allocate(size_type count) noexcept {\n    *trace = *trace * 10 + 9;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    *trace = *trace * 10 + count;\n    std::free(address);\n  }\n\n  void destroy(T* address) noexcept {\n    *trace = *trace * 10 + *address;\n    std::destroy_at(address);\n  }\n};\n\nint main() {\n  unsigned long long trace = 0;\n  const Arena<int> allocator{&trace};\n  {\n    std::vector<int, Arena<int>> values(3, 0, allocator);\n    values[0] = 1;\n    values[1] = 2;\n    values[2] = 3;\n    values.reserve(3);\n    if (trace != 9 || values.capacity() != 3)\n      return 1;\n    values.reserve(6);\n    if (trace != 991233 || values.capacity() != 6 || values.size() != 3 ||\n        values[0] != 1 || values[1] != 2 || values[2] != 3)\n      return 2;\n  }\n  return trace != 9912333216ULL;\n}\n",
+      "source_sha256": "568b44a597058cdd4de66e535824acc4df79068b873366a234240bd4e167a69e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-reserve-unique-destruction",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* trace;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    *trace = *trace * 10 + static_cast<int>(count);\n    std::free(address);\n  }\n\n  void destroy(T* address) noexcept {\n    *trace = *trace * 10 + (*address ? **address : 1);\n    std::destroy_at(address);\n  }\n};\n\nint main() {\n  int trace = 0;\n  using Owner = std::unique_ptr<int>;\n  const Arena<Owner> allocator{&trace};\n  {\n    std::vector<Owner, Arena<Owner>> owners(2, allocator);\n    owners[0].reset(new int(3));\n    owners[1].reset(new int(7));\n    const int* original = owners[0].get();\n    owners.reserve(5);\n    if (trace != 112 || owners[0].get() != original ||\n        *owners[0] != 3 || *owners[1] != 7 || owners.size() != 2)\n      return 1;\n  }\n  return trace != 112735;\n}\n",
+      "source_sha256": "afd140051fbdb930023bc209df5e88013b6f18b6ed49a22267456f13207df442",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-reserve-construction-unwind",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n#include <vector>\n\nstruct RelocationFault { int attempt; };\nstruct State {\n  int attempts;\n  int fail;\n  int live;\n  unsigned long long trace;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  State* state;\n\n  T* allocate(size_type n) noexcept {\n    ++state->live;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n\n  void deallocate(T* p, size_type n) noexcept {\n    --state->live;\n    state->trace = state->trace * 10 + n;\n    std::free(p);\n  }\n\n  void construct(T* p, const T& value) {\n    const int attempt = ++state->attempts;\n    if (attempt == state->fail)\n      throw RelocationFault{attempt};\n    ::new (static_cast<void*>(p)) T(value + 10);\n  }\n\n  void destroy(T* p) noexcept {\n    state->trace = state->trace * 10 + (*p % 10);\n    std::destroy_at(p);\n  }\n};\n\nint main() {\n  State state{};\n  const Arena<int> allocator{&state};\n  try {\n    std::vector<int, Arena<int>> values(3, 0, allocator);\n    values[0] = 1;\n    values[1] = 2;\n    values[2] = 3;\n    const int* original = values.data();\n    state.fail = 6;\n    try {\n      values.reserve(6);\n      return 1;\n    } catch (const RelocationFault& fault) {\n      if (fault.attempt != 6 || state.live != 1 || state.trace != 216 ||\n          values.data() != original || values.capacity() != 3 ||\n          values[0] != 1 || values[1] != 2 || values[2] != 3)\n        return 2;\n    }\n    state.fail = 0;\n    values.reserve(6);\n    if (state.live != 1 || state.attempts != 9 || state.trace != 2161233 ||\n        values.capacity() != 6 || values.size() != 3 ||\n        values[0] != 11 || values[1] != 12 || values[2] != 13)\n      return 3;\n  } catch (const RelocationFault&) {\n    return 4;\n  }\n  return state.live != 0 || state.trace != 21612333216ULL;\n}\n",
+      "source_sha256": "d6c5743ff5622e0881e227a0733ca94a24fc180a22568e4a365bd8a2550f5bf3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "allocator-traits-custom-allocate-unwind",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n\nstruct Arena {\n  using value_type = long;\n  int* attempts;\n  long* allocate(decltype(sizeof(0)) n) {\n    ++*attempts;\n    if (n > 4)\n      throw 41;\n    return static_cast<long*>(std::malloc(n * sizeof(long)));\n  }\n  void deallocate(long* p, decltype(sizeof(0))) noexcept {\n    std::free(p);\n  }\n};\n\nusing Traits = std::allocator_traits<Arena>;\n\nlong* acquire(Arena& arena, decltype(sizeof(0)) n) {\n  return Traits::allocate(arena, n);\n}\n\nint main() {\n  int attempts = 0;\n  Arena arena{&attempts};\n  try {\n    long* p = acquire(arena, 5);\n    Traits::deallocate(arena, p, 5);\n    return 1;\n  } catch (int value) {\n    if (value != 41 || attempts != 1)\n      return 2;\n  }\n  try {\n    long* p = acquire(arena, 2);\n    if (!p)\n      return 3;\n    Traits::deallocate(arena, p, 2);\n  } catch (...) {\n    return 3;\n  }\n  return attempts != 2;\n}\n",
+      "source_sha256": "ea406e56f969eb7bcf7277016a65bed536e95b82c5b3df85f3be9b4310fb90ee",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "allocator-traits-custom-construct-unwind",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n\nstruct Fault { int code; };\nstruct Guard {\n  int* trace;\n  ~Guard() { *trace = *trace * 10 + 3; }\n};\n\nstruct Allocator {\n  using value_type = int;\n  int* trace;\n\n  int* allocate(decltype(sizeof(0)) count) noexcept {\n    *trace = *trace * 10 + 1;\n    return static_cast<int*>(std::malloc(count * sizeof(int)));\n  }\n\n  void deallocate(int* p, decltype(sizeof(0))) noexcept {\n    *trace = *trace * 10 + 5;\n    std::free(p);\n  }\n\n  void construct(int* p, const int& value) {\n    *trace = *trace * 10 + 2;\n    if (value < 0)\n      throw Fault{-value};\n    ::new (static_cast<void*>(p)) int(value);\n  }\n\n  void destroy(int* p) noexcept {\n    *trace = *trace * 10 + 4;\n    std::destroy_at(p);\n  }\n};\n\nusing Traits = std::allocator_traits<Allocator>;\n\nvoid build(Allocator& allocator, int* p, const int& n) {\n  Guard guard{allocator.trace};\n  Traits::construct(allocator, p, n);\n}\n\nint main() {\n  int trace = 0;\n  Allocator allocator{&trace};\n  int* p = Traits::allocate(allocator, 1);\n  if (!p)\n    return 1;\n  const int failure = -8;\n  try {\n    build(allocator, p, failure);\n    return 2;\n  } catch (const Fault& fault) {\n    if (fault.code != 8 || trace != 123)\n      return 3;\n  }\n  const int success = 30;\n  try {\n    build(allocator, p, success);\n  } catch (...) {\n    return 4;\n  }\n  if (*p != 30 || trace != 12323)\n    return 5;\n  Traits::destroy(allocator, p);\n  Traits::deallocate(allocator, p, 1);\n  return trace != 1232345;\n}\n",
+      "source_sha256": "79db2c9a2667fe281528770d33d287245786137ef3458593a3c910529ada8710",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-allocator-traits-noexcept-wrapper-exception",
+      "section": "allocator",
+      "expected": "reject",
+      "source": "#include <memory>\n\nstruct Allocator {\n  using value_type = int;\n  void deallocate(int*, decltype(sizeof(0))) { throw 9; }\n};\n\nint main() {\n  Allocator a;\n  try {\n    std::allocator_traits<Allocator>::deallocate(a, nullptr, 0);\n  } catch (int e) {\n    return e;\n  }\n  return 0;\n}\n",
+      "source_sha256": "20b7f8732cd07d853b340c4ace501b18c982a7f1327369bbb4d92879dc960eff",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "vector-source-allocator-bitset-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <bitset>\n#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* live;\n\n  T* allocate(size_type n) noexcept {\n    ++*live;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type) noexcept {\n    --*live;\n    std::free(p);\n  }\n};\n\nint main() {\n  using Mask = std::bitset<65>;\n  int live = 0;\n  const Arena<Mask> allocator{&live};\n  {\n    const Mask initial(3);\n    std::vector<Mask, Arena<Mask>> values(2, initial, allocator);\n    values[0].set(64);\n    values.reserve(4);\n    values.resize(3);\n    if (values[0].count() != 3 || !values[0].test(64) ||\n        values[1].count() != 2 || !values[2].none() || live != 1)\n      return 1;\n    values.push_back(values[0]);\n    values[0].reset();\n    if (!values[0].none() || !values[3].test(64) || values[3].count() != 3)\n      return 2;\n  }\n  return live != 0;\n}\n",
+      "source_sha256": "ac7f7b457a33e89c4bdd2cdb01664ce3756a3390472e9e8eb664f25fd314ba0c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-string-view-elements",
+      "section": "allocator",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <string_view>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* live;\n\n  T* allocate(size_type n) noexcept {\n    ++*live;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type) noexcept {\n    --*live;\n    std::free(p);\n  }\n};\n\nint main() {\n  int live = 0;\n  const Arena<std::string_view> allocator{&live};\n  char text[] = {'a', 'b', 'c', '\\0'};\n  {\n    const std::string_view input(text, 3);\n    std::vector<std::string_view, Arena<std::string_view>> views(2, input, allocator);\n    views.reserve(5);\n    views.resize(3);\n    views.push_back(views[0]);\n    text[1] = 'd';\n    if (views.size() != 4 || views[0].data() != input.data() ||\n        views[1][1] != 'd' || !views[2].empty() || views[2].data() ||\n        views[3].data() != input.data() || live != 1)\n      return 1;\n  }\n  return live != 0;\n}\n",
+      "source_sha256": "086ebf6629975fe0c13efe1b6b4c98f4032bcb8627874876c39dd8042ab9ced7",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2AllocatorTraitsRecordLifetimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCopyMoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRecordDefaultMemberInitializerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionTypedHandlerForwardingRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionTypedHandlerRethrowRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorPackedBoolResizeAssignRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorPackedBoolAssignmentSwapRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorResizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionSourceRecordRethrowRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionFixedEnumAndRecordCatchAllRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorPackedBoolIteratorRandomAccessRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorPackedBoolRangeForRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCompareMoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorPropagatingCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionMemberReturnAndConditionRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionMemberLoopConditionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorTrivialRecordRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCountConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorScalarCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorRecordAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionScalarInitializerUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionScalarInitializerTypedRethrowRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorRecordDefaultsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorDefaultStatefulSourceAllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorDefaultSourceAllocatorMemberInitializerRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionComposedOperandsRaiiRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionLifecycleLocalHandlersRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionLifecycleNestedActiveHandlerRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorRangeConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorInitializerListRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorArrayElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorOptionalElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorPairElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorReferenceWrapperRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectVectorSourceRecordAllocatorCustomConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorDefaultConstructionHookRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorFillAliasRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorOverloadedHooksRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionDirectScalarArgumentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionDirectScalarArgumentTemporaryRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionScalarArgumentToThrowingCalleeRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectVectorAllocatorThrowingConstructionHookRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorDestroyHookRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCombinedLifetimeHooksRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorDestroyCopiedValuesRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorDestroyArrayElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorDestroyOptionalElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorDestroyDuringUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorAllocatorFirstElementFailureRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorAllocatorPartialElementsUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorOwningDestructionHookRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorUnequalUniqueMoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorNestedElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorNestedUniqueElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorPropagatingUniqueMoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorStringElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorStringResizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorUniqueElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorConstantMaxSizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorMaxSizeInitializerListRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorZeroMaxSizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorUniqueArrayMoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorUniqueMoveLifetimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorOwningHookRelocationRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorResultExceptionPropagationRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorNestedDestructionHookRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorStringConstructionUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorUniqueDestructionHookRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorCustomConstructionRelocationRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorOwningPushOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorReserveDestructionOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorReserveUniqueDestructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorReserveConstructionUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2AllocatorTraitsCustomAllocateUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2AllocatorTraitsCustomConstructUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorBitsetElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorStringViewElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectExceptionUnmatchedTypeRejected",
+    "TranslateTest.CoreV2RejectVectorAllocatorCustomConstructRejected",
+    "TranslateTest.CoreV2RejectExceptionThroughConstructorInitializerRejected",
+    "TranslateTest.CoreV2RejectExceptionOveralignedRecordRejected",
+    "TranslateTest.CoreV2RejectPackedVectorUncheckedBitAllocatorRejected",
+    "TranslateTest.CoreV2RejectSourceVectorAllocatorUncheckedComparisonRejected",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorDynamicCountRejected",
+    "TranslateTest.CoreV2RejectExceptionIndirectScalarInitializerRejected",
+    "TranslateTest.CoreV2RejectVectorDefaultPotentiallyThrowingSourceAllocatorRejected",
+    "TranslateTest.CoreV2RejectExceptionLifecycleEscapeRejected",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorReverseRangeRejected",
+    "TranslateTest.CoreV2RejectExceptionIndirectScalarArgumentRejected",
+    "TranslateTest.CoreV2RejectVectorAllocatorThrowingDestructionHookRejected",
+    "TranslateTest.CoreV2RejectVectorAllocatorThrowingConstructionDynamicOwnerRejected",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorEffectfulMaxSizeRejected",
+    "TranslateTest.CoreV2RejectVectorSourceAllocatorReserveOverMaxSizeRejected",
+    "TranslateTest.CoreV2RejectVectorResultExceptionMemberTemporaryRejected",
+    "TranslateTest.CoreV2RejectAllocatorTraitsNoexceptWrapperExceptionRejected"
+  ],
+  "promoted_formal_case": {
+    "name": "reject-exception-throwing-initializer",
+    "formal_test_name": "TranslateTest.CoreV2ExceptionScalarInitializerUnwindsAtBothOptimizations",
+    "expected": "accept",
+    "source_sha256": "df3d40e972b01a34547a97857363bea1075beb9586b3a2760575d6a9f6f6c8d0",
+    "original_case_source_sha256": "df3d40e972b01a34547a97857363bea1075beb9586b3a2760575d6a9f6f6c8d0",
+    "gtest_body_sha256": "d8aa45eb15ae868fe56cb3d08bd357556ef76d9b7c6c1f32d8c7798202f52303"
+  },
+  "planned_generated_c23_executions": 160,
+  "native_reference_selected_executions": 160,
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10984,
+  "current_python_registry_tests": 560,
+  "registered_source_sha256": "4c319a2b33e3170e13ed972a177f7518d04488556d5e6797d18fb0603a5b98cd",
+  "maintained_original_sha256": "a4ba85f31684117ecdc4735872346a6dd4ac922ae9da826eb5a075bb6ea2b806",
+  "previous_registered_source_sha256": "faf9808603023adfa314f54ad62a80f8d89044944fb8f695225e7c47b440e62b",
+  "restorer_sha256": "6cef2918fbc380aa1f507a9318508d2e3fb50751e82f4e5e17f1a05bded93af5",
+  "extractor_sha256": "0c0f41c9f204de5aacedd9c2e677729b5e756bd0eb2e43ef8d35336da17a0c31",
+  "source_proof_sha256": "0431fab86fde740b52b0295248dda813da64bcb5ba9ebbb9553f04538ddf2bc2",
+  "original750_proof_sha256": "97d9007c6bd717738401364116ad6b3736dd816f28c2b4c9bab63a0f027a6975",
+  "native_reference_proofs": {
+    "allocator-elements-unwind-batch": "f8690a86bc2268606c4514747fba3d75ac113419f34f0e2422911a7d84ad14db"
+  },
+  "native_reference_sources": {
+    "allocator-traits-record-lifetime": "8e3a110b0d2702de040ab7bbdf1cbe108c94a1f0c375aa754b2e07cca50f72fe",
+    "vector-source-allocator": "b87bce900e6d5c303de8f5cc09637c4d78927986a05485d79439a25fb7ed4726",
+    "vector-source-allocator-copy-move": "a5fbb67634f518be5f330c746ac722cabcd4a8d9d7c4bd6e392fcb0e73ba3227",
+    "vector-record-default-member-initializer": "1df5ee0f69048ccab5e374e9908893def312f4446ad1f91a453518f63e0a9121",
+    "exception-typed-handler-forwarding": "6ea8ee132f6fd4f2a0903211c0d670d876312888672f149ee7c01f4d4f8da1c2",
+    "exception-typed-handler-rethrow": "ff00c3cd66ea973ae9cb74579068651eb2fbc00413724e377872315ffd752d21",
+    "vector-packed-bool-resize-assign": "b804f2dfc52b3e2015db2895210affad7a9d4acab7c6385d64c992f80f0791b1",
+    "vector-packed-bool-assignment-swap": "00e96ff78c33ecc17da8a4e6920d1b82dcaabb2172a6001db44fe34fad9bc1c0",
+    "vector-source-allocator-resize": "1871b1667263096c3b94ff7ec0ebca460b91aab3a0623c73d812d0bb3c7cf436",
+    "vector-source-allocator-assignment": "80c7df152ab37fae57f6b8877d4cf944025162ff83b6baf5720f26e4f8169f6a",
+    "exception-source-record-rethrow": "e9616ec227b92097754959a0b4fb1aef691f662f069f2d5ebd059012e9b8a7c3",
+    "exception-fixed-enum-and-record-catch-all": "29007ee027eb69da9ac98a2def590e52c548497840841e6cd3b4a4a3a5f3a888",
+    "vector-packed-bool-iterator-random-access": "89aa69790248d5eb6ce7365a40b20a956036b46e9b9a5a7d335547d8b2fe0fde",
+    "vector-packed-bool-range-for": "4cfb3a52d48c5f30167cd02fe4e33d963cbda905122f4a2acebbc0ca1f137bb9",
+    "vector-source-allocator-compare-move": "62d240d7d5b965fb23013a313b72905edcd2d0810f0d17e4bcff321824ff4dd3",
+    "vector-source-allocator-propagating-copy": "9daee698af69147fe3e23221091ea4a0f07fed036efe5271cd3f474b0f12ba99",
+    "exception-member-return-and-condition": "d2a4db7aa1f2284ae9574d0f8ea33702cb76a37a2e4b1ef3bdc50b9745ab857c",
+    "exception-member-loop-condition": "08f430bbe050e906289cbed8d42b1e19f72007156b17fdf1498f9b76fbd8ab9d",
+    "vector-source-allocator-trivial-record": "9e77d27c7ba9f51d914fa6019a00c89d89bed54779eb8487c16f729b76d53775",
+    "vector-source-allocator-count-construction": "f1c0582abd7fac4b7f56825c9c8c87b0fcda8cb12ac33a83e30a5a3429e4ca9c",
+    "vector-source-allocator-scalar-count": "98db2b713cb7d548b3bd13267ee0d2786b2da9895d560a0e10ec7bd74f56f26b",
+    "vector-source-allocator-record-assignment": "82a81a93ba70fc2ab82fa6bc42c9dd397dac4ef699bd54380be799cdaa631d5a",
+    "exception-scalar-initializer-unwind": "bc3aa27158eaffebc6be86b273a458db793eed0ce9e41051adc2e83ce0b92626",
+    "exception-scalar-initializer-typed-rethrow": "07bda6f2e53c7db1b396ed7c389ff9eb636842f55f6f247bdc186594c632e72f",
+    "vector-source-allocator-record-defaults": "600e9e558819385c21856b87a05c239a77f1a560db59ae15876e1b4dc88d91c2",
+    "vector-default-stateful-source-allocator": "5a217ffe871c86d67bb2dc856ec972815ad133b20c0fa80672be90f60b8d2ae2",
+    "vector-default-source-allocator-member-initializer": "ab80e5b646faaf630a5614b13a2831a2d643b9fc0322994dee38d68dc6974be5",
+    "exception-composed-operands-raii": "ff032ede029d97759605f9a54a946b9d593605bed4fbc2cb2d142e21e09636df",
+    "exception-lifecycle-local-handlers": "660bf380ed938ce7454162cba425bf92c35c3c0961381ea6eef9d73cf662e7ca",
+    "exception-lifecycle-nested-active-handler": "b34756a798d1a5cfebff5b6d092d61a11e93fa5c046b0616a3d7027450d059f6",
+    "vector-source-allocator-range-construction": "d24bf175794f01e05b80c07e25d6f9bfa03531acb245434f555c51703bb9ed18",
+    "vector-source-allocator-initializer-list": "ab15297daf8b43d4cf5f181bfc8337b51bd30c12bfb0604596fa46058a3f6e4b",
+    "vector-source-allocator-array-elements": "279807b2c45c1c02e770ce94105c0acb8dee3357c8d1e91d0d833a89c72144e5",
+    "vector-source-allocator-optional-elements": "adc8c58e37f9978bd510fa6d4693bbfaafeccb91c688b401b58752c3ac4404a9",
+    "vector-source-allocator-pair-elements": "31d0ac15b0fb681cbcaeaf21c1e17d8c34286b4d5af4ffc1bce325361ca9fe99",
+    "vector-source-allocator-reference-wrapper": "5b9543dd298fe8f04427c0f6f246b81474fc903d390938a0879b83b6110c4667",
+    "reject-vector-source-record-allocator-custom-construction": "62fb6f82cd701f14e73212c98fd604e230dfd58951b5e3884587f8a612e33623",
+    "vector-source-allocator-default-construction-hook": "a9fc2a48a003b3aa983cbed508adab90c796905387fdc00f3843bb95e2114b0c",
+    "vector-source-allocator-fill-alias": "278f2cc5e6ab339e6f7097773d0b7d32684da0ab2f3aa92cb6cfb636cdecbc4a",
+    "vector-source-allocator-overloaded-hooks": "6e2eccf9027fffbb0fb092f744a2726d51118370aced138a6bcfa72cc291f942",
+    "exception-direct-scalar-argument": "05c3454f90de308ad215d24a7a0e251a90474497808548fc9e82e02b6ca99bfb",
+    "exception-direct-scalar-argument-temporary": "88e974baad9fb3a4002f68f7e1fa3cb4301d23ee75d974e360fb6044afcd73a9",
+    "exception-scalar-argument-to-throwing-callee": "08fbc95b92e5af913d32a4f0a9ca4ed798ac1a205015c7abe65919789d33d14c",
+    "reject-vector-allocator-throwing-construction-hook": "acc6cad5e36db7f0dcb63c6bf139cd983d2ed916427dba2ace5913e400677bea",
+    "vector-source-allocator-destroy-hook": "7de95469d3bcb21113121f85bf5247cc69709a876b1e2f8077ef452b26e4f70a",
+    "vector-source-allocator-combined-lifetime-hooks": "4b497b5b82da2284404b7fae79718a004f0e4856c502bebc6c61e47277559bc3",
+    "vector-source-allocator-destroy-copied-values": "3be5651729df40e2ede2772f1f2e8c86772835ace0062fd0ad1642b1f2640870",
+    "vector-source-allocator-destroy-array-elements": "4b13ff92bf32dbc3a5656bb409e5e63fe840587fceb6baae7e59c154aaf4f19a",
+    "vector-source-allocator-destroy-optional-elements": "d15c637a283f4ec71ebf73b627365e244c14ef985dd355f41e51dfdd6af50155",
+    "vector-source-allocator-destroy-during-unwind": "19c54914b2380056d3d56435e38249e7b95b55c2bc393bf91dd7b864f943410a",
+    "vector-allocator-first-element-failure": "93b029da3468f50d7addef8a7f3fa384558851f0ccac8f272a37c336b89892d6",
+    "vector-allocator-partial-elements-unwind": "251fe83d679bc540817e2c063b295693db65451d14b330745059cd8db849f3a5",
+    "reject-vector-source-allocator-owning-destruction-hook": "46c0223d634ac071388363da2f54e04a6313dbf4ab3e8045ea988a10b76162fb",
+    "reject-vector-source-allocator-unequal-unique-move": "3179e1fe3de2192560d8f15568a99bf3248ec7925b2dba83fcd9ebec2283fd59",
+    "vector-source-allocator-nested-elements": "55c765c41f55f64ec1df060b48328e7cd52fe2813b56c0b69f6950ed66e87e3a",
+    "vector-source-allocator-nested-unique-elements": "5d7d594d6a191967222689f56147ff5b30f9b1f0070b64fe86f00499f63a3789",
+    "vector-source-allocator-propagating-unique-move": "b42dee2b33a23f28e5ba49a869f8c9c94a9df919a544e1291f7ae2ce9d2b02de",
+    "vector-source-allocator-string-elements": "8e0b7636d1b9cab73cdf4a156562491ea857eccae36c915d94f6ce75cef4b502",
+    "vector-source-allocator-string-resize": "45f364ca2c0bc77a371838fa151d8c92debd430b92b21a45818462e56dc7f582",
+    "vector-source-allocator-unique-elements": "f1e7decdafffabc7b06df891360f5cca67bbf8b5d495ad6f425ee672d98ac5d9",
+    "vector-source-allocator-constant-max-size": "cff8187fda2cf12cf62bbfc95cd77951465130cae23fe005cfa65aede448d586",
+    "vector-source-allocator-max-size-initializer-list": "e13b3cf14db3ddfa1a0faf424579abd28f4889236da59c38cdcb6576e0bf6d7c",
+    "vector-source-allocator-zero-max-size": "876ab05dd677b1a4f09b19357dbf37110eff1ba9c348cb11d8b85812c936f0e0",
+    "vector-source-allocator-unique-array-move": "cd227e77e4416386d9ae3675458a828b3b158e358d4877e2c287aa623558a8bf",
+    "vector-source-allocator-unique-move-lifetime": "f178dd54429f13e9e266bac4f2cff12b96219d5786962968e9b3736639b3903a",
+    "reject-vector-source-allocator-owning-hook-relocation": "3ef33919950329fc2d1bfdb4b5b624e744374a773550e554910c2d995bd98208",
+    "vector-result-exception-propagation": "b8199cf69729fedbf3ff1a3bf438e957afd43cd1f1e8077753283a8097712823",
+    "vector-source-allocator-nested-destruction-hook": "0e35d477999879130672e9b2aba4d282cee3358bfd51264e60088bb6bf889435",
+    "vector-source-allocator-string-construction-unwind": "784c5b9c11b0c6fd7594afde5961527094d72a2986e2eeded271838077fb76ac",
+    "vector-source-allocator-unique-destruction-hook": "59b3170b8ed667318450e7b0d63bde6d8c45baae909e5239fb2004c5c5532bc1",
+    "reject-vector-source-allocator-custom-construction-relocation": "dba923a0cb6347d448b7fa7804f6661eded5817b7f6649c35c6b69bdd34dc150",
+    "vector-source-allocator-owning-push-order": "e1399970924966d648889e943de5d2286599cd8cb405022152236ffe87ce448e",
+    "vector-source-allocator-reserve-destruction-order": "568b44a597058cdd4de66e535824acc4df79068b873366a234240bd4e167a69e",
+    "vector-source-allocator-reserve-unique-destruction": "afd140051fbdb930023bc209df5e88013b6f18b6ed49a22267456f13207df442",
+    "vector-source-allocator-reserve-construction-unwind": "d6c5743ff5622e0881e227a0733ca94a24fc180a22568e4a365bd8a2550f5bf3",
+    "allocator-traits-custom-allocate-unwind": "ea406e56f969eb7bcf7277016a65bed536e95b82c5b3df85f3be9b4310fb90ee",
+    "allocator-traits-custom-construct-unwind": "79db2c9a2667fe281528770d33d287245786137ef3458593a3c910529ada8710",
+    "vector-source-allocator-bitset-elements": "ac7f7b457a33e89c4bdd2cdb01664ce3756a3390472e9e8eb664f25fd314ba0c",
+    "vector-source-allocator-string-view-elements": "086ebf6629975fe0c13efe1b6b4c98f4032bcb8627874876c39dd8042ab9ced7",
+    "reject-exception-throwing-initializer": "df3d40e972b01a34547a97857363bea1075beb9586b3a2760575d6a9f6f6c8d0"
+  },
+  "native_reference_authentication_sha256": "7dbf8c17ae1afa369aaae7ac495d196f7438cb6e77733f2effc7fb1807aa1697"
+}
