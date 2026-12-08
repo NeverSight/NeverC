@@ -834,6 +834,22 @@ static bool exceptionValueChild(const Stmt *Parent, const Stmt *Child) {
   return false;
 }
 
+static const CallExpr *directExceptionResultInitializer(const Expr *Initializer,
+                                                        QualType Destination,
+                                                        const ASTContext &Context) {
+  if (!Destination->isRecordType())
+    return nullptr;
+  const Expr *Value = Initializer->IgnoreParenImpCasts();
+  if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Value))
+    Value = Cleanup->getSubExpr()->IgnoreParenImpCasts();
+  if (const auto *Object = dyn_cast<CXXBindTemporaryExpr>(Value))
+    Value = Object->getSubExpr()->IgnoreParenImpCasts();
+  const auto *Call = dyn_cast<CallExpr>(Value);
+  return Call && Call->isPRValue() &&
+                 Context.hasSameUnqualifiedType(Call->getType(), Destination)
+             ? Call : nullptr;
+}
+
 static bool forwardsExceptionOperand(const Adapter &A, const Stmt *Node,
                                      const Stmt *Child) {
   if (const auto *Call = dyn_cast<CallExpr>(Node)) {
@@ -32804,6 +32820,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
         Escaping.push_back(To.Function);
     }
   };
+  llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
     llvm::SmallPtrSet<const CXXConstructExpr *, 8> LocalVectors;
@@ -32838,6 +32855,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
       const auto *TryBodyRegion = Try ? &Regions.emplace_back(ProtectedRegion{Try, Region})
                                      : nullptr;
       const auto *Handler = dyn_cast<CXXCatchStmt>(Node);
+      if (const auto *Return = dyn_cast<ReturnStmt>(Node); F && Return && Return->getRetValue())
+        if (const auto *Call = directExceptionResultInitializer(
+                Return->getRetValue(), F->getReturnType(), A.Context))
+          DirectRecordResults.insert(Call);
       llvm::SmallPtrSet<const Stmt *, 4> LocalScalarInitializers;
       if (const auto *Declarations = dyn_cast<DeclStmt>(Node))
         for (const auto *Declaration : Declarations->decls())
@@ -32846,6 +32867,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
               !Variable->isImplicit() && Variable->hasLocalStorage() && Variable->getInit()) {
             if (Variable->getType()->isScalarType())
               LocalScalarInitializers.insert(Variable->getInit());
+            if (const auto *Call = directExceptionResultInitializer(
+                    Variable->getInit(), Variable->getType(), A.Context))
+              DirectRecordResults.insert(Call);
             const Expr *Init = Variable->getInit()->IgnoreParenImpCasts();
             if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Init))
               Init = Cleanup->getSubExpr()->IgnoreParenImpCasts();
@@ -32902,14 +32926,17 @@ static bool qualifyExceptionCalls(Adapter &A) {
     const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
     const auto *Method = dyn_cast<CXXMethodDecl>(F);
     auto Result = F->getReturnType();
+    const bool VectorResult = Result->isRecordType() &&
+        approvedUtilityVectorRuntimeRecord(A.S, A.Sources,
+                                           Result->getAsCXXRecordDecl(), A.Context);
     if (A.S.project() || !F->getIdentifier() || F->isMain() || F->isExternC() ||
         (Method && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
-        !(Result->isVoidType() || Result->isScalarType()) ||
+        !(Result->isVoidType() || Result->isScalarType() || VectorResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
         })) {
       A.reject(F->getLocation(), "exception function",
-               "Propagation requires a checked C++ function with a scalar or void result and without by-value record parameters.");
+               "Propagation requires a checked C++ function with a scalar, void or supported vector result and without by-value record parameters.");
       return false;
     }
     std::set<const Expr *> Direct;
@@ -32921,7 +32948,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
       // rejects any exception that would need to cross their call boundary.
       if (!Site.To.Function ||
           (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
-          !Site.CheckedContext ||
+          !(VectorResult ? Call && DirectRecordResults.contains(Call)
+                        : Site.CheckedContext) ||
           (Call && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
           !A.S.owns(A.Sources, L)) {
         A.reject(L, "exception call",

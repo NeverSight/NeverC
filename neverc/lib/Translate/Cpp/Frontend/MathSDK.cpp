@@ -47553,8 +47553,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               CheckedRecordElement || CheckedOwnerElement, Context);
-  if ((!Allocator && !SourceAllocator) ||
-      (SourceAllocator && CheckedOwnerElement && SourceAllocator->hasLifetimeHook()))
+  if (!Allocator && !SourceAllocator)
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
@@ -136954,10 +136953,22 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
   };
   if (Origin->Path == "__memory/construct_at.h") {
     if (Name == "destroy_at" && Call->getNumArgs() == 1 &&
-        Function->getNumParams() == 1 && MemoryDestructionPointerParameter(0) &&
+        Function->getNumParams() == 1 &&
         Function->getReturnType()->isVoidType() &&
-        Same(Call->getType(), Function->getReturnType()))
-      return UtilityOperation::MemoryDestroyAt;
+        Same(Call->getType(), Function->getReturnType())) {
+      const auto Pointer = Function->getParamDecl(0)->getType();
+      if (MemoryDestructionPointerParameter(0))
+        return UtilityOperation::MemoryDestroyAt;
+      if (utilityObjectPointer(Context, Pointer) &&
+          Same(Call->getArg(0)->getType(), Pointer)) {
+        const auto *Record = definedRecord(Pointer->getPointeeType());
+        const auto *Destructor = Record ? Record->getDestructor() : nullptr;
+        if (approvedUtilityStringDestructor(S, SM, Destructor, Context) ||
+            approvedUtilityUniquePtrDestructor(S, SM, Destructor, Context) ||
+            approvedUtilityVectorDestructor(S, SM, Destructor, Context))
+          return UtilityOperation::MemoryDestroyAt;
+      }
+    }
     if (Name == "destroy" && Call->getNumArgs() == 2 &&
         Function->getNumParams() == 2 && MemoryDestructionPointerParameter(0) &&
         MemoryDestructionPointerParameter(1) &&

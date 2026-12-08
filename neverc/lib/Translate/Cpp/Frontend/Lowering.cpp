@@ -42869,7 +42869,7 @@ class FunctionLowering {
     assign(dereference(*ExceptionResult, L), std::move(Object), L);
     cleanupScopes(0);
     json::Object Return{{"op", "return"}, {"loc", A.loc(L)}};
-    if (!Function->getReturnType()->isVoidType())
+    if (!ResultPlace && !Function->getReturnType()->isVoidType())
       Return["value"] = A.zero(Function->getReturnType(), L);
     Body.push_back(std::move(Return));
     Open = false;
