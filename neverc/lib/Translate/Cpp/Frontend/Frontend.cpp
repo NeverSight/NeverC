@@ -788,6 +788,25 @@ static bool deletedFunctionDeclaration(const FunctionDecl *F) {
   return true;
 }
 
+const CXXThrowExpr *integerThrowStatement(const Stmt *Statement) {
+  const auto *E = dyn_cast_or_null<Expr>(Statement);
+  while (E) {
+    E = E->IgnoreParens();
+    if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(E))
+      E = Cleanup->getSubExpr();
+    else
+      return dyn_cast<CXXThrowExpr>(E);
+  }
+  return nullptr;
+}
+
+bool supportedIntegerCatchType(QualType Type, const ASTContext &Context) {
+  auto Value = Type.getNonReferenceType();
+  return !Type->isRValueReferenceType() && !Value.isVolatileQualified() &&
+         !Value.isRestrictQualified() &&
+         Context.hasSameType(Value.getUnqualifiedType(), Context.IntTy);
+}
+
 bool ordinaryMethod(const CXXMethodDecl *M) {
   if (!M || M->isImplicit() || !M->getIdentifier() || M->isVirtual() ||
       M->isExplicitObjectMemberFunction() || M->isVariadic() ||
@@ -15713,6 +15732,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
              ArraySources.count(Copy->Loop->getCommonExpr())));
   }
   const CXXMethodDecl *CurrentMethod = nullptr;
+  std::set<const CXXThrowExpr *> IntegerThrowStatements;
   const CXXMethodDecl *CurrentWrittenOperationSignature = nullptr;
   const FunctionDecl *CurrentFunction = nullptr;
   const DeclaratorDecl *CurrentDeclarator = nullptr;
@@ -30064,6 +30084,13 @@ public:
     return true;
   }
   bool VisitVarDecl(VarDecl *D) {
+    if (A.S.coreV2() && D->isExceptionVariable() && owned(D)) {
+      if (!supportedIntegerCatchType(D->getType(), A.Context))
+        A.reject(D->getLocation(), "catch parameter",
+                 "The handler requires int, a reference to int, or an ellipsis.");
+      A.type(D->getType(), D->getLocation());
+      return true;
+    }
     if (!owned(D))
       return true;
     if (A.S.coreV2())
@@ -30554,6 +30581,37 @@ public:
     }
     auto L = S->getBeginLoc().isValid() ? S->getBeginLoc()
                                         : ImplicitInitializerOwner;
+    if (A.S.coreV2()) {
+      auto Remember = [&](const Stmt *Statement) {
+        if (const auto *Throw = integerThrowStatement(Statement))
+          IntegerThrowStatements.insert(Throw);
+      };
+      if (const auto *C = dyn_cast<CompoundStmt>(S))
+        for (const auto *Child : C->body())
+          Remember(Child);
+      else if (const auto *I = dyn_cast<IfStmt>(S)) {
+        Remember(I->getThen());
+        Remember(I->getElse());
+      } else if (const auto *W = dyn_cast<WhileStmt>(S))
+        Remember(W->getBody());
+      else if (const auto *D = dyn_cast<DoStmt>(S))
+        Remember(D->getBody());
+      else if (const auto *F = dyn_cast<ForStmt>(S))
+        Remember(F->getBody());
+      else if (const auto *F = dyn_cast<CXXForRangeStmt>(S))
+        Remember(F->getBody());
+      else if (const auto *C = dyn_cast<SwitchCase>(S))
+        Remember(C->getSubStmt());
+      if (const auto *Throw = dyn_cast<CXXThrowExpr>(S)) {
+        const auto *Value = Throw->getSubExpr();
+        if (!IntegerThrowStatements.count(Throw) ||
+            (Value && !A.Context.hasSameType(
+                          Value->getType().getUnqualifiedType(),
+                          A.Context.IntTy)))
+          A.reject(L, "throw",
+                   "The local exception path requires a standalone throw of int or a rethrow.");
+      }
+    }
     if (A.S.coreV2()) {
       if (const auto *Call = dyn_cast<CXXMemberCallExpr>(S))
         if (const auto *Method = Call->getMethodDecl())
@@ -31065,7 +31123,7 @@ public:
               CXXDefaultArgExpr, CXXForRangeStmt, CXXStdInitializerListExpr,
               SubstNonTypeTemplateParmExpr, SizeOfPackExpr,
               CXXPseudoDestructorExpr, CXXNewExpr, CXXDeleteExpr, GNUNullExpr,
-              OffsetOfExpr>(S)) &&
+              OffsetOfExpr, CXXTryStmt, CXXCatchStmt, CXXThrowExpr>(S)) &&
         !isa<CompoundStmt, DeclStmt, NullStmt, ReturnStmt, IfStmt, WhileStmt,
              DoStmt, ForStmt, BreakStmt, ContinueStmt, IntegerLiteral,
              CXXBoolLiteralExpr, DeclRefExpr, ParenExpr, ImplicitCastExpr,

@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "allocator",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c7550dde981e0005f835c678e2bd2af3597b7ed33c8dc75835fcb241af7e762b",
+      "original_case_source_sha256": "c7550dde981e0005f835c678e2bd2af3597b7ed33c8dc75835fcb241af7e762b",
+      "gtest_body_sha256": "197449b2260039317d58bcc14ebad87421f45e7af676549ce88d774c1c723e3d"
+    },
+    {
+      "name": "allocator-hint",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorHintRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "047a2fd998d03264d98d77358f6b66855c10c94e1bb1db2f41f8cb6e643bc43c",
+      "original_case_source_sha256": "047a2fd998d03264d98d77358f6b66855c10c94e1bb1db2f41f8cb6e643bc43c",
+      "gtest_body_sha256": "927877261f5a51161575a1a80a3dff0bfc312a73e90aba68dd2261908b653d53"
+    },
+    {
+      "name": "allocator-lifetime",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorLifetimeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b912a0f2046e86b4bc3bc217028738051cf0bdce9f71321f970b76b9fe3cd036",
+      "original_case_source_sha256": "b912a0f2046e86b4bc3bc217028738051cf0bdce9f71321f970b76b9fe3cd036",
+      "gtest_body_sha256": "4534914afa0a967ba82f52afa35cb9bea21ed78c6ed99f4e7c27c60b6c72c4a8"
+    },
+    {
+      "name": "vector-record-trivial-destructor",
+      "formal_test_name": "TranslateTest.CoreV2VectorRecordTrivialDestructorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "89e4304e7b8a83d278431fc30987b28e3ba0681cf97a203cd0097564271bda82",
+      "original_case_source_sha256": "89e4304e7b8a83d278431fc30987b28e3ba0681cf97a203cd0097564271bda82",
+      "gtest_body_sha256": "d89f73b310375a501e9de646acbdfb35ad50a25827b759df3f6058345c002031"
+    },
+    {
+      "name": "exception-vector-cleanup",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionVectorCleanupRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "63ab0f0f46007dc9393133dba0d7d041068ef61f1f2bea3616119971a302f05e",
+      "original_case_source_sha256": "63ab0f0f46007dc9393133dba0d7d041068ef61f1f2bea3616119971a302f05e",
+      "gtest_body_sha256": "67b802a5da2ca632db07e9d048225ca540a86f3907572cd79e4c5043052dfa41"
+    },
+    {
+      "name": "exception-handler-storage",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionHandlerStorageRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5880b4d07f8dac0a055f9f659db48e3589c5d06432425d503c9cea78f9559c55",
+      "original_case_source_sha256": "5880b4d07f8dac0a055f9f659db48e3589c5d06432425d503c9cea78f9559c55",
+      "gtest_body_sha256": "3b0cef23a7f3f1a4cf279af475044c2b6e1fe1db1f243faf30637129b0277fe9"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "reject-allocator-indirect",
+      "formal_test_name": "TranslateTest.CoreV2RejectAllocatorIndirectRejected",
+      "expected": "reject",
+      "source_sha256": "82cf70f22d9d2335f325658292f887d5a702afaa90583e9bb1cf96f76b2a6af9",
+      "original_case_source_sha256": "82cf70f22d9d2335f325658292f887d5a702afaa90583e9bb1cf96f76b2a6af9",
+      "gtest_body_sha256": "849e5941a9a1d90306a45b2072a9b8735fe4f6093a612cd9cf201f3a944f0533"
+    },
+    {
+      "name": "reject-allocator-undefined",
+      "formal_test_name": "TranslateTest.CoreV2RejectAllocatorUndefinedRejected",
+      "expected": "reject",
+      "source_sha256": "e4c6e5b829a1a88ce61c427c8102a7e00b10d2abba3e5939a371224e6c13f88d",
+      "original_case_source_sha256": "e4c6e5b829a1a88ce61c427c8102a7e00b10d2abba3e5939a371224e6c13f88d",
+      "gtest_body_sha256": "82e1153d0cb86bb2aafbd62ae844bfacd9cfa886a37cf0b38699738ed121a684"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "allocator",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\n\nstruct Arena {\n  using value_type = int;\n  using size_type = decltype(sizeof(0));\n  int slots[3];\n  int allocations;\n  int releases;\n\n  int *allocate(size_type n) {\n    allocations += static_cast<int>(n);\n    return slots;\n  }\n  void deallocate(int *p, size_type n) noexcept {\n    if (p == slots)\n      releases += static_cast<int>(n);\n  }\n  size_type max_size() const noexcept { return 3; }\n};\n\nint main() {\n  Arena arena{};\n  using Traits = std::allocator_traits<Arena>;\n  auto *p = Traits::allocate(arena, 2);\n  p[1] = 17;\n  Traits::deallocate(arena, p, 2);\n  return p != arena.slots || p[1] != 17 || arena.allocations != 2 ||\n         arena.releases != 2 || Traits::max_size(arena) != 3;\n}\n",
+      "source_sha256": "c7550dde981e0005f835c678e2bd2af3597b7ed33c8dc75835fcb241af7e762b",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "allocator-hint",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\n\nusing Size = decltype(sizeof(0));\nstruct Basic {\n  using value_type = int;\n  int cell;\n  int calls;\n  int *allocate(Size n) {\n    cell = calls * 10 + static_cast<int>(n);\n    return &cell;\n  }\n  void deallocate(int *, Size) noexcept {}\n};\nstruct Hinted {\n  using value_type = int;\n  int cell;\n  int calls;\n  int *allocate(Size) { return nullptr; }\n  int *allocate(Size n, const void *p) {\n    cell = (p == &calls ? calls * 10 : 0) + static_cast<int>(n);\n    return &cell;\n  }\n  void deallocate(int *, Size) noexcept {}\n};\nconst void *mark(int &value) {\n  ++value;\n  return &value;\n}\n\nint main() {\n  Basic a{0, 3};\n  Hinted b{0, 5};\n  auto *p = std::allocator_traits<Basic>::allocate(a, 1, mark(a.calls));\n  auto *q = std::allocator_traits<Hinted>::allocate(b, 2, mark(b.calls));\n  return p != &a.cell || q != &b.cell || a.cell != 41 || b.cell != 62 ||\n         a.calls != 4 || b.calls != 6;\n}\n",
+      "source_sha256": "047a2fd998d03264d98d77358f6b66855c10c94e1bb1db2f41f8cb6e643bc43c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "allocator-lifetime",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\n\nstruct Arena {\n  using value_type = int;\n  using size_type = decltype(sizeof(0));\n  int *calls;\n  int cell;\n\n  int *allocate(size_type) { return &cell; }\n  void deallocate(int *, size_type) noexcept {}\n  void construct(int *p, int &&value) {\n    *calls = *calls * 10 + 1;\n    *p = value + 5;\n  }\n  void destroy(int *p) noexcept {\n    if (*p == 21)\n      *calls = *calls * 10 + 2;\n  }\n  Arena select_on_container_copy_construction() const {\n    *calls = *calls * 10 + 3;\n    return Arena{calls, cell + 4};\n  }\n};\n\nint main() {\n  int calls = 0;\n  Arena a{&calls, 1};\n  using Traits = std::allocator_traits<Arena>;\n  int *p = Traits::allocate(a, 1);\n  Traits::construct(a, p, 16);\n  Traits::destroy(a, p);\n  Arena copy = Traits::select_on_container_copy_construction(a);\n  return calls != 123 || a.cell != 21 || copy.cell != 25 || copy.calls != &calls;\n}\n",
+      "source_sha256": "b912a0f2046e86b4bc3bc217028738051cf0bdce9f71321f970b76b9fe3cd036",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-record-trivial-destructor",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <vector>\n\nstruct Value {\n  int state;\n  int *history;\n  Value(int v, int *h) noexcept : state(v), history(h) {}\n  Value(const Value &other) noexcept : state(other.state), history(other.history) {\n    *history = *history * 10 + 1;\n  }\n  Value(Value &&other) noexcept : state(other.state), history(other.history) {\n    *history = *history * 10 + 2;\n    other.state = -1;\n  }\n  Value &operator=(const Value &) = default;\n  Value &operator=(Value &&) = default;\n};\n\nint main() {\n  int history = 0;\n  std::vector<Value> values;\n  values.reserve(1);\n  values.emplace_back(13, &history);\n  values.push_back(values[0]);\n  if (history != 12 || values.size() != 2 || values[0].state != 13 ||\n      values[1].state != 13)\n    return 1;\n  const std::vector<Value> copy(values);\n  if (history != 1211 || copy[1].state != 13 || copy[0].history != &history)\n    return 2;\n  values.clear();\n  return !values.empty() || history != 1211;\n}\n",
+      "source_sha256": "89e4304e7b8a83d278431fc30987b28e3ba0681cf97a203cd0097564271bda82",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-vector-cleanup",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <vector>\n\nstruct Guard {\n  int *history;\n  int digit;\n  Guard(int *log, int value) noexcept : history(log), digit(value) {}\n  Guard(Guard &&other) noexcept : history(other.history), digit(other.digit) {\n    other.history = nullptr;\n  }\n  Guard &operator=(Guard &&other) noexcept {\n    history = other.history;\n    digit = other.digit;\n    other.history = nullptr;\n    return *this;\n  }\n  ~Guard() {\n    if (history)\n      *history = *history * 10 + digit;\n  }\n};\n\nint main() {\n  int history = 0;\n  try {\n    Guard outer(&history, 1);\n    std::vector<Guard> live;\n    live.reserve(2);\n    live.emplace_back(&history, 2);\n    live.emplace_back(&history, 3);\n    Guard inner(&history, 4);\n    throw live[0].digit + live[1].digit;\n  } catch (const int &value) {\n    if (value != 5 || history != 4321)\n      return 1;\n  }\n  return history != 4321;\n}\n",
+      "source_sha256": "63ab0f0f46007dc9393133dba0d7d041068ef61f1f2bea3616119971a302f05e",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-handler-storage",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Read {\n  int *value;\n  int get() const { return *value; }\n  ~Read() { *value = 0; }\n};\nbool temporaryCleanup() {\n  int number = 17;\n  try {\n    throw Read{&number}.get();\n  } catch (const int &saved) {\n    const std::array<int, 1> inspected{{saved}};\n    return inspected[0] == 17 && number == 0;\n  }\n  return false;\n}\n\nstruct Write {\n  int *log;\n  int digit;\n  ~Write() { *log = *log * 10 + digit; }\n};\nint main() {\n  int log = 0;\n  int *identity = nullptr;\n  try {\n    Write outer{&log, 1};\n    try {\n      Write first{&log, 2};\n      throw 6;\n    } catch (int &value) {\n      Write second{&log, 3};\n      if (log != 2)\n        return 1;\n      identity = &value;\n      value += 4;\n      throw;\n    }\n  } catch (int &value) {\n    if (&value != identity || value != 10 || log != 231)\n      return 2;\n    value += 100;\n  }\n  try {\n    try {\n      throw 11;\n    } catch (int value) {\n      value = 0;\n      throw;\n    }\n  } catch (int value) {\n    return value != 11 || log != 231 || !temporaryCleanup();\n  }\n  return 3;\n}\n",
+      "source_sha256": "5880b4d07f8dac0a055f9f659db48e3589c5d06432425d503c9cea78f9559c55",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-allocator-indirect",
+      "section": "memory",
+      "expected": "reject",
+      "source": "#include <memory>\nstruct A {\n  using value_type = int;\n  int cell;\n  int *allocate(decltype(sizeof(0))) { return &cell; }\n  void deallocate(int *, decltype(sizeof(0))) noexcept {}\n};\nint main() {\n  A a{};\n  int *(*f)(A &, decltype(sizeof(0))) = &std::allocator_traits<A>::allocate;\n  return f(a, 1) != &a.cell;\n}\n",
+      "source_sha256": "82cf70f22d9d2335f325658292f887d5a702afaa90583e9bb1cf96f76b2a6af9",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-allocator-undefined",
+      "section": "memory",
+      "expected": "reject",
+      "source": "#include <memory>\nstruct A {\n  using value_type = int;\n  int cell;\n  int *allocate(decltype(sizeof(0)));\n  void deallocate(int *, decltype(sizeof(0))) noexcept {}\n};\nint main() {\n  A a{};\n  return std::allocator_traits<A>::allocate(a, 1) != &a.cell;\n}\n",
+      "source_sha256": "e4c6e5b829a1a88ce61c427c8102a7e00b10d2abba3e5939a371224e6c13f88d",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2AllocatorRunAtBothOptimizations",
+    "TranslateTest.CoreV2AllocatorHintRunAtBothOptimizations",
+    "TranslateTest.CoreV2AllocatorLifetimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRecordTrivialDestructorRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionVectorCleanupRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionHandlerStorageRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectAllocatorIndirectRejected",
+    "TranslateTest.CoreV2RejectAllocatorUndefinedRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10879,
+  "current_python_registry_tests": 556,
+  "registered_source_sha256": "ae129b5684a7e7d678a3725d5c6fec7a685c3b176f56ee7066f211fa68f35f09",
+  "maintained_original_sha256": "c417df6dde95057470526ba85fca73ce5f9f0de2b2c0598c7583eb51cc8ca499",
+  "previous_registered_source_sha256": "b568194252ef2b24866b12fe0186cfa25358f8e5ec9f0dba25d47bca91e2e95b",
+  "restorer_sha256": "439049c6affde06655ac7b40c2ff1367b878b3c0e33e4be2702b96e063222998",
+  "extractor_sha256": "0cf7cad02d4c82e37f962cfb124e43b5dedda0ac041332edb32af794e054b32e",
+  "source_proof_sha256": "d3961f630d39a268639313e8b60877625ef30d2648921d6a7ae31e3293895c26",
+  "original750_proof_sha256": "7d7d3114f67a64cce978f80ecaf0e9994787883b60cec920b49433d3cead762e",
+  "native_reference_proofs": {
+    "allocator-elements-local-unwind": "e1ee915be2dce83fb5c53a1a820496f8c330727f96a798ad4c2f934038039b6c"
+  },
+  "native_reference_sources": {
+    "allocator": "c7550dde981e0005f835c678e2bd2af3597b7ed33c8dc75835fcb241af7e762b",
+    "allocator-hint": "047a2fd998d03264d98d77358f6b66855c10c94e1bb1db2f41f8cb6e643bc43c",
+    "allocator-lifetime": "b912a0f2046e86b4bc3bc217028738051cf0bdce9f71321f970b76b9fe3cd036",
+    "vector-record-trivial-destructor": "89e4304e7b8a83d278431fc30987b28e3ba0681cf97a203cd0097564271bda82",
+    "exception-vector-cleanup": "63ab0f0f46007dc9393133dba0d7d041068ef61f1f2bea3616119971a302f05e",
+    "exception-handler-storage": "5880b4d07f8dac0a055f9f659db48e3589c5d06432425d503c9cea78f9559c55"
+  },
+  "native_reference_authentication_sha256": "c8c2b717e3615ebd86dedb0150ea668dff0c2a93586fb6cbc3782c40772d50cc"
+}
