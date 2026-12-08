@@ -31988,7 +31988,30 @@ public:
             if (Source->Method)
               AlgorithmPredicateMethods.emplace(
                   Source->Method->getCanonicalDecl(), L);
+          auto RegisterAllocatorCallback = [&](const CXXMethodDecl *Callback) {
+            A.AllocatorCallbackCalls.try_emplace(C, Callback);
+            for (auto *Dependencies : ActiveOperationSources)
+              if (Dependencies->Definitions.insert(Callback).second)
+                A.chargeExpansion(1, Callback->getLocation());
+          };
           switch (*Operation) {
+          case UtilityOperation::MemorySourceAllocatorTraits: {
+            const auto Info =
+                approvedSourceAllocatorTraitsCall(A.S, A.Sources, C, A.Context);
+            const auto *Prototype =
+                C->getDirectCallee()->getType()->getAs<FunctionProtoType>();
+            if (Info && Info->Member && Prototype && !Prototype->isNothrow())
+              RegisterAllocatorCallback(Info->Member);
+            break;
+          }
+          case UtilityOperation::VectorReserve: {
+            const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
+            const auto Vector = approvedUtilityVectorRuntimeRecord(
+                A.S, A.Sources, Method->getParent(), A.Context);
+            if (Vector && Vector->Allocator && Vector->Allocator->ConstructFill)
+              RegisterAllocatorCallback(Vector->Allocator->ConstructFill);
+            break;
+          }
           case UtilityOperation::ForwardList:
             if (const auto List = approvedUtilityForwardListCall(A.S, A.Sources, C, A.Context))
               queueLinkedListRecordOperations(List->EmplacedRecordConstruction, List->SelectedRecordAssignment, L);
@@ -32838,9 +32861,12 @@ static bool qualifyExceptionCalls(Adapter &A) {
         else
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
-      if (const auto *Call = dyn_cast<CallExpr>(Node))
+      if (const auto *Call = dyn_cast<CallExpr>(Node)) {
         if (const auto *Callee = Call->getDirectCallee())
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+        if (const auto *Callback = A.AllocatorCallbackCalls.lookup(Call))
+          Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+      }
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node))
         if (const auto *Hook = A.VectorConstructionHooks.lookup(Construction))
           Calls[Hook->getCanonicalDecl()].push_back({{F, Region}, Construction,
@@ -32943,14 +32969,16 @@ static bool qualifyExceptionCalls(Adapter &A) {
     for (const auto &Site : Calls[F->getCanonicalDecl()]) {
       const auto L = Site.Operation->getExprLoc();
       const auto *Call = dyn_cast<CallExpr>(Site.Operation);
-      const auto *Reference = Call ? directFunctionReference(Call) : nullptr;
+      const auto *Callback = Call ? A.AllocatorCallbackCalls.lookup(Call) : nullptr;
+      const bool Forwarded = Callback && Callback->getCanonicalDecl() == F->getCanonicalDecl();
+      const auto *Reference = Call && !Forwarded ? directFunctionReference(Call) : nullptr;
       // Lifecycle bodies use local handlers. The outgoing-type check above
       // rejects any exception that would need to cross their call boundary.
       if (!Site.To.Function ||
           (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
           !(VectorResult ? Call && DirectRecordResults.contains(Call)
                         : Site.CheckedContext) ||
-          (Call && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
+          (Call && !Forwarded && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
           !A.S.owns(A.Sources, L)) {
         A.reject(L, "exception call",
                  "A propagating function requires a checked direct call or vector initialization.");
@@ -32958,7 +32986,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
       }
       if (Call) {
         A.DirectExceptionCalls.insert(Call);
-        Direct.insert(Reference);
+        if (Reference)
+          Direct.insert(Reference);
       } else {
         A.ExceptionVectorConstructions.insert(cast<CXXConstructExpr>(Site.Operation));
       }

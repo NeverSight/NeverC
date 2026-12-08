@@ -7505,6 +7505,13 @@ class FunctionLowering {
       if (!Info)
         reject(L, "allocator traits callback",
                "An authenticated allocator traits operation is required.");
+      const bool PropagatesException =
+          Info->Member && A.ExceptionFunctions.count(Info->Member->getCanonicalDecl());
+      if (PropagatesException &&
+          (A.AllocatorCallbackCalls.lookup(Call) != Info->Member ||
+           !A.DirectExceptionCalls.count(Call)))
+        reject(L, "allocator traits callback",
+               "An escaping allocator callback requires a checked propagating traits call.");
       const auto Return = Call->getDirectCallee()->getReturnType();
       const auto Receiver = Call->getDirectCallee()->getParamDecl(0)->getType();
       auto Bound = argument(Call->getArg(0), Receiver);
@@ -7551,6 +7558,7 @@ class FunctionLowering {
         assign(json::Object(Copy), dereference(std::move(WrapperAddress), L), L);
         Args[Index] = snapshot(address(std::move(Copy), Type, L), L);
       }
+      auto Outcome = appendCallExceptionResult(Args, PropagatesException, L);
       chargeCall(Args, L);
       json::Object Instruction{{"op", "call"},
                                {"callee", A.name(Method)},
@@ -7561,6 +7569,7 @@ class FunctionLowering {
         Instruction["target"] = json::Object(Result);
       }
       Body.push_back(std::move(Instruction));
+      checkCallExceptionResult(Outcome, L);
       return Result;
     }
     case UtilityOperation::StringGetAllocator:
@@ -24223,6 +24232,10 @@ class FunctionLowering {
       std::optional<Expression> FillValue;
       std::optional<Expression> FillAddress;
       const bool AllocatorDestroys = Vector->Allocator && Vector->Allocator->Destroy;
+      const auto *Relocate = Operation == UtilityOperation::VectorReserve && Vector->Allocator
+                                 ? Vector->Allocator->ConstructFill : nullptr;
+      if (Relocate && A.AllocatorCallbackCalls.lookup(Call) != Relocate)
+        reject(L, "vector reserve", "The selected allocator relocation callback was not checked.");
       const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
           (Vector->Allocator && Vector->OwningElement);
       if (Operation == UtilityOperation::VectorResizeFill) {
@@ -24402,10 +24415,43 @@ class FunctionLowering {
       branch(binary("!=", json::Object(SourceCurrent), json::Object(End),
                     "bool", L), Copy, Copied, L);
       label(Copy, L);
-      transferVectorElement(dereference(json::Object(TargetCurrent), L),
-                            dereference(json::Object(SourceCurrent), L),
-                            *Vector, L);
-      if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys)
+      if (Relocate) {
+        const auto &Allocator = *Vector->Allocator;
+        auto Place = dereference(Receiver, L);
+        json::Array Args{
+            address(vectorAllocatorStorage(Place, Allocator, L), Allocator.Storage->getType(), L),
+            json::Object(TargetCurrent),
+            cast(json::Object(SourceCurrent), type(Relocate->getParamDecl(1)->getType(), L), L)};
+        std::optional<Expression> Exception;
+        const auto ObjectPointer = A.Context.VoidPtrTy;
+        if (A.ExceptionFunctions.count(Relocate->getCanonicalDecl())) {
+          if (!A.DirectExceptionCalls.count(Call))
+            reject(L, "vector reserve", "Allocator relocation unwinding requires a checked reserve call.");
+          Exception = temporary(type(ObjectPointer, L), L);
+          assign(*Exception, A.zero(ObjectPointer, L), L);
+          Args.push_back(address(*Exception, ObjectPointer, L));
+        }
+        chargeCall(Args, L);
+        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Relocate)},
+                                    {"args", std::move(Args)}, {"loc", A.loc(L)}});
+        if (Exception) {
+          const auto Unwind = labelName(), Continue = labelName();
+          branch(binary("!=", *Exception, A.zero(ObjectPointer, L), "bool", L),
+                 Unwind, Continue, L);
+          label(Unwind, L);
+          // The old range still owns its storage. Only the completed copies
+          // in the replacement buffer participate in rollback.
+          destroyVectorElements(json::Object(TargetBegin), json::Object(TargetCurrent),
+                                *Vector, L, &Place);
+          deallocateVectorBuffer(Place, TargetBegin, NewCapacity, *Vector, L);
+          propagateException(*Exception, L);
+          label(Continue, L);
+        }
+      } else {
+        transferVectorElement(dereference(json::Object(TargetCurrent), L),
+                              dereference(json::Object(SourceCurrent), L), *Vector, L);
+      }
+      if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !Relocate)
         destroy(dereference(json::Object(SourceCurrent), L),
                 Vector->ElementType, L);
       assign(SourceCurrent,
@@ -24416,7 +24462,7 @@ class FunctionLowering {
                     quantity(1, DifferenceType, L), PointerType, L), L);
       jump(CopyCheck, L);
       label(Copied, L);
-      if (AllocatorDestroys) {
+      if (AllocatorDestroys || Relocate) {
         auto Place = dereference(Receiver, L);
         destroyVectorElementsForward(json::Object(Begin), json::Object(End), *Vector, L, &Place);
       } else if (Vector->MoveElementConstructor) {
@@ -40073,13 +40119,7 @@ class FunctionLowering {
         assign(Receiver, dereference(*Args[1].getAsObject(), L), L);
       return Receiver;
     }
-    std::optional<Expression> Outcome;
-    if (PropagatesException) {
-      const auto ObjectPointer = A.Context.VoidPtrTy;
-      Outcome = temporary(type(ObjectPointer, L), L);
-      assign(*Outcome, A.zero(ObjectPointer, L), L);
-      Args.push_back(address(*Outcome, ObjectPointer, L));
-    }
+    auto Outcome = appendCallExceptionResult(Args, PropagatesException, L);
     chargeCall(Args, L);
     json::Object Instruction{{"op", "call"},
                              {"callee", A.name(Callee)},
@@ -40091,6 +40131,24 @@ class FunctionLowering {
       Instruction["target"] = json::Object(Result);
     }
     Body.push_back(std::move(Instruction));
+    checkCallExceptionResult(Outcome, L);
+    if (Callee->getReturnType()->isReferenceType())
+      return dereference(std::move(Result), L);
+    return Result;
+  }
+  std::optional<Expression> appendCallExceptionResult(json::Array &Args,
+                                                       bool PropagatesException,
+                                                       SourceLocation L) {
+    if (!PropagatesException)
+      return std::nullopt;
+    const auto ObjectPointer = A.Context.VoidPtrTy;
+    auto Outcome = temporary(type(ObjectPointer, L), L);
+    assign(Outcome, A.zero(ObjectPointer, L), L);
+    Args.push_back(address(Outcome, ObjectPointer, L));
+    return Outcome;
+  }
+  void checkCallExceptionResult(const std::optional<Expression> &Outcome,
+                                SourceLocation L) {
     if (Outcome) {
       const auto Unwind = labelName(), Continue = labelName();
       branch(binary("!=", *Outcome,
@@ -40100,9 +40158,6 @@ class FunctionLowering {
       propagateException(*Outcome, L);
       label(Continue, L);
     }
-    if (Callee->getReturnType()->isReferenceType())
-      return dereference(std::move(Result), L);
-    return Result;
   }
   Expression allocationExtent(QualType Object, QualType Parameter, bool Alignment,
                               SourceLocation L, bool Deallocation = false) {

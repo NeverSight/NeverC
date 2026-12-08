@@ -5176,6 +5176,8 @@ public:
   std::set<const clang::CallExpr *> DirectExceptionCalls;
   llvm::DenseMap<const clang::CXXConstructExpr *, const clang::CXXMethodDecl *>
       VectorConstructionHooks;
+  llvm::DenseMap<const clang::CallExpr *, const clang::CXXMethodDecl *>
+      AllocatorCallbackCalls;
   std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
   unsigned exceptionTag(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);

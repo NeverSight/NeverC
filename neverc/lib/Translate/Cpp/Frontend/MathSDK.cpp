@@ -47384,6 +47384,11 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       ElementRecord->hasTrivialMoveAssignment() &&
       ElementRecord->hasTrivialDestructor() && ValueOptional &&
       utilityVectorOptionalValue(S, SM, Context, ValueOptional->ElementType);
+  const bool TrivialSDKValueElement =
+      ElementRecord && ElementRecord->isTriviallyCopyable() &&
+      ElementRecord->hasTrivialCopyConstructor() && ElementRecord->hasTrivialCopyAssignment() &&
+      (approvedUtilityBitsetRecord(S, SM, ElementRecord, Context) ||
+       approvedUtilityStringViewRecord(S, SM, ElementRecord, Context));
   const bool NestedVector =
       ElementRecord &&
       approvedUtilityVectorRecord(S, SM, ElementRecord, Context).has_value();
@@ -47469,7 +47474,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
         Element->isObjectPointerType() || Element->isFunctionPointerType() ||
         TrivialSourceRecord || FunctionTraitElement ||
         ReferenceWrapperElement || ValuePairElement || ValueArrayElement ||
-        ValueOptionalElement || OwningElement || SourceOwnedElement) ||
+        ValueOptionalElement || TrivialSDKValueElement || OwningElement || SourceOwnedElement) ||
       Element->isIncompleteType())
     return std::nullopt;
   const auto Pointer = Context.getPointerType(Element);
@@ -47540,7 +47545,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
   const bool CheckedRecordElement = TrivialSourceRecord || ReferenceWrapperElement ||
-      ValuePairElement || ValueArrayElement || ValueOptionalElement ||
+      ValuePairElement || ValueArrayElement || ValueOptionalElement || TrivialSDKValueElement ||
       (SourceOwnedElement && DefaultElementConstructor &&
        DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
        CopyElementConstructor && CopyElementConstructor->isTrivial() &&
@@ -48907,7 +48912,7 @@ bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
                     vectorAllocatorDestroyPath(S, SM, Destructor, *Vector, Context));
 }
 
-static bool vectorAllocatorReserveDestruction(
+static bool vectorAllocatorReserveRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Reserve,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
   auto Body = [](const FunctionDecl *Function) {
@@ -48942,6 +48947,17 @@ static bool vectorAllocatorReserveDestruction(
   const auto *Select = RelocateBody && !RelocateBody->body_empty()
                            ? dyn_cast<IfStmt>(RelocateBody->body_back()) : nullptr;
   const auto *Move = Select ? dyn_cast<CompoundStmt>(Select->getThen()) : nullptr;
+  if (const auto *Hook = Vector.Allocator->ConstructFill) {
+    const auto *Loop = Move && Move->size() == 6
+                           ? dyn_cast<WhileStmt>(Move->body_begin()[3]) : nullptr;
+    const auto *LoopBody = Loop ? dyn_cast<CompoundStmt>(Loop->getBody()) : nullptr;
+    const auto *Construction = LoopBody && LoopBody->size() == 3
+                                   ? variantVisitCall(dyn_cast<Expr>(LoopBody->body_front())) : nullptr;
+    const auto Constructor = sourceAllocatorTraitsCall(
+        S, SM, Construction, Context, /*InVectorLifetime=*/true);
+    if (!Constructor || Constructor->Member != Hook)
+      return false;
+  }
   const auto *Drop = Move && !Move->body_empty()
       ? Callee(Move->body_back(), "__allocator_destroy", "__memory/uninitialized_algorithms.h", 3)
       : nullptr;
@@ -52323,14 +52339,15 @@ static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
   const auto *Reference = InVectorLifetime
       ? dyn_cast_or_null<DeclRefExpr>(directFunctionReference(Call))
       : approvedUtilityReference(S, SM, Call, Wrapper);
+  const bool InVectorRelocation = InVectorLifetime && Reference &&
+      cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx",
+                   "__memory/uninitialized_algorithms.h");
   if (!Reference ||
       (InVectorLifetime &&
        (Reference->getDecl() != Wrapper ||
         (Wrapper->getName() != "construct" && Wrapper->getName() != "destroy") ||
         (!cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx", "__vector/vector.h") &&
-         !(Wrapper->getName() == "destroy" &&
-           cstddefOrigin(S, SM, Reference->getExprLoc(), "libcxx",
-                         "__memory/uninitialized_algorithms.h"))))))
+         !InVectorRelocation))))
     return std::nullopt;
   const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
       Wrapper->getParent()->getDefinition());
@@ -52493,8 +52510,20 @@ static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
     const auto *Parameter = Definition->getParamDecl(I + 1);
     const auto Type = Parameter->getType();
     const auto *Argument = Forward->getArg(I);
-    if (!Context.hasSameType(Type, Target->getParamDecl(I)->getType()))
-      return std::nullopt;
+    const auto TargetType = Target->getParamDecl(I)->getType();
+    if (!Context.hasSameType(Type, TargetType)) {
+      // The relocation wrapper forwards an rvalue, which can bind directly
+      // to the selected source allocator's const-reference construction hook.
+      if (!InVectorRelocation || Name != "construct" || I != 1 ||
+          !Type->isRValueReferenceType() || !TargetType->isLValueReferenceType() ||
+          !Context.hasSameType(TargetType->getPointeeType(), Type->getPointeeType().withConst()))
+        return std::nullopt;
+      const auto *Conversion = dyn_cast<ImplicitCastExpr>(Argument->IgnoreParens());
+      if (!Conversion || Conversion->getCastKind() != CK_NoOp ||
+          !Context.hasSameType(Conversion->getType(), TargetType->getPointeeType()))
+        return std::nullopt;
+      Argument = Conversion->getSubExpr();
+    }
     if (Type->isReferenceType()) {
       if (!approvedFunctionalForwardingCall(S, SM, Argument, Parameter) ||
           !Context.hasSameType(Type->getPointeeType(), Argument->getType()) ||
@@ -134808,8 +134837,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
       if (Name == "push_back" || Name == "resize")
         return std::nullopt;
       if (Name == "reserve" &&
-          (Vector->Allocator->hasConstructionHook() ||
-           !vectorAllocatorReserveDestruction(S, SM, Method, *Vector, Context)))
+          ((Vector->Allocator->hasConstructionHook() && !Vector->Allocator->ConstructFill) ||
+           !vectorAllocatorReserveRelocation(S, SM, Method, *Vector, Context)))
         return std::nullopt;
     }
     const auto Maximum =
