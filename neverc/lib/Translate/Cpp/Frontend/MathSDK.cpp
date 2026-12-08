@@ -47344,8 +47344,6 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   if (!Allocator.Allocate || !Allocator.Deallocate ||
       (!Allocator.MaximumMethod && !Allocator.Allocate->hasBody()))
     return std::nullopt;
-  if (Allocator.ConstructMove && !Element->isScalarType())
-    return std::nullopt;
   return Allocator;
 }
 
@@ -47649,7 +47647,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               Context);
   if (!Allocator && (!SourceAllocator ||
-                     (CopyOnRelocation && SourceAllocator->hasConstructionHook())))
+                     (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
+                     (SourceAllocator->ConstructMove && !Element->isScalarType() &&
+                      !TrivialSourceRecord)))
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
