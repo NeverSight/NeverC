@@ -35,6 +35,11 @@ class FunctionLowering {
   };
   std::vector<IntegerExceptionTarget> IntegerExceptionTargets;
   std::vector<Expression> CaughtIntegerObjects;
+  struct IntegerExceptionResult {
+    Expression Pending;
+    Expression Value;
+  };
+  std::optional<IntegerExceptionResult> ExceptionResult;
   std::vector<Expression> LiveFlags;
   std::string DestructionEnd;
   std::optional<Expression> ThisPointer, ResultPlace;
@@ -7507,24 +7512,42 @@ class FunctionLowering {
       assign(json::Object(Place), A.zero(Call->getType(), L), L);
       return Place;
     }
-    case UtilityOperation::MemorySourceAllocatorTraitsMember: {
-      const auto *Method =
-          approvedSourceAllocatorTraitsMember(A.S, A.Sources, Call, A.Context);
-      if (!Method)
+    case UtilityOperation::MemorySourceAllocatorTraits: {
+      const auto Info =
+          approvedSourceAllocatorTraitsCall(A.S, A.Sources, Call, A.Context);
+      if (!Info)
         reject(L, "allocator traits callback",
-               "An authenticated allocator traits callback is required.");
-      const auto Return = Method->getReturnType();
+               "An authenticated allocator traits operation is required.");
+      const auto Return = Call->getDirectCallee()->getReturnType();
+      const auto Receiver = Call->getDirectCallee()->getParamDecl(0)->getType();
+      auto Bound = argument(Call->getArg(0), Receiver);
+      if (Info->Maximum)
+        return quantity(*Info->Maximum, type(Return, L), L);
+      if (Info->Lifetime) {
+        const auto Element = Call->getArg(1)->getType()->getPointeeType();
+        A.S.Module["memory_lifetimes"] = true;
+        if (*Info->Lifetime == SourceAllocatorScalarLifetime::Construct)
+          AllocatorConstruct({Element, nullptr, nullptr}, 1, 2);
+        else {
+          auto Pointer = snapshot(expression(Call->getArg(1)), L);
+          destroy(dereference(std::move(Pointer), L), Element, L);
+        }
+        return {};
+      }
       Expression Result;
       json::Array Args;
       if (recordValue(Return)) {
         Result = Destination ? std::move(*Destination)
                              : objectTemporary(Return, L);
         Destination.reset();
+        if (Info->Copy) {
+          constructMemorySource(Result, Return, Info->Copy, std::move(Bound), L);
+          return Result;
+        }
         Args.push_back(snapshot(address(Result, Return, L), L));
       }
-      const auto Receiver = Call->getDirectCallee()->getParamDecl(0)->getType();
-      Args.push_back(cast(argument(Call->getArg(0), Receiver),
-                          type(Method->getThisType(), L), L));
+      const auto *Method = Info->Member;
+      Args.push_back(cast(std::move(Bound), type(Method->getThisType(), L), L));
       for (unsigned I = 0; I < Method->getNumParams(); ++I)
         Args.push_back(argument(Call->getArg(I + 1),
                                 Method->getParamDecl(I)->getType()));
@@ -7532,6 +7555,15 @@ class FunctionLowering {
       // evaluated it.
       if (Call->getNumArgs() != Method->getNumParams() + 1)
         discard(Call->getArg(Call->getNumArgs() - 1));
+      if (Info->PointerCopyArgument) {
+        const auto Parameter = *Info->PointerCopyArgument;
+        const auto Type = Method->getParamDecl(Parameter)->getType();
+        const auto Index = Parameter + (recordValue(Return) ? 2 : 1);
+        auto Copy = objectTemporary(Type, L);
+        auto WrapperAddress = std::move(*Args[Index].getAsObject());
+        assign(json::Object(Copy), dereference(std::move(WrapperAddress), L), L);
+        Args[Index] = snapshot(address(std::move(Copy), Type, L), L);
+      }
       chargeCall(Args, L);
       json::Object Instruction{{"op", "call"},
                                {"callee", A.name(Method)},
@@ -36754,7 +36786,7 @@ class FunctionLowering {
     case UtilityOperation::MemoryAllocatorTraitsDestroy:
     case UtilityOperation::MemoryAllocatorTraitsMaxSize:
     case UtilityOperation::MemoryAllocatorTraitsSelectOnCopy:
-    case UtilityOperation::MemorySourceAllocatorTraitsMember:
+    case UtilityOperation::MemorySourceAllocatorTraits:
     case UtilityOperation::StringGetAllocator:
     case UtilityOperation::VectorGetAllocator:
     case UtilityOperation::MemoryAllocatorEqual:
@@ -37908,6 +37940,11 @@ class FunctionLowering {
                  : type(Call->getType(), L, true);
     auto *Callee = Call->getDirectCallee();
     const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Callee);
+    const bool PropagatesInteger = Callee &&
+        A.IntegerExceptionFunctions.count(Callee->getCanonicalDecl());
+    if (PropagatesInteger && !A.DirectIntegerExceptionCalls.count(Call))
+      reject(L, "exception call",
+             "Integer exception propagation requires a checked direct statement call.");
     if (A.S.coreV2()) {
       if (const auto Factory = A.VerifiedBindFactories.find(Call);
           Factory != A.VerifiedBindFactories.end())
@@ -39402,6 +39439,14 @@ class FunctionLowering {
         assign(Receiver, dereference(*Args[1].getAsObject(), L), L);
       return Receiver;
     }
+    std::optional<IntegerExceptionResult> Outcome;
+    if (PropagatesInteger) {
+      Outcome.emplace(IntegerExceptionResult{
+          temporary("bool", L), temporary(type(A.Context.IntTy, L), L)});
+      assign(Outcome->Pending, boolean(false, L), L);
+      Args.push_back(address(Outcome->Pending, A.Context.BoolTy, L));
+      Args.push_back(address(Outcome->Value, A.Context.IntTy, L));
+    }
     chargeCall(Args, L);
     json::Object Instruction{{"op", "call"},
                              {"callee", A.name(Callee)},
@@ -39413,6 +39458,13 @@ class FunctionLowering {
       Instruction["target"] = json::Object(Result);
     }
     Body.push_back(std::move(Instruction));
+    if (Outcome) {
+      const auto Unwind = labelName(), Continue = labelName();
+      branch(Outcome->Pending, Unwind, Continue, L);
+      label(Unwind, L);
+      propagateInteger(address(Outcome->Value, A.Context.IntTy, L), L);
+      label(Continue, L);
+    }
     if (Callee->getReturnType()->isReferenceType())
       return dereference(std::move(Result), L);
     return Result;
@@ -42051,25 +42103,47 @@ class FunctionLowering {
     discard(E);
     endFullExpression();
   }
+  void propagateInteger(Expression Object, SourceLocation L) {
+    for (auto I = FullExpressions.rbegin(); I != FullExpressions.rend(); ++I)
+      cleanup(*I);
+    if (!IntegerExceptionTargets.empty()) {
+      const auto &Target = IntegerExceptionTargets.back();
+      assign(Target.Object, std::move(Object), L);
+      cleanupScopes(Target.ScopeDepth);
+      jump(Target.Handler, L);
+      return;
+    }
+    if (!ExceptionResult)
+      reject(L, "throw", "An integer exception needs a checked propagation path or local handler.");
+    assign(dereference(ExceptionResult->Value, L),
+           dereference(std::move(Object), L), L);
+    cleanupScopes(0);
+    assign(dereference(ExceptionResult->Pending, L), boolean(true, L), L);
+    json::Object Return{{"op", "return"}, {"loc", A.loc(L)}};
+    if (!Function->getReturnType()->isVoidType())
+      Return["value"] = A.zero(Function->getReturnType(), L);
+    Body.push_back(std::move(Return));
+    Open = false;
+  }
+
   void throwInteger(const CXXThrowExpr *Throw) {
     const auto L = Throw->getThrowLoc();
-    if (IntegerExceptionTargets.empty())
-      reject(L, "throw", "The exception requires a handler in this function.");
-    const auto &Target = IntegerExceptionTargets.back();
     beginFullExpression();
-    if (const auto *Value = Throw->getSubExpr()) {
-      auto Object = snapshot(expression(Value), L);
-      assign(Target.Object, address(std::move(Object), A.Context.IntTy, L), L);
+    Expression Object;
+    if (const auto *Operand = Throw->getSubExpr()) {
+      auto Value = snapshot(expression(Operand), L);
+      Object = address(std::move(Value), A.Context.IntTy, L);
     } else {
       if (CaughtIntegerObjects.empty())
         reject(L, "rethrow", "A rethrow requires an active local handler.");
       // A rethrow retains the original exception object even when an earlier
       // reference handler took its address or changed its value.
-      assign(Target.Object, CaughtIntegerObjects.back(), L);
+      if (IntegerExceptionTargets.empty())
+        reject(L, "rethrow", "Rethrow needs a handler within this function to retain the exception object.");
+      Object = CaughtIntegerObjects.back();
     }
     endFullExpression();
-    cleanupScopes(Target.ScopeDepth);
-    jump(Target.Handler, L);
+    propagateInteger(std::move(Object), L);
   }
 
   void tryInteger(const CXXTryStmt *Try) {
@@ -46578,6 +46652,10 @@ public:
                             ? dereference(std::move(Place), P->getLocation())
                             : std::move(Place));
       }
+      if (A.IntegerExceptionFunctions.count(Function->getCanonicalDecl()))
+        ExceptionResult.emplace(IntegerExceptionResult{
+            parameter(A.Context.getPointerType(A.Context.BoolTy), L),
+            parameter(A.Context.getPointerType(A.Context.IntTy), L)});
       if (SharedConstruction)
         BaseConstruction = parameter(A.Context.BoolTy, L);
     }
