@@ -47398,7 +47398,10 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       ElementRecord->hasTrivialMoveConstructor() &&
       ElementRecord->hasTrivialDestructor() &&
       llvm::all_of(ValueTuple->Elements, [&](const UtilityTupleElement &Entry) {
-        return utilityScalar(Context, Entry.getType());
+        const auto Type = Entry.getType();
+        return utilityScalar(Context, Type) ||
+               (Type->isFunctionPointerType() &&
+                utilityArrayStorableValue(S, SM, Context, Type));
       });
   const auto ValueVariant = approvedUtilityVariantRecord(S, SM, Element, Context);
   const bool ScalarVariantElement = ValueVariant &&

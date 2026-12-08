@@ -23652,7 +23652,10 @@ class FunctionLowering {
                            : std::optional<UtilityVectorRecord>();
       if (!Object || !Vector)
         reject(L, "vector access", "The selected std::vector layout is unavailable.");
-      auto Base = lvalue(Object);
+      const auto *Binding = dyn_cast<CXXBindTemporaryExpr>(Object->IgnoreParenImpCasts());
+      auto Base = Binding && utilityVectorScalarObserver(Operation)
+                      ? materialize(Binding, L)
+                      : lvalue(Object);
       if (Operation == UtilityOperation::VectorMaxSize) {
         auto Receiver = snapshot(address(std::move(Base), Object->getType(), L), L);
         const auto SizeType = type(A.Context.getSizeType(), L);

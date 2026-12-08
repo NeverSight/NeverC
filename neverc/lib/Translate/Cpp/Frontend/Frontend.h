@@ -4654,6 +4654,12 @@ approvedUtilityReverseIteratorAssignment(
     const State &S, const clang::SourceManager &SM,
     const clang::CXXOperatorCallExpr *Assignment,
     const clang::ASTContext &Context);
+inline constexpr bool utilityVectorScalarObserver(UtilityOperation Operation) {
+  return Operation == UtilityOperation::VectorSize ||
+         Operation == UtilityOperation::VectorCapacity ||
+         Operation == UtilityOperation::VectorMaxSize ||
+         Operation == UtilityOperation::VectorEmpty;
+}
 std::optional<UtilityOperation>
 approvedUtilityOperation(const State &S, const clang::SourceManager &SM,
                          const clang::CallExpr *Call,
