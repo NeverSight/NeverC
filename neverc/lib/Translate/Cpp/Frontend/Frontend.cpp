@@ -788,7 +788,7 @@ static bool deletedFunctionDeclaration(const FunctionDecl *F) {
   return true;
 }
 
-const CXXThrowExpr *integerThrowStatement(const Stmt *Statement) {
+const CXXThrowExpr *exceptionThrowStatement(const Stmt *Statement) {
   const auto *E = dyn_cast_or_null<Expr>(Statement);
   while (E) {
     E = E->IgnoreParens();
@@ -818,11 +818,24 @@ static bool exceptionStatementChild(const Stmt *Parent, const Stmt *Child) {
   return false;
 }
 
-bool supportedIntegerCatchType(QualType Type, const ASTContext &Context) {
-  auto Value = Type.getNonReferenceType();
-  return !Type->isRValueReferenceType() && !Value.isVolatileQualified() &&
-         !Value.isRestrictQualified() &&
-         Context.hasSameType(Value.getUnqualifiedType(), Context.IntTy);
+unsigned scalarExceptionTag(QualType Type, const ASTContext &Context) {
+  const auto Value = Type.getNonReferenceType();
+  if (Type->isRValueReferenceType() || Value.isVolatileQualified() ||
+      Value.isRestrictQualified() || Value.getAddressSpace() != LangAS::Default)
+    return 0;
+  const QualType Types[] = {
+      Context.BoolTy, Context.CharTy, Context.SignedCharTy, Context.UnsignedCharTy,
+      Context.WCharTy, Context.Char16Ty, Context.Char32Ty, Context.ShortTy,
+      Context.UnsignedShortTy, Context.IntTy, Context.UnsignedIntTy,
+      Context.LongTy, Context.UnsignedLongTy, Context.LongLongTy,
+      Context.UnsignedLongLongTy, Context.FloatTy, Context.DoubleTy};
+  unsigned Tag = 1;
+  for (auto Supported : Types) {
+    if (Context.hasSameType(Value.getUnqualifiedType(), Supported))
+      return Tag;
+    Tag <<= 1;
+  }
+  return 0;
 }
 
 bool ordinaryMethod(const CXXMethodDecl *M) {
@@ -10797,7 +10810,7 @@ static bool utilityValarrayDestructionSource(Adapter &A, const CXXRecordDecl *Re
 static std::optional<UtilityVectorRecord>
 utilityVectorDestructionSource(Adapter &A, const CXXRecordDecl *Record) {
   const auto Vector =
-      approvedUtilityVectorRecord(A.S, A.Sources, Record, A.Context);
+      approvedUtilityVectorRuntimeRecord(A.S, A.Sources, Record, A.Context);
   const auto *Destructor = Vector ? Vector->Record->getDestructor() : nullptr;
   const auto *Prototype =
       Destructor ? Destructor->getType()->getAs<FunctionProtoType>() : nullptr;
@@ -12919,9 +12932,9 @@ static bool functionDeclarationMetadataSource(Adapter &A,
 }
 
 bool Adapter::functionAddressTarget(const FunctionDecl *F, SourceLocation L) {
-  if (F && IntegerExceptionFunctions.count(F->getCanonicalDecl())) {
+  if (F && ExceptionFunctions.count(F->getCanonicalDecl())) {
     reject(L, "function address",
-           "Integer exception propagation requires a direct statement call.");
+           "Exception propagation requires a direct statement call.");
     return false;
   }
   if (F && allocationOperatorKind(F->getOverloadedOperator()))
@@ -14006,7 +14019,7 @@ std::string Adapter::type(QualType T, SourceLocation L, bool AllowVoid,
       } else if (approvedUtilityValarrayStorage(S, Sources, D, Context) &&
                  !requireUtilityValarray(D, L, Depth + 1)) {
         return {};
-      } else if (approvedUtilityVectorRecord(S, Sources, D, Context) &&
+      } else if (approvedUtilityVectorRuntimeRecord(S, Sources, D, Context) &&
                  !requireUtilityVector(D, L, Depth + 1)) {
         return {};
       } else if (pinnedUtilityAnyType(S, Sources, D)) {
@@ -14560,7 +14573,7 @@ bool Adapter::requireUtilityVector(const CXXRecordDecl *Record,
     reject(Location, "vector type", "Nested std::vector types exceed the protocol limit.");
     return false;
   }
-  const auto Vector = approvedUtilityVectorRecord(S, Sources, Record, Context);
+  const auto Vector = approvedUtilityVectorRuntimeRecord(S, Sources, Record, Context);
   if (!Vector) {
     reject(
         Location, "standard library record",
@@ -14572,6 +14585,9 @@ bool Adapter::requireUtilityVector(const CXXRecordDecl *Record,
   if (!RequiredUtilityVectors.insert(Vector->Record->getCanonicalDecl()).second)
     return true;
   if (type(Vector->PointerType, Location, false, Depth + 1).empty())
+    return false;
+  if (Vector->Allocator &&
+      type(Vector->Allocator->Storage->getType(), Location, false, Depth + 1).empty())
     return false;
   S.Module["memory_lifetimes"] = true;
   Records.push_back(const_cast<CXXRecordDecl *>(Vector->Record));
@@ -14913,10 +14929,12 @@ json::Object Adapter::zero(QualType T, SourceLocation L) {
     } else if (approvedUtilityValarrayStorage(S, Sources, R, Context)) {
       for (unsigned I = 0; I != 2; ++I)
         Args.push_back(zero(Context.getPointerType(Context.IntTy), L));
-    } else if (auto Vector = approvedUtilityVectorRecord(S, Sources, R,
-                                                        Context)) {
+    } else if (auto Vector = approvedUtilityVectorRuntimeRecord(S, Sources, R,
+                                                               Context)) {
       for (unsigned I = 0; I != 3; ++I)
         Args.push_back(zero(Vector->PointerType, L));
+      if (Vector->Allocator)
+        Args.push_back(zero(Vector->Allocator->Storage->getType(), L));
     } else if (approvedUtilityDefaultDeleteRecord(S, Sources, R, Context) ||
                approvedUtilityAllocatorRecord(S, Sources, R, Context)) {
       Args.push_back(zero(Context.UnsignedCharTy, L));
@@ -15755,7 +15773,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
              ArraySources.count(Copy->Loop->getCommonExpr())));
   }
   const CXXMethodDecl *CurrentMethod = nullptr;
-  std::set<const CXXThrowExpr *> IntegerThrowStatements;
+  std::set<const CXXThrowExpr *> ExceptionThrowStatements;
   const CXXMethodDecl *CurrentWrittenOperationSignature = nullptr;
   const FunctionDecl *CurrentFunction = nullptr;
   const DeclaratorDecl *CurrentDeclarator = nullptr;
@@ -19588,11 +19606,13 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
           Self(Self, Array->ElementType, true, Depth + 1);
           return;
         }
-        if (const auto Vector = approvedUtilityVectorRecord(
+        if (const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Declaration, A.Context)) {
           // The authenticated library record supplies vector storage layout.
           // Retain the element source without walking libc++'s private bases.
           Self(Self, Vector->ElementType, true, Depth + 1);
+          if (Vector->Allocator)
+            Self(Self, Vector->Allocator->Storage->getType(), true, Depth + 1);
           return;
         }
         if (const auto String = approvedUtilityStringRecord(
@@ -21569,7 +21589,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
         Destroyed = A.Context.getBaseElementType(E->getType())->getAsCXXRecordDecl();
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(S)) {
         const auto *Constructor = Construction->getConstructor();
-        const auto Vector = approvedUtilityVectorRecord(
+        const auto Vector = approvedUtilityVectorRuntimeRecord(
             A.S, A.Sources, Construction->getType()->getAsCXXRecordDecl(),
             A.Context);
         const auto VectorConstruction =
@@ -30108,9 +30128,9 @@ public:
   }
   bool VisitVarDecl(VarDecl *D) {
     if (A.S.coreV2() && D->isExceptionVariable() && owned(D)) {
-      if (!supportedIntegerCatchType(D->getType(), A.Context))
+      if (!scalarExceptionTag(D->getType(), A.Context))
         A.reject(D->getLocation(), "catch parameter",
-                 "The handler requires int, a reference to int, or an ellipsis.");
+                 "The handler requires a supported arithmetic type, a reference to that type, or an ellipsis.");
       A.type(D->getType(), D->getLocation());
       return true;
     }
@@ -30609,17 +30629,16 @@ public:
               SwitchCase>(S))
         for (const auto *Child : S->children())
           if (exceptionStatementChild(S, Child))
-            if (const auto *Throw = integerThrowStatement(Child))
-              IntegerThrowStatements.insert(Throw);
+            if (const auto *Throw = exceptionThrowStatement(Child))
+              ExceptionThrowStatements.insert(Throw);
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(S)) {
-        A.HasIntegerThrow = true;
+        A.HasScalarThrow = true;
         const auto *Value = Throw->getSubExpr();
-        if (!IntegerThrowStatements.count(Throw) ||
-            (Value && !A.Context.hasSameType(
-                          Value->getType().getUnqualifiedType(),
-                          A.Context.IntTy)))
+        if (!ExceptionThrowStatements.count(Throw) ||
+            (Value && !scalarExceptionTag(Value->getType().getUnqualifiedType(),
+                                         A.Context)))
           A.reject(L, "throw",
-                   "The local exception path requires a standalone throw of int or a rethrow.");
+                   "The exception path requires a standalone throw of a supported arithmetic type or a rethrow.");
       }
     }
     if (A.S.coreV2()) {
@@ -32333,7 +32352,7 @@ static void orderCoreV2Records(Adapter &A) {
     const auto UtilityString =
         approvedUtilityStringRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityVector =
-        approvedUtilityVectorRecord(A.S, A.Sources, R, A.Context);
+        approvedUtilityVectorRuntimeRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityBitset = approvedUtilityBitsetRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityValarray = approvedUtilityValarrayStorage(A.S, A.Sources, R, A.Context);
     const auto UtilitySlice = approvedUtilitySliceRecord(A.S, A.Sources, R, A.Context);
@@ -32472,6 +32491,10 @@ static void orderCoreV2Records(Adapter &A) {
     } else if (UtilityVector) {
       DependencyTypes.emplace_back(UtilityVector->PointerType,
                                    UtilityVector->Record->getLocation());
+      if (UtilityVector->Allocator) {
+        const auto *Field = UtilityVector->Allocator->Storage;
+        DependencyTypes.emplace_back(Field->getType(), Field->getLocation());
+      }
     } else if (Bind) {
       DependencyTypes.emplace_back(Bind->Storage.CallableType,
                                    Bind->Storage.Callable->getLocation());
@@ -32541,46 +32564,104 @@ static void orderCoreV2Records(Adapter &A) {
   A.Records = std::move(Ordered);
 }
 
-static bool qualifyIntegerExceptionCalls(Adapter &A) {
+static bool qualifyExceptionCalls(Adapter &A) {
+  struct ProtectedRegion {
+    const CXXTryStmt *Try;
+    const ProtectedRegion *Outer;
+  };
+  struct Destination {
+    const FunctionDecl *Function;
+    const ProtectedRegion *Region;
+  };
   struct CallSite {
-    const FunctionDecl *Caller;
+    Destination To;
     const CallExpr *Call;
-    bool Handled;
     bool Standalone;
   };
   struct Frame {
     const Stmt *Node;
-    bool Handled;
+    const ProtectedRegion *Region;
+    const CXXCatchStmt *ActiveHandler;
     bool Standalone;
+  };
+  struct Update {
+    const FunctionDecl *Function;
+    const CXXCatchStmt *Handler;
+    unsigned Tags;
   };
   std::map<const FunctionDecl *, std::vector<CallSite>> Calls;
   std::map<const FunctionDecl *, std::vector<const DeclRefExpr *>> References;
+  std::map<const CXXCatchStmt *, std::vector<Destination>> Rethrows;
+  std::map<const FunctionDecl *, unsigned> Outgoing;
+  std::map<const CXXCatchStmt *, unsigned> Incoming;
+  std::deque<ProtectedRegion> Regions;
+  std::deque<Update> PendingUpdates;
   std::vector<const FunctionDecl *> Escaping;
-  auto MarkEscaping = [&](const FunctionDecl *F) {
-    if (A.IntegerExceptionFunctions.insert(F->getCanonicalDecl()).second)
-      Escaping.push_back(F);
+
+  auto Deliver = [&](Destination To, unsigned Tags, SourceLocation L) {
+    for (const auto *Region = To.Region; Region && Tags; Region = Region->Outer)
+      for (unsigned I = 0; Tags && I < Region->Try->getNumHandlers(); ++I) {
+        A.chargeExpansion(1, L);
+        const auto *Handler = Region->Try->getHandler(I);
+        const auto *Variable = Handler->getExceptionDecl();
+        const auto Matching = Variable
+            ? Tags & scalarExceptionTag(Variable->getType(), A.Context)
+            : Tags;
+        Tags &= ~Matching;
+        auto &Known = Incoming[Handler];
+        if (const auto Added = Matching & ~Known) {
+          Known |= Added;
+          PendingUpdates.push_back({nullptr, Handler, Added});
+        }
+      }
+    if (!Tags)
+      return;
+    if (!To.Function) {
+      A.reject(L, "exception call", "An exception cannot escape static initialization.");
+      return;
+    }
+    const auto *Canonical = To.Function->getCanonicalDecl();
+    auto &Known = Outgoing[Canonical];
+    if (const auto Added = Tags & ~Known) {
+      Known |= Added;
+      PendingUpdates.push_back({Canonical, nullptr, Added});
+      if (A.ExceptionFunctions.insert(Canonical).second)
+        Escaping.push_back(To.Function);
+    }
   };
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
-    std::vector<Frame> Pending{{Root, false, false}};
+    std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
     while (!Pending.empty()) {
-      const auto [Node, Handled, Standalone] = Pending.back();
+      const auto [Node, Region, ActiveHandler, Standalone] = Pending.back();
       Pending.pop_back();
       if (!Node || isa<LambdaExpr>(Node))
         continue;
       A.chargeExpansion(1, Node->getBeginLoc());
-      if (F && isa<CXXThrowExpr>(Node) && !Handled)
-        MarkEscaping(F);
+      if (const auto *Throw = dyn_cast<CXXThrowExpr>(Node)) {
+        if (const auto *Value = Throw->getSubExpr())
+          Deliver({F, Region},
+                  scalarExceptionTag(Value->getType().getUnqualifiedType(), A.Context),
+                  Throw->getThrowLoc());
+        else if (ActiveHandler)
+          Rethrows[ActiveHandler].push_back({F, Region});
+        else
+          A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
+      }
       if (const auto *Call = dyn_cast<CallExpr>(Node))
         if (const auto *Callee = Call->getDirectCallee())
-          Calls[Callee->getCanonicalDecl()].push_back({F, Call, Handled, Standalone});
+          Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, Standalone});
       if (const auto *Reference = dyn_cast<DeclRefExpr>(Node))
         if (const auto *Target = dyn_cast<FunctionDecl>(Reference->getDecl()))
           References[Target->getCanonicalDecl()].push_back(Reference);
       const auto *Try = dyn_cast<CXXTryStmt>(Node);
+      const auto *TryBodyRegion = Try ? &Regions.emplace_back(ProtectedRegion{Try, Region})
+                                     : nullptr;
+      const auto *Handler = dyn_cast<CXXCatchStmt>(Node);
       for (const auto *Child : Node->children()) {
         if (!Child)
           continue;
-        Pending.push_back({Child, Handled || (Try && Child == Try->getTryBlock()),
+        Pending.push_back({Child, Try && Child == Try->getTryBlock() ? TryBodyRegion : Region,
+            Handler ? Handler : ActiveHandler,
             (Standalone && isa<ParenExpr, ExprWithCleanups>(Node)) ||
                 exceptionStatementChild(Node, Child)});
       }
@@ -32591,14 +32672,27 @@ static bool qualifyIntegerExceptionCalls(Adapter &A) {
   for (const auto *G : A.Globals)
     Walk(G->getInit(), nullptr);
 
-  // A protected try body consumes any admitted integer exception. Only the
-  // remaining reverse call edges can add a function to the exception ABI.
-  for (std::size_t I = 0; I < Escaping.size(); ++I) {
-    const auto *F = Escaping[I];
-    for (const auto &Site : Calls[F->getCanonicalDecl()])
-      if (Site.Caller && !Site.Handled)
-        MarkEscaping(Site.Caller);
+  // Each work item contains new exception types only. A catch-all receives the
+  // types that bypass preceding handlers, and a rethrow uses those same types.
+  while (!PendingUpdates.empty() && A.S.Diagnostics.empty()) {
+    const auto [Function, Handler, Tags] = PendingUpdates.front();
+    PendingUpdates.pop_front();
+    if (Function) {
+      for (const auto &Site : Calls[Function]) {
+        const auto L = Site.Call->getExprLoc();
+        A.chargeExpansion(1, L);
+        Deliver(Site.To, Tags, L);
+      }
+    } else {
+      for (const auto To : Rethrows[Handler]) {
+        const auto L = Handler->getCatchLoc();
+        A.chargeExpansion(1, L);
+        Deliver(To, Tags, L);
+      }
+    }
   }
+  if (!A.S.Diagnostics.empty())
+    return false;
   for (const auto *F : Escaping) {
     const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
     auto Result = F->getReturnType();
@@ -32615,14 +32709,15 @@ static bool qualifyIntegerExceptionCalls(Adapter &A) {
     std::set<const Expr *> Direct;
     for (const auto &Site : Calls[F->getCanonicalDecl()]) {
       const auto *Reference = directFunctionReference(Site.Call);
-      if (!Site.Caller || isa<CXXConstructorDecl, CXXDestructorDecl>(Site.Caller) ||
+      if (!Site.To.Function ||
+          isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) ||
           !Site.Standalone || !isa_and_nonnull<DeclRefExpr>(Reference) ||
           !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
         A.reject(Site.Call->getExprLoc(), "exception call",
                  "A propagating function requires a direct statement call within an ordinary function body.");
         return false;
       }
-      A.DirectIntegerExceptionCalls.insert(Site.Call);
+      A.DirectExceptionCalls.insert(Site.Call);
       Direct.insert(Reference);
     }
     for (const auto *Use : References[F->getCanonicalDecl()])
@@ -32725,7 +32820,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
     return;
   }
   SynchronizeTemplateSourceEvents = {};
-  if (HasIntegerThrow && !qualifyIntegerExceptionCalls(*this))
+  if (HasScalarThrow && !qualifyExceptionCalls(*this))
     return;
   if (S.coreV2())
     orderCoreV2Records(*this);
@@ -32860,7 +32955,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
         S.coreV2() ? approvedUtilityStringRecord(S, Sources, R, Context)
                    : std::optional<UtilityStringRecord>();
     const auto UtilityVector =
-        S.coreV2() ? approvedUtilityVectorRecord(S, Sources, R, Context)
+        S.coreV2() ? approvedUtilityVectorRuntimeRecord(S, Sources, R, Context)
                    : std::optional<UtilityVectorRecord>();
     const auto UtilityBitset = approvedUtilityBitsetRecord(S, Sources, R, Context);
     const auto UtilityValarray = approvedUtilityValarrayStorage(S, Sources, R, Context);
@@ -33053,6 +33148,11 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
         Fields.push_back(json::Object{
             {"name", Name},
             {"type", type(UtilityVector->PointerType, R->getLocation())}});
+      if (UtilityVector->Allocator)
+        Fields.push_back(json::Object{
+            {"name", "nct_vector_allocator"},
+            {"type", type(UtilityVector->Allocator->Storage->getType(),
+                          R->getLocation())}});
     } else if (UtilityDefaultDelete) {
       Fields.push_back(
           json::Object{{"name", "nct_default_delete_storage"}, {"type", "u8"}});
@@ -33126,6 +33226,9 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
                                      : Context.getTypeSize(UtilityVector->PointerType);
         for (unsigned I = 0; I != 3; ++I)
           Offsets.push_back(I * PointerBits);
+        if (UtilityVector && UtilityVector->Allocator)
+          Offsets.push_back(Layout.getFieldOffset(
+              UtilityVector->Allocator->Storage->getFieldIndex()));
       } else if (UtilityForwardList || UtilityForwardIterator) {
         Offsets.push_back(uint64_t(0));
 

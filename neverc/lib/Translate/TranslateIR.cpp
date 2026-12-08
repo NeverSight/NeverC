@@ -465,6 +465,12 @@ public:
     std::string Op;
     if (!string(O, "op", Op) || !location(O, I.Loc))
       return false;
+    if (Op == "terminate") {
+      if (!CoreV2 || O.size() != 2)
+        return error("Termination requires a core v2 terminator without operands.");
+      I.Op = InstructionKind::Terminate;
+      return true;
+    }
     if (Op == "native_heap_call") {
       std::string Operation;
       if (!CoreV2 || O.size() != (O.get("target") ? 5u : 4u) ||
@@ -1443,6 +1449,8 @@ class Verifier {
             return error(I.Loc, "Return escapes an unfinished static initialization.");
           continue;
         }
+        if (I.Op == InstructionKind::Terminate)
+          continue;
         if (I.Op == InstructionKind::Jump) {
           if (!Edge(I.Label, Owner))
             return false;
@@ -1468,7 +1476,7 @@ class Verifier {
     for (std::size_t N = 0; N < Count; ++N) {
       const auto &I = F.Body[N];
       if (!Owners[N] || I.Op == InstructionKind::StaticInitEnd ||
-          I.Op == InstructionKind::Return)
+          I.Op == InstructionKind::Return || I.Op == InstructionKind::Terminate)
         continue;
       auto Add = [&](std::size_t To) {
         if (To < Count && Owners[To] == Owners[N]) {
@@ -1743,6 +1751,16 @@ class Verifier {
                  : !I.Value || I.Value->ValueType != F.Result))
           return error(I.Loc,
                        "Return value does not match the function result type.");
+        Terminated = true;
+        break;
+      case InstructionKind::Terminate:
+        if (M.Profile != "cpp-core-v2" || !Context.HasNativeHeap ||
+            Functions.count("abort") || Globals.count("abort") ||
+            Storage.count("abort") ||
+            I.Target || I.Value || I.Condition || I.Callable ||
+            !I.Args.empty() || !I.Callee.empty() || !I.MappingID.empty() ||
+            !I.Label.empty() || !I.TrueLabel.empty() || !I.FalseLabel.empty())
+          return error(I.Loc, "Termination requires a hosted core v2 target and an unshadowed abort symbol.");
         Terminated = true;
         break;
       default:

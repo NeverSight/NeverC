@@ -818,12 +818,12 @@ std::optional<UtilityAllocatorHeapCall>
 approvedUtilityAllocatorHeapCall(const State &S, const clang::SourceManager &SM,
                                  const clang::CallExpr *Call, bool Traits,
                                  const clang::ASTContext &Context);
-enum class SourceAllocatorScalarLifetime { Construct, Destroy };
 struct SourceAllocatorTraitsCall {
   const clang::CXXMethodDecl *Member = nullptr;
   const clang::CXXConstructorDecl *Copy = nullptr;
   std::optional<uint64_t> Maximum = std::nullopt;
-  std::optional<SourceAllocatorScalarLifetime> Lifetime = std::nullopt;
+  std::optional<UtilityAllocatorConstructCall> Construct = std::nullopt;
+  bool Destroy = false;
   std::optional<unsigned> PointerCopyArgument = std::nullopt;
 };
 std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
@@ -4279,6 +4279,12 @@ std::optional<UtilityGSliceRecord> approvedUtilityGSliceRecord(
 bool approvedUtilityGSliceConstruction(const State &S, const clang::SourceManager &SM,
     const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 
+struct UtilityVectorAllocator {
+  const clang::FieldDecl *Storage;
+  const clang::CXXMethodDecl *Allocate, *Deallocate;
+  const clang::CXXMethodDecl *SelectOnCopy = nullptr;
+  bool CopySelectionSupported = true;
+};
 struct UtilityVectorRecord {
   const clang::CXXRecordDecl *Record;
   clang::QualType ElementType, PointerType;
@@ -4288,11 +4294,17 @@ struct UtilityVectorRecord {
   const clang::CXXConstructorDecl *MoveElementConstructor;
   const clang::CXXMethodDecl *ShiftElementAssignment;
   const clang::CXXMethodDecl *CopyElementAssignment;
+  std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
                             const clang::CXXRecordDecl *Record,
                             const clang::ASTContext &Context);
+std::optional<UtilityVectorRecord>
+approvedUtilityVectorRuntimeRecord(const State &S,
+                                   const clang::SourceManager &SM,
+                                   const clang::CXXRecordDecl *Record,
+                                   const clang::ASTContext &Context);
 
 struct UtilityPriorityQueueRecord {
   const clang::CXXRecordDecl *Record;
@@ -4394,11 +4406,13 @@ const clang::FunctionDecl *approvedUtilityVectorNamespaceComparison(
     const clang::ASTContext &Context);
 enum class UtilityVectorConstruction {
   Default,
+  Allocator,
   Count,
   CountValue,
   Range,
   InitializerList,
   Copy,
+  CopyWithAllocator,
   Move
 };
 std::optional<UtilityVectorConstruction>
@@ -4972,9 +4986,9 @@ std::string digest(llvm::StringRef Text);
 bool validExportName(llvm::StringRef Name);
 bool isolateProjectEnvironment();
 bool ordinaryMethod(const clang::CXXMethodDecl *Method);
-const clang::CXXThrowExpr *integerThrowStatement(const clang::Stmt *Statement);
-bool supportedIntegerCatchType(clang::QualType Type,
-                               const clang::ASTContext &Context);
+const clang::CXXThrowExpr *exceptionThrowStatement(const clang::Stmt *Statement);
+unsigned scalarExceptionTag(clang::QualType Type,
+                            const clang::ASTContext &Context);
 bool ordinaryOperator(const clang::FunctionDecl *Function);
 bool ordinaryConversion(const clang::CXXConversionDecl *Conversion);
 bool ordinaryCallbackPrototype(const clang::FunctionProtoType *Prototype);
@@ -5104,9 +5118,9 @@ public:
   std::map<const clang::FunctionTemplateDecl *, const clang::CXXRecordDecl *>
       FriendTemplateIdentityOwners;
   std::vector<clang::FunctionDecl *> Functions;
-  bool HasIntegerThrow = false;
-  std::set<const clang::FunctionDecl *> IntegerExceptionFunctions;
-  std::set<const clang::CallExpr *> DirectIntegerExceptionCalls;
+  bool HasScalarThrow = false;
+  std::set<const clang::FunctionDecl *> ExceptionFunctions;
+  std::set<const clang::CallExpr *> DirectExceptionCalls;
   // Identity metadata only; authorization is repeated for every typed use.
   std::map<std::string, const clang::FunctionDecl *> DefaultHeapIdentities;
   std::map<std::string, json::Object> UsedDefaultHeapLocations;

@@ -173,6 +173,7 @@ class Emitter {
   std::map<std::string, std::string> StaticGuards, StaticDestructors;
   StaticDestructionABI DestructionABI = StaticDestructionABI::None;
   std::set<std::string> NativeHeapSymbols;
+  bool HasTermination = false;
   std::map<std::string, Type> LifetimeTypes;
   std::map<std::string, std::string> LifetimeNames;
   std::set<std::string> EmittedLifetimeTypes;
@@ -742,6 +743,8 @@ class Emitter {
       for (const auto &I : F.Body) {
         if (I.Op == InstructionKind::NativeHeapCall)
           NativeHeapSymbols.insert(nativeHeapName(I.HeapOperation));
+        if (I.Op == InstructionKind::Terminate)
+          HasTermination = true;
         for (const auto *E : {&I.Target, &I.Value, &I.Condition, &I.Callable})
           if (*E)
             inspect(**E);
@@ -751,6 +754,8 @@ class Emitter {
     }
   }
   void nativeHeapRuntime() {
+    if (HasTermination)
+      line("[[noreturn]] extern void abort(void);");
     for (const auto &Name : NativeHeapSymbols) {
       const auto Result = Name == "free" ? "void " : "void *";
       const auto Parameters = Name == "free" ? "void *nct_emit_pointer"
@@ -772,7 +777,7 @@ class Emitter {
            "(" + Arguments + ");");
       line("}");
     }
-    if (!NativeHeapSymbols.empty()) line("");
+    if (HasTermination || !NativeHeapSymbols.empty()) line("");
   }
   void staticDestructionRuntime() {
     if (StaticDestructors.empty())
@@ -835,6 +840,9 @@ class Emitter {
         break;
       case InstructionKind::Jump:
         Text = "  goto " + I.Label + ";";
+        break;
+      case InstructionKind::Terminate:
+        Text = "  abort();";
         break;
       case InstructionKind::Branch:
         Text = "  if (" + expression(*I.Condition) + ") goto " + I.TrueLabel +
