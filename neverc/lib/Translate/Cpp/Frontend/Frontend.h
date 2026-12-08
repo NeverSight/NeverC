@@ -818,6 +818,9 @@ std::optional<UtilityAllocatorHeapCall>
 approvedUtilityAllocatorHeapCall(const State &S, const clang::SourceManager &SM,
                                  const clang::CallExpr *Call, bool Traits,
                                  const clang::ASTContext &Context);
+const clang::CXXMethodDecl *approvedSourceAllocatorTraitsMember(
+    const State &S, const clang::SourceManager &SM, const clang::CallExpr *Call,
+    const clang::ASTContext &Context);
 enum class UtilityAllocatorConstruction {
   Default,
   CopyOrMove,
@@ -897,6 +900,7 @@ enum class UtilityOperation {
   MemoryAllocatorTraitsDestroy,
   MemoryAllocatorTraitsMaxSize,
   MemoryAllocatorTraitsSelectOnCopy,
+  MemorySourceAllocatorTraitsMember,
   MemoryAllocatorEqual,
   MemoryAllocatorNotEqual,
   MemoryAddressof,
@@ -4960,6 +4964,9 @@ std::string digest(llvm::StringRef Text);
 bool validExportName(llvm::StringRef Name);
 bool isolateProjectEnvironment();
 bool ordinaryMethod(const clang::CXXMethodDecl *Method);
+const clang::CXXThrowExpr *integerThrowStatement(const clang::Stmt *Statement);
+bool supportedIntegerCatchType(clang::QualType Type,
+                               const clang::ASTContext &Context);
 bool ordinaryOperator(const clang::FunctionDecl *Function);
 bool ordinaryConversion(const clang::CXXConversionDecl *Conversion);
 bool ordinaryCallbackPrototype(const clang::FunctionProtoType *Prototype);
