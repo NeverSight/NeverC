@@ -47561,7 +47561,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto Allocator = approvedUtilityAllocatorRecord(
       S, SM, Arguments.get(1).getAsType()->getAsCXXRecordDecl(), Context);
   if ((Allocator && !Context.hasSameType(Allocator->ElementType, Element)) ||
-      (!Allocator && (!AdmitSourceAllocator || CopyOnRelocation)))
+      (!Allocator && !AdmitSourceAllocator))
     return std::nullopt;
   std::vector<const FieldDecl *> Fields;
   for (const auto *Field : Vector->fields())
@@ -47640,8 +47640,10 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool CheckedOwnerElement = StringElement || NestedVector || UniqueElement;
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
-                              CheckedRecordElement || CheckedOwnerElement, Context);
-  if (!Allocator && !SourceAllocator)
+                              CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
+                              Context);
+  if (!Allocator && (!SourceAllocator ||
+                     (CopyOnRelocation && SourceAllocator->hasConstructionHook())))
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
@@ -49268,7 +49270,8 @@ static bool vectorAllocatorDestroyPath(
     return false;
   const auto Selected = sourceAllocatorTraitsCall(
       S, SM, Destroy, Context, SourceAllocatorCallSite::VectorLifetime);
-  return Selected && Selected->Member == Vector.Allocator->Destroy;
+  return Selected && Selected->Member == Vector.Allocator->Destroy &&
+         (Vector.Allocator->Destroy || Selected->Destroy);
 }
 
 bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
@@ -49279,7 +49282,8 @@ bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
       !cstddefOrigin(S, SM, Destructor->getLocation(), "libcxx", "__vector/vector.h"))
     return false;
   const auto Vector = approvedUtilityVectorRuntimeRecord(S, SM, Destructor->getParent(), Context);
-  return Vector && (!Vector->Allocator || !Vector->Allocator->Destroy ||
+  return Vector && (!Vector->Allocator ||
+                    (!Vector->Allocator->Destroy && !Vector->CopyOnRelocation) ||
                     vectorAllocatorDestroyPath(S, SM, Destructor, *Vector, Context));
 }
 
@@ -49330,7 +49334,7 @@ static bool vectorAllocatorBufferAllocation(
       Definition->getParamDecl(0), Vector, Context);
 }
 
-static bool vectorStandardCopyRelocation(
+static bool vectorCopyRelocation(
     const State &S, const SourceManager &SM, const FunctionDecl *Relocate,
     const IfStmt *Select, const CompoundStmt *Move,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
@@ -49377,6 +49381,13 @@ static bool vectorStandardCopyRelocation(
       !Context.hasSameType(Traits->getParamDecl(2)->getType(), CopyReference) ||
       !Input || Input->getOpcode() != UO_Deref || !Source || Source->getDecl() != Iterator)
     return false;
+  if (Vector.Allocator) {
+    const auto Selected = sourceAllocatorTraitsCall(
+        S, SM, TraitsCall, Context, SourceAllocatorCallSite::VectorLifetime);
+    return Selected && Selected->Construct && Selected->Construct->Constructor &&
+           Selected->Construct->Constructor->getCanonicalDecl() ==
+               Vector.CopyElementConstructor->getCanonicalDecl();
+  }
   const auto *TraitsBody = dyn_cast<CompoundStmt>(Traits->getBody());
   const auto *Create = TraitsBody && TraitsBody->size() == 1
       ? dyn_cast<Expr>(TraitsBody->body_front()) : nullptr;
@@ -49414,8 +49425,12 @@ static bool vectorAllocatorRelocation(
   const auto *Select = RelocateBody && !RelocateBody->body_empty()
                            ? dyn_cast<IfStmt>(RelocateBody->body_back()) : nullptr;
   const auto *Move = Select ? dyn_cast<CompoundStmt>(Select->getThen()) : nullptr;
-  if (Vector.CopyOnRelocation)
-    return vectorStandardCopyRelocation(S, SM, Relocate, Select, Move, Vector, Context);
+  if (Vector.CopyOnRelocation) {
+    if (!vectorCopyRelocation(S, SM, Relocate, Select, Move, Vector, Context))
+      return false;
+    if (!Vector.Allocator)
+      return true;
+  }
   if (const auto *Hook = Vector.Allocator->ConstructFill) {
     const auto *Loop = Move && Move->size() == 6
                            ? dyn_cast<WhileStmt>(Move->body_begin()[3]) : nullptr;
@@ -49445,7 +49460,8 @@ static bool vectorAllocatorRelocation(
     return false;
   const auto Selected = sourceAllocatorTraitsCall(
       S, SM, Destroy, Context, SourceAllocatorCallSite::VectorLifetime);
-  return Selected && Selected->Member == Vector.Allocator->Destroy;
+  return Selected && Selected->Member == Vector.Allocator->Destroy &&
+         (Vector.Allocator->Destroy || Selected->Destroy);
 }
 
 static const CXXMethodDecl *vectorAllocatorCountQuery(
@@ -49672,7 +49688,7 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Trim = Shrink ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
       S, SM, dyn_cast<Expr>(Shrink->getThen()), "__destruct_at_end", "__vector/vector.h", 1)) : nullptr;
   if (!Trim || Trim->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      (Vector.Allocator && Vector.Allocator->Destroy &&
+      (Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation) &&
        !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
     return false;
   const auto *Append = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
@@ -135667,35 +135683,28 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
-    if (Vector->CopyOnRelocation) {
-      if (Name == "reserve" &&
-          !vectorAllocatorReserveRelocation(S, SM, Method, *Vector, Context))
-        return std::nullopt;
-      if (Name == "resize" &&
-          !vectorAllocatorResizeRelocation(S, SM, Method, *Vector, Context))
-        return std::nullopt;
-      if (Name == "push_back" &&
+    if (Vector->CopyOnRelocation &&
+        (Name == "insert" || Name == "emplace" || Name == "emplace_back" ||
+         Name == "shrink_to_fit" ||
+         (Name == "push_back" &&
           (Method->getNumParams() != 1 ||
-           !Method->getParamDecl(0)->getType()->isLValueReferenceType() ||
-           !vectorAllocatorAppendRelocation(S, SM, Method, *Vector, Context)))
-        return std::nullopt;
-      if (Name == "insert" || Name == "emplace" || Name == "emplace_back" ||
-          Name == "shrink_to_fit")
-        return std::nullopt;
-    }
-    if (Vector->Allocator && (Vector->Allocator->hasLifetimeHook() ||
-                              Vector->Allocator->allocationMayThrow() ||
-                              Vector->Allocator->MaximumMethod)) {
+           !Method->getParamDecl(0)->getType()->isLValueReferenceType()))))
+      return std::nullopt;
+    const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;
+    if (Vector->CopyOnRelocation ||
+        (Allocator && (Allocator->hasLifetimeHook() ||
+                       Allocator->allocationMayThrow() || Allocator->MaximumMethod))) {
+      const bool FillHookMissing = Allocator && Allocator->hasConstructionHook() &&
+                                   !Allocator->ConstructFill;
       if ((Name == "resize" &&
-           ((Method->getNumParams() == 2 && Vector->Allocator->hasConstructionHook() &&
-             !Vector->Allocator->ConstructFill) ||
+           ((Method->getNumParams() == 2 && FillHookMissing) ||
             !vectorAllocatorResizeRelocation(S, SM, Method, *Vector, Context))) ||
           (Name == "push_back" &&
-           ((Vector->Allocator->hasConstructionHook() && !Vector->Allocator->ConstructFill) ||
+           (FillHookMissing ||
             !vectorAllocatorAppendRelocation(S, SM, Method, *Vector, Context))))
         return std::nullopt;
       if (Name == "reserve" &&
-          ((Vector->Allocator->hasConstructionHook() && !Vector->Allocator->ConstructFill) ||
+          (FillHookMissing ||
            !vectorAllocatorReserveRelocation(S, SM, Method, *Vector, Context)))
         return std::nullopt;
     }
@@ -135706,7 +135715,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     // Growth needs the selected limit at the same point as the SDK operation.
     if (Name == "push_back" && (Maximum || MaximumMethod))
       return std::nullopt;
-    if (Vector->Allocator && Vector->Allocator->Destroy &&
+    if (Allocator && (Allocator->Destroy || Vector->CopyOnRelocation) &&
         (Name == "clear" || Name == "pop_back") &&
         !vectorAllocatorDestroyPath(S, SM, Method, *Vector, Context))
       return std::nullopt;
