@@ -1,0 +1,168 @@
+{
+  "positive_cases": [
+    {
+      "name": "allocator-traits-fallbacks",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorTraitsFallbacksRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7454b0c633bada9e8cad79f1b0de9c9ae0d2c8b3edff1f0baf9b327c6c5b1fad",
+      "original_case_source_sha256": "7454b0c633bada9e8cad79f1b0de9c9ae0d2c8b3edff1f0baf9b327c6c5b1fad",
+      "gtest_body_sha256": "c515da0d617bab503e12a00d630ac1fc45d70b8fc90595898fdc9bdc78ee2b04"
+    },
+    {
+      "name": "allocator-traits-fancy-pointer",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorTraitsFancyPointerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "46c0098d81be5dd046c12db60976eb32acbc43cf57a774aa4f9ea885bac74a33",
+      "original_case_source_sha256": "46c0098d81be5dd046c12db60976eb32acbc43cf57a774aa4f9ea885bac74a33",
+      "gtest_body_sha256": "166173de5d8f38bbcc9babc8a7fc548396e2ae9e56992398556bd36f5ca5362c"
+    },
+    {
+      "name": "allocator-traits-scalar-fallback",
+      "formal_test_name": "TranslateTest.CoreV2AllocatorTraitsScalarFallbackRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3824a516884ec38c4b6061494b0778de991756a95c1089b512bb5b3ce2bd16a5",
+      "original_case_source_sha256": "3824a516884ec38c4b6061494b0778de991756a95c1089b512bb5b3ce2bd16a5",
+      "gtest_body_sha256": "717a87c86f2449e2643eb81a235f2f085a2bfc07a9ec2bc627e7a8913574b9ed"
+    },
+    {
+      "name": "exception-recursive-propagation",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionRecursivePropagationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2f9d5356b073c8f64e67f3fadc4769f4becc3e2122839a6e92332626573e748c",
+      "original_case_source_sha256": "2f9d5356b073c8f64e67f3fadc4769f4becc3e2122839a6e92332626573e748c",
+      "gtest_body_sha256": "b5e3ec3336ce6f35af42adda6b62c0f44dcbd5e86cf5eeaafa53c40c7212cbc0"
+    },
+    {
+      "name": "exception-call-temporary",
+      "formal_test_name": "TranslateTest.CoreV2ExceptionCallTemporaryRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e3c9fba7e36d2e98de530023d4dc2400c52e9df3346db798b1cdc53ecb335f13",
+      "original_case_source_sha256": "e3c9fba7e36d2e98de530023d4dc2400c52e9df3346db798b1cdc53ecb335f13",
+      "gtest_body_sha256": "495a48645bbd99e4879fa99cf3d93daa2d1eae2673f3a5693a1f23411d53e08f"
+    },
+    {
+      "name": "vector-enum-and-byte",
+      "formal_test_name": "TranslateTest.CoreV2VectorEnumAndByteRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "99ab4c1ed7160ce7fd922f469b30ce3b818be364e9bb261eb62ff82548f96af3",
+      "original_case_source_sha256": "99ab4c1ed7160ce7fd922f469b30ce3b818be364e9bb261eb62ff82548f96af3",
+      "gtest_body_sha256": "78431a6b51ba8b2809333d4c02ba836c6607c59b79dabad758f82741b78d10fd"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "reject-exception-indirect-call",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionIndirectCallRejected",
+      "expected": "reject",
+      "source_sha256": "d151f2c589cd399c519b6cd0779875580708feb0713ebea610ca9cff7af05465",
+      "original_case_source_sha256": "d151f2c589cd399c519b6cd0779875580708feb0713ebea610ca9cff7af05465",
+      "gtest_body_sha256": "c905e09da99f7d701ee9f11dd60f3fed87a174428ccd1ca85f540128ff2074ac"
+    },
+    {
+      "name": "reject-exception-throwing-initializer",
+      "formal_test_name": "TranslateTest.CoreV2RejectExceptionThrowingInitializerRejected",
+      "expected": "reject",
+      "source_sha256": "df3d40e972b01a34547a97857363bea1075beb9586b3a2760575d6a9f6f6c8d0",
+      "original_case_source_sha256": "df3d40e972b01a34547a97857363bea1075beb9586b3a2760575d6a9f6f6c8d0",
+      "gtest_body_sha256": "260a4de6b28f3b7c7fe7b969a8a245d6057e87cc35201d2e2a9f14d08b3942f3"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "allocator-traits-fallbacks",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\n\nstruct Arena {\n  using value_type = int;\n  using size_type = unsigned short;\n  int *copies;\n  int storage;\n  Arena(int *count, int value) noexcept : copies(count), storage(value) {}\n  Arena(const Arena &other) noexcept : copies(other.copies), storage(other.storage + 2) {\n    ++*copies;\n  }\n  int *allocate(size_type) { return &storage; }\n  void deallocate(int *, size_type) noexcept {}\n};\nconst Arena &observe(const Arena &a, int &calls) {\n  ++calls;\n  return a;\n}\n\nint main() {\n  int effects = 0;\n  int copies = 0;\n  Arena a(&copies, 14);\n  using Traits = std::allocator_traits<Arena>;\n  auto max = Traits::max_size(observe(a, effects));\n  Arena b = Traits::select_on_container_copy_construction(observe(a, effects));\n  return max != 65535u / sizeof(int) || effects != 2 || copies != 1 ||\n         a.storage != 14 || b.storage != 16 || b.copies != &copies;\n}\n",
+      "source_sha256": "7454b0c633bada9e8cad79f1b0de9c9ae0d2c8b3edff1f0baf9b327c6c5b1fad",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "allocator-traits-fancy-pointer",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\n\ntemplate<class T>\nstruct BlockPointer {\n  using element_type = T;\n  using difference_type = decltype(static_cast<int *>(nullptr) -\n                                   static_cast<int *>(nullptr));\n  template<class U> using rebind = BlockPointer<U>;\n\n  T *address;\n  unsigned serial;\n};\n\nstruct Arena {\n  using value_type = int;\n  using pointer = BlockPointer<int>;\n  using size_type = decltype(sizeof(0));\n\n  struct Hint {\n    const void *address;\n    const Hint *original;\n    unsigned serial;\n\n    Hint(const void *p, unsigned tag) : address(p), original(this), serial(tag) {}\n  };\n  using const_void_pointer = Hint;\n\n  int values[3];\n  unsigned allocated;\n  unsigned released;\n\n  pointer allocate(size_type n) {\n    allocated = static_cast<unsigned>(n);\n    return {values, allocated};\n  }\n  pointer allocate(size_type n, const_void_pointer hint) {\n    allocated = static_cast<unsigned>(n) +\n                (hint.address == values && hint.original != &hint ? hint.serial : 90);\n    return {values, allocated};\n  }\n  void deallocate(pointer p, size_type n) noexcept {\n    released = p.address == values ? p.serial * 10 + static_cast<unsigned>(n) : 99;\n  }\n};\n\nint main() {\n  Arena allocator{};\n  using Traits = std::allocator_traits<Arena>;\n  auto plain = Traits::allocate(allocator, 2);\n  if (plain.address != allocator.values || plain.serial != 2)\n    return 1;\n  auto block = Traits::allocate(allocator, 3,\n                                Traits::const_void_pointer{plain.address, 5});\n  block.address[2] = 17;\n  Traits::deallocate(allocator, block, 3);\n  return allocator.allocated != 8 || allocator.released != 83 ||\n         allocator.values[2] != 17;\n}\n",
+      "source_sha256": "46c0098d81be5dd046c12db60976eb32acbc43cf57a774aa4f9ea885bac74a33",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "allocator-traits-scalar-fallback",
+      "section": "memory",
+      "expected": "accept",
+      "source": "#include <memory>\nstruct Arena {\n  using value_type = int;\n  int cell;\n  int *allocate(decltype(sizeof(0))) { return &cell; }\n  void deallocate(int *, decltype(sizeof(0))) noexcept {}\n};\nint *address(int *p, int &calls) {\n  ++calls;\n  return p;\n}\nint main() {\n  Arena arena{89};\n  using Traits = std::allocator_traits<Arena>;\n  auto *p = Traits::allocate(arena, 1);\n  int calls = 0;\n  Traits::construct(arena, address(p, calls));\n  if (arena.cell != 0)\n    return 1;\n  Traits::destroy(arena, address(p, calls));\n  int input = 37;\n  Traits::construct(arena, address(p, calls), input);\n  if (*p != 37)\n    return 2;\n  Traits::destroy(arena, address(p, calls));\n  Traits::deallocate(arena, p, 1);\n  return calls != 4;\n}\n",
+      "source_sha256": "3824a516884ec38c4b6061494b0778de991756a95c1089b512bb5b3ce2bd16a5",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-recursive-propagation",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Trace {\n  int *order;\n  int digit;\n  ~Trace() { *order = *order * 10 + digit; }\n};\n\nvoid leaf(int &order) {\n  Trace value{&order, 1};\n  throw 29;\n}\n\nvoid recurse(int depth, int &order) {\n  Trace value{&order, depth + 2};\n  if (depth)\n    recurse(depth - 1, order);\n  else\n    leaf(order);\n  order = -100;\n}\n\nint main() {\n  std::array<int, 2> state{0, 29};\n  try {\n    Trace value{&state[0], 5};\n    recurse(2, state[0]);\n  } catch (const int &value) {\n    return value != state[1] || state[0] != 12345;\n  }\n  return 1;\n}\n",
+      "source_sha256": "2f9d5356b073c8f64e67f3fadc4769f4becc3e2122839a6e92332626573e748c",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "exception-call-temporary",
+      "section": "exception",
+      "expected": "accept",
+      "source": "#include <array>\n\nstruct Trace {\n  int *order;\n  int digit;\n  ~Trace() { *order = *order * 10 + digit; }\n};\n\nint selected(const Trace &value, bool shouldThrow) {\n  Trace local{value.order, 1};\n  if (shouldThrow)\n    throw 42;\n  return 0;\n}\n\nint main() {\n  std::array<int, 2> state{0, 42};\n  try {\n    Trace outer{&state[0], 3};\n    selected(Trace{&state[0], 2}, true);\n    return 1;\n  } catch (int value) {\n    if (value != state[1] || state[0] != 123)\n      return 2;\n  }\n  try {\n    selected(Trace{&state[0], 4}, false);\n  } catch (...) {\n    return 3;\n  }\n  return state[0] != 12314;\n}\n",
+      "source_sha256": "e3c9fba7e36d2e98de530023d4dc2400c52e9df3346db798b1cdc53ecb335f13",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-enum-and-byte",
+      "section": "vector",
+      "expected": "accept",
+      "source": "#include <cstddef>\n#include <vector>\n\nenum class Color : unsigned char { None = 0, Red = 3, Blue = 7 };\n\nint testColors() {\n  std::vector<Color> colors(2);\n  colors.reserve(3);\n  colors[1] = Color::Blue;\n  colors.push_back(Color::Red);\n  colors.push_back(colors[1]);\n  std::vector<Color> copy(colors);\n  copy.erase(copy.begin() + 1);\n  return colors.size() != 4 || colors[0] != Color::None ||\n         colors[3] != Color::Blue || copy.size() != 3 ||\n         copy[1] != Color::Red || copy[2] != Color::Blue;\n}\n\nint testBytes() {\n  std::vector<std::byte> bytes(2, std::byte{0xa9});\n  bytes.reserve(3);\n  bytes.push_back(bytes.front());\n  bytes.emplace_back(std::byte{0x8f});\n  bytes.erase(bytes.begin() + 1);\n  return bytes.size() != 3 || std::to_integer<int>(bytes[0]) != 0xa9 ||\n         std::to_integer<int>(bytes[1]) != 0xa9 ||\n         std::to_integer<int>(bytes[2]) != 0x8f;\n}\n\nint main() {\n  return testColors() || testBytes();\n}\n",
+      "source_sha256": "99ab4c1ed7160ce7fd922f469b30ce3b818be364e9bb261eb62ff82548f96af3",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "reject-exception-indirect-call",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <array>\n\nvoid raise(int value) { throw value; }\n\nint main() {\n  std::array<int, 1> state{11};\n  void (*callback)(int) = raise;\n  try {\n    callback(state[0]);\n  } catch (const int &value) {\n    return value != state[0];\n  }\n  return 1;\n}\n",
+      "source_sha256": "d151f2c589cd399c519b6cd0779875580708feb0713ebea610ca9cff7af05465",
+      "kind": "cpp17-negative"
+    },
+    {
+      "name": "reject-exception-throwing-initializer",
+      "section": "exception",
+      "expected": "reject",
+      "source": "#include <array>\n\nint raise(int value) { throw value; }\n\nint main() {\n  std::array<int, 1> state{11};\n  try {\n    int value = raise(state[0]);\n    return value;\n  } catch (const int &value) {\n    return value != state[0];\n  }\n}\n",
+      "source_sha256": "df3d40e972b01a34547a97857363bea1075beb9586b3a2760575d6a9f6f6c8d0",
+      "kind": "cpp17-negative"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2AllocatorTraitsFallbacksRunAtBothOptimizations",
+    "TranslateTest.CoreV2AllocatorTraitsFancyPointerRunAtBothOptimizations",
+    "TranslateTest.CoreV2AllocatorTraitsScalarFallbackRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionRecursivePropagationRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExceptionCallTemporaryRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorEnumAndByteRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectExceptionIndirectCallRejected",
+    "TranslateTest.CoreV2RejectExceptionThrowingInitializerRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 10887,
+  "current_python_registry_tests": 558,
+  "registered_source_sha256": "faf9808603023adfa314f54ad62a80f8d89044944fb8f695225e7c47b440e62b",
+  "maintained_original_sha256": "9f3edddef52446b47a6863942d0601d913a6dd7971323638af1fd3522229051d",
+  "previous_registered_source_sha256": "ae129b5684a7e7d678a3725d5c6fec7a685c3b176f56ee7066f211fa68f35f09",
+  "restorer_sha256": "f2455926219e3a43fa326a6f9ec8a0152440f74a9bd2fa44e8f4a917c7cb2eaf",
+  "extractor_sha256": "795a766317f880e905b41e8cc27fdf06aa96046b47326de52eab863c385d32ca",
+  "source_proof_sha256": "be7315a2578533e330862f44d0ba2ca495562134cfe0573faa74506d160e524e",
+  "original750_proof_sha256": "5264e9692a001e6b1fef585681d75481bc590a04cba3dc66e1d5cdc0ac81ba27",
+  "native_reference_proofs": {
+    "allocator-pointer-elements-escape": "ff0b76ddea6719d110c0274956bf4f723476125cf2fa615e692c42c74a9c9351"
+  },
+  "native_reference_sources": {
+    "allocator-traits-fallbacks": "7454b0c633bada9e8cad79f1b0de9c9ae0d2c8b3edff1f0baf9b327c6c5b1fad",
+    "allocator-traits-fancy-pointer": "46c0098d81be5dd046c12db60976eb32acbc43cf57a774aa4f9ea885bac74a33",
+    "allocator-traits-scalar-fallback": "3824a516884ec38c4b6061494b0778de991756a95c1089b512bb5b3ce2bd16a5",
+    "exception-recursive-propagation": "2f9d5356b073c8f64e67f3fadc4769f4becc3e2122839a6e92332626573e748c",
+    "exception-call-temporary": "e3c9fba7e36d2e98de530023d4dc2400c52e9df3346db798b1cdc53ecb335f13",
+    "vector-enum-and-byte": "99ab4c1ed7160ce7fd922f469b30ce3b818be364e9bb261eb62ff82548f96af3"
+  },
+  "native_reference_authentication_sha256": "064758186ace8b2d9dfe1f951dd207511f12f7ad53d2fe3fa338c5c7b17a3c1b"
+}

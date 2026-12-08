@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.allocator_pointer_elements_escape_registered = cls.registered
+        cls.allocator_pointer_elements_escape_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.allocator_pointer_elements_escape_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.allocator_pointer_elements_escape_suffix)
+        cls.allocator_pointer_elements_escape_predecessor = cls.adapter.restore_allocator_pointer_elements_escape_history(
+            cls.registered, cls.allocator_pointer_elements_escape_suffix)
+        cls.registered = cls.allocator_pointer_elements_escape_predecessor
         cls.allocator_elements_local_unwind_registered = cls.registered
         cls.allocator_elements_local_unwind_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.allocator_elements_local_unwind_maintained = cls.adapter.restore_original_gtests(
@@ -6724,6 +6731,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.allocator_elements_local_unwind_maintained, selected)
         self.assertEqual(report['selected_count'], 8)
         self.assertEqual(report['original_test_names'], 10879)
+
+
+    def test_allocator_pointer_elements_escape_preserves_previous_source(self):
+        self.assertEqual(self.allocator_pointer_elements_escape_maintained + self.allocator_pointer_elements_escape_suffix,
+                         self.allocator_pointer_elements_escape_registered)
+        self.assertEqual(self.adapter.restore_allocator_pointer_elements_escape_history(
+            self.allocator_pointer_elements_escape_registered, self.allocator_pointer_elements_escape_suffix),
+            self.allocator_pointer_elements_escape_predecessor)
+
+    def test_allocator_pointer_elements_escape_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2AllocatorTraitsFallbacksRunAtBothOptimizations', 'TranslateTest.CoreV2AllocatorTraitsFancyPointerRunAtBothOptimizations', 'TranslateTest.CoreV2AllocatorTraitsScalarFallbackRunAtBothOptimizations', 'TranslateTest.CoreV2ExceptionRecursivePropagationRunAtBothOptimizations', 'TranslateTest.CoreV2ExceptionCallTemporaryRunAtBothOptimizations', 'TranslateTest.CoreV2VectorEnumAndByteRunAtBothOptimizations', 'TranslateTest.CoreV2RejectExceptionIndirectCallRejected', 'TranslateTest.CoreV2RejectExceptionThrowingInitializerRejected']
+        extractor = module('extract_allocator_pointer_elements_escape_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.allocator_pointer_elements_escape_maintained, selected)
+        self.assertEqual(report['selected_count'], 8)
+        self.assertEqual(report['original_test_names'], 10887)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

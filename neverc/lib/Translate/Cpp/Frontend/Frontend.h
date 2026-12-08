@@ -818,7 +818,15 @@ std::optional<UtilityAllocatorHeapCall>
 approvedUtilityAllocatorHeapCall(const State &S, const clang::SourceManager &SM,
                                  const clang::CallExpr *Call, bool Traits,
                                  const clang::ASTContext &Context);
-const clang::CXXMethodDecl *approvedSourceAllocatorTraitsMember(
+enum class SourceAllocatorScalarLifetime { Construct, Destroy };
+struct SourceAllocatorTraitsCall {
+  const clang::CXXMethodDecl *Member = nullptr;
+  const clang::CXXConstructorDecl *Copy = nullptr;
+  std::optional<uint64_t> Maximum = std::nullopt;
+  std::optional<SourceAllocatorScalarLifetime> Lifetime = std::nullopt;
+  std::optional<unsigned> PointerCopyArgument = std::nullopt;
+};
+std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
     const State &S, const clang::SourceManager &SM, const clang::CallExpr *Call,
     const clang::ASTContext &Context);
 enum class UtilityAllocatorConstruction {
@@ -900,7 +908,7 @@ enum class UtilityOperation {
   MemoryAllocatorTraitsDestroy,
   MemoryAllocatorTraitsMaxSize,
   MemoryAllocatorTraitsSelectOnCopy,
-  MemorySourceAllocatorTraitsMember,
+  MemorySourceAllocatorTraits,
   MemoryAllocatorEqual,
   MemoryAllocatorNotEqual,
   MemoryAddressof,
@@ -5096,6 +5104,9 @@ public:
   std::map<const clang::FunctionTemplateDecl *, const clang::CXXRecordDecl *>
       FriendTemplateIdentityOwners;
   std::vector<clang::FunctionDecl *> Functions;
+  bool HasIntegerThrow = false;
+  std::set<const clang::FunctionDecl *> IntegerExceptionFunctions;
+  std::set<const clang::CallExpr *> DirectIntegerExceptionCalls;
   // Identity metadata only; authorization is repeated for every typed use.
   std::map<std::string, const clang::FunctionDecl *> DefaultHeapIdentities;
   std::map<std::string, json::Object> UsedDefaultHeapLocations;

@@ -800,6 +800,24 @@ const CXXThrowExpr *integerThrowStatement(const Stmt *Statement) {
   return nullptr;
 }
 
+static bool exceptionStatementChild(const Stmt *Parent, const Stmt *Child) {
+  if (isa<CompoundStmt>(Parent))
+    return true;
+  if (const auto *I = dyn_cast<IfStmt>(Parent))
+    return Child == I->getThen() || Child == I->getElse();
+  if (const auto *W = dyn_cast<WhileStmt>(Parent))
+    return Child == W->getBody();
+  if (const auto *D = dyn_cast<DoStmt>(Parent))
+    return Child == D->getBody();
+  if (const auto *F = dyn_cast<ForStmt>(Parent))
+    return Child == F->getBody();
+  if (const auto *F = dyn_cast<CXXForRangeStmt>(Parent))
+    return Child == F->getBody();
+  if (const auto *S = dyn_cast<SwitchCase>(Parent))
+    return Child == S->getSubStmt();
+  return false;
+}
+
 bool supportedIntegerCatchType(QualType Type, const ASTContext &Context) {
   auto Value = Type.getNonReferenceType();
   return !Type->isRValueReferenceType() && !Value.isVolatileQualified() &&
@@ -12901,6 +12919,11 @@ static bool functionDeclarationMetadataSource(Adapter &A,
 }
 
 bool Adapter::functionAddressTarget(const FunctionDecl *F, SourceLocation L) {
+  if (F && IntegerExceptionFunctions.count(F->getCanonicalDecl())) {
+    reject(L, "function address",
+           "Integer exception propagation requires a direct statement call.");
+    return false;
+  }
   if (F && allocationOperatorKind(F->getOverloadedOperator()))
     if (const auto *Definition = F->getDefinition())
       F = Definition;
@@ -30582,27 +30605,14 @@ public:
     auto L = S->getBeginLoc().isValid() ? S->getBeginLoc()
                                         : ImplicitInitializerOwner;
     if (A.S.coreV2()) {
-      auto Remember = [&](const Stmt *Statement) {
-        if (const auto *Throw = integerThrowStatement(Statement))
-          IntegerThrowStatements.insert(Throw);
-      };
-      if (const auto *C = dyn_cast<CompoundStmt>(S))
-        for (const auto *Child : C->body())
-          Remember(Child);
-      else if (const auto *I = dyn_cast<IfStmt>(S)) {
-        Remember(I->getThen());
-        Remember(I->getElse());
-      } else if (const auto *W = dyn_cast<WhileStmt>(S))
-        Remember(W->getBody());
-      else if (const auto *D = dyn_cast<DoStmt>(S))
-        Remember(D->getBody());
-      else if (const auto *F = dyn_cast<ForStmt>(S))
-        Remember(F->getBody());
-      else if (const auto *F = dyn_cast<CXXForRangeStmt>(S))
-        Remember(F->getBody());
-      else if (const auto *C = dyn_cast<SwitchCase>(S))
-        Remember(C->getSubStmt());
+      if (isa<CompoundStmt, IfStmt, WhileStmt, DoStmt, ForStmt, CXXForRangeStmt,
+              SwitchCase>(S))
+        for (const auto *Child : S->children())
+          if (exceptionStatementChild(S, Child))
+            if (const auto *Throw = integerThrowStatement(Child))
+              IntegerThrowStatements.insert(Throw);
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(S)) {
+        A.HasIntegerThrow = true;
         const auto *Value = Throw->getSubExpr();
         if (!IntegerThrowStatements.count(Throw) ||
             (Value && !A.Context.hasSameType(
@@ -32531,6 +32541,100 @@ static void orderCoreV2Records(Adapter &A) {
   A.Records = std::move(Ordered);
 }
 
+static bool qualifyIntegerExceptionCalls(Adapter &A) {
+  struct CallSite {
+    const FunctionDecl *Caller;
+    const CallExpr *Call;
+    bool Handled;
+    bool Standalone;
+  };
+  struct Frame {
+    const Stmt *Node;
+    bool Handled;
+    bool Standalone;
+  };
+  std::map<const FunctionDecl *, std::vector<CallSite>> Calls;
+  std::map<const FunctionDecl *, std::vector<const DeclRefExpr *>> References;
+  std::vector<const FunctionDecl *> Escaping;
+  auto MarkEscaping = [&](const FunctionDecl *F) {
+    if (A.IntegerExceptionFunctions.insert(F->getCanonicalDecl()).second)
+      Escaping.push_back(F);
+  };
+  auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
+    std::vector<Frame> Pending{{Root, false, false}};
+    while (!Pending.empty()) {
+      const auto [Node, Handled, Standalone] = Pending.back();
+      Pending.pop_back();
+      if (!Node || isa<LambdaExpr>(Node))
+        continue;
+      A.chargeExpansion(1, Node->getBeginLoc());
+      if (F && isa<CXXThrowExpr>(Node) && !Handled)
+        MarkEscaping(F);
+      if (const auto *Call = dyn_cast<CallExpr>(Node))
+        if (const auto *Callee = Call->getDirectCallee())
+          Calls[Callee->getCanonicalDecl()].push_back({F, Call, Handled, Standalone});
+      if (const auto *Reference = dyn_cast<DeclRefExpr>(Node))
+        if (const auto *Target = dyn_cast<FunctionDecl>(Reference->getDecl()))
+          References[Target->getCanonicalDecl()].push_back(Reference);
+      const auto *Try = dyn_cast<CXXTryStmt>(Node);
+      for (const auto *Child : Node->children()) {
+        if (!Child)
+          continue;
+        Pending.push_back({Child, Handled || (Try && Child == Try->getTryBlock()),
+            (Standalone && isa<ParenExpr, ExprWithCleanups>(Node)) ||
+                exceptionStatementChild(Node, Child)});
+      }
+    }
+  };
+  for (const auto *F : A.Functions)
+    Walk(F->getBody(), F);
+  for (const auto *G : A.Globals)
+    Walk(G->getInit(), nullptr);
+
+  // A protected try body consumes any admitted integer exception. Only the
+  // remaining reverse call edges can add a function to the exception ABI.
+  for (std::size_t I = 0; I < Escaping.size(); ++I) {
+    const auto *F = Escaping[I];
+    for (const auto &Site : Calls[F->getCanonicalDecl()])
+      if (Site.Caller && !Site.Handled)
+        MarkEscaping(Site.Caller);
+  }
+  for (const auto *F : Escaping) {
+    const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
+    auto Result = F->getReturnType();
+    if (A.S.project() || !F->getIdentifier() || F->isMain() || F->isExternC() ||
+        isa<CXXMethodDecl>(F) || !Prototype || Prototype->isNothrow() ||
+        !(Result->isVoidType() || Result->isScalarType()) ||
+        llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
+          return P->getType()->isRecordType();
+        })) {
+      A.reject(F->getLocation(), "exception function",
+               "Propagation requires an ordinary C++ free function with a scalar or void result and without by-value record parameters.");
+      return false;
+    }
+    std::set<const Expr *> Direct;
+    for (const auto &Site : Calls[F->getCanonicalDecl()]) {
+      const auto *Reference = directFunctionReference(Site.Call);
+      if (!Site.Caller || isa<CXXConstructorDecl, CXXDestructorDecl>(Site.Caller) ||
+          !Site.Standalone || !isa_and_nonnull<DeclRefExpr>(Reference) ||
+          !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
+        A.reject(Site.Call->getExprLoc(), "exception call",
+                 "A propagating function requires a direct statement call within an ordinary function body.");
+        return false;
+      }
+      A.DirectIntegerExceptionCalls.insert(Site.Call);
+      Direct.insert(Reference);
+    }
+    for (const auto *Use : References[F->getCanonicalDecl()])
+      if (!Direct.count(Use)) {
+        A.reject(Use->getExprLoc(), "exception function reference",
+                 "A propagating function can only be used as the direct callee of a checked statement.");
+        return false;
+      }
+  }
+  return true;
+}
+
 void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirectives,
                   llvm::ArrayRef<ExplicitStaticDataInstantiationSource> InputStaticDirectives,
                   llvm::ArrayRef<TemplateUseSource> InputTemplateUses,
@@ -32621,6 +32725,8 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
     return;
   }
   SynchronizeTemplateSourceEvents = {};
+  if (HasIntegerThrow && !qualifyIntegerExceptionCalls(*this))
+    return;
   if (S.coreV2())
     orderCoreV2Records(*this);
   const auto &Target = Context.getTargetInfo();

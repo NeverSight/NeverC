@@ -452155,6 +452155,358 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2AllocatorTraitsFallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("allocator-traits-fallbacks.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+
+struct Arena {
+  using value_type = int;
+  using size_type = unsigned short;
+  int *copies;
+  int storage;
+  Arena(int *count, int value) noexcept : copies(count), storage(value) {}
+  Arena(const Arena &other) noexcept : copies(other.copies), storage(other.storage + 2) {
+    ++*copies;
+  }
+  int *allocate(size_type) { return &storage; }
+  void deallocate(int *, size_type) noexcept {}
+};
+const Arena &observe(const Arena &a, int &calls) {
+  ++calls;
+  return a;
+}
+
+int main() {
+  int effects = 0;
+  int copies = 0;
+  Arena a(&copies, 14);
+  using Traits = std::allocator_traits<Arena>;
+  auto max = Traits::max_size(observe(a, effects));
+  Arena b = Traits::select_on_container_copy_construction(observe(a, effects));
+  return max != 65535u / sizeof(int) || effects != 2 || copies != 1 ||
+         a.storage != 14 || b.storage != 16 || b.copies != &copies;
+}
+)r19containers");
+  const auto Output = tmpFile("allocator-traits-fallbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("allocator-traits-fallbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2AllocatorTraitsFancyPointerRunAtBothOptimizations) {
+  const auto Source = tmpFile("allocator-traits-fancy-pointer.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+
+template<class T>
+struct BlockPointer {
+  using element_type = T;
+  using difference_type = decltype(static_cast<int *>(nullptr) -
+                                   static_cast<int *>(nullptr));
+  template<class U> using rebind = BlockPointer<U>;
+
+  T *address;
+  unsigned serial;
+};
+
+struct Arena {
+  using value_type = int;
+  using pointer = BlockPointer<int>;
+  using size_type = decltype(sizeof(0));
+
+  struct Hint {
+    const void *address;
+    const Hint *original;
+    unsigned serial;
+
+    Hint(const void *p, unsigned tag) : address(p), original(this), serial(tag) {}
+  };
+  using const_void_pointer = Hint;
+
+  int values[3];
+  unsigned allocated;
+  unsigned released;
+
+  pointer allocate(size_type n) {
+    allocated = static_cast<unsigned>(n);
+    return {values, allocated};
+  }
+  pointer allocate(size_type n, const_void_pointer hint) {
+    allocated = static_cast<unsigned>(n) +
+                (hint.address == values && hint.original != &hint ? hint.serial : 90);
+    return {values, allocated};
+  }
+  void deallocate(pointer p, size_type n) noexcept {
+    released = p.address == values ? p.serial * 10 + static_cast<unsigned>(n) : 99;
+  }
+};
+
+int main() {
+  Arena allocator{};
+  using Traits = std::allocator_traits<Arena>;
+  auto plain = Traits::allocate(allocator, 2);
+  if (plain.address != allocator.values || plain.serial != 2)
+    return 1;
+  auto block = Traits::allocate(allocator, 3,
+                                Traits::const_void_pointer{plain.address, 5});
+  block.address[2] = 17;
+  Traits::deallocate(allocator, block, 3);
+  return allocator.allocated != 8 || allocator.released != 83 ||
+         allocator.values[2] != 17;
+}
+)r19containers");
+  const auto Output = tmpFile("allocator-traits-fancy-pointer.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("allocator-traits-fancy-pointer" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2AllocatorTraitsScalarFallbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("allocator-traits-scalar-fallback.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+struct Arena {
+  using value_type = int;
+  int cell;
+  int *allocate(decltype(sizeof(0))) { return &cell; }
+  void deallocate(int *, decltype(sizeof(0))) noexcept {}
+};
+int *address(int *p, int &calls) {
+  ++calls;
+  return p;
+}
+int main() {
+  Arena arena{89};
+  using Traits = std::allocator_traits<Arena>;
+  auto *p = Traits::allocate(arena, 1);
+  int calls = 0;
+  Traits::construct(arena, address(p, calls));
+  if (arena.cell != 0)
+    return 1;
+  Traits::destroy(arena, address(p, calls));
+  int input = 37;
+  Traits::construct(arena, address(p, calls), input);
+  if (*p != 37)
+    return 2;
+  Traits::destroy(arena, address(p, calls));
+  Traits::deallocate(arena, p, 1);
+  return calls != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("allocator-traits-scalar-fallback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("allocator-traits-scalar-fallback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ExceptionRecursivePropagationRunAtBothOptimizations) {
+  const auto Source = tmpFile("exception-recursive-propagation.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+
+struct Trace {
+  int *order;
+  int digit;
+  ~Trace() { *order = *order * 10 + digit; }
+};
+
+void leaf(int &order) {
+  Trace value{&order, 1};
+  throw 29;
+}
+
+void recurse(int depth, int &order) {
+  Trace value{&order, depth + 2};
+  if (depth)
+    recurse(depth - 1, order);
+  else
+    leaf(order);
+  order = -100;
+}
+
+int main() {
+  std::array<int, 2> state{0, 29};
+  try {
+    Trace value{&state[0], 5};
+    recurse(2, state[0]);
+  } catch (const int &value) {
+    return value != state[1] || state[0] != 12345;
+  }
+  return 1;
+}
+)r19containers");
+  const auto Output = tmpFile("exception-recursive-propagation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("exception-recursive-propagation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ExceptionCallTemporaryRunAtBothOptimizations) {
+  const auto Source = tmpFile("exception-call-temporary.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+
+struct Trace {
+  int *order;
+  int digit;
+  ~Trace() { *order = *order * 10 + digit; }
+};
+
+int selected(const Trace &value, bool shouldThrow) {
+  Trace local{value.order, 1};
+  if (shouldThrow)
+    throw 42;
+  return 0;
+}
+
+int main() {
+  std::array<int, 2> state{0, 42};
+  try {
+    Trace outer{&state[0], 3};
+    selected(Trace{&state[0], 2}, true);
+    return 1;
+  } catch (int value) {
+    if (value != state[1] || state[0] != 123)
+      return 2;
+  }
+  try {
+    selected(Trace{&state[0], 4}, false);
+  } catch (...) {
+    return 3;
+  }
+  return state[0] != 12314;
+}
+)r19containers");
+  const auto Output = tmpFile("exception-call-temporary.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("exception-call-temporary" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorEnumAndByteRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-enum-and-byte.cpp");
+  writeFile(Source, R"r19containers(#include <cstddef>
+#include <vector>
+
+enum class Color : unsigned char { None = 0, Red = 3, Blue = 7 };
+
+int testColors() {
+  std::vector<Color> colors(2);
+  colors.reserve(3);
+  colors[1] = Color::Blue;
+  colors.push_back(Color::Red);
+  colors.push_back(colors[1]);
+  std::vector<Color> copy(colors);
+  copy.erase(copy.begin() + 1);
+  return colors.size() != 4 || colors[0] != Color::None ||
+         colors[3] != Color::Blue || copy.size() != 3 ||
+         copy[1] != Color::Red || copy[2] != Color::Blue;
+}
+
+int testBytes() {
+  std::vector<std::byte> bytes(2, std::byte{0xa9});
+  bytes.reserve(3);
+  bytes.push_back(bytes.front());
+  bytes.emplace_back(std::byte{0x8f});
+  bytes.erase(bytes.begin() + 1);
+  return bytes.size() != 3 || std::to_integer<int>(bytes[0]) != 0xa9 ||
+         std::to_integer<int>(bytes[1]) != 0xa9 ||
+         std::to_integer<int>(bytes[2]) != 0x8f;
+}
+
+int main() {
+  return testColors() || testBytes();
+}
+)r19containers");
+  const auto Output = tmpFile("vector-enum-and-byte.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-enum-and-byte" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectExceptionIndirectCallRejected) {
+  const auto Source = tmpFile("reject-exception-indirect-call.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+
+void raise(int value) { throw value; }
+
+int main() {
+  std::array<int, 1> state{11};
+  void (*callback)(int) = raise;
+  try {
+    callback(state[0]);
+  } catch (const int &value) {
+    return value != state[0];
+  }
+  return 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectExceptionThrowingInitializerRejected) {
+  const auto Source = tmpFile("reject-exception-throwing-initializer.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+
+int raise(int value) { throw value; }
+
+int main() {
+  std::array<int, 1> state{11};
+  try {
+    int value = raise(state[0]);
+    return value;
+  } catch (const int &value) {
+    return value != state[0];
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
