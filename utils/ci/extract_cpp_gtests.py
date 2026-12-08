@@ -68,7 +68,9 @@ def body_end(source, opening):
 def extract(source, selected_names):
     pattern = re.compile(rb'(?m)^TEST_F\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{')
     matches = list(pattern.finditer(source))
-    if sha(source) == 'b2db4d9695c6126b2cda8033751a30c689042041dc34aca4b378db42a973f4e0':
+    if sha(source) == 'c417df6dde95057470526ba85fca73ce5f9f0de2b2c0598c7583eb51cc8ca499':
+        expected_count = 10879
+    elif sha(source) == 'b2db4d9695c6126b2cda8033751a30c689042041dc34aca4b378db42a973f4e0':
         expected_count = 10871
     elif sha(source) == 'ec95b48626be289f9459158bae0e736a473a4aa0d13a855b32003fe4b99e4bc5':
         expected_count = 10863

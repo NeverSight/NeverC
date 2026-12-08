@@ -451793,6 +451793,368 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
+TEST_F(TranslateTest, CoreV2AllocatorRunAtBothOptimizations) {
+  const auto Source = tmpFile("allocator.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+
+struct Arena {
+  using value_type = int;
+  using size_type = decltype(sizeof(0));
+  int slots[3];
+  int allocations;
+  int releases;
+
+  int *allocate(size_type n) {
+    allocations += static_cast<int>(n);
+    return slots;
+  }
+  void deallocate(int *p, size_type n) noexcept {
+    if (p == slots)
+      releases += static_cast<int>(n);
+  }
+  size_type max_size() const noexcept { return 3; }
+};
+
+int main() {
+  Arena arena{};
+  using Traits = std::allocator_traits<Arena>;
+  auto *p = Traits::allocate(arena, 2);
+  p[1] = 17;
+  Traits::deallocate(arena, p, 2);
+  return p != arena.slots || p[1] != 17 || arena.allocations != 2 ||
+         arena.releases != 2 || Traits::max_size(arena) != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("allocator.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("allocator" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2AllocatorHintRunAtBothOptimizations) {
+  const auto Source = tmpFile("allocator-hint.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+
+using Size = decltype(sizeof(0));
+struct Basic {
+  using value_type = int;
+  int cell;
+  int calls;
+  int *allocate(Size n) {
+    cell = calls * 10 + static_cast<int>(n);
+    return &cell;
+  }
+  void deallocate(int *, Size) noexcept {}
+};
+struct Hinted {
+  using value_type = int;
+  int cell;
+  int calls;
+  int *allocate(Size) { return nullptr; }
+  int *allocate(Size n, const void *p) {
+    cell = (p == &calls ? calls * 10 : 0) + static_cast<int>(n);
+    return &cell;
+  }
+  void deallocate(int *, Size) noexcept {}
+};
+const void *mark(int &value) {
+  ++value;
+  return &value;
+}
+
+int main() {
+  Basic a{0, 3};
+  Hinted b{0, 5};
+  auto *p = std::allocator_traits<Basic>::allocate(a, 1, mark(a.calls));
+  auto *q = std::allocator_traits<Hinted>::allocate(b, 2, mark(b.calls));
+  return p != &a.cell || q != &b.cell || a.cell != 41 || b.cell != 62 ||
+         a.calls != 4 || b.calls != 6;
+}
+)r19containers");
+  const auto Output = tmpFile("allocator-hint.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("allocator-hint" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2AllocatorLifetimeRunAtBothOptimizations) {
+  const auto Source = tmpFile("allocator-lifetime.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+
+struct Arena {
+  using value_type = int;
+  using size_type = decltype(sizeof(0));
+  int *calls;
+  int cell;
+
+  int *allocate(size_type) { return &cell; }
+  void deallocate(int *, size_type) noexcept {}
+  void construct(int *p, int &&value) {
+    *calls = *calls * 10 + 1;
+    *p = value + 5;
+  }
+  void destroy(int *p) noexcept {
+    if (*p == 21)
+      *calls = *calls * 10 + 2;
+  }
+  Arena select_on_container_copy_construction() const {
+    *calls = *calls * 10 + 3;
+    return Arena{calls, cell + 4};
+  }
+};
+
+int main() {
+  int calls = 0;
+  Arena a{&calls, 1};
+  using Traits = std::allocator_traits<Arena>;
+  int *p = Traits::allocate(a, 1);
+  Traits::construct(a, p, 16);
+  Traits::destroy(a, p);
+  Arena copy = Traits::select_on_container_copy_construction(a);
+  return calls != 123 || a.cell != 21 || copy.cell != 25 || copy.calls != &calls;
+}
+)r19containers");
+  const auto Output = tmpFile("allocator-lifetime.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("allocator-lifetime" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorRecordTrivialDestructorRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-record-trivial-destructor.cpp");
+  writeFile(Source, R"r19containers(#include <vector>
+
+struct Value {
+  int state;
+  int *history;
+  Value(int v, int *h) noexcept : state(v), history(h) {}
+  Value(const Value &other) noexcept : state(other.state), history(other.history) {
+    *history = *history * 10 + 1;
+  }
+  Value(Value &&other) noexcept : state(other.state), history(other.history) {
+    *history = *history * 10 + 2;
+    other.state = -1;
+  }
+  Value &operator=(const Value &) = default;
+  Value &operator=(Value &&) = default;
+};
+
+int main() {
+  int history = 0;
+  std::vector<Value> values;
+  values.reserve(1);
+  values.emplace_back(13, &history);
+  values.push_back(values[0]);
+  if (history != 12 || values.size() != 2 || values[0].state != 13 ||
+      values[1].state != 13)
+    return 1;
+  const std::vector<Value> copy(values);
+  if (history != 1211 || copy[1].state != 13 || copy[0].history != &history)
+    return 2;
+  values.clear();
+  return !values.empty() || history != 1211;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-record-trivial-destructor.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-record-trivial-destructor" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ExceptionVectorCleanupRunAtBothOptimizations) {
+  const auto Source = tmpFile("exception-vector-cleanup.cpp");
+  writeFile(Source, R"r19containers(#include <vector>
+
+struct Guard {
+  int *history;
+  int digit;
+  Guard(int *log, int value) noexcept : history(log), digit(value) {}
+  Guard(Guard &&other) noexcept : history(other.history), digit(other.digit) {
+    other.history = nullptr;
+  }
+  Guard &operator=(Guard &&other) noexcept {
+    history = other.history;
+    digit = other.digit;
+    other.history = nullptr;
+    return *this;
+  }
+  ~Guard() {
+    if (history)
+      *history = *history * 10 + digit;
+  }
+};
+
+int main() {
+  int history = 0;
+  try {
+    Guard outer(&history, 1);
+    std::vector<Guard> live;
+    live.reserve(2);
+    live.emplace_back(&history, 2);
+    live.emplace_back(&history, 3);
+    Guard inner(&history, 4);
+    throw live[0].digit + live[1].digit;
+  } catch (const int &value) {
+    if (value != 5 || history != 4321)
+      return 1;
+  }
+  return history != 4321;
+}
+)r19containers");
+  const auto Output = tmpFile("exception-vector-cleanup.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("exception-vector-cleanup" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ExceptionHandlerStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("exception-handler-storage.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+
+struct Read {
+  int *value;
+  int get() const { return *value; }
+  ~Read() { *value = 0; }
+};
+bool temporaryCleanup() {
+  int number = 17;
+  try {
+    throw Read{&number}.get();
+  } catch (const int &saved) {
+    const std::array<int, 1> inspected{{saved}};
+    return inspected[0] == 17 && number == 0;
+  }
+  return false;
+}
+
+struct Write {
+  int *log;
+  int digit;
+  ~Write() { *log = *log * 10 + digit; }
+};
+int main() {
+  int log = 0;
+  int *identity = nullptr;
+  try {
+    Write outer{&log, 1};
+    try {
+      Write first{&log, 2};
+      throw 6;
+    } catch (int &value) {
+      Write second{&log, 3};
+      if (log != 2)
+        return 1;
+      identity = &value;
+      value += 4;
+      throw;
+    }
+  } catch (int &value) {
+    if (&value != identity || value != 10 || log != 231)
+      return 2;
+    value += 100;
+  }
+  try {
+    try {
+      throw 11;
+    } catch (int value) {
+      value = 0;
+      throw;
+    }
+  } catch (int value) {
+    return value != 11 || log != 231 || !temporaryCleanup();
+  }
+  return 3;
+}
+)r19containers");
+  const auto Output = tmpFile("exception-handler-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("exception-handler-storage" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectAllocatorIndirectRejected) {
+  const auto Source = tmpFile("reject-allocator-indirect.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+struct A {
+  using value_type = int;
+  int cell;
+  int *allocate(decltype(sizeof(0))) { return &cell; }
+  void deallocate(int *, decltype(sizeof(0))) noexcept {}
+};
+int main() {
+  A a{};
+  int *(*f)(A &, decltype(sizeof(0))) = &std::allocator_traits<A>::allocate;
+  return f(a, 1) != &a.cell;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectAllocatorUndefinedRejected) {
+  const auto Source = tmpFile("reject-allocator-undefined.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+struct A {
+  using value_type = int;
+  int cell;
+  int *allocate(decltype(sizeof(0)));
+  void deallocate(int *, decltype(sizeof(0))) noexcept {}
+};
+int main() {
+  A a{};
+  return std::allocator_traits<A>::allocate(a, 1) != &a.cell;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

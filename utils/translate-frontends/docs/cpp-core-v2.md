@@ -19045,3 +19045,7 @@ String searches and comparisons read referenced views after evaluating their ind
 ## Iterator-range string replacement from views
 
 The checked iterator-range replace overload reads an exact string view. Replacement preserves embedded NUL bytes and overlapping receiver storage during growth.
+
+## Allocator callbacks, vector records and local unwinding
+
+Checked allocator traits dispatch to source-owned callbacks with their original receiver and arguments. Vector growth preserves nontrivial moves for records with trivial destruction. Local integer exceptions unwind complete objects to the handler in the same function.
