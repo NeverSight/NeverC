@@ -31989,7 +31989,9 @@ public:
               AlgorithmPredicateMethods.emplace(
                   Source->Method->getCanonicalDecl(), L);
           auto RegisterAllocatorCallback = [&](const CXXMethodDecl *Callback) {
-            A.AllocatorCallbackCalls.try_emplace(C, Callback);
+            auto &Callbacks = A.AllocatorCallbackCalls[C];
+            if (!llvm::is_contained(Callbacks, Callback))
+              Callbacks.push_back(Callback);
             for (auto *Dependencies : ActiveOperationSources)
               if (Dependencies->Definitions.insert(Callback).second)
                 A.chargeExpansion(1, Callback->getLocation());
@@ -32005,13 +32007,19 @@ public:
             break;
           }
           case UtilityOperation::VectorReserve:
+          case UtilityOperation::VectorResize:
           case UtilityOperation::VectorResizeFill:
           case UtilityOperation::VectorPushBack: {
             const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
-            if (Vector && Vector->Allocator && Vector->Allocator->ConstructFill)
-              RegisterAllocatorCallback(Vector->Allocator->ConstructFill);
+            if (Vector && Vector->Allocator) {
+              if (const auto *Fill = Vector->Allocator->ConstructFill)
+                RegisterAllocatorCallback(Fill);
+              if (*Operation == UtilityOperation::VectorResize)
+                if (const auto *Default = Vector->Allocator->ConstructDefault)
+                  RegisterAllocatorCallback(Default);
+            }
             break;
           }
           case UtilityOperation::ForwardList:
@@ -32866,7 +32874,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
         if (const auto *Callee = Call->getDirectCallee())
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
-        if (const auto *Callback = A.AllocatorCallbackCalls.lookup(Call))
+        for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
       }
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node))
@@ -32971,8 +32979,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
     for (const auto &Site : Calls[F->getCanonicalDecl()]) {
       const auto L = Site.Operation->getExprLoc();
       const auto *Call = dyn_cast<CallExpr>(Site.Operation);
-      const auto *Callback = Call ? A.AllocatorCallbackCalls.lookup(Call) : nullptr;
-      const bool Forwarded = Callback && Callback->getCanonicalDecl() == F->getCanonicalDecl();
+      const bool Forwarded = Call && llvm::any_of(
+          A.allocatorCallbacks(Call), [&](const CXXMethodDecl *Callback) {
+            return Callback->getCanonicalDecl() == F->getCanonicalDecl();
+          });
       const auto *Reference = Call && !Forwarded ? directFunctionReference(Call) : nullptr;
       // Lifecycle bodies use local handlers. The outgoing-type check above
       // rejects any exception that would need to cross their call boundary.

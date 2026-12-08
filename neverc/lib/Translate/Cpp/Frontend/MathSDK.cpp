@@ -49066,6 +49066,9 @@ static bool vectorAllocatorAppendRelocation(
 static bool vectorAllocatorResizeRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Resize,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const unsigned Count = Resize->getNumParams();
+  if (Count != 1 && Count != 2)
+    return false;
   const auto *Body = dyn_cast<CompoundStmt>(Resize->getBody());
   const auto *Compare = Body && Body->size() == 2 ? dyn_cast<IfStmt>(Body->body_back()) : nullptr;
   const auto *Shrink = Compare ? dyn_cast_or_null<IfStmt>(Compare->getElse()) : nullptr;
@@ -49075,29 +49078,31 @@ static bool vectorAllocatorResizeRelocation(
       (Vector.Allocator->Destroy && !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
     return false;
   const auto *Append = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-      S, SM, dyn_cast<Expr>(Compare->getThen()), "__append", "__vector/vector.h", Resize->getNumParams()));
+      S, SM, dyn_cast<Expr>(Compare->getThen()), "__append", "__vector/vector.h", Count));
   if (!Append || Append->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
     return false;
   const auto *AppendBody = dyn_cast<CompoundStmt>(Append->getBody());
   const auto *Space = AppendBody && AppendBody->size() == 1
                           ? dyn_cast<IfStmt>(AppendBody->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
-  if (const auto *Hook = Vector.Allocator->ConstructFill) {
-    if (Resize->getNumParams() != 2 || !Grow || Grow->size() != 3)
+  const auto *Hook = Count == 1 ? Vector.Allocator->ConstructDefault
+                                : Vector.Allocator->ConstructFill;
+  if (Hook) {
+    if (!Grow || Grow->size() != 3)
       return false;
     const auto *Buffer = variantVisitVariable(Grow->body_front());
     const auto *BufferInit = Buffer ? variantConstruct(Buffer->getInit()) : nullptr;
     const auto *BufferType = Buffer ? Buffer->getType()->getAsCXXRecordDecl() : nullptr;
     const auto *Fast = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-        S, SM, dyn_cast<Expr>(Space->getThen()), "__construct_at_end", "__vector/vector.h", 2));
+        S, SM, dyn_cast<Expr>(Space->getThen()), "__construct_at_end", "__vector/vector.h", Count));
     const auto *Slow = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-        S, SM, dyn_cast<Expr>(Grow->body_begin()[1]), "__construct_at_end", "__split_buffer", 2));
+        S, SM, dyn_cast<Expr>(Grow->body_begin()[1]), "__construct_at_end", "__split_buffer", Count));
     if (!BufferType || !BufferType->getIdentifier() || BufferType->getName() != "__split_buffer" ||
         !BufferInit || BufferInit->getNumArgs() != 3 ||
         !variantThisField(BufferInit->getArg(2), Vector.Allocator->Storage) ||
         !Fast || Fast->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
         !Slow || Slow->getParent()->getCanonicalDecl() != BufferType->getCanonicalDecl() ||
-        Fast->getNumParams() != 2 || Slow->getNumParams() != 2)
+        Fast->getNumParams() != Count || Slow->getNumParams() != Count)
       return false;
     const auto *FastBody = dyn_cast<CompoundStmt>(Fast->getBody());
     const auto *SlowBody = dyn_cast<CompoundStmt>(Slow->getBody());
@@ -49112,8 +49117,9 @@ static bool vectorAllocatorResizeRelocation(
       const auto *Method = dyn_cast_or_null<CXXMethodDecl>(
           Construct ? Construct->getDirectCallee() : nullptr);
       if (!Method || Method->getParent()->getCanonicalDecl() != Vector.Allocator->Traits->getCanonicalDecl() ||
-          Construct->getNumArgs() != 3 || !variantThisField(Construct->getArg(0), Allocator) ||
-          !variantParameter(Construct->getArg(2), Owner->getParamDecl(1)))
+          Construct->getNumArgs() != Count + 1 ||
+          !variantThisField(Construct->getArg(0), Allocator) ||
+          (Count == 2 && !variantParameter(Construct->getArg(2), Owner->getParamDecl(1))))
         return false;
       const auto Selected = sourceAllocatorTraitsCall(S, SM, Construct, Context, /*InVectorLifetime=*/true);
       return Selected && Selected->Member == Hook;
@@ -134994,8 +135000,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
       return std::nullopt;
     if (Vector->Allocator && Vector->Allocator->hasLifetimeHook()) {
       if ((Name == "resize" &&
-           ((Vector->Allocator->hasConstructionHook() &&
-             (Method->getNumParams() != 2 || !Vector->Allocator->ConstructFill)) ||
+           ((Method->getNumParams() == 2 && Vector->Allocator->hasConstructionHook() &&
+             !Vector->Allocator->ConstructFill) ||
             !vectorAllocatorResizeRelocation(S, SM, Method, *Vector, Context))) ||
           (Name == "push_back" &&
            ((Vector->Allocator->hasConstructionHook() && !Vector->Allocator->ConstructFill) ||

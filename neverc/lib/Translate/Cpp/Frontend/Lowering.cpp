@@ -7508,7 +7508,7 @@ class FunctionLowering {
       const bool PropagatesException =
           Info->Member && A.ExceptionFunctions.count(Info->Member->getCanonicalDecl());
       if (PropagatesException &&
-          (A.AllocatorCallbackCalls.lookup(Call) != Info->Member ||
+          (!llvm::is_contained(A.allocatorCallbacks(Call), Info->Member) ||
            !A.DirectExceptionCalls.count(Call)))
         reject(L, "allocator traits callback",
                "An escaping allocator callback requires a checked propagating traits call.");
@@ -23782,7 +23782,7 @@ class FunctionLowering {
       const bool ConstructPropagates = AllocatorConstruct &&
           A.ExceptionFunctions.count(AllocatorConstruct->getCanonicalDecl());
       if (AllocatorConstruct &&
-          (A.AllocatorCallbackCalls.lookup(Call) != AllocatorConstruct ||
+          (!llvm::is_contained(A.allocatorCallbacks(Call), AllocatorConstruct) ||
            (ConstructPropagates && !A.DirectExceptionCalls.count(Call))))
         reject(L, "vector append", "The selected allocator construction callback was not checked.");
       if (Operation == UtilityOperation::VectorPopBack) {
@@ -24286,20 +24286,27 @@ class FunctionLowering {
       auto Requested = snapshot(expression(Call->getArg(0)), L);
       std::optional<Expression> FillValue;
       std::optional<Expression> FillAddress;
-      const bool AllocatorDestroys = Vector->Allocator && Vector->Allocator->Destroy;
-      const auto *Relocate =
-          Vector->Allocator && (Operation == UtilityOperation::VectorReserve ||
-                                Operation == UtilityOperation::VectorResizeFill)
-              ? Vector->Allocator->ConstructFill : nullptr;
-      const bool AllocatorFills = Relocate && Operation == UtilityOperation::VectorResizeFill;
-      const bool RelocationPropagates = Relocate &&
-          A.ExceptionFunctions.count(Relocate->getCanonicalDecl());
-      if (Relocate && (A.AllocatorCallbackCalls.lookup(Call) != Relocate ||
-                       (RelocationPropagates && !A.DirectExceptionCalls.count(Call))))
-        reject(L, "vector capacity modifier", "The selected allocator relocation callback was not checked.");
+      const bool Reserve = Operation == UtilityOperation::VectorReserve;
+      const bool FillResize = Operation == UtilityOperation::VectorResizeFill;
+      const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;
+      const bool AllocatorDestroys = Allocator && Allocator->Destroy;
+      const auto *Relocate = Allocator ? Allocator->ConstructFill : nullptr;
+      const auto *ConstructTail = !Allocator || Reserve ? nullptr
+                                 : FillResize ? Relocate : Allocator->ConstructDefault;
+      auto CheckCallback = [&](const CXXMethodDecl *Callback) {
+        const bool Propagates = Callback &&
+            A.ExceptionFunctions.count(Callback->getCanonicalDecl());
+        if (Callback && (!llvm::is_contained(A.allocatorCallbacks(Call), Callback) ||
+                         (Propagates && !A.DirectExceptionCalls.count(Call))))
+          reject(L, "vector capacity modifier",
+                 "The selected allocator construction callback was not checked.");
+        return Propagates;
+      };
+      const bool RelocationPropagates = CheckCallback(Relocate);
+      const bool TailPropagates = CheckCallback(ConstructTail);
       const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
-          (Vector->Allocator && Vector->OwningElement) || AllocatorDestroys || AllocatorFills;
-      if (Operation == UtilityOperation::VectorResizeFill) {
+          (Allocator && Vector->OwningElement) || AllocatorDestroys || ConstructTail || Relocate;
+      if (FillResize) {
         if (Vector->OwningElement) {
           FillAddress = snapshot(address(lvalue(Call->getArg(1)),
                                          Call->getArg(1)->getType(), L), L);
@@ -24314,25 +24321,28 @@ class FunctionLowering {
           FillValue = snapshot(expression(Call->getArg(1)), L);
         }
       }
-      auto AllocatorCopy = [&](Expression Target, Expression Source) {
-        const auto &Allocator = *Vector->Allocator;
+      auto AllocatorConstruct = [&](const CXXMethodDecl *Callback, bool Propagates,
+                                    Expression Target, std::optional<Expression> Source) {
         auto Place = dereference(Receiver, L);
-        json::Array Args{address(vectorAllocatorStorage(Place, Allocator, L),
-                                 Allocator.Storage->getType(), L),
-                         std::move(Target),
-                         cast(std::move(Source), type(Relocate->getParamDecl(1)->getType(), L), L)};
-        auto Outcome = appendCallExceptionResult(Args, RelocationPropagates, L);
+        json::Array Args{address(vectorAllocatorStorage(Place, *Allocator, L),
+                                 Allocator->Storage->getType(), L),
+                         std::move(Target)};
+        if (Source)
+          Args.push_back(cast(std::move(*Source),
+                              type(Callback->getParamDecl(1)->getType(), L), L));
+        auto Outcome = appendCallExceptionResult(Args, Propagates, L);
         chargeCall(Args, L);
-        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Relocate)},
+        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Callback)},
                                     {"args", std::move(Args)}, {"loc", A.loc(L)}});
         return Outcome;
       };
       auto ConstructElement = [&](Expression Target) -> std::optional<Expression> {
-        if (Operation == UtilityOperation::VectorResizeFill) {
+        if (ConstructTail)
+          return AllocatorConstruct(ConstructTail, TailPropagates,
+                                    address(std::move(Target), Vector->ElementType, L), FillAddress);
+        if (FillResize) {
           if (!FillAddress)
             reject(L, "vector resize", "The selected fill reference is unavailable.");
-          if (AllocatorFills)
-            return AllocatorCopy(address(std::move(Target), Vector->ElementType, L), *FillAddress);
           auto Source = dereference(*FillAddress, L);
           if (Vector->OwningElement)
             copyVectorElement(std::move(Target), std::move(Source), *Vector,
@@ -24382,7 +24392,7 @@ class FunctionLowering {
       auto TargetBegin = temporary(PointerType, L);
       auto TargetCurrent = temporary(PointerType, L);
       auto Grew = temporary("bool", L);
-      if (Operation == UtilityOperation::VectorReserve) {
+      if (Reserve) {
         const auto Grow = labelName();
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
@@ -24458,7 +24468,7 @@ class FunctionLowering {
       assign(TargetCurrent, json::Object(TargetBegin), L);
       assign(Grew, boolean(true, L), L);
       std::optional<Expression> ConstructedTailBegin, ConstructedTailEnd;
-      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace) {
+      if (!Reserve && ConstructElementsInPlace) {
         // The allocator may change the source, and relocation may move from it.
         // The pinned growth path constructs the tail between these operations.
         auto TailCurrent = temporary(PointerType, L);
@@ -24472,7 +24482,7 @@ class FunctionLowering {
                       cast(json::Object(Size), DifferenceType, L), PointerType,
                       L),
                L);
-        if (AllocatorFills) {
+        if (TailPropagates || RelocationPropagates) {
           ConstructedTailBegin = snapshot(TailCurrent, L);
           ConstructedTailEnd = TailEnd;
         }
@@ -24507,11 +24517,12 @@ class FunctionLowering {
                     "bool", L), Copy, Copied, L);
       label(Copy, L);
       if (Relocate) {
-        auto Outcome = AllocatorCopy(TargetCurrent, SourceCurrent);
+        auto Outcome = AllocatorConstruct(Relocate, RelocationPropagates,
+                                          TargetCurrent, SourceCurrent);
         checkCallExceptionResult(Outcome, L, [&] {
           auto Place = dereference(Receiver, L);
           destroyVectorElements(TargetBegin, TargetCurrent, *Vector, L, &Place);
-          if (AllocatorFills)
+          if (ConstructedTailBegin)
             destroyVectorElements(*ConstructedTailBegin, *ConstructedTailEnd, *Vector, L, &Place);
           deallocateVectorBuffer(Place, TargetBegin, NewCapacity, *Vector, L);
         });
@@ -24536,7 +24547,7 @@ class FunctionLowering {
       } else if (Vector->MoveElementConstructor) {
         destroyVectorElementsForward(json::Object(Begin), json::Object(End), *Vector, L);
       }
-      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace)
+      if (!Reserve && ConstructElementsInPlace)
         assign(TargetCurrent,
                binary("+", json::Object(TargetBegin),
                       cast(json::Object(TargetSize), DifferenceType, L), PointerType, L),
@@ -24554,7 +24565,7 @@ class FunctionLowering {
       branch(binary("!=", json::Object(TargetCurrent), json::Object(TargetEnd),
                     "bool", L), Append, Filled, L);
       label(Append, L);
-      if (Operation != UtilityOperation::VectorReserve && ConstructElementsInPlace) {
+      if (!Reserve && ConstructElementsInPlace) {
         auto Outcome = ConstructElement(dereference(json::Object(TargetCurrent), L));
         checkCallExceptionResult(Outcome, L, [&] {
           // The pinned in-place construction transaction exposes its completed prefix.

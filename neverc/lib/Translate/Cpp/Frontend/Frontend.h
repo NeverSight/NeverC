@@ -7,6 +7,7 @@
 #include "clang/AST/TemplateBase.h"
 #include "clang/Basic/FileEntry.h"
 #include "llvm/ADT/APSInt.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -5176,8 +5177,16 @@ public:
   std::set<const clang::CallExpr *> DirectExceptionCalls;
   llvm::DenseMap<const clang::CXXConstructExpr *, const clang::CXXMethodDecl *>
       VectorConstructionHooks;
-  llvm::DenseMap<const clang::CallExpr *, const clang::CXXMethodDecl *>
+  llvm::DenseMap<const clang::CallExpr *,
+                 llvm::SmallVector<const clang::CXXMethodDecl *, 2>>
       AllocatorCallbackCalls;
+  llvm::ArrayRef<const clang::CXXMethodDecl *>
+  allocatorCallbacks(const clang::CallExpr *Call) const {
+    const auto It = AllocatorCallbackCalls.find(Call);
+    if (It == AllocatorCallbackCalls.end())
+      return {};
+    return It->second;
+  }
   std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
   unsigned exceptionTag(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);
