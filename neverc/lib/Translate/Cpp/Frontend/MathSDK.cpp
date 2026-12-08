@@ -47293,7 +47293,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
         Method->isConst() || Method->getRefQualifier() != RQ_None ||
         Method->getAccess() != AS_public ||
         Method->getNumParams() != (IsAllocate ? 1u : 2u) ||
-        !Method->getType()->getAs<FunctionProtoType>()->isNothrow() ||
+        (!IsAllocate && !Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
         !S.owns(SM, Method->getLocation()) || !S.owns(SM, Definition->getLocation()) ||
         !Context.hasSameType(Method->getParamDecl(IsAllocate ? 0 : 1)->getType(), Size) ||
         (IsAllocate ? !Context.hasSameType(Method->getReturnType(), Pointer)
@@ -47384,6 +47384,14 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       ElementRecord->hasTrivialMoveAssignment() &&
       ElementRecord->hasTrivialDestructor() && ValueOptional &&
       utilityVectorOptionalValue(S, SM, Context, ValueOptional->ElementType);
+  const auto ValueTuple = approvedUtilityTupleRecord(S, SM, ElementRecord, Context);
+  const bool ScalarTupleElement = ValueTuple &&
+      ElementRecord->hasTrivialCopyConstructor() &&
+      ElementRecord->hasTrivialMoveConstructor() &&
+      ElementRecord->hasTrivialDestructor() &&
+      llvm::all_of(ValueTuple->Elements, [&](const UtilityTupleElement &Entry) {
+        return utilityScalar(Context, Entry.getType());
+      });
   const auto ValueVariant = approvedUtilityVariantRecord(S, SM, Element, Context);
   const bool ScalarVariantElement = ValueVariant &&
       llvm::all_of(ValueVariant->Alternatives, [](const FieldDecl *Field) {
@@ -47480,7 +47488,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
         Element->isObjectPointerType() || Element->isFunctionPointerType() ||
         TrivialSourceRecord || FunctionTraitElement ||
         ReferenceWrapperElement || ValuePairElement || ValueArrayElement ||
-        ValueOptionalElement || TrivialSDKValueElement || OwningElement || SourceOwnedElement) ||
+        ValueOptionalElement || ScalarTupleElement || TrivialSDKValueElement ||
+        OwningElement || SourceOwnedElement) ||
       Element->isIncompleteType())
     return std::nullopt;
   const auto Pointer = Context.getPointerType(Element);
@@ -47551,7 +47560,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
   const bool CheckedRecordElement = TrivialSourceRecord || ReferenceWrapperElement ||
-      ValuePairElement || ValueArrayElement || ValueOptionalElement || TrivialSDKValueElement ||
+      ValuePairElement || ValueArrayElement || ValueOptionalElement ||
+      ScalarTupleElement || TrivialSDKValueElement ||
       (SourceOwnedElement && DefaultElementConstructor &&
        DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
        CopyElementConstructor && CopyElementConstructor->isTrivial() &&
@@ -48341,6 +48351,62 @@ static const Expr *vectorAllocatorRawAddressOperand(
   return Address->getArg(0)->IgnoreParenImpCasts();
 }
 
+static bool vectorAllocatorAllocationResult(
+    const State &S, const SourceManager &SM, const VarDecl *Result,
+    const FieldDecl *Allocator, const ParmVarDecl *Count,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const auto *Call = Result ? variantVisitCall(Result->getInit()) : nullptr;
+  const auto *Helper = Call ? Call->getDirectCallee() : nullptr;
+  const auto *Definition = Helper ? Helper->getDefinition() : nullptr;
+  if (!Definition || !Helper->getIdentifier() || Helper->getName() != "__allocate_at_least" ||
+      Call->getNumArgs() != 2 || Definition->getNumParams() != 2 ||
+      !scopedAllocatorFunction(S, SM, Helper, false) ||
+      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__memory/allocate_at_least.h") ||
+      !variantThisField(Call->getArg(0), Allocator) ||
+      !variantParameter(Call->getArg(1), Count))
+    return false;
+  const auto *Body = dyn_cast<CompoundStmt>(Definition->getBody());
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Values = Return && Return->getRetValue()
+      ? dyn_cast<InitListExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  if (!Values || Values->getNumInits() != 2 ||
+      !variantParameter(Values->getInit(1), Definition->getParamDecl(1)))
+    return false;
+  const auto *Allocate = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Values->getInit(0)));
+  const auto *Method = Allocate ? Allocate->getMethodDecl() : nullptr;
+  return Method && Method->getCanonicalDecl() == Vector.Allocator->Allocate->getCanonicalDecl() &&
+         Context.hasSameType(Allocate->getType(), Vector.PointerType) && Allocate->getNumArgs() == 1 &&
+         variantParameter(Allocate->getImplicitObjectArgument(), Definition->getParamDecl(0)) &&
+         variantParameter(Allocate->getArg(0), Definition->getParamDecl(1));
+}
+
+static bool vectorAllocatorCountAllocation(
+    const State &S, const SourceManager &SM, const CXXConstructorDecl *Constructor,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const auto *Body = dyn_cast<CompoundStmt>(Constructor->getBody());
+  const auto *Nonempty = Body && Body->size() == 3 ? dyn_cast<IfStmt>(Body->body_begin()[1]) : nullptr;
+  const auto *Init = Nonempty ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
+  const auto *Call = Init && Init->size() == 2
+      ? dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(dyn_cast<Expr>(Init->body_front()))) : nullptr;
+  const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || Method->getName() != "__vallocate" ||
+      Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      Method->getNumParams() != 1 || Call->getNumArgs() != 1 ||
+      !variantParameter(Call->getArg(0), Constructor->getParamDecl(0)) ||
+      !isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+      !scopedAllocatorFunction(S, SM, Method, false))
+    return false;
+  const auto *Definition = Method->getDefinition();
+  if (!Definition ||
+      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h"))
+    return false;
+  const auto *Allocate = dyn_cast<CompoundStmt>(Definition->getBody());
+  const auto *Result = Allocate && Allocate->size() == 6
+      ? variantVisitVariable(Allocate->body_begin()[1]) : nullptr;
+  return vectorAllocatorAllocationResult(S, SM, Result, Vector.Allocator->Storage,
+                                         Definition->getParamDecl(0), Vector, Context);
+}
+
 static bool vectorAllocatorCountConstruction(
     const State &S, const SourceManager &SM, const CXXConstructorDecl *Constructor,
     const UtilityVectorRecord &Vector, const CXXMethodDecl *Hook,
@@ -48526,14 +48592,15 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const bool CustomConstruction = Vector->Allocator->hasConstructionHook();
     const bool Copyable = !CustomConstruction &&
         utilityVectorCopyableElements(S, SM, *Vector, Context);
-    if (Copyable && Count == 2 &&
+    const bool ThrowingAllocation = Vector->Allocator->allocationMayThrow();
+    if (!ThrowingAllocation && Copyable && Count == 2 &&
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
         AllocatorCopy(Constructor->getParamDecl(1)))
       return UtilityVectorConstruction::CopyWithAllocator;
-    if (Copyable && Count == 2 &&
+    if (!ThrowingAllocation && Copyable && Count == 2 &&
         AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList())
       return UtilityVectorConstruction::InitializerList;
-    if (Copyable && Count == 3 &&
+    if (!ThrowingAllocation && Copyable && Count == 3 &&
         AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange())
       return UtilityVectorConstruction::Range;
     if (Count && Count <= 3 && CheckedCount()) {
@@ -48546,6 +48613,9 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       if ((ElementArguments != 1 && !CountValue) ||
           (CountValue && !Copyable && !CustomConstruction) ||
           (!Explicit && !UseDefaultAllocator()))
+        return std::nullopt;
+      if (ThrowingAllocation &&
+          !vectorAllocatorCountAllocation(S, SM, Constructor, *Vector, Context))
         return std::nullopt;
       if (CustomConstruction) {
         const auto *Hook = CountValue ? Vector->Allocator->ConstructFill
@@ -48568,7 +48638,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              Member->getMemberDecl() == Vector->Allocator->Storage &&
              Reference && Reference->getDecl() == Parameter;
     };
-    if (Copyable && Constructor->isCopyConstructor() &&
+    if (!ThrowingAllocation && Copyable && Constructor->isCopyConstructor() &&
         Vector->Allocator->CopySelectionSupported &&
         Context.hasSameType(Parameter->getType(), ConstVector)) {
       const auto *Select = variantVisitCall(Initializer);
@@ -48804,7 +48874,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto Kind = Copy ? UtilityVectorAssignmentKind::Copy : UtilityVectorAssignmentKind::Move;
   if (!Vector->Allocator)
     return UtilityVectorAssignment{Kind, false};
-  if (Vector->Allocator->hasLifetimeHook())
+  if (Vector->Allocator->hasLifetimeHook() || Vector->Allocator->allocationMayThrow())
     return std::nullopt;
   const auto Propagate = vectorAllocatorPropagation(S, SM, *Vector->Allocator,
       Copy ? "propagate_on_container_copy_assignment" : "propagate_on_container_move_assignment",
@@ -48934,6 +49004,40 @@ static const FunctionDecl *vectorAllocatorCallDefinition(
   return Definition;
 }
 
+static const FieldDecl *vectorSplitBufferAllocator(
+    const CXXRecordDecl *Buffer, const UtilityVectorRecord &Vector,
+    const ASTContext &Context) {
+  const auto Reference = Context.getLValueReferenceType(Vector.Allocator->Storage->getType());
+  for (const auto *Field : Buffer->fields())
+    if (Field->getName() == "__alloc_" && Context.hasSameType(Field->getType(), Reference))
+      return Field;
+  return nullptr;
+}
+
+static bool vectorAllocatorBufferAllocation(
+    const State &S, const SourceManager &SM, const Stmt *Statement,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const auto *Buffer = variantVisitVariable(Statement);
+  const auto *Init = Buffer ? variantConstruct(Buffer->getInit()) : nullptr;
+  const auto *Constructor = Init ? Init->getConstructor() : nullptr;
+  const auto *Definition = Constructor ? Constructor->getDefinition() : nullptr;
+  const auto *Type = Constructor ? Constructor->getParent() : nullptr;
+  if (!Definition || !Type->getIdentifier() || Type->getName() != "__split_buffer" ||
+      Init->getNumArgs() != 3 || Definition->getNumParams() != 3 ||
+      !variantThisField(Init->getArg(2), Vector.Allocator->Storage) ||
+      !scopedAllocatorFunction(S, SM, Constructor, false) ||
+      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__split_buffer"))
+    return false;
+  const auto *Allocator = vectorSplitBufferAllocator(Type, Vector, Context);
+  const auto *Body = dyn_cast<CompoundStmt>(Definition->getBody());
+  const auto *Empty = Body && Body->size() == 3 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
+  const auto *Allocate = Empty ? dyn_cast_or_null<CompoundStmt>(Empty->getElse()) : nullptr;
+  const auto *Result = Allocate && Allocate->size() == 3
+      ? variantVisitVariable(Allocate->body_front()) : nullptr;
+  return Allocator && vectorAllocatorAllocationResult(S, SM, Result, Allocator,
+      Definition->getParamDecl(0), Vector, Context);
+}
+
 static bool vectorAllocatorRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Swap,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
@@ -48985,6 +49089,12 @@ static bool vectorAllocatorReserveRelocation(
   const auto *Body = dyn_cast<CompoundStmt>(Reserve->getBody());
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+  if (Vector.Allocator->allocationMayThrow() &&
+      (!Grow || Grow->size() != 3 ||
+       !vectorAllocatorBufferAllocation(S, SM, Grow->body_begin()[1], Vector, Context)))
+    return false;
+  if (!Vector.Allocator->hasLifetimeHook())
+    return true;
   const auto *Swap = Grow && Grow->size() == 3
       ? vectorAllocatorCallDefinition(S, SM, dyn_cast<Expr>(Grow->body_back()),
             "__swap_out_circular_buffer", "__vector/vector.h", 1)
@@ -49028,6 +49138,12 @@ static bool vectorAllocatorAppendRelocation(
   if (!Slow || Slow->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
     return false;
   const auto *SlowBody = dyn_cast<CompoundStmt>(Slow->getBody());
+  if (Vector.Allocator->allocationMayThrow() &&
+      (!SlowBody || SlowBody->size() != 5 ||
+       !vectorAllocatorBufferAllocation(S, SM, SlowBody->body_front(), Vector, Context)))
+    return false;
+  if (!Vector.Allocator->hasLifetimeHook())
+    return true;
   if (const auto *Hook = Vector.Allocator->ConstructFill) {
     const auto *Fast = InPlace && InPlace->size() == 2
         ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
@@ -49085,6 +49201,12 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Space = AppendBody && AppendBody->size() == 1
                           ? dyn_cast<IfStmt>(AppendBody->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
+  if (Vector.Allocator->allocationMayThrow() &&
+      (!Grow || Grow->size() != 3 ||
+       !vectorAllocatorBufferAllocation(S, SM, Grow->body_front(), Vector, Context)))
+    return false;
+  if (!Vector.Allocator->hasLifetimeHook())
+    return true;
   const auto *Hook = Count == 1 ? Vector.Allocator->ConstructDefault
                                 : Vector.Allocator->ConstructFill;
   if (Hook) {
@@ -49124,12 +49246,7 @@ static bool vectorAllocatorResizeRelocation(
       const auto Selected = sourceAllocatorTraitsCall(S, SM, Construct, Context, /*InVectorLifetime=*/true);
       return Selected && Selected->Member == Hook;
     };
-    const FieldDecl *BufferAllocator = nullptr;
-    for (const auto *Field : BufferType->fields())
-      if (Field->getName() == "__alloc_" &&
-          Context.hasSameType(Field->getType(),
-              Context.getLValueReferenceType(Vector.Allocator->Storage->getType())))
-        BufferAllocator = Field;
+    const auto *BufferAllocator = vectorSplitBufferAllocator(BufferType, Vector, Context);
     if (!BufferAllocator || !CheckLoop(FastBody->body_back(), Fast, Vector.Allocator->Storage) ||
         !CheckLoop(SlowBody->body_back(), Slow, BufferAllocator))
       return false;
@@ -134998,7 +135115,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
-    if (Vector->Allocator && Vector->Allocator->hasLifetimeHook()) {
+    if (Vector->Allocator && (Vector->Allocator->hasLifetimeHook() ||
+                              Vector->Allocator->allocationMayThrow())) {
       if ((Name == "resize" &&
            ((Method->getNumParams() == 2 && Vector->Allocator->hasConstructionHook() &&
              !Vector->Allocator->ConstructFill) ||

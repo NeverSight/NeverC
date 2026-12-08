@@ -4325,6 +4325,9 @@ struct UtilityVectorAllocator {
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
 
+  bool allocationMayThrow() const {
+    return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
+  }
   bool hasConstructionHook() const { return ConstructDefault || ConstructFill; }
   bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
 };
@@ -5175,7 +5178,8 @@ public:
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
-  llvm::DenseMap<const clang::CXXConstructExpr *, const clang::CXXMethodDecl *>
+  llvm::DenseMap<const clang::CXXConstructExpr *,
+                 llvm::SmallVector<const clang::CXXMethodDecl *, 2>>
       VectorConstructionHooks;
   llvm::DenseMap<const clang::CallExpr *,
                  llvm::SmallVector<const clang::CXXMethodDecl *, 2>>

@@ -21857,12 +21857,22 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
                 A.chargeExpansion(1, DefaultAllocator->getLocation());
           }
         }
-        if (SDKConstruction && VectorConstruction && ElementHook) {
-          A.VectorConstructionHooks.try_emplace(Construction, ElementHook);
-          FunctionSource(ElementHook);
+        auto RegisterVectorHook = [&](const CXXMethodDecl *Hook) {
+          auto &Hooks = A.VectorConstructionHooks[Construction];
+          if (!llvm::is_contained(Hooks, Hook))
+            Hooks.push_back(Hook);
+          FunctionSource(Hook);
           for (auto *Dependencies : ActiveOperationSources)
-            if (Dependencies->Definitions.insert(ElementHook).second)
-              A.chargeExpansion(1, ElementHook->getLocation());
+            if (Dependencies->Definitions.insert(Hook).second)
+              A.chargeExpansion(1, Hook->getLocation());
+        };
+        if (SDKConstruction && VectorConstruction) {
+          if (ElementHook)
+            RegisterVectorHook(ElementHook);
+          if (Vector->Allocator && Vector->Allocator->allocationMayThrow() &&
+              (*VectorConstruction == UtilityVectorConstruction::Count ||
+               *VectorConstruction == UtilityVectorConstruction::CountValue))
+            RegisterVectorHook(Vector->Allocator->Allocate);
         }
         if (SDKConstruction && VectorConstruction && !ElementHook &&
             Vector->ElementType->isRecordType() &&
@@ -32014,6 +32024,8 @@ public:
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
             if (Vector && Vector->Allocator) {
+              if (Vector->Allocator->allocationMayThrow())
+                RegisterAllocatorCallback(Vector->Allocator->Allocate);
               if (const auto *Fill = Vector->Allocator->ConstructFill)
                 RegisterAllocatorCallback(Fill);
               if (*Operation == UtilityOperation::VectorResize)
@@ -32877,10 +32889,13 @@ static bool qualifyExceptionCalls(Adapter &A) {
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
       }
-      if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node))
-        if (const auto *Hook = A.VectorConstructionHooks.lookup(Construction))
-          Calls[Hook->getCanonicalDecl()].push_back({{F, Region}, Construction,
-                                                     LocalVectors.contains(Construction)});
+      if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node)) {
+        const auto Hooks = A.VectorConstructionHooks.find(Construction);
+        if (Hooks != A.VectorConstructionHooks.end())
+          for (const auto *Hook : Hooks->second)
+            Calls[Hook->getCanonicalDecl()].push_back({{F, Region}, Construction,
+                                                       LocalVectors.contains(Construction)});
+      }
       if (const auto *Reference = dyn_cast<DeclRefExpr>(Node))
         if (const auto *Target = dyn_cast<FunctionDecl>(Reference->getDecl()))
           References[Target->getCanonicalDecl()].push_back(Reference);
