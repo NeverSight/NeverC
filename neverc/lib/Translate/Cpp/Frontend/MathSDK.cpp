@@ -59597,6 +59597,20 @@ bool linkedListObjectPointerElement(QualType Type, const ASTContext &Context) {
          Context.getTypeSize(Type) == 64 && Context.getTypeAlign(Type) == 64;
 }
 
+bool linkedListFunctionPointerElement(QualType Type, const ASTContext &Context) {
+  if (Type.isNull() || Type.hasLocalQualifiers() || !Type->isFunctionPointerType() ||
+      Context.getTypeSize(Type) != 64 || Context.getTypeAlign(Type) != 64)
+    return false;
+  const auto *Function = Type->getPointeeType()->getAs<FunctionProtoType>();
+  if (!Function || Function->isVariadic() || Function->getCallConv() != CC_C)
+    return false;
+  const auto Result = Function->getReturnType();
+  return (Result->isVoidType() || utilityScalar(Context, Result)) &&
+         llvm::all_of(Function->param_types(), [&](QualType Parameter) {
+           return utilityScalar(Context, Parameter);
+         });
+}
+
 bool linkedListScalarEmplaceInput(QualType T, const ASTContext &Context) {
   const auto Input = T.getNonReferenceType();
   return !Input.isVolatileQualified() && Input->isArithmeticType() &&
@@ -60317,7 +60331,8 @@ bool linkedListRecordField(
   }
   if ((Type->isBuiltinType() && Type->isIntegerType()) ||
       linkedListFloatingElement(Type, Context) || fixedScalarEnumLayout(Type, Context) ||
-      linkedListObjectPointerElement(Type, Context)) {
+      linkedListObjectPointerElement(Type, Context) ||
+      linkedListFunctionPointerElement(Type, Context)) {
     const auto Size = Context.getTypeSize(Type);
     return (Size == 8 || Size == 16 || Size == 32 || Size == 64) &&
            Size == Context.getTypeAlign(Type);
@@ -60561,7 +60576,7 @@ bool linkedListWideCharacterElement(QualType Type, const ASTContext &Context) {
 bool forwardListElementType(QualType Type, const ASTContext &Context) {
   if (linkedListFloatingElement(Type, Context) || linkedListWideCharacterElement(Type, Context) ||
       fixedScalarEnumLayout(Type, Context) || linkedListObjectPointerElement(Type, Context) ||
-      linkedListRecordElement(Type, Context))
+      linkedListFunctionPointerElement(Type, Context) || linkedListRecordElement(Type, Context))
     return true;
   if (Context.hasSameType(Type, Context.BoolTy) ||
       Context.hasSameType(Type, Context.CharTy) ||
@@ -61499,6 +61514,9 @@ std::optional<UtilityForwardListOperation> forwardListOwnerComparisonSignature(
     return std::nullopt;
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, forwardListRecordType(Arguments->get(1).getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Arguments->get(0).getAsType())) return std::nullopt;
+  if (Allocator->ElementType->isFunctionPointerType() &&
+      F->getOverloadedOperator() != OO_EqualEqual && F->getOverloadedOperator() != OO_ExclaimEqual)
+    return std::nullopt;
   switch (F->getOverloadedOperator()) {
   case OO_EqualEqual: return UtilityForwardListOperation::OwnerEqual;
   case OO_ExclaimEqual: return UtilityForwardListOperation::OwnerNotEqual;
@@ -62651,6 +62669,12 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const auto Operation = forwardListMethodSignature(S, SM, Method, Context);
   const auto Node = Method ? forwardListReceiverNode(S, SM, Method->getParent(), Context) : std::nullopt;
   if (!Operation || !Node) return std::nullopt;
+  if (Node->Value->getType()->isFunctionPointerType() &&
+      (*Operation == UtilityForwardListOperation::Merge ||
+       *Operation == UtilityForwardListOperation::Sort ||
+       *Operation == UtilityForwardListOperation::MergeWithOrder ||
+       *Operation == UtilityForwardListOperation::SortWithOrder))
+    return std::nullopt;
   const bool DirectOrder = *Operation == UtilityForwardListOperation::MergeWithOrder ||
                            *Operation == UtilityForwardListOperation::SortWithOrder;
   std::optional<ForwardListObjectOrder> ObjectOrder;
@@ -62977,7 +63001,7 @@ bool listLeaves(const State &S, const SourceManager &SM,
 bool listElementType(QualType Type, const ASTContext &Context) {
   if (linkedListFloatingElement(Type, Context) || linkedListWideCharacterElement(Type, Context) ||
       fixedScalarEnumLayout(Type, Context) || linkedListObjectPointerElement(Type, Context) ||
-      linkedListRecordElement(Type, Context))
+      linkedListFunctionPointerElement(Type, Context) || linkedListRecordElement(Type, Context))
     return true;
   if (Type.isNull() || Type.hasLocalQualifiers()) return false;
   if (Context.hasSameType(Type, Context.BoolTy))
@@ -63669,6 +63693,9 @@ std::optional<UtilityListOperation> listOwnerComparisonSignature(
       !Context.hasSameType(Arguments->get(0).getAsType(), Owner->Node.Value->getType()) ||
       !Context.hasSameType(Arguments->get(1).getAsType(), Specialization->getTemplateArgs().get(1).getAsType()))
     return std::nullopt;
+  if (Owner->Node.Value->getType()->isFunctionPointerType() &&
+      F->getOverloadedOperator() != OO_EqualEqual && F->getOverloadedOperator() != OO_ExclaimEqual)
+    return std::nullopt;
   switch (F->getOverloadedOperator()) {
   case OO_EqualEqual: return UtilityListOperation::OwnerEqual;
   case OO_ExclaimEqual: return UtilityListOperation::OwnerNotEqual;
@@ -64118,6 +64145,9 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const auto Operation = listMethodSignature(S, SM, Method, Context);
   const auto Node = Method ? listReceiverNode(S, SM, Method->getParent(), Context) : std::nullopt;
   if (!Operation || !Node) return std::nullopt;
+  if (Node->Value->getType()->isFunctionPointerType() &&
+      (*Operation == UtilityListOperation::Merge || *Operation == UtilityListOperation::Sort))
+    return std::nullopt;
   const unsigned Predicates = *Operation == UtilityListOperation::RemoveIf ? 1 :
       *Operation == UtilityListOperation::UniqueWithPredicate ? 2 : 0;
   std::optional<bool> Descending;
