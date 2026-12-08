@@ -834,6 +834,19 @@ static bool exceptionValueChild(const Stmt *Parent, const Stmt *Child) {
   return false;
 }
 
+static bool forwardsExceptionOperands(const Stmt *Node) {
+  if (isa<ParenExpr, ExprWithCleanups, ImplicitCastExpr>(Node))
+    return true;
+  const auto *Expression = dyn_cast<Expr>(Node);
+  if (!Expression || !Expression->isPRValue() ||
+      !Expression->getType()->isScalarType())
+    return false;
+  if (const auto *Binary = dyn_cast<BinaryOperator>(Expression))
+    return Binary->isLogicalOp() || Binary->isComparisonOp() ||
+           Binary->isAdditiveOp() || Binary->isMultiplicativeOp();
+  return isa<ConditionalOperator>(Expression);
+}
+
 static unsigned scalarExceptionTag(QualType Value, const ASTContext &Context) {
   const QualType Types[] = {
       Context.BoolTy, Context.CharTy, Context.SignedCharTy, Context.UnsignedCharTy,
@@ -21692,10 +21705,12 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
         const auto Vector = approvedUtilityVectorRuntimeRecord(
             A.S, A.Sources, Construction->getType()->getAsCXXRecordDecl(),
             A.Context);
+        const CXXConstructorDecl *DefaultAllocator = nullptr;
         const auto VectorConstruction =
             Vector && utilityVectorSourceElements(A, *Vector)
                 ? approvedUtilityVectorConstruction(A.S, A.Sources,
-                                                    Construction, A.Context)
+                                                    Construction, A.Context,
+                                                    &DefaultAllocator)
                 : std::nullopt;
         const auto Unique = utilityUniquePtrSource(
             A, Construction->getType()->getAsCXXRecordDecl());
@@ -21792,6 +21807,19 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
           for (auto *Dependencies : ActiveOperationSources)
             if (Dependencies->UniquePtrConstructors.insert(Constructor).second)
               A.chargeExpansion(1, Constructor->getLocation());
+        if (SDKConstruction && VectorConstruction && DefaultAllocator) {
+          FunctionSource(DefaultAllocator);
+          if (DefaultAllocator->isImplicit() || defaultedDeclaration(DefaultAllocator)) {
+            for (auto *Dependencies : ActiveOperationSources)
+              if (Dependencies->Families.insert(DefaultAllocator).second)
+                A.chargeExpansion(1, DefaultAllocator->getLocation());
+            queueGenerated(DefaultAllocator, Construction->getExprLoc());
+          } else {
+            for (auto *Dependencies : ActiveOperationSources)
+              if (Dependencies->Definitions.insert(DefaultAllocator).second)
+                A.chargeExpansion(1, DefaultAllocator->getLocation());
+          }
+        }
         if (SDKConstruction && VectorConstruction &&
             Vector->ElementType->isRecordType() &&
             *VectorConstruction != UtilityVectorConstruction::Default &&
@@ -32790,7 +32818,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           continue;
         Pending.push_back({Child, Try && Child == Try->getTryBlock() ? TryBodyRegion : Region,
             Handler ? Handler : ActiveHandler,
-            (CheckedContext && isa<ParenExpr, ExprWithCleanups, ImplicitCastExpr>(Node)) ||
+            (CheckedContext && forwardsExceptionOperands(Node)) ||
                 exceptionStatementChild(Node, Child) || exceptionValueChild(Node, Child) ||
                 LocalScalarInitializers.contains(Child)});
       }
@@ -32847,8 +32875,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
     std::set<const Expr *> Direct;
     for (const auto &Site : Calls[F->getCanonicalDecl()]) {
       const auto *Reference = directFunctionReference(Site.Call);
+      // Lifecycle bodies use local handlers. The outgoing-type check above
+      // rejects any exception that would need to cross their call boundary.
       if (!Site.To.Function ||
-          isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) ||
+          (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
           !Site.CheckedContext || !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference) ||
           !A.S.owns(A.Sources, Site.Call->getExprLoc())) {
         A.reject(Site.Call->getExprLoc(), "exception call",

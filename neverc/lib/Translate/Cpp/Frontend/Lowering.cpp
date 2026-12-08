@@ -45865,8 +45865,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       return;
     }
 
+    const CXXConstructorDecl *DefaultVectorAllocator = nullptr;
     if (auto Kind = approvedUtilityVectorConstruction(A.S, A.Sources, C,
-                                                     A.Context)) {
+                                                     A.Context, &DefaultVectorAllocator)) {
       auto Vector = approvedUtilityVectorRuntimeRecord(
           A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
       if (!Vector)
@@ -46057,7 +46058,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         }
       }
       std::optional<Expression> AllocatorSource;
-      if (Vector->Allocator) {
+      if (Vector->Allocator && !DefaultVectorAllocator) {
         const unsigned Index = C->getNumArgs() - 1;
         AllocatorSource =
             argument(C->getArg(Index), C->getConstructor()->getParamDecl(Index)->getType());
@@ -46068,6 +46069,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       if (AllocatorSource)
         assign(vectorAllocatorStorage(Place, *Vector->Allocator, L),
                dereference(std::move(*AllocatorSource), L), L);
+      if (DefaultVectorAllocator)
+        constructMemoryDefault(vectorAllocatorStorage(Place, *Vector->Allocator, L),
+                               Vector->Allocator->Storage->getType(),
+                               DefaultVectorAllocator, false, L);
       if (!Count && !RangeCount)
         return;
       const auto EmptyRange = labelName();
@@ -46109,13 +46114,13 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           initializeZero(dereference(json::Object(Current), L),
                          Vector->ElementType, L);
       } else if (*Kind == UtilityVectorConstruction::CountValue) {
-        if (Vector->Allocator)
-          assign(dereference(json::Object(Current), L),
-                 dereference(json::Object(*Fill), L), L);
-        else if (Vector->OwningElement)
+        if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(Current), L),
                                   dereference(json::Object(*Fill), L), *Vector,
                                   L, C->getArg(1)->getType());
+        else if (Vector->Allocator)
+          assign(dereference(json::Object(Current), L),
+                 dereference(json::Object(*Fill), L), L);
         else
           assign(dereference(json::Object(Current), L), json::Object(*Fill), L);
       } else {

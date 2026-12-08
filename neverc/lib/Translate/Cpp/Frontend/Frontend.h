@@ -4454,7 +4454,9 @@ std::optional<UtilityVectorConstruction>
 approvedUtilityVectorConstruction(const State &S,
                                   const clang::SourceManager &SM,
                                   const clang::CXXConstructExpr *Construction,
-                                  const clang::ASTContext &Context);
+                                  const clang::ASTContext &Context,
+                                  const clang::CXXConstructorDecl **DefaultAllocator =
+                                      nullptr);
 enum class UtilityVectorAssignmentKind { Copy, Move };
 struct UtilityVectorAssignment {
   UtilityVectorAssignmentKind Kind;

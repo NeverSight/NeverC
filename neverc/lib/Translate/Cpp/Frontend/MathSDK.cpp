@@ -47156,7 +47156,7 @@ static const CXXRecordDecl *definedRecord(QualType Type);
 static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
-                      QualType Element, bool TrivialSourceRecord,
+                      QualType Element, bool CheckedRecordElement,
                       const ASTContext &Context) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
@@ -47165,7 +47165,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       !Record->hasTrivialDestructor() ||
       !(Element->isIntegerType() || Element->isFloatingType() ||
         fixedScalarEnumLayout(Element, Context) || Element->isObjectPointerType() ||
-        TrivialSourceRecord))
+        CheckedRecordElement))
     return std::nullopt;
 
   auto Alias = [&](llvm::StringRef Name) {
@@ -47491,9 +47491,17 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (!Padding(Fields[3], Pointer) ||
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
+  const bool CheckedRecordElement = TrivialSourceRecord ||
+      (SourceOwnedElement && DefaultElementConstructor &&
+       DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+       CopyElementConstructor && CopyElementConstructor->isTrivial() &&
+       MoveElementConstructor->isTrivial() &&
+       ElementRecord->hasTrivialCopyAssignment() &&
+       ElementRecord->hasTrivialMoveAssignment() &&
+       ElementRecord->hasTrivialDestructor());
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
-                              TrivialSourceRecord, Context);
+                              CheckedRecordElement, Context);
   if (!Allocator && !SourceAllocator)
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
@@ -48255,7 +48263,8 @@ static bool vectorAllocatorCopySelection(const State &S, const SourceManager &SM
 std::optional<UtilityVectorConstruction>
 approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
                                   const CXXConstructExpr *Construction,
-                                  const ASTContext &Context) {
+                                  const ASTContext &Context,
+                                  const CXXConstructorDecl **DefaultAllocator) {
   if (!Construction || Construction->isTypeDependent() ||
       Construction->isValueDependent() ||
       Construction->isInstantiationDependent() ||
@@ -48292,6 +48301,29 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const auto *Initializer = variantMemberInit(Constructor, Vector->Allocator->Storage);
     const auto Count = Constructor->getNumParams();
     const auto ConstAllocator = Context.getLValueReferenceType(AllocatorType.withConst());
+    auto UseDefaultAllocator = [&] {
+      for (const auto *Init : Constructor->inits()) {
+        if (!Init->isMemberInitializer() || Init->isWritten() ||
+            Init->getMember()->getCanonicalDecl() != Vector->Allocator->Storage->getCanonicalDecl())
+          continue;
+        const auto *Construct = variantConstruct(Init->getInit());
+        const auto *Selected = Construct ? Construct->getConstructor() : nullptr;
+        const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(
+            Selected ? Selected->getDefinition() : nullptr);
+        if (!Definition || !Selected->isDefaultConstructor() ||
+            Selected->getNumParams() || Construct->getNumArgs() ||
+            Construct->requiresZeroInitialization() ||
+            !supportedConstructor(Selected) ||
+            !Selected->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+            !S.owns(SM, Selected->getLocation()) || !S.owns(SM, Definition->getLocation()) ||
+            !Context.hasSameType(Construct->getType(), AllocatorType))
+          return false;
+        if (DefaultAllocator)
+          *DefaultAllocator = Definition;
+        return true;
+      }
+      return false;
+    };
     auto AllocatorCopy = [&](const ParmVarDecl *Parameter) {
       const auto *Copy = variantConstruct(Initializer);
       const auto *Source = Copy && Copy->getNumArgs() == 1
@@ -48305,22 +48337,28 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     if (Count == 1 && variantEmptyBody(Constructor) &&
         AllocatorCopy(Constructor->getParamDecl(0)))
       return UtilityVectorConstruction::Allocator;
+    if (!Count && Constructor->isDefaultConstructor() && variantEmptyBody(Constructor) &&
+        UseDefaultAllocator())
+      return UtilityVectorConstruction::Default;
     const auto VectorType = Context.getRecordType(Vector->Record);
     const auto ConstVector = Context.getLValueReferenceType(VectorType.withConst());
     if (Count == 2 &&
         Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
         AllocatorCopy(Constructor->getParamDecl(1)))
       return UtilityVectorConstruction::CopyWithAllocator;
-    if ((Count == 2 || Count == 3) && CheckedCount() &&
-        AllocatorCopy(Constructor->getParamDecl(Count - 1))) {
-      if (Count == 2)
-        return UtilityVectorConstruction::Count;
+    if (Count && Count <= 3 && CheckedCount()) {
+      const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
+      const auto ElementArguments = Count - unsigned(Explicit);
       const auto Fill = Context.getLValueReferenceType(Vector->ElementType.withConst());
-      if (Context.hasSameType(Constructor->getParamDecl(1)->getType(), Fill) &&
-          Context.hasSameUnqualifiedType(Construction->getArg(1)->getType(),
-                                        Vector->ElementType))
-        return UtilityVectorConstruction::CountValue;
-      return std::nullopt;
+      const bool CountValue = ElementArguments == 2 &&
+          Context.hasSameType(Constructor->getParamDecl(1)->getType(), Fill) &&
+          Context.hasSameUnqualifiedType(Construction->getArg(1)->getType(), Vector->ElementType);
+      if ((ElementArguments != 1 && !CountValue) ||
+          (!Explicit && !UseDefaultAllocator()))
+        return std::nullopt;
+      if (ElementArguments == 1)
+        return UtilityVectorConstruction::Count;
+      return UtilityVectorConstruction::CountValue;
     }
     if (Count != 1)
       return std::nullopt;
