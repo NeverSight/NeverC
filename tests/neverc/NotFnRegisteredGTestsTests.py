@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_allocator_custom_deleter_elements_registered = cls.registered
+        cls.vector_allocator_custom_deleter_elements_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_allocator_custom_deleter_elements_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_allocator_custom_deleter_elements_suffix)
+        cls.vector_allocator_custom_deleter_elements_predecessor = cls.adapter.restore_vector_allocator_custom_deleter_elements_history(
+            cls.registered, cls.vector_allocator_custom_deleter_elements_suffix)
+        cls.registered = cls.vector_allocator_custom_deleter_elements_predecessor
         cls.vector_temporary_unwind_and_callback_tuples_registered = cls.registered
         cls.vector_temporary_unwind_and_callback_tuples_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_temporary_unwind_and_callback_tuples_maintained = cls.adapter.restore_original_gtests(
@@ -6812,6 +6819,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_temporary_unwind_and_callback_tuples_maintained, selected)
         self.assertEqual(report['selected_count'], 5)
         self.assertEqual(report['original_test_names'], 11009)
+
+
+    def test_vector_allocator_custom_deleter_elements_preserves_previous_source(self):
+        self.assertEqual(self.vector_allocator_custom_deleter_elements_maintained + self.vector_allocator_custom_deleter_elements_suffix,
+                         self.vector_allocator_custom_deleter_elements_registered)
+        self.assertEqual(self.adapter.restore_vector_allocator_custom_deleter_elements_history(
+            self.vector_allocator_custom_deleter_elements_registered, self.vector_allocator_custom_deleter_elements_suffix),
+            self.vector_allocator_custom_deleter_elements_predecessor)
+
+    def test_vector_allocator_custom_deleter_elements_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorSourceAllocatorBoundedDefaultCountRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorBoundedCountConstructionUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterReserveUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterMoveAssignmentRunAtBothOptimizations']
+        extractor = module('extract_vector_allocator_custom_deleter_elements_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_allocator_custom_deleter_elements_maintained, selected)
+        self.assertEqual(report['selected_count'], 5)
+        self.assertEqual(report['original_test_names'], 11014)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
