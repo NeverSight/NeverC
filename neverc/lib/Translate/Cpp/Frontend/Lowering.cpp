@@ -23622,6 +23622,23 @@ class FunctionLowering {
                                 {"loc", A.loc(L)}});
   }
 
+  Expression callVectorAllocatorMaximum(const CallExpr *Call, Expression Place,
+                                       const UtilityVectorAllocator &Allocator,
+                                       SourceLocation L) {
+    const auto *Method = Allocator.MaximumMethod;
+    if (!llvm::is_contained(A.allocatorCallbacks(Call), Method))
+      reject(L, "vector max_size", "The selected allocator callback is required.");
+    auto Storage = vectorAllocatorStorage(std::move(Place), Allocator, L);
+    auto Address = address(std::move(Storage), Allocator.Storage->getType().withConst(), L);
+    json::Array Args{cast(std::move(Address), type(Method->getThisType(), L), L)};
+    auto Result = temporary(type(A.Context.getSizeType(), L), L);
+    chargeCall(Args, L);
+    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Method)},
+                                {"args", std::move(Args)}, {"target", json::Object(Result)},
+                                {"loc", A.loc(L)}});
+    return Result;
+  }
+
   template <typename VectorForFunction, typename MemberObjectFunction, typename ReverseForFunction, typename ReverseValueFunction, typename AllocatorMaximumFunction>
   Expression utilityVectorStorageOperation(
       const CallExpr *Call,
@@ -23668,19 +23685,8 @@ class FunctionLowering {
         const uint64_t DifferenceMaximum =
             (uint64_t(1) << (DifferenceBits - 1)) - 1;
         if (Vector->Allocator && Vector->Allocator->MaximumMethod) {
-          const auto &Allocator = *Vector->Allocator;
-          const auto *Method = Allocator.MaximumMethod;
-          if (!llvm::is_contained(A.allocatorCallbacks(Call), Method))
-            reject(L, "vector max_size", "The selected allocator callback is required.");
-          auto Storage = vectorAllocatorStorage(dereference(std::move(Receiver), L),
-                                                Allocator, L);
-          auto Address = address(std::move(Storage), Allocator.Storage->getType().withConst(), L);
-          json::Array Args{cast(std::move(Address), type(Method->getThisType(), L), L)};
-          auto Result = temporary(SizeType, L);
-          chargeCall(Args, L);
-          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Method)},
-                                      {"args", std::move(Args)}, {"target", json::Object(Result)},
-                                      {"loc", A.loc(L)}});
+          auto Result = callVectorAllocatorMaximum(Call, dereference(std::move(Receiver), L),
+                                                   *Vector->Allocator, L);
           const auto Limit = quantity(DifferenceMaximum, SizeType, L);
           const auto Cap = labelName(), Done = labelName();
           branch(binary(">", Result, Limit, "bool", L), Cap, Done, L);
@@ -24438,6 +24444,8 @@ class FunctionLowering {
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
         label(Grow, L);
+        if (Allocator && Allocator->MaximumMethod)
+          callVectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
         assign(TargetSize, json::Object(Size), L);
         assign(NewCapacity, json::Object(Requested), L);
         jump(Allocate, L);

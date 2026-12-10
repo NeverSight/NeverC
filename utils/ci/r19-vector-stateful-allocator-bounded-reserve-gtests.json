@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-stateful-allocator-bounded-reserve",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatefulAllocatorBoundedReserveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9442789037d15c60feb5c15ad2b273cfb4e99525e9bd84bfcbd77dd3df5c0323",
+      "original_case_source_sha256": "9442789037d15c60feb5c15ad2b273cfb4e99525e9bd84bfcbd77dd3df5c0323",
+      "gtest_body_sha256": "3deb745e8eabf37707273181ed54a64a3e4ab3df502c6f04352fcd837d0d18a0"
+    },
+    {
+      "name": "vector-stateful-allocator-bounded-reserve-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatefulAllocatorBoundedReserveUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2d442ca4e4b88a95114faab4e41d03b22bdbb1fbc27b7a51195feffcd1e76b7c",
+      "original_case_source_sha256": "2d442ca4e4b88a95114faab4e41d03b22bdbb1fbc27b7a51195feffcd1e76b7c",
+      "gtest_body_sha256": "df97deccba8dd6c5e779ccde4bfc6bfda2e3a9043f9660675f143aacb50c0c8b"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-stateful-allocator-bounded-reserve",
+      "source": "#include <cstdlib>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nstruct State {\n  bool smaller;\n  int requests;\n  int limit_checks;\n  int allocations;\n  int checks_at_allocation;\n  int released;\n};\n\nunsigned char request(State& state, unsigned char count) {\n  ++state.requests;\n  return count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  Size max_size() const noexcept {\n    return (++state->limit_checks, state->smaller ? Size(255) : Size(327));\n  }\n  T* allocate(Size count) noexcept {\n    state->allocations += static_cast<int>(count);\n    state->checks_at_allocation = state->limit_checks;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size count) noexcept {\n    state->released += static_cast<int>(count);\n    std::free(pointer);\n  }\n};\n\nint main() {\n  State state{};\n  {\n    std::vector<int, Arena<int>> values(Arena<int>{&state});\n    values.reserve(request(state, 3));\n    if (!values.empty() || values.capacity() != 3 || state.requests != 1 ||\n        state.limit_checks != 1 || state.allocations != 3 || state.checks_at_allocation != 1)\n      return 1;\n    values.reserve(request(state, 2));\n    if (state.requests != 2 || state.limit_checks != 1 || state.released)\n      return 2;\n    state.smaller = true;\n    values.reserve(request(state, 5));\n    if (values.capacity() != 5 || state.requests != 3 ||\n        state.limit_checks != 2 || state.allocations != 8 ||\n        state.checks_at_allocation != 2 || state.released != 3)\n      return 3;\n    if (values.max_size() != 255 || state.limit_checks != 3)\n      return 4;\n  }\n  return state.released != 8;\n}\n",
+      "source_sha256": "9442789037d15c60feb5c15ad2b273cfb4e99525e9bd84bfcbd77dd3df5c0323",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-stateful-allocator-bounded-reserve-unwind",
+      "source": "#include <cstdlib>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Failure { Size count; };\nstruct State { bool fail; int trace; int released; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  Size max_size() const noexcept {\n    return (state->trace = state->trace * 10 + 1, Size(64));\n  }\n  T* allocate(Size count) {\n    state->trace = state->trace * 10 + 2;\n    if (state->fail)\n      throw Failure{count};\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size count) noexcept {\n    state->released += static_cast<int>(count);\n    std::free(pointer);\n  }\n};\n\nint exercise() {\n  State state{};\n  {\n    std::vector<int, Arena<int>> values(Arena<int>{&state});\n    values.reserve(2);\n    auto* before = values.data();\n    state.fail = true;\n    try {\n      values.reserve(4);\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.count != 4 || values.data() != before || !values.empty() ||\n          values.capacity() != 2 || state.trace != 1212 || state.released)\n        return 2;\n    } catch (...) {\n      return 3;\n    }\n    values.reserve(2);\n    if (state.trace != 1212)\n      return 4;\n  }\n  return state.released != 2;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (...) {\n    return 5;\n  }\n}\n",
+      "source_sha256": "2d442ca4e4b88a95114faab4e41d03b22bdbb1fbc27b7a51195feffcd1e76b7c",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorStatefulAllocatorBoundedReserveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorStatefulAllocatorBoundedReserveUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11016,
+  "current_python_registry_tests": 568,
+  "registered_source_sha256": "69b2b5499b36e598a091815f6d7b5a451e32b08fe0b099c2b0fc2e247bfec841",
+  "maintained_original_sha256": "cbb623a34624781f72c28878b3bca35b6bc02e07b961e1fd52fd8080e97519d0",
+  "previous_registered_source_sha256": "0a2d88899b1b0498b0331693f4032f46be249f313d8728ebc61f13ce7d906e08",
+  "restorer_sha256": "d424e2fb266cec44880e1663c5af74702d0036f4b1b36d07f8da63f45c919372",
+  "extractor_sha256": "48260de6438f8aecbd05e5a2db1c742260dc37c0ac99b818e8361ce4e559d881",
+  "source_proof_sha256": "08182b5cb1d1c1fe7ca559b86aad06dd70039b0c4167c795d9cbe010d102ae2f",
+  "original750_proof_sha256": "a5218a97451d4207552fde5bd7b352a482c04084b00e618bc903d1d47152eb01",
+  "native_reference_proofs": {
+    "vector-stateful-allocator-bounded-reserve": "66229a3c09eabf28576e5595ecc39449af05caa5103f059c06a2791f68946d01"
+  },
+  "native_reference_sources": {
+    "vector-stateful-allocator-bounded-reserve": "9442789037d15c60feb5c15ad2b273cfb4e99525e9bd84bfcbd77dd3df5c0323",
+    "vector-stateful-allocator-bounded-reserve-unwind": "2d442ca4e4b88a95114faab4e41d03b22bdbb1fbc27b7a51195feffcd1e76b7c"
+  },
+  "native_reference_authentication_sha256": "6dd4582c2bbb90098f98b37726c754054c6a0301d1988318eed0be3dc26f0269"
+}

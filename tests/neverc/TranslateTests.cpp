@@ -460268,6 +460268,154 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorStatefulAllocatorBoundedReserveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-stateful-allocator-bounded-reserve.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+struct State {
+  bool smaller;
+  int requests;
+  int limit_checks;
+  int allocations;
+  int checks_at_allocation;
+  int released;
+};
+
+unsigned char request(State& state, unsigned char count) {
+  ++state.requests;
+  return count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  State* state;
+  Size max_size() const noexcept {
+    return (++state->limit_checks, state->smaller ? Size(255) : Size(327));
+  }
+  T* allocate(Size count) noexcept {
+    state->allocations += static_cast<int>(count);
+    state->checks_at_allocation = state->limit_checks;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* pointer, Size count) noexcept {
+    state->released += static_cast<int>(count);
+    std::free(pointer);
+  }
+};
+
+int main() {
+  State state{};
+  {
+    std::vector<int, Arena<int>> values(Arena<int>{&state});
+    values.reserve(request(state, 3));
+    if (!values.empty() || values.capacity() != 3 || state.requests != 1 ||
+        state.limit_checks != 1 || state.allocations != 3 || state.checks_at_allocation != 1)
+      return 1;
+    values.reserve(request(state, 2));
+    if (state.requests != 2 || state.limit_checks != 1 || state.released)
+      return 2;
+    state.smaller = true;
+    values.reserve(request(state, 5));
+    if (values.capacity() != 5 || state.requests != 3 ||
+        state.limit_checks != 2 || state.allocations != 8 ||
+        state.checks_at_allocation != 2 || state.released != 3)
+      return 3;
+    if (values.max_size() != 255 || state.limit_checks != 3)
+      return 4;
+  }
+  return state.released != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-stateful-allocator-bounded-reserve.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-stateful-allocator-bounded-reserve" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorStatefulAllocatorBoundedReserveUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-stateful-allocator-bounded-reserve-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Failure { Size count; };
+struct State { bool fail; int trace; int released; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  State* state;
+  Size max_size() const noexcept {
+    return (state->trace = state->trace * 10 + 1, Size(64));
+  }
+  T* allocate(Size count) {
+    state->trace = state->trace * 10 + 2;
+    if (state->fail)
+      throw Failure{count};
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* pointer, Size count) noexcept {
+    state->released += static_cast<int>(count);
+    std::free(pointer);
+  }
+};
+
+int exercise() {
+  State state{};
+  {
+    std::vector<int, Arena<int>> values(Arena<int>{&state});
+    values.reserve(2);
+    auto* before = values.data();
+    state.fail = true;
+    try {
+      values.reserve(4);
+      return 1;
+    } catch (const Failure& failure) {
+      if (failure.count != 4 || values.data() != before || !values.empty() ||
+          values.capacity() != 2 || state.trace != 1212 || state.released)
+        return 2;
+    } catch (...) {
+      return 3;
+    }
+    values.reserve(2);
+    if (state.trace != 1212)
+      return 4;
+  }
+  return state.released != 2;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-stateful-allocator-bounded-reserve-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-stateful-allocator-bounded-reserve-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

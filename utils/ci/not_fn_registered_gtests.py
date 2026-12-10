@@ -6108,6 +6108,26 @@ def restore_vector_allocator_custom_deleter_elements_history(source, additions):
     return restored
 
 
+R19_VECTOR_STATEFUL_BOUNDED_RESERVE_REGISTERED_SHA256 = '69b2b5499b36e598a091815f6d7b5a451e32b08fe0b099c2b0fc2e247bfec841'
+R19_VECTOR_STATEFUL_BOUNDED_RESERVE_MAINTAINED_SHA256 = 'cbb623a34624781f72c28878b3bca35b6bc02e07b961e1fd52fd8080e97519d0'
+
+
+def restore_vector_stateful_allocator_bounded_reserve_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_STATEFUL_BOUNDED_RESERVE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 4788
+    assert sha(source[start:stop]) == 'cdacf2ed71262b2768b36acdade500bc38bddc632a5e8bc1447bb7cd44134e76'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '0a2d88899b1b0498b0331693f4032f46be249f313d8728ebc61f13ce7d906e08'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6150,6 +6170,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_STATEFUL_BOUNDED_RESERVE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_STATEFUL_BOUNDED_RESERVE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_STATEFUL_BOUNDED_RESERVE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_ALLOCATOR_CUSTOM_DELETERS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_ALLOCATOR_CUSTOM_DELETERS_REGISTERED_SHA256:

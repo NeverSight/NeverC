@@ -32055,6 +32055,8 @@ public:
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
             if (Vector && Vector->Allocator) {
+              if (*Operation == UtilityOperation::VectorReserve && Vector->Allocator->MaximumMethod)
+                RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
               if (Vector->Allocator->allocationMayThrow())
                 RegisterAllocatorCallback(Vector->Allocator->Allocate);
               if (const auto *Fill = Vector->Allocator->ConstructFill)
