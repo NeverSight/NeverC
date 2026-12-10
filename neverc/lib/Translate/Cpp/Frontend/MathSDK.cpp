@@ -47758,13 +47758,15 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   // deleters. They share the same ownership transfer and cleanup as default
   // deleters while retaining their source deletion callback.
   const bool CheckedOwnerElement =
-      StringElement || NestedVector || UniqueElement || OwningPair;
+      StringElement || NestedVector || UniqueElement || OwningPair || OwningTuple;
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               Context);
-  if (!Allocator && (OwningTuple || !SourceAllocator ||
+  if (!Allocator && (!SourceAllocator ||
+                     (OwningTuple && (SourceAllocator->PointerStorage ||
+                                      SourceAllocator->hasLifetimeHook())) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
                       !TrivialSourceRecord && !CheckedOwnerElement) ||
