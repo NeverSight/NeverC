@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-stateful-allocator-bounded-resize",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatefulAllocatorBoundedResizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f08a0f53b370a7e0605f83feed3c53d8f06593fd8ea76f57806f501958e040a4",
+      "original_case_source_sha256": "f08a0f53b370a7e0605f83feed3c53d8f06593fd8ea76f57806f501958e040a4",
+      "gtest_body_sha256": "2337629b766e1f194d2e09ee76e30a9d48b65a1c9c56cc0bf3d8ec7d134489de"
+    },
+    {
+      "name": "vector-stateful-allocator-bounded-resize-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatefulAllocatorBoundedResizeUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "79e27c57e0797e12fbefc4f141ecf96d0ead59dc308bbc867f0270118f200599",
+      "original_case_source_sha256": "79e27c57e0797e12fbefc4f141ecf96d0ead59dc308bbc867f0270118f200599",
+      "gtest_body_sha256": "8718d43aadf63e9fbdf810f960b96f53bb2d6c6f32361d54f302f02516ca5e09"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-stateful-allocator-bounded-resize",
+      "source": "#include <cstdlib>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct State {\n  bool lower_limit;\n  int requests;\n  int limit_checks;\n  int allocation_checks;\n  Size allocated;\n  Size released;\n};\n\nunsigned char request(State& state, unsigned char size) {\n  ++state.requests;\n  return size;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n\n  Size max_size() const noexcept {\n    return (++state->limit_checks, state->lower_limit ? Size(255) : Size(327));\n  }\n  T* allocate(Size count) noexcept {\n    state->allocation_checks = state->limit_checks;\n    state->allocated += count;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* ptr, Size count) noexcept {\n    state->released += count;\n    std::free(ptr);\n  }\n};\n\nint main() {\n  State state{};\n  {\n    std::vector<int, Arena<int>> values(Arena<int>{&state});\n    values.reserve(130);\n    values.resize(request(state, 3), 4);\n    values.resize(request(state, 2));\n    if (state.requests != 2 || state.limit_checks != 1 || state.allocated != 130 ||\n        values.size() != 2 || values[0] != 4 || values[1] != 4)\n      return 1;\n\n    state.lower_limit = true;\n    values.resize(request(state, 131));\n    if (state.requests != 3 || state.limit_checks != 2 || state.allocation_checks != 2 ||\n        values.capacity() != 255 || values.size() != 131 || values[1] != 4 ||\n        values[2] != 0 || values.back() != 0 || state.allocated != 385 ||\n        state.released != 130)\n      return 2;\n  }\n  return state.released != 385;\n}\n",
+      "source_sha256": "f08a0f53b370a7e0605f83feed3c53d8f06593fd8ea76f57806f501958e040a4",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-stateful-allocator-bounded-resize-unwind",
+      "source": "#include <cstdlib>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Failure { Size count; };\nstruct State { bool fail; int trace; Size released; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n\n  Size max_size() const noexcept {\n    return (state->trace = state->trace * 10 + 1, Size(16));\n  }\n  T* allocate(Size count) {\n    state->trace = state->trace * 10 + 2;\n    if (state->fail)\n      throw Failure{count};\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* ptr, Size count) noexcept {\n    state->released += count;\n    std::free(ptr);\n  }\n};\n\nint exercise() {\n  State state{};\n  {\n    std::vector<int, Arena<int>> values(Arena<int>{&state});\n    values.reserve(3);\n    values.resize(2, 7);\n    auto* before = values.data();\n    state.fail = true;\n    try {\n      values.resize(5, 9);\n      return 1;\n    } catch (const Failure& error) {\n      if (error.count != 6 || state.trace != 1212 || state.released ||\n          values.data() != before || values.capacity() != 3 || values.size() != 2 ||\n          values[0] != 7 || values[1] != 7)\n        return 2;\n    } catch (...) {\n      return 3;\n    }\n    state.fail = false;\n    values.resize(5, 9);\n    if (state.trace != 121212 || state.released != 3 || values.capacity() != 6 ||\n        values.size() != 5 || values[1] != 7 || values.back() != 9)\n      return 4;\n  }\n  return state.released != 9;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (...) {\n    return 5;\n  }\n}\n",
+      "source_sha256": "79e27c57e0797e12fbefc4f141ecf96d0ead59dc308bbc867f0270118f200599",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorStatefulAllocatorBoundedResizeRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorStatefulAllocatorBoundedResizeUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11018,
+  "current_python_registry_tests": 570,
+  "registered_source_sha256": "8686a0ee3a65b0e52cbe99cc7fd69984dca60e4dd5c83324efb9073027ecd1ae",
+  "maintained_original_sha256": "1603d046234bec262b2c38481bbc177d5967d144f4274f7fbc4ab2a65c1da42b",
+  "previous_registered_source_sha256": "69b2b5499b36e598a091815f6d7b5a451e32b08fe0b099c2b0fc2e247bfec841",
+  "restorer_sha256": "83e142d993223137054bfd76608a6a29f0b2b74628bc9a0fc808edd1e610a9e2",
+  "extractor_sha256": "840a5c8fc1144d8462bd6c0a21d3dfe7a1e4e3ddf79803782f8810bdd3390640",
+  "source_proof_sha256": "dbcbfb9dff70856cb08f308aa1fc5b7f93a8c6f0a74cbc1a0034c9f91acf7bca",
+  "original750_proof_sha256": "8e24f9b371ca616d0a0078e4bd3ba0d3608f44dcaf5bff6c3754946584d8c09b",
+  "native_reference_proofs": {
+    "vector-stateful-allocator-bounded-resize": "9978c08632e56e4000c1651948233f290bfacb17baebca08aab525dc3da3179b"
+  },
+  "native_reference_sources": {
+    "vector-stateful-allocator-bounded-resize": "f08a0f53b370a7e0605f83feed3c53d8f06593fd8ea76f57806f501958e040a4",
+    "vector-stateful-allocator-bounded-resize-unwind": "79e27c57e0797e12fbefc4f141ecf96d0ead59dc308bbc867f0270118f200599"
+  },
+  "native_reference_authentication_sha256": "7c61c64c27d550e67c528c926dd9424c28b556d9bdbfa77bdcf6732ff9755bfc"
+}

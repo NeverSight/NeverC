@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-source-allocator-reference-wrapper-tuple",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorReferenceWrapperTupleRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4f40d1cef21b9425d446d033a8fd5a7b7664728974e99d76e43ffa348f322524",
+      "original_case_source_sha256": "4f40d1cef21b9425d446d033a8fd5a7b7664728974e99d76e43ffa348f322524",
+      "gtest_body_sha256": "5c33c85a0ed54c5b0a3d89d635a943d88646b9426d8740fddb8341cdd9961c22"
+    },
+    {
+      "name": "vector-reference-wrapper-tuple-copy",
+      "formal_test_name": "TranslateTest.CoreV2VectorReferenceWrapperTupleCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "24fab0cb0a42e21d47c8d7d085e2f2a2721af39ab818a073448950adcae56388",
+      "original_case_source_sha256": "24fab0cb0a42e21d47c8d7d085e2f2a2721af39ab818a073448950adcae56388",
+      "gtest_body_sha256": "b2c766fb7b2ba19529f9b994f5aefe4160838b844a7d67466851dbac8ed274df"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-source-allocator-reference-wrapper-tuple",
+      "source": "#include <cstdlib>\n#include <functional>\n#include <tuple>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Counts { Size taken; Size returned; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  Counts* counts;\n\n  T* allocate(Size n) noexcept {\n    counts->taken += n;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, Size n) noexcept {\n    counts->returned += n;\n    std::free(p);\n  }\n};\n\nint twice(int value) { return 2 * value; }\n\nint main() {\n  int first = 3;\n  int second = 8;\n  Counts counts{};\n  using Entry = std::tuple<std::reference_wrapper<int>, int (*)(int)>;\n  {\n    std::vector<Entry, Arena<Entry>> entries(Arena<Entry>{&counts});\n    Entry a(std::ref(first), &twice);\n    Entry b(std::ref(second), &twice);\n    entries.reserve(2);\n    entries.push_back(a);\n    entries.push_back(b);\n    entries.reserve(5);\n    first = 6;\n    std::get<0>(entries[1]).get() = 9;\n    if (&std::get<0>(entries[0]).get() != &first || second != 9 ||\n        std::get<1>(entries[0])(std::get<0>(entries[0]).get()) != 12 ||\n        counts.taken != 7 || counts.returned != 2)\n      return 1;\n  }\n  return counts.returned != 7;\n}\n",
+      "source_sha256": "4f40d1cef21b9425d446d033a8fd5a7b7664728974e99d76e43ffa348f322524",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-reference-wrapper-tuple-copy",
+      "source": "#include <functional>\n#include <tuple>\n#include <vector>\n\nint main() {\n  int left = 5;\n  long right = 11;\n  using Entry = std::tuple<std::reference_wrapper<int>, std::reference_wrapper<long>>;\n  Entry entry(std::ref(left), std::ref(right));\n  std::vector<Entry> original;\n  original.reserve(2);\n  original.push_back(entry);\n  std::vector<Entry> copy(original);\n  copy.reserve(4);\n  std::get<0>(copy[0]).get() += 3;\n  std::get<1>(original[0]).get() += 2;\n  if (left != 8 || right != 13 || original.size() != 1 || copy.size() != 1)\n    return 1;\n  return &std::get<0>(copy[0]).get() != &left ||\n         &std::get<1>(copy[0]).get() != &right ||\n         &std::get<0>(original[0]).get() != &left;\n}\n",
+      "source_sha256": "24fab0cb0a42e21d47c8d7d085e2f2a2721af39ab818a073448950adcae56388",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorSourceAllocatorReferenceWrapperTupleRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorReferenceWrapperTupleCopyRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11020,
+  "current_python_registry_tests": 572,
+  "registered_source_sha256": "748a955e2f044148c1847acf06a917997c73528cfdcb7bb0531b225ec215f2a5",
+  "maintained_original_sha256": "3a4b9a5056649ce79cccf1727a8ba45139350c1a0d4bb838628b4dddcbdb6105",
+  "previous_registered_source_sha256": "8686a0ee3a65b0e52cbe99cc7fd69984dca60e4dd5c83324efb9073027ecd1ae",
+  "restorer_sha256": "76338af12503622dce28f62bff4d15bc241bcc0b50145c34fb3bfe4e7a80f874",
+  "extractor_sha256": "bb4d0661edfc250c902e96b7bc3cb0f9243a6625a8bb5ed7ab307587be3c322b",
+  "source_proof_sha256": "b0a9dce1ff4982da909069f67ceaf408f1419e0b666b277911fdb4397f140f0c",
+  "original750_proof_sha256": "4ecf50ca85eae8758e6db5c89ed1f32370d0a11bb62eac1ded48f9804cb660bb",
+  "native_reference_proofs": {
+    "vector-reference-wrapper-tuple-elements": "ad9ec98c9054204743fc581f9a23fc93dfb116aa4d6bfc1e5631fcb979dd65df"
+  },
+  "native_reference_sources": {
+    "vector-source-allocator-reference-wrapper-tuple": "4f40d1cef21b9425d446d033a8fd5a7b7664728974e99d76e43ffa348f322524",
+    "vector-reference-wrapper-tuple-copy": "24fab0cb0a42e21d47c8d7d085e2f2a2721af39ab818a073448950adcae56388"
+  },
+  "native_reference_authentication_sha256": "279167c4a1f236370e67841aaa0909d1380f5a9fdbe0e4397d1f72fde6154c3b"
+}

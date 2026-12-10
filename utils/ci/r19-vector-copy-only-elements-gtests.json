@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-copy-only-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorCopyOnlyElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d70a9ec681cb5a869311269a33c8f40488bd0ee7516f1f07b11ef6013138c6bd",
+      "original_case_source_sha256": "d70a9ec681cb5a869311269a33c8f40488bd0ee7516f1f07b11ef6013138c6bd",
+      "gtest_body_sha256": "a3ee85f0164609d009293b878a594aa22fa87ba4ab908d71d61c27eedbae5cea"
+    },
+    {
+      "name": "vector-source-allocator-copy-only-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCopyOnlyElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "68d3a6fefb74c8a28cb15351e2a09d58e51dd2d47e68156f39c5db6a77a89d46",
+      "original_case_source_sha256": "68d3a6fefb74c8a28cb15351e2a09d58e51dd2d47e68156f39c5db6a77a89d46",
+      "gtest_body_sha256": "bd6f9eeaee62f29d82daf780ca902f8bcf6f89bc5d54142fbe4e2c764f2d4f7b"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-copy-only-elements",
+      "source": "#include <vector>\n\nstruct Counts {\n  int copies;\n  int drops;\n  int order;\n};\n\nstruct Value {\n  Counts* counts;\n  int id;\n\n  Value(Counts& state, int index) noexcept : counts(&state), id(index) {}\n  Value(const Value& source) noexcept : counts(source.counts), id(source.id) {\n    ++counts->copies;\n  }\n  ~Value() noexcept {\n    ++counts->drops;\n    counts->order = counts->order * 10 + id;\n  }\n};\n\nint main() {\n  Counts counts{};\n  {\n    Value first(counts, 3);\n    Value second(counts, 7);\n    std::vector<Value> values;\n    values.reserve(2);\n    values.push_back(first);\n    values.push_back(static_cast<Value&&>(second));\n    if (counts.copies != 2 || counts.drops != 0 || second.id != 7)\n      return 1;\n    values.reserve(6);\n    if (counts.copies != 4 || counts.drops != 2 || counts.order != 37 ||\n        values.size() != 2 || values.capacity() != 6 ||\n        values[0].id != 3 || values[1].id != 7)\n      return 2;\n    values.resize(3, first);\n    if (counts.copies != 5 || values.back().id != 3 || counts.drops != 2)\n      return 3;\n  }\n  return counts.copies != 5 || counts.drops != 7;\n}\n",
+      "source_sha256": "d70a9ec681cb5a869311269a33c8f40488bd0ee7516f1f07b11ef6013138c6bd",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-copy-only-elements",
+      "source": "#include <cstdlib>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Counts { Size allocated; Size released; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  Counts* counts;\n\n  T* allocate(Size n) noexcept {\n    counts->allocated += n;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size n) noexcept {\n    counts->released += n;\n    std::free(pointer);\n  }\n};\n\nstruct Value {\n  int id;\n\n  Value() noexcept : id(7) {}\n  Value(const Value&) noexcept = default;\n  Value& operator=(const Value&) noexcept = default;\n  Value& operator=(Value&&) noexcept = default;\n};\n\nint main() {\n  Counts counts{};\n  {\n    std::vector<Value, Arena<Value>> values(Arena<Value>{&counts});\n    values.resize(2);\n    values[0].id = 11;\n    values.reserve(4);\n    if (values.size() != 2 || values.capacity() != 4 ||\n        values[0].id != 11 || values[1].id != 7 ||\n        counts.allocated != 6 || counts.released != 2)\n      return 1;\n    values.resize(3);\n    if (values.back().id != 7 || counts.allocated != 6 || counts.released != 2)\n      return 2;\n  }\n  return counts.released != 6;\n}\n",
+      "source_sha256": "68d3a6fefb74c8a28cb15351e2a09d58e51dd2d47e68156f39c5db6a77a89d46",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorCopyOnlyElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCopyOnlyElementsRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11022,
+  "current_python_registry_tests": 574,
+  "registered_source_sha256": "991aa960dda93938d9b03701978b96392d20b68ca9bfc9c398d5985d6a57485c",
+  "maintained_original_sha256": "7d68e1879363dc76b282e72a53e4fef94377342238db83eb60776becd39326f5",
+  "previous_registered_source_sha256": "748a955e2f044148c1847acf06a917997c73528cfdcb7bb0531b225ec215f2a5",
+  "restorer_sha256": "f9aef748ee50957219585d1ae81ee861ff74b82cfe5ef2872faec0d88750b1a8",
+  "extractor_sha256": "b891f49c5808317e06ddafe4b79d5f8691c0d02382a3a2272326af0c08cdd876",
+  "source_proof_sha256": "4d9d101bab0f244efef8720ad918454b7a48837e56aea2059011878f4e5dd480",
+  "original750_proof_sha256": "40c41fc07555236462fe1842d43c7de53c8350827910e24a20011043c0bb668b",
+  "native_reference_proofs": {
+    "vector-copy-only-elements": "007e3b56989adb1bc5a1f60f5e143a5813e2325abebc35b29dfe9ba8acd034ba"
+  },
+  "native_reference_sources": {
+    "vector-copy-only-elements": "d70a9ec681cb5a869311269a33c8f40488bd0ee7516f1f07b11ef6013138c6bd",
+    "vector-source-allocator-copy-only-elements": "68d3a6fefb74c8a28cb15351e2a09d58e51dd2d47e68156f39c5db6a77a89d46"
+  },
+  "native_reference_authentication_sha256": "4ffe675f3743c62ecc2d84893cd276d98bc99bc3acdaaf97e13e821e20a34639"
+}

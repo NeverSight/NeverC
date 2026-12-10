@@ -922,6 +922,10 @@ static unsigned scalarExceptionTag(QualType Value, const ASTContext &Context) {
   return 0;
 }
 
+UtilityVectorException Adapter::vectorExceptionType(QualType Type) const {
+  return approvedUtilityVectorException(S, Sources, Type.getNonReferenceType()->getAsCXXRecordDecl());
+}
+
 unsigned Adapter::exceptionTag(QualType Type) const {
   const auto Value = Context.getCanonicalType(Type.getNonReferenceType()).getUnqualifiedType();
   if (const auto Scalar = scalarExceptionTag(Value, Context))
@@ -930,11 +934,30 @@ unsigned Adapter::exceptionTag(QualType Type) const {
   return Found == AdditionalExceptionTags.end() ? 0 : Found->second;
 }
 
+llvm::SmallVector<unsigned, 2> Adapter::exceptionHandlerTags(QualType Type) const {
+  switch (vectorExceptionType(Type)) {
+  case UtilityVectorException::LengthError:
+    return {VectorLengthErrorTag};
+  case UtilityVectorException::OutOfRange:
+    return {VectorOutOfRangeTag};
+  case UtilityVectorException::LogicError:
+  case UtilityVectorException::Exception:
+    return {VectorLengthErrorTag, VectorOutOfRangeTag};
+  case UtilityVectorException::None:
+    if (const auto Tag = exceptionTag(Type))
+      return {Tag};
+    return {};
+  }
+  llvm_unreachable("unknown vector exception type");
+}
+
 bool Adapter::checkExceptionType(QualType Type, bool Thrown) {
   auto Value = Type.getNonReferenceType();
   if (Type->isRValueReferenceType() || Value.isVolatileQualified() ||
       Value.isRestrictQualified() || Value.getAddressSpace() != LangAS::Default)
     return false;
+  if (vectorExceptionType(Type) != UtilityVectorException::None)
+    return !Thrown && Type->isLValueReferenceType() && Value.isConstQualified();
   Value = Context.getCanonicalType(Value).getUnqualifiedType();
   if (scalarExceptionTag(Value, Context))
     return true;
@@ -26227,6 +26250,12 @@ public:
     if (CheckedInPlaceTags.count(Reference))
       return true; // The lexical template argument is still traversed.
     if (const auto *Variable = dyn_cast<VarDecl>(Reference->getDecl())) {
+      if (Variable->isExceptionVariable() &&
+          A.vectorExceptionType(Variable->getType()) != UtilityVectorException::None) {
+        A.reject(Reference->getLocation(), "vector exception handler",
+                 "The checked vector exception supports type matching, what(), and rethrow.");
+        return true;
+      }
       const auto *Space = dyn_cast<NamespaceDecl>(Variable->getDeclContext());
       const auto File = A.S.sdkFile(A.Sources, Variable->getLocation());
       if (Space && Space->getIdentifier() && Space->getName() == "placeholders" &&
@@ -29197,6 +29226,13 @@ public:
   }
 
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
+    if (A.S.coreV2())
+      if (const auto *Caught = approvedUtilityVectorExceptionObserver(A.S, A.Sources, Call, A.Context)) {
+        A.VectorExceptionObservers.try_emplace(Call, Caught);
+        // The checked virtual observer consumes an exact catch variable with no
+        // operand effects. Its implementation uses the retained message bytes.
+        return WalkUpFromCXXMemberCallExpr(Call);
+      }
     const auto *Method = Call->getMethodDecl();
     if (A.S.coreV2() && Method &&
         (isa<CXXConversionDecl>(Method) ||
@@ -30356,7 +30392,8 @@ public:
       if (!A.checkExceptionType(D->getType(), false))
         A.reject(D->getLocation(), "catch parameter",
                  "The handler requires an admitted exception type, an lvalue reference to that type, or an ellipsis.");
-      A.type(D->getType(), D->getLocation());
+      if (A.vectorExceptionType(D->getType()) == UtilityVectorException::None)
+        A.type(D->getType(), D->getLocation());
       return true;
     }
     if (!owned(D))
@@ -31584,6 +31621,8 @@ public:
       }
     }
     if (const auto *C = dyn_cast<CallExpr>(S)) {
+      if (A.VectorExceptionObservers.count(C))
+        return true;
       if (GeneratedArrayAssignments.count(C))
         return true; // Its typed argument subtrees are still visited by RAV.
       if (A.S.coreV2() && ApprovedErasedUtilityCalls.count(C))
@@ -32047,6 +32086,24 @@ public:
               RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
             break;
           }
+          case UtilityOperation::VectorEmplaceBack: {
+            const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
+            const auto Vector = approvedUtilityVectorRecord(
+                A.S, A.Sources, Method->getParent(), A.Context);
+            if (const auto *Constructor = Vector
+                    ? approvedUtilityVectorEmplaceUnwind(A.S, A.Sources, *Vector, C, A.Context)
+                    : nullptr) {
+              A.VectorEmplacementConstructors.try_emplace(C, Constructor);
+              for (auto *Dependencies : ActiveOperationSources)
+                if (Dependencies->Definitions.insert(Constructor).second)
+                  A.chargeExpansion(1, Constructor->getLocation());
+            }
+            break;
+          }
+          case UtilityOperation::VectorAt:
+            A.VectorExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
+            A.HasThrow = true;
+            break;
           case UtilityOperation::VectorReserve:
           case UtilityOperation::VectorResize:
           case UtilityOperation::VectorResizeFill:
@@ -32055,12 +32112,27 @@ public:
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
             if (Vector && Vector->Allocator) {
-              if (*Operation == UtilityOperation::VectorReserve && Vector->Allocator->MaximumMethod)
+              if ((*Operation == UtilityOperation::VectorReserve &&
+                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
+                  ((*Operation == UtilityOperation::VectorResize ||
+                    *Operation == UtilityOperation::VectorResizeFill) &&
+                   approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context))) {
+                A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
+                A.HasThrow = true;
+              }
+              if (Vector->Allocator->MaximumMethod)
                 RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
               if (Vector->Allocator->allocationMayThrow())
                 RegisterAllocatorCallback(Vector->Allocator->Allocate);
-              if (const auto *Fill = Vector->Allocator->ConstructFill)
-                RegisterAllocatorCallback(Fill);
+              if (const auto *Relocate = Vector->Allocator->constructionForValue(true))
+                RegisterAllocatorCallback(Relocate);
+              if (*Operation == UtilityOperation::VectorResizeFill)
+                if (const auto *Fill = Vector->Allocator->ConstructFill)
+                  RegisterAllocatorCallback(Fill);
+              if (*Operation == UtilityOperation::VectorPushBack)
+                if (const auto *Append = Vector->Allocator->constructionForValue(
+                        Method->getParamDecl(0)->getType()->isRValueReferenceType()))
+                  RegisterAllocatorCallback(Append);
               if (*Operation == UtilityOperation::VectorResize)
                 if (const auto *Default = Vector->Allocator->ConstructDefault)
                   RegisterAllocatorCallback(Default);
@@ -32884,7 +32956,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
         A.chargeExpansion(1, L);
         const auto *Handler = Region->Try->getHandler(I);
         const auto *Variable = Handler->getExceptionDecl();
-        if (Variable && A.exceptionTag(Variable->getType()) != Tag)
+        if (Variable && !llvm::is_contained(A.exceptionHandlerTags(Variable->getType()), Tag))
           continue;
         if (Incoming[Handler].insert(Tag).second)
           PendingUpdates.push_back({nullptr, Handler, Tag});
@@ -32920,15 +32992,31 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
+        if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+          // Vector at lowers as an lvalue, including in assignment and
+          // reference initialization. Its bounds check uses the active
+          // full-expression cleanup and the exception target directly.
+          const bool CheckedVectorAccess = Tag == Adapter::VectorOutOfRangeTag;
+          if ((!CheckedContext && !CheckedVectorAccess) || !A.S.owns(A.Sources, Call->getExprLoc()))
+            A.reject(Call->getExprLoc(), "vector exception",
+                     "A checked direct vector call is required to propagate an exception.");
+          else
+            Deliver({F, Region}, Tag, Call->getExprLoc());
+        }
         if (const auto *Callee = Call->getDirectCallee())
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+        if (const auto *Constructor = A.VectorEmplacementConstructors.lookup(Call))
+          Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         if (const auto *Observer = dyn_cast<CXXMemberCallExpr>(Call); CheckedContext && Observer)
           if (const auto *Result = exceptionVectorObserverResult(A, Observer))
             DirectRecordResults.insert(Result);
       }
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node)) {
+        const auto *Constructor = Construction->getConstructor();
+        if (A.S.owns(A.Sources, Constructor->getLocation()))
+          Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Construction, false});
         const auto Hooks = A.VectorConstructionHooks.find(Construction);
         if (Hooks != A.VectorConstructionHooks.end())
           for (const auto *Hook : Hooks->second)
@@ -33015,12 +33103,15 @@ static bool qualifyExceptionCalls(Adapter &A) {
   for (const auto *F : Escaping) {
     const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
     const auto *Method = dyn_cast<CXXMethodDecl>(F);
+    const auto *Constructor = dyn_cast<CXXConstructorDecl>(F);
+    const auto &Sites = Calls[F->getCanonicalDecl()];
     auto Result = F->getReturnType();
     const bool VectorResult = Result->isRecordType() &&
         approvedUtilityVectorRuntimeRecord(A.S, A.Sources,
                                            Result->getAsCXXRecordDecl(), A.Context);
-    if (A.S.project() || !F->getIdentifier() || F->isMain() || F->isExternC() ||
-        (Method && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
+    if (A.S.project() || (!F->getIdentifier() && !Constructor) || F->isMain() || F->isExternC() ||
+        (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
+        (Method && !Constructor && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
         !(Result->isVoidType() || Result->isScalarType() || VectorResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
@@ -33030,21 +33121,24 @@ static bool qualifyExceptionCalls(Adapter &A) {
       return false;
     }
     std::set<const Expr *> Direct;
-    for (const auto &Site : Calls[F->getCanonicalDecl()]) {
+    for (const auto &Site : Sites) {
       const auto L = Site.Operation->getExprLoc();
       const auto *Call = dyn_cast<CallExpr>(Site.Operation);
+      const auto *Emplaced = Call ? A.VectorEmplacementConstructors.lookup(Call) : nullptr;
+      const bool Emplacement = Constructor && Emplaced &&
+                               Constructor->getCanonicalDecl() == Emplaced->getCanonicalDecl();
       const bool Forwarded = Call && llvm::any_of(
           A.allocatorCallbacks(Call), [&](const CXXMethodDecl *Callback) {
             return Callback->getCanonicalDecl() == F->getCanonicalDecl();
           });
-      const auto *Reference = Call && !Forwarded ? directFunctionReference(Call) : nullptr;
-      // Lifecycle bodies use local handlers. The outgoing-type check above
-      // rejects any exception that would need to cross their call boundary.
+      const auto *Reference = Call && !Forwarded && !Emplacement
+                                  ? directFunctionReference(Call) : nullptr;
       if (!Site.To.Function ||
+          (Constructor && !Emplacement) ||
           (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
           !(VectorResult ? Call && DirectRecordResults.contains(Call)
                         : Site.CheckedContext) ||
-          (Call && !Forwarded && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
+          (Call && !Forwarded && !Emplacement && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
           !A.S.owns(A.Sources, L)) {
         A.reject(L, "exception call",
                  "A propagating function requires a checked direct call or vector initialization.");
@@ -33159,6 +33253,8 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
   }
   SynchronizeTemplateSourceEvents = {};
   if (HasThrow && !qualifyExceptionCalls(*this))
+    return;
+  if (S.coreV2() && !checkVectorFancyPointerSources())
     return;
   if (S.coreV2())
     orderCoreV2Records(*this);
@@ -33946,7 +34042,7 @@ public:
              Name != "forward_list" && Name != "map" && Name != "set" &&
              Name != "unordered_set" && Name != "queue" && Name != "stack" &&
              Name != "variant" && Name != "any" && Name != "bitset" &&
-             Name != "valarray" && Name != "scoped_allocator"))) {
+             Name != "valarray" && Name != "scoped_allocator" && Name != "stdexcept"))) {
         reject(L, "include",
                "Only exact #include <type_traits>, #include <cstdint> and "
                "#include <limits>, #include <climits>, #include <cstddef>, #include <utility> and "
@@ -33958,7 +34054,7 @@ public:
                "#include <string_view>, #include <string> and #include "
                "<vector>, <unordered_map>, <deque>, <list>, <forward_list>, "
                "<map>, <set>, <unordered_set>, <queue>, <stack>, <variant>, "
-               "<any>, <bitset>, <valarray> and <scoped_allocator> entries are "
+               "<any>, <bitset>, <valarray>, <scoped_allocator> and <stdexcept> entries are "
                "admitted in cpp-core-v2.");
         return;
       }
