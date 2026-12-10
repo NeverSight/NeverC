@@ -47469,15 +47469,20 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
 
 static std::optional<UtilityTupleRecord> vectorOwningTuple(
     const State &S, const SourceManager &SM, std::optional<UtilityTupleRecord> Tuple,
-    const ASTContext &Context) {
-  if (!Tuple || !Tuple->RequiresSelectedElementOperations)
+    const ASTContext &Context, unsigned Depth = 0) {
+  if (Depth > 64 || !Tuple || !Tuple->RequiresSelectedElementOperations)
     return std::nullopt;
   for (const auto &Element : Tuple->Elements) {
     const auto Type = Element.getType();
-    if (!Element.Field || Type.hasQualifiers() ||
-        (!utilityScalar(Context, Type) &&
-         !utilityPairSelectedOwnerValue(S, SM, Context, Type) &&
-         !approvedUtilityStringRecord(S, SM, Type->getAsCXXRecordDecl(), Context)))
+    if (!Element.Field || Type.hasQualifiers())
+      return std::nullopt;
+    const auto *Record = Type->getAsCXXRecordDecl();
+    if (utilityScalar(Context, Type) ||
+        utilityPairSelectedOwnerValue(S, SM, Context, Type) ||
+        approvedUtilityStringRecord(S, SM, Record, Context))
+      continue;
+    if (!vectorOwningTuple(S, SM, approvedUtilityTupleRecord(S, SM, Record, Context),
+                           Context, Depth + 1))
       return std::nullopt;
   }
   return Tuple;
@@ -47853,11 +47858,14 @@ approvedUtilityVectorOwningTupleMove(
       }
       const auto *Selected = Member->getConstructor();
       if (!Selected->isMoveConstructor() ||
-          !Selected->getType()->castAs<FunctionProtoType>()->isNothrow() ||
-          (approvedUtilityUniquePtrConstruction(S, SM, Member, Context) !=
-               UtilityUniquePtrConstruction::Move &&
-           approvedUtilityStringConstruction(S, SM, Member, Context) !=
-               UtilityStringConstruction::Move))
+          !Selected->getType()->castAs<FunctionProtoType>()->isNothrow())
+        return std::nullopt;
+      if (approvedUtilityUniquePtrConstruction(S, SM, Member, Context) !=
+              UtilityUniquePtrConstruction::Move &&
+          approvedUtilityStringConstruction(S, SM, Member, Context) !=
+              UtilityStringConstruction::Move &&
+          approvedUtilityTupleConstruction(S, SM, Member, Context) !=
+              UtilityTupleConstruction::OwnedCopyOrMove)
         return std::nullopt;
     }
     return Members;
