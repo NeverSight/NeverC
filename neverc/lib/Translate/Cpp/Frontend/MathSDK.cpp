@@ -50162,7 +50162,7 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
 static bool vectorAllocatorResizeRecommendation(
     const State &S, const SourceManager &SM, const Stmt *Buffer,
     const CXXMethodDecl *Append, const UtilityVectorRecord &Vector,
-    const ASTContext &Context) {
+    const ASTContext &Context, const Stmt **LengthFailure = nullptr) {
   const auto *Storage = variantVisitVariable(Buffer);
   const auto *Init = Storage ? variantConstruct(Storage->getInit()) : nullptr;
   if (!Init || Init->getNumArgs() != 3 ||
@@ -50233,13 +50233,16 @@ static bool vectorAllocatorResizeRecommendation(
     return false;
   const auto *Twice = dyn_cast_or_null<BinaryOperator>(
       functionalInvokeStrippedExpression(Larger->getArg(0)));
+  if (LengthFailure)
+    *LengthFailure = Limit->getThen();
   return Twice && Twice->getOpcode() == BO_Mul && IsTwo(Twice->getLHS()) &&
          RefersTo(Twice->getRHS(), Capacity) && RefersTo(Larger->getArg(1), Parameter);
 }
 
 static bool vectorAllocatorResizeRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Resize,
-    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+    const UtilityVectorRecord &Vector, const ASTContext &Context,
+    const Stmt **LengthFailure = nullptr) {
   const unsigned Count = Resize->getNumParams();
   if (Count != 1 && Count != 2)
     return false;
@@ -50295,10 +50298,12 @@ static bool vectorAllocatorResizeRelocation(
         !Context.hasSameType(Unsigned->getType(), Context.getSizeType()) ||
         !variantThisField(Free->getLHS(), Capacity) || !variantThisField(Free->getRHS(), End) ||
         Enough->getOpcode() != BO_GE || !variantParameter(Enough->getRHS(), Append->getParamDecl(0)) ||
-        !vectorAllocatorResizeRecommendation(S, SM, Grow->body_front(), Append, Vector, Context))
+        !vectorAllocatorResizeRecommendation(S, SM, Grow->body_front(), Append, Vector,
+                                              Context, LengthFailure))
       return false;
   }
-  if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
+  if (!Vector.CopyOnRelocation &&
+      (!Vector.Allocator || !Vector.Allocator->hasLifetimeHook()))
     return true;
   const auto *Hook = !Vector.Allocator ? nullptr
       : Count == 1 ? Vector.Allocator->ConstructDefault : Vector.Allocator->ConstructFill;
@@ -50350,6 +50355,21 @@ static bool vectorAllocatorResizeRelocation(
             "__swap_out_circular_buffer", "__vector/vector.h", 1)
       : nullptr;
   return vectorAllocatorRelocation(S, SM, dyn_cast_or_null<CXXMethodDecl>(Swap), Vector, Context);
+}
+
+bool approvedUtilityVectorResizeLengthError(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CallExpr *Call, const ASTContext &Context) {
+  if (!Vector.Allocator || !Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount ||
+      !Call || !Call->getNumArgs() ||
+      utilityAllocatorSafeCount(Call->getArg(0), Vector.ElementType, Context, true,
+                               Vector.Allocator->MinimumCount))
+    return false;
+  const auto *Resize = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const Stmt *Failure = nullptr;
+  return Resize && Resize->getIdentifier() && Resize->getName() == "resize" &&
+         vectorAllocatorResizeRelocation(S, SM, Resize, Vector, Context, &Failure) &&
+         vectorExceptionSource(S, SM, Vector, Failure, UtilityVectorException::LengthError, Context);
 }
 
 std::optional<UtilityStringViewConstruction>
@@ -136783,7 +136803,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
           (!Vector->Allocator ||
            utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true,
-                                     MaximumMethod ? Vector->Allocator->MinimumCount : Maximum))) {
+                                     MaximumMethod ? Vector->Allocator->MinimumCount : Maximum) ||
+           approvedUtilityVectorResizeLengthError(S, SM, *Vector, Call, Context))) {
         if (Method->getNumParams() == 1) {
           if (!Vector->MoveElementConstructor ||
               Vector->DefaultElementConstructor)

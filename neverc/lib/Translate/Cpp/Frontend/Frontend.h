@@ -4416,6 +4416,8 @@ const clang::VarDecl *approvedUtilityVectorExceptionObserver(
     const clang::ASTContext &Context);
 bool approvedUtilityVectorReserveLengthError(const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
+bool approvedUtilityVectorResizeLengthError(const State &S, const clang::SourceManager &SM,
+    const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
 std::optional<FunctionalReferenceRecord> approvedUtilityVectorReferenceEmplace(
     const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call,

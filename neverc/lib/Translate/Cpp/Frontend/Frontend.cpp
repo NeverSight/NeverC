@@ -32112,8 +32112,11 @@ public:
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
             if (Vector && Vector->Allocator) {
-              if (*Operation == UtilityOperation::VectorReserve &&
-                  approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) {
+              if ((*Operation == UtilityOperation::VectorReserve &&
+                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
+                  ((*Operation == UtilityOperation::VectorResize ||
+                    *Operation == UtilityOperation::VectorResizeFill) &&
+                   approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context))) {
                 A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
                 A.HasThrow = true;
               }

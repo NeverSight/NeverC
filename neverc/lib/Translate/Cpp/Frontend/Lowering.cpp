@@ -23530,6 +23530,18 @@ class FunctionLowering {
     return binary("*", std::move(Count), quantity(Bytes, Size, L), Size, L);
   }
 
+  void checkVectorLength(const CallExpr *Call, Expression Count, Expression Limit,
+                         SourceLocation L) {
+    if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+      const auto Fits = labelName(), Exceeds = labelName();
+      branch(binary(">", std::move(Count), std::move(Limit), "bool", L),
+             Exceeds, Fits, L);
+      label(Exceeds, L);
+      propagateException(createVectorException(Tag, L), L);
+      label(Fits, L);
+    }
+  }
+
   Expression recommendSourceVectorCapacity(const CallExpr *Call, Expression Place,
                                             Expression Capacity, Expression Count,
                                             const UtilityVectorRecord &Vector, SourceLocation L) {
@@ -23544,6 +23556,7 @@ class FunctionLowering {
     auto Limit = Vector.Allocator->MaximumMethod
         ? vectorAllocatorMaximum(Call, std::move(Place), *Vector.Allocator, L)
         : quantity(ConstantLimit, Size, L);
+    checkVectorLength(Call, Count, Limit, L);
     auto HalfLimit = Vector.Allocator->MaximumMethod
         ? binary("/", Limit, quantity(2, Size, L), Size, L)
         : quantity(ConstantLimit / 2, Size, L);
@@ -24506,16 +24519,11 @@ class FunctionLowering {
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
         label(Grow, L);
-        if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+        if (A.VectorExceptionSources.count(Call)) {
           if (!Allocator || !Allocator->MaximumMethod)
             reject(L, "vector reserve", "A checked maximum is required before reporting a length error.");
           auto Maximum = vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
-          const auto Fits = labelName(), Exceeds = labelName();
-          branch(binary(">", json::Object(Requested), std::move(Maximum), "bool", L),
-                 Exceeds, Fits, L);
-          label(Exceeds, L);
-          propagateException(createVectorException(Tag, L), L);
-          label(Fits, L);
+          checkVectorLength(Call, Requested, std::move(Maximum), L);
         } else if (Allocator && Allocator->MaximumMethod)
           callVectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
         assign(TargetSize, json::Object(Size), L);
