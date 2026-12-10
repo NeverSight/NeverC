@@ -5586,17 +5586,18 @@ utilityOwningPair(const State &S, const SourceManager &SM,
                   const ASTContext &Context) {
   if (!Pair)
     return std::nullopt;
-  auto String = [&](const FieldDecl *Field) {
-    const auto Type = Field->getType();
-    return !Type.hasQualifiers() &&
-           approvedUtilityStringRecord(S, SM, Type->getAsCXXRecordDecl(),
-                                       Context).has_value();
+  auto Owner = [&](QualType Type) {
+    return utilityPairSelectedOwnerValue(S, SM, Context, Type) ||
+           approvedUtilityStringRecord(S, SM, Type->getAsCXXRecordDecl(), Context)
+               .has_value();
   };
-  auto Unique = [&](const FieldDecl *Field) {
-    return utilityPairSelectedOwnerValue(S, SM, Context, Field->getType());
-  };
-  if ((String(Pair->First) && Unique(Pair->Second)) ||
-      (Unique(Pair->First) && String(Pair->Second)))
+  const auto First = Pair->First->getType(), Second = Pair->Second->getType();
+  if (First.hasQualifiers() || Second.hasQualifiers())
+    return std::nullopt;
+  const bool FirstOwner = Owner(First), SecondOwner = Owner(Second);
+  if ((FirstOwner || SecondOwner) &&
+      (FirstOwner || utilityScalar(Context, First)) &&
+      (SecondOwner || utilityScalar(Context, Second)))
     return Pair;
   return std::nullopt;
 }
@@ -47873,22 +47874,31 @@ approvedUtilityVectorOwningTupleMove(
   return std::nullopt;
 }
 
-static bool vectorOwningPairMove(const State &S, const SourceManager &SM,
-                                 const UtilityPairRecord &Pair,
-                                 const ASTContext &Context) {
+std::optional<std::vector<const CXXConstructExpr *>>
+approvedUtilityVectorOwningPairMove(const State &S, const SourceManager &SM,
+                                   const UtilityPairRecord &Pair,
+                                   const ASTContext &Context) {
   for (const auto *Constructor : Pair.Record->ctors()) {
     if (!Constructor->isMoveConstructor() || Constructor->isDeleted() ||
         !Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
       continue;
-    if (const auto Members =
-            approvedUtilityPairSelectedWholeCopies(S, SM, Constructor, Pair,
-                                                   Context))
-      return llvm::all_of(*Members, [](const CXXConstructExpr *Member) {
-        return Member && Member->getConstructor()->isMoveConstructor() &&
-               Member->getConstructor()->getType()->castAs<FunctionProtoType>()->isNothrow();
-      });
+    auto Members =
+        approvedUtilityPairSelectedWholeCopies(S, SM, Constructor, Pair, Context);
+    if (!Members || Members->size() != 2)
+      continue;
+    for (unsigned I = 0; I != 2; ++I) {
+      const auto *Member = (*Members)[I];
+      if (!Member) {
+        if (!utilityScalar(Context, (I ? Pair.Second : Pair.First)->getType()))
+          return std::nullopt;
+      } else if (!Member->getConstructor()->isMoveConstructor() ||
+                 !Member->getConstructor()->getType()->castAs<FunctionProtoType>()->isNothrow()) {
+        return std::nullopt;
+      }
+    }
+    return Members;
   }
-  return false;
+  return std::nullopt;
 }
 
 std::optional<UtilityVectorRecord>
@@ -136703,7 +136713,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         return std::nullopt;
       if (Name == "reserve" || Name == "push_back") {
         const bool Checked = Vector->OwningPair
-            ? vectorOwningPairMove(S, SM, *Vector->OwningPair, Context)
+            ? approvedUtilityVectorOwningPairMove(S, SM, *Vector->OwningPair, Context)
+                  .has_value()
             : approvedUtilityVectorOwningTupleMove(S, SM, *Vector->OwningTuple, Context)
                   .has_value();
         if (!Checked)

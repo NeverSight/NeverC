@@ -4367,6 +4367,10 @@ approvedUtilityVectorRuntimeRecord(const State &S,
                                    const clang::ASTContext &Context);
 
 std::optional<std::vector<const clang::CXXConstructExpr *>>
+approvedUtilityVectorOwningPairMove(
+    const State &S, const clang::SourceManager &SM, const UtilityPairRecord &Pair,
+    const clang::ASTContext &Context);
+std::optional<std::vector<const clang::CXXConstructExpr *>>
 approvedUtilityVectorOwningTupleMove(
     const State &S, const clang::SourceManager &SM, const UtilityTupleRecord &Tuple,
     const clang::ASTContext &Context);

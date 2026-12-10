@@ -42952,6 +42952,16 @@ class FunctionLowering {
       assign(std::move(To), std::move(From), L);
       return;
     }
+    if (Vector.OwningPair) {
+      const auto &Pair = *Vector.OwningPair;
+      const auto Selected = approvedUtilityVectorOwningPairMove(
+          A.S, A.Sources, Pair, A.Context);
+      if (!Selected)
+        reject(L, "vector pair element construction", "The selected pair move is unavailable.");
+      auto Source = dereference(snapshot(address(std::move(From), Vector.ElementType, L), L), L);
+      constructSelectedPairFields(std::move(To), std::move(Source), Pair, *Selected, L);
+      return;
+    }
     if (Vector.OwningTuple) {
       const auto &Tuple = *Vector.OwningTuple;
       const auto Selected = approvedUtilityVectorOwningTupleMove(A.S, A.Sources,
@@ -43597,6 +43607,25 @@ class FunctionLowering {
                           std::move(SourcePointer), L, Construction);
     endFullExpression();
   }
+  void constructSelectedPairFields(
+      Expression Place, Expression Source, const UtilityPairRecord &Pair,
+      llvm::ArrayRef<const CXXConstructExpr *> Selected, SourceLocation L) {
+    for (unsigned I = 0; I != 2; ++I) {
+      const auto *Field = I ? Pair.Second : Pair.First;
+      auto Destination = fieldStorage(json::Object(Place), Field, L);
+      auto Value = fieldStorage(json::Object(Source), Field, L);
+      if (const auto *Copy = Selected[I]) {
+        const auto Referent = Copy->getConstructor()->getParamDecl(0)
+                                  ->getType()->getPointeeType();
+        constructSelectedMemorySource(
+            std::move(Destination), Field->getType(), Copy,
+            snapshot(address(std::move(Value), Referent, L), L), L);
+      } else {
+        assign(std::move(Destination), std::move(Value), L);
+      }
+    }
+  }
+
   void constructSelectedTupleFields(
       Expression Place, Expression Source, const UtilityTupleRecord &Tuple,
       llvm::ArrayRef<const CXXConstructExpr *> Selected, SourceLocation L, unsigned Depth) {
@@ -45058,21 +45087,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                  "The selected pair member copies are unavailable.");
         auto SourceAddress = snapshot(
             address(lvalue(C->getArg(0)), C->getArg(0)->getType(), L), L);
-        auto Source = dereference(std::move(SourceAddress), L);
-        for (unsigned I = 0; I != 2; ++I) {
-          const auto *Field = I ? Pair->Second : Pair->First;
-          auto Value = fieldStorage(json::Object(Source), Field, L);
-          if (const auto *Copy = PairCopies[I]) {
-            const auto *Selected = Copy->getConstructor();
-            const auto Referent =
-                Selected->getParamDecl(0)->getType()->getPointeeType();
-            constructSelectedMemorySource(
-                Member(Field), Field->getType(), Copy,
-                snapshot(address(std::move(Value), Referent, L), L), L);
-          } else {
-            assign(Member(Field), std::move(Value), L);
-          }
-        }
+        constructSelectedPairFields(std::move(Place),
+                                    dereference(std::move(SourceAddress), L),
+                                    *Pair, PairCopies, L);
         return;
       }
       case UtilityPairConstruction::Converting: {
