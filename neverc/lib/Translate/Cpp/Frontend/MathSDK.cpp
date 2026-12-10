@@ -48781,30 +48781,9 @@ static std::optional<SourceAllocatorTraitsCall> sourceAllocatorTraitsCall(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     const ASTContext &Context, SourceAllocatorCallSite Site);
 
-static bool vectorAllocatorMaximumQuery(const State &S, const SourceManager &SM,
-                                        const CXXMethodDecl *Method,
-                                        const UtilityVectorAllocator &Allocator,
-                                        const ASTContext &Context) {
-  const auto *Definition = Method->getDefinition();
-  const auto *Minimum = variantVisitCall(variantReturned(Definition));
-  if (!Definition || !approvedStandardSDKDeclaration(S, SM, Definition) ||
-      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h") ||
-      !Minimum || Minimum->getNumArgs() != 2 ||
-      !utilitySwapSDKFunction(S, SM, Minimum->getDirectCallee(), "min",
-                              "__algorithm/min.h"))
-    return false;
-  const auto *Forward = variantVisitCall(Minimum->getArg(0));
-  const auto *TraitsMethod = dyn_cast_or_null<CXXMethodDecl>(
-      Forward ? Forward->getDirectCallee() : nullptr);
-  if (!TraitsMethod || TraitsMethod->getParent()->getCanonicalDecl() !=
-                           Allocator.Traits->getCanonicalDecl() ||
-      Forward->getNumArgs() != 1 || !variantThisField(Forward->getArg(0), Allocator.Storage))
-    return false;
-  const auto Selected = sourceAllocatorTraitsCall(
-      S, SM, Forward, Context, SourceAllocatorCallSite::VectorMaximum);
-  if (!Selected || Selected->Member != Allocator.MaximumMethod)
-    return false;
-  const auto *Limit = variantVisitCall(Minimum->getArg(1));
+static bool vectorDifferenceMaximum(const State &S, const SourceManager &SM,
+                                    const Expr *Expression, const ASTContext &Context) {
+  const auto *Limit = variantVisitCall(Expression);
   const auto *LimitMethod = dyn_cast_or_null<CXXMethodDecl>(
       Limit ? Limit->getDirectCallee() : nullptr);
   const auto Difference = Context.getPointerDiffType();
@@ -48817,6 +48796,105 @@ static bool vectorAllocatorMaximumQuery(const State &S, const SourceManager &SM,
          Limit->EvaluateAsInt(Evaluated, Context) && Evaluated.Val.isInt() &&
          Evaluated.Val.getInt().getZExtValue() ==
              llvm::APInt::getSignedMaxValue(Context.getTypeSize(Difference)).getZExtValue();
+}
+
+static const CallExpr *vectorMaximumMin(const State &S, const SourceManager &SM,
+                                       const CXXMethodDecl *Method) {
+  if (!Method)
+    return nullptr;
+  const auto *Definition = Method->getDefinition();
+  const auto *Minimum = variantVisitCall(variantReturned(Definition));
+  if (!Definition || !approvedStandardSDKDeclaration(S, SM, Definition) ||
+      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h") ||
+      !Minimum || Minimum->getNumArgs() != 2 ||
+      !utilitySwapSDKFunction(S, SM, Minimum->getDirectCallee(), "min",
+                              "__algorithm/min.h"))
+    return nullptr;
+  return Minimum;
+}
+
+static bool vectorAllocatorMaximumQuery(const State &S, const SourceManager &SM,
+                                        const CXXMethodDecl *Method,
+                                        const UtilityVectorAllocator &Allocator,
+                                        const ASTContext &Context) {
+  const auto *Minimum = vectorMaximumMin(S, SM, Method);
+  if (!Minimum || !vectorDifferenceMaximum(S, SM, Minimum->getArg(1), Context))
+    return false;
+  const auto *Forward = variantVisitCall(Minimum->getArg(0));
+  const auto *TraitsMethod = dyn_cast_or_null<CXXMethodDecl>(
+      Forward ? Forward->getDirectCallee() : nullptr);
+  if (!TraitsMethod || TraitsMethod->getParent()->getCanonicalDecl() !=
+                           Allocator.Traits->getCanonicalDecl() ||
+      Forward->getNumArgs() != 1 || !variantThisField(Forward->getArg(0), Allocator.Storage))
+    return false;
+  const auto Selected = sourceAllocatorTraitsCall(
+      S, SM, Forward, Context, SourceAllocatorCallSite::VectorMaximum);
+  if (!Selected || Selected->Member != Allocator.MaximumMethod)
+    return false;
+  return true;
+}
+
+static const FieldDecl *vectorAllocatorField(const UtilityVectorRecord &Vector) {
+  if (Vector.Allocator)
+    return Vector.Allocator->Storage;
+  for (const auto *Field : Vector.Record->fields())
+    if (Field->getName() == "__alloc_")
+      return Field;
+  return nullptr;
+}
+
+static const FunctionDecl *vectorAllocatorCallDefinition(
+    const State &S, const SourceManager &SM, const Expr *Expression,
+    llvm::StringRef Name, llvm::StringRef Header, unsigned Arguments);
+
+static bool vectorDefaultAllocatorMaximumQuery(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Method,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const auto *Minimum = vectorMaximumMin(S, SM, Method);
+  const auto *Storage = vectorAllocatorField(Vector);
+  if (!Minimum || !Storage || !vectorDifferenceMaximum(S, SM, Minimum->getArg(1), Context))
+    return false;
+  const auto *Argument = Minimum->getArg(0);
+  const auto *TraitsCall = variantVisitCall(Argument);
+  const auto *TraitsMethod = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+      S, SM, Argument, "max_size", "__memory/allocator_traits.h", 1));
+  const auto SizeType = Context.getSizeType();
+  if (!TraitsMethod || !TraitsMethod->isStatic() || TraitsMethod->getNumParams() != 1 ||
+      !Context.hasSameType(TraitsMethod->getReturnType(), SizeType) ||
+      !Context.hasSameType(TraitsMethod->getParamDecl(0)->getType(),
+                           Context.getLValueReferenceType(Storage->getType().withConst())) ||
+      !variantThisField(TraitsCall->getArg(0), Storage) ||
+      !scopedAllocatorMacroSource(S, SM, TraitsMethod->getBody()))
+    return false;
+  const auto Traits = approvedUtilityAllocatorTraitsRecord(
+      S, SM, TraitsMethod->getParent(), Context);
+  if (!Traits || !Context.hasSameType(Traits->Allocator.ElementType, Vector.ElementType) ||
+      !Context.hasSameType(Context.getRecordType(Traits->Allocator.Record), Storage->getType()))
+    return false;
+  const auto *Forward = dyn_cast_or_null<CXXMemberCallExpr>(
+      variantVisitCall(variantReturned(TraitsMethod)));
+  const auto *Member = Forward ? Forward->getMethodDecl() : nullptr;
+  const auto *MemberDefinition = Member ? Member->getDefinition() : nullptr;
+  if (!MemberDefinition || !Member->getIdentifier() || Member->getName() != "max_size" ||
+      !Member->isConst() || Member->isStatic() || Member->getNumParams() ||
+      Forward->getNumArgs() || !Context.hasSameType(Member->getReturnType(), SizeType) ||
+      Member->getParent()->getCanonicalDecl() != Traits->Allocator.Record->getCanonicalDecl() ||
+      !variantParameter(Forward->getImplicitObjectArgument(), TraitsMethod->getParamDecl(0)) ||
+      !scopedAllocatorFunction(S, SM, Member, false) ||
+      !cstddefOrigin(S, SM, MemberDefinition->getLocation(), "libcxx", "__memory/allocator.h") ||
+      !scopedAllocatorMacroSource(S, SM, MemberDefinition->getBody()))
+    return false;
+  const auto *Result = variantReturned(MemberDefinition);
+  const auto *Divide = Result ? dyn_cast<BinaryOperator>(Result->IgnoreParenImpCasts()) : nullptr;
+  const auto *Size = Divide ? dyn_cast<UnaryExprOrTypeTraitExpr>(
+      Divide->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  Expr::EvalResult Evaluated;
+  return Divide && Divide->getOpcode() == BO_Div && Size &&
+         Size->getKind() == UETT_SizeOf && Size->isArgumentType() &&
+         Context.hasSameType(Size->getArgumentType(), Vector.ElementType) &&
+         Context.hasSameType(Divide->getLHS()->getType(), SizeType) &&
+         Divide->getLHS()->EvaluateAsInt(Evaluated, Context) && Evaluated.Val.isInt() &&
+         Evaluated.Val.getInt().isAllOnes();
 }
 
 static const Expr *vectorAllocatorRawAddressOperand(
@@ -50035,21 +50113,38 @@ static bool vectorExceptionSource(
 bool approvedUtilityVectorReserveLengthError(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
-  if (!Vector.Allocator || !Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount ||
+  if ((Vector.Allocator && (!Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount)) ||
       !Call || Call->getNumArgs() != 1 ||
       utilityAllocatorSafeCount(Call->getArg(0), Vector.ElementType, Context, true,
-                               Vector.Allocator->MinimumCount))
+                               Vector.Allocator ? Vector.Allocator->MinimumCount : std::nullopt))
     return false;
   const auto *Reserve = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   if (!Reserve || !Reserve->getIdentifier() || Reserve->getName() != "reserve" ||
-      !vectorAllocatorReserveRelocation(S, SM, Reserve, Vector, Context))
+      (Vector.Allocator && !vectorAllocatorReserveRelocation(S, SM, Reserve, Vector, Context)))
     return false;
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Reserve->getBody());
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
   const auto *Check = Grow && Grow->size() == 3 ? dyn_cast<IfStmt>(Grow->body_front()) : nullptr;
-  return Check && vectorExceptionSource(S, SM, Vector, Check->getThen(),
-                                        UtilityVectorException::LengthError, Context);
+  if (!Check)
+    return false;
+  if (!Vector.Allocator) {
+    const auto *Count = Reserve->getParamDecl(0);
+    auto Query = [&](const IfStmt *Check, llvm::StringRef Name) {
+      const auto *Comparison = !Check->getElse()
+          ? dyn_cast<BinaryOperator>(Check->getCond()->IgnoreParenImpCasts()) : nullptr;
+      return Comparison && Comparison->getOpcode() == BO_GT &&
+             variantParameter(Comparison->getLHS(), Count)
+                 ? vectorAllocatorCountQuery(S, SM, Comparison->getRHS(), Vector, Name, Context)
+                 : nullptr;
+    };
+    const auto *Maximum = Query(Check, "max_size");
+    if (!Query(Space, "capacity") ||
+        !vectorDefaultAllocatorMaximumQuery(S, SM, Maximum, Vector, Context))
+      return false;
+  }
+  return vectorExceptionSource(S, SM, Vector, Check->getThen(),
+                               UtilityVectorException::LengthError, Context);
 }
 
 static bool vectorAtOutOfRange(const State &S, const SourceManager &SM, const CXXMethodDecl *At,
@@ -50254,8 +50349,9 @@ static bool vectorAllocatorResizeRecommendation(
     const ASTContext &Context, const Stmt **LengthFailure = nullptr) {
   const auto *Storage = variantVisitVariable(Buffer);
   const auto *Init = Storage ? variantConstruct(Storage->getInit()) : nullptr;
-  if (!Init || Init->getNumArgs() != 3 ||
-      !variantThisField(Init->getArg(2), Vector.Allocator->Storage) ||
+  const auto *Allocator = vectorAllocatorField(Vector);
+  if (!Init || !Allocator || Init->getNumArgs() != 3 ||
+      !variantThisField(Init->getArg(2), Allocator) ||
       !vectorAllocatorCountQuery(S, SM, Init->getArg(1), Vector, "size", Context))
     return false;
   const auto *Argument = Init->getArg(0);
@@ -50282,7 +50378,9 @@ static bool vectorAllocatorResizeRecommendation(
       ? vectorAllocatorCountQuery(S, SM, Maximum->getInit(), Vector, "max_size", Context)
       : nullptr;
   if (!MaximumQuery ||
-      !vectorAllocatorMaximumQuery(S, SM, MaximumQuery, *Vector.Allocator, Context) ||
+      !(Vector.Allocator
+            ? vectorAllocatorMaximumQuery(S, SM, MaximumQuery, *Vector.Allocator, Context)
+            : vectorDefaultAllocatorMaximumQuery(S, SM, MaximumQuery, Vector, Context)) ||
       !Capacity ||
       !vectorAllocatorCountQuery(S, SM, Capacity->getInit(), Vector, "capacity", Context))
     return false;
@@ -50357,7 +50455,9 @@ static bool vectorAllocatorResizeRelocation(
       (!Grow || Grow->size() != 3 ||
        !vectorAllocatorBufferAllocation(S, SM, Grow->body_front(), Vector, Context)))
     return false;
-  if (Vector.Allocator && Vector.Allocator->MaximumMethod) {
+  if (LengthFailure || (Vector.Allocator && Vector.Allocator->MaximumMethod)) {
+    if (!Grow || Grow->size() != 3 || (Vector.Allocator && !Vector.Allocator->MinimumCount))
+      return false;
     const auto *Size = variantVisitVariable(Body->body_front());
     const auto *Expand = dyn_cast<BinaryOperator>(Compare->getCond()->IgnoreParenImpCasts());
     const auto *Current = Expand ? variantReference(Expand->getLHS()) : nullptr;
@@ -50367,7 +50467,7 @@ static bool vectorAllocatorResizeRelocation(
     const auto *Increase = AppendCall && AppendCall->getNumArgs() == Count
         ? dyn_cast<BinaryOperator>(AppendCall->getArg(0)->IgnoreParenImpCasts()) : nullptr;
     const auto *Previous = Increase ? variantReference(Increase->getRHS()) : nullptr;
-    if (!Vector.Allocator->MinimumCount || !Size || !Current || Current->getDecl() != Size ||
+    if (!Size || !Current || Current->getDecl() != Size ||
         Expand->getOpcode() != BO_LT || !variantParameter(Expand->getRHS(), Requested) ||
         !vectorAllocatorCountQuery(S, SM, Size->getInit(), Vector, "size", Context) ||
         !Increase || Increase->getOpcode() != BO_Sub || !Previous || Previous->getDecl() != Size ||
@@ -50449,10 +50549,10 @@ static bool vectorAllocatorResizeRelocation(
 bool approvedUtilityVectorResizeLengthError(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
-  if (!Vector.Allocator || !Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount ||
+  if ((Vector.Allocator && (!Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount)) ||
       !Call || !Call->getNumArgs() ||
       utilityAllocatorSafeCount(Call->getArg(0), Vector.ElementType, Context, true,
-                               Vector.Allocator->MinimumCount))
+                               Vector.Allocator ? Vector.Allocator->MinimumCount : std::nullopt))
     return false;
   const auto *Resize = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const Stmt *Failure = nullptr;

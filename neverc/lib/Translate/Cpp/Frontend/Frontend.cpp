@@ -32111,15 +32111,19 @@ public:
             const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
-            if (Vector && Vector->Allocator) {
-              if ((*Operation == UtilityOperation::VectorReserve &&
-                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
-                  ((*Operation == UtilityOperation::VectorResize ||
-                    *Operation == UtilityOperation::VectorResizeFill) &&
-                   approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context))) {
+            if (Vector &&
+                ((*Operation == UtilityOperation::VectorReserve &&
+                  approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
+                 ((*Operation == UtilityOperation::VectorResize ||
+                   *Operation == UtilityOperation::VectorResizeFill) &&
+                  approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context)))) {
+              if (Vector->Allocator)
                 A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
-                A.HasThrow = true;
-              }
+              else
+                A.LocalVectorLengthSources.insert(C);
+              A.HasThrow = true;
+            }
+            if (Vector && Vector->Allocator) {
               if (Vector->Allocator->MaximumMethod)
                 RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
               if (Vector->Allocator->allocationMayThrow())
@@ -32946,22 +32950,31 @@ static bool qualifyExceptionCalls(Adapter &A) {
   std::deque<Update> PendingUpdates;
   std::vector<const FunctionDecl *> Escaping;
 
+  auto FindHandler = [&](const ProtectedRegion *Region, unsigned Tag, SourceLocation L)
+      -> const CXXCatchStmt * {
+    for (; Region; Region = Region->Outer)
+      for (unsigned I = 0; I < Region->Try->getNumHandlers(); ++I) {
+        A.chargeExpansion(1, L);
+        const auto *Handler = Region->Try->getHandler(I);
+        const auto *Variable = Handler->getExceptionDecl();
+        if (!Variable || llvm::is_contained(A.exceptionHandlerTags(Variable->getType()), Tag))
+          return Handler;
+      }
+    return nullptr;
+  };
+  auto Receive = [&](const CXXCatchStmt *Handler, unsigned Tag) {
+    if (Incoming[Handler].insert(Tag).second)
+      PendingUpdates.push_back({nullptr, Handler, Tag});
+  };
   auto Deliver = [&](Destination To, unsigned Tag, SourceLocation L) {
     if (!Tag) {
       A.reject(L, "exception type", "The exact exception object type must be checked before propagation.");
       return;
     }
-    for (const auto *Region = To.Region; Region; Region = Region->Outer)
-      for (unsigned I = 0; I < Region->Try->getNumHandlers(); ++I) {
-        A.chargeExpansion(1, L);
-        const auto *Handler = Region->Try->getHandler(I);
-        const auto *Variable = Handler->getExceptionDecl();
-        if (Variable && !llvm::is_contained(A.exceptionHandlerTags(Variable->getType()), Tag))
-          continue;
-        if (Incoming[Handler].insert(Tag).second)
-          PendingUpdates.push_back({nullptr, Handler, Tag});
-        return;
-      }
+    if (const auto *Handler = FindHandler(To.Region, Tag, L)) {
+      Receive(Handler, Tag);
+      return;
+    }
     if (!To.Function) {
       A.reject(L, "exception call", "An exception cannot escape static initialization.");
       return;
@@ -32992,7 +33005,14 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
-        if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+        const auto *LengthHandler = Region && CheckedContext &&
+            A.LocalVectorLengthSources.count(Call) && A.S.owns(A.Sources, Call->getExprLoc())
+                ? FindHandler(Region, Adapter::VectorLengthErrorTag, Call->getExprLoc())
+                : nullptr;
+        if (LengthHandler) {
+          A.VectorExceptionSources.try_emplace(Call, Adapter::VectorLengthErrorTag);
+          Receive(LengthHandler, Adapter::VectorLengthErrorTag);
+        } else if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
           // Vector at lowers as an lvalue, including in assignment and
           // reference initialization. Its bounds check uses the active
           // full-expression cleanup and the exception target directly.

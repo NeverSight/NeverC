@@ -5214,6 +5214,7 @@ public:
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
   llvm::DenseMap<const clang::CallExpr *, unsigned> VectorExceptionSources;
+  std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
       VectorEmplacementConstructors;

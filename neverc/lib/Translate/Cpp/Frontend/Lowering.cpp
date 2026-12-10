@@ -23542,22 +23542,28 @@ class FunctionLowering {
     }
   }
 
-  Expression recommendSourceVectorCapacity(const CallExpr *Call, Expression Place,
-                                            Expression Capacity, Expression Count,
-                                            const UtilityVectorRecord &Vector, SourceLocation L) {
-    const auto Size = type(A.Context.getSizeType(), L);
+  uint64_t vectorConstantMaximum(const UtilityVectorRecord &Vector) const {
     const auto Bits = A.Context.getTypeSize(A.Context.getSizeType());
     const auto Bytes = A.Context.getTypeSizeInChars(Vector.ElementType).getQuantity();
-    const auto AllocationLimit = Vector.Allocator->MaximumCount.value_or(
-        llvm::APInt::getMaxValue(Bits).udiv(llvm::APInt(Bits, Bytes)).getZExtValue());
+    const auto SizeLimit =
+        llvm::APInt::getMaxValue(Bits).udiv(llvm::APInt(Bits, Bytes)).getZExtValue();
+    const auto AllocationLimit = Vector.Allocator
+        ? Vector.Allocator->MaximumCount.value_or(SizeLimit) : SizeLimit;
     const auto DifferenceLimit = llvm::APInt::getSignedMaxValue(
         A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
-    const auto ConstantLimit = std::min(AllocationLimit, DifferenceLimit);
-    auto Limit = Vector.Allocator->MaximumMethod
-        ? vectorAllocatorMaximum(Call, std::move(Place), *Vector.Allocator, L)
-        : quantity(ConstantLimit, Size, L);
+    return std::min(AllocationLimit, DifferenceLimit);
+  }
+
+  Expression recommendVectorCapacity(const CallExpr *Call, Expression Place,
+                                     Expression Capacity, Expression Count,
+                                     const UtilityVectorRecord &Vector, SourceLocation L) {
+    const auto Size = type(A.Context.getSizeType(), L);
+    const auto ConstantLimit = vectorConstantMaximum(Vector);
+    const bool Dynamic = Vector.Allocator && Vector.Allocator->MaximumMethod;
+    auto Limit = Dynamic ? vectorAllocatorMaximum(Call, std::move(Place), *Vector.Allocator, L)
+                         : quantity(ConstantLimit, Size, L);
     checkVectorLength(Call, Count, Limit, L);
-    auto HalfLimit = Vector.Allocator->MaximumMethod
+    auto HalfLimit = Dynamic
         ? binary("/", Limit, quantity(2, Size, L), Size, L)
         : quantity(ConstantLimit / 2, Size, L);
     auto Result = temporary(Size, L);
@@ -23729,24 +23735,8 @@ class FunctionLowering {
         if (Vector->Allocator && Vector->Allocator->MaximumMethod)
           return vectorAllocatorMaximum(Call, dereference(std::move(Receiver), L),
                                         *Vector->Allocator, L);
-        const auto SizeType = type(A.Context.getSizeType(), L);
-        const unsigned SizeBits = integerBits(SizeType);
-        const unsigned DifferenceBits =
-            integerBits(type(A.Context.getPointerDiffType(), L));
-        const uint64_t SizeMaximum = SizeBits == 64
-                                         ? std::numeric_limits<uint64_t>::max()
-                                         : (uint64_t(1) << SizeBits) - 1;
-        const uint64_t DifferenceMaximum =
-            (uint64_t(1) << (DifferenceBits - 1)) - 1;
-        const uint64_t ElementBytes =
-            A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
-        const uint64_t AllocatorMaximum = Vector->Allocator
-            ? Vector->Allocator->MaximumCount.value_or(SizeMaximum / ElementBytes)
-            : SizeMaximum / ElementBytes;
-        return quantity(AllocatorMaximum < DifferenceMaximum
-                            ? AllocatorMaximum
-                            : DifferenceMaximum,
-                        SizeType, L);
+        return quantity(vectorConstantMaximum(*Vector),
+                        type(A.Context.getSizeType(), L), L);
       }
       if (Operation == UtilityOperation::VectorClear || Operation == UtilityOperation::VectorAt)
         Base = dereference(
@@ -24520,9 +24510,9 @@ class FunctionLowering {
                       "bool", L), Grow, Done, L);
         label(Grow, L);
         if (A.VectorExceptionSources.count(Call)) {
-          if (!Allocator || !Allocator->MaximumMethod)
-            reject(L, "vector reserve", "A checked maximum is required before reporting a length error.");
-          auto Maximum = vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
+          auto Maximum = Allocator
+              ? vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L)
+              : quantity(vectorConstantMaximum(*Vector), SizeType, L);
           checkVectorLength(Call, Requested, std::move(Maximum), L);
         } else if (Allocator && Allocator->MaximumMethod)
           callVectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
@@ -24573,8 +24563,8 @@ class FunctionLowering {
         jump(Fill, L);
         label(Grow, L);
         assign(TargetSize, json::Object(Requested), L);
-        if (Vector->Allocator) {
-          assign(NewCapacity, recommendSourceVectorCapacity(
+        if (Allocator || A.VectorExceptionSources.count(Call)) {
+          assign(NewCapacity, recommendVectorCapacity(
               Call, dereference(Receiver, L), Capacity, Requested, *Vector, L), L);
         } else {
           assign(NewCapacity, json::Object(Requested), L);
