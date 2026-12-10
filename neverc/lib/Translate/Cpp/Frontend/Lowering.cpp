@@ -42920,6 +42920,16 @@ class FunctionLowering {
       assign(std::move(To), std::move(From), L);
       return;
     }
+    if (Vector.OwningTuple) {
+      const auto &Tuple = *Vector.OwningTuple;
+      const auto Selected = approvedUtilityVectorOwningTupleMove(A.S, A.Sources,
+                                                                 Tuple, A.Context);
+      if (!Selected)
+        reject(L, "vector tuple element construction", "The selected tuple move is unavailable.");
+      auto Source = dereference(snapshot(address(std::move(From), Vector.ElementType, L), L), L);
+      constructSelectedTupleFields(std::move(To), std::move(Source), Tuple, *Selected, L, 0);
+      return;
+    }
     auto Source = snapshot(address(std::move(From), Vector.ElementType, L), L);
     assign(std::move(To), dereference(json::Object(Source), L), L);
     initializeZero(dereference(std::move(Source), L), Vector.ElementType, L);
@@ -43543,24 +43553,8 @@ class FunctionLowering {
       }
       if (Copies.size() != Tuple->Elements.size())
         reject(L, "nested tuple construction", "Every selected child construction is required.");
-      initializeTuplePadding(json::Object(Place), *Tuple, L);
-      A.chargeExpansion(Tuple->Elements.size(), L);
-      for (unsigned I = 0; I < Tuple->Elements.size(); ++I) {
-        const auto &Field = Tuple->Elements[I];
-        if (Field.EmptyBase)
-          continue;
-        auto Destination = fieldStorage(json::Object(Place), Field, L);
-        auto Value = fieldStorage(json::Object(Source), Field, L);
-        if (const auto *Copy = Copies[I]) {
-          const auto Referent = Copy->getConstructor()->getParamDecl(0)
-                                    ->getType()->getPointeeType();
-          constructSelectedMemorySource(
-              std::move(Destination), Field.getType(), Copy,
-              snapshot(address(std::move(Value), Referent, L), L), L, Depth + 1);
-        } else {
-          assign(std::move(Destination), std::move(Value), L);
-        }
-      }
+      constructSelectedTupleFields(std::move(Place), std::move(Source), *Tuple, Copies, L,
+                                   Depth + 1);
       return;
     }
     // The selected declaration or member initializer is a full-expression in
@@ -43570,6 +43564,28 @@ class FunctionLowering {
     constructMemorySource(std::move(Place), T, Construction->getConstructor(),
                           std::move(SourcePointer), L, Construction);
     endFullExpression();
+  }
+  void constructSelectedTupleFields(
+      Expression Place, Expression Source, const UtilityTupleRecord &Tuple,
+      llvm::ArrayRef<const CXXConstructExpr *> Selected, SourceLocation L, unsigned Depth) {
+    initializeTuplePadding(json::Object(Place), Tuple, L);
+    A.chargeExpansion(Tuple.Elements.size(), L);
+    for (unsigned I = 0; I < Tuple.Elements.size(); ++I) {
+      const auto &Field = Tuple.Elements[I];
+      if (Field.EmptyBase)
+        continue;
+      auto Destination = fieldStorage(json::Object(Place), Field, L);
+      auto Value = fieldStorage(json::Object(Source), Field, L);
+      if (const auto *Copy = Selected[I]) {
+        const auto Referent = Copy->getConstructor()->getParamDecl(0)
+                                  ->getType()->getPointeeType();
+        constructSelectedMemorySource(
+            std::move(Destination), Field.getType(), Copy,
+            snapshot(address(std::move(Value), Referent, L), L), L, Depth);
+      } else {
+        assign(std::move(Destination), std::move(Value), L);
+      }
+    }
   }
   Expression assignSelectedString(const UtilityStringRecord &String,
                                   UtilityStringAssignment Assignment,

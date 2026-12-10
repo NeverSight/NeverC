@@ -4353,6 +4353,7 @@ struct UtilityVectorRecord {
   std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
   bool CopyOnRelocation = false;
   std::optional<UtilityPairRecord> OwningPair = std::nullopt;
+  std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
@@ -4363,6 +4364,11 @@ approvedUtilityVectorRuntimeRecord(const State &S,
                                    const clang::SourceManager &SM,
                                    const clang::CXXRecordDecl *Record,
                                    const clang::ASTContext &Context);
+
+std::optional<std::vector<const clang::CXXConstructExpr *>>
+approvedUtilityVectorOwningTupleMove(
+    const State &S, const clang::SourceManager &SM, const UtilityTupleRecord &Tuple,
+    const clang::ASTContext &Context);
 
 struct UtilityPriorityQueueRecord {
   const clang::CXXRecordDecl *Record;

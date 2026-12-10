@@ -12264,16 +12264,14 @@ utilityTupleGeneratedMember(const Expr *Expression, const FieldDecl *Field,
 
 static std::optional<std::vector<const CXXConstructExpr *>>
 approvedUtilityTupleSelectedWholeCopies(const State &S, const SourceManager &SM,
-                                        const CXXConstructExpr *Construction,
+                                        const CXXConstructorDecl *SelectedTuple,
                                         const UtilityTupleRecord &Tuple,
                                         const ASTContext &Context, unsigned Depth) {
   // A defaulted tuple constructor reaches each element through __base_,
   // __tuple_impl's leaf bases, and the leaf's __value_ member. Prove every
   // generated step before replacing that chain with direct field construction.
-  if (!Construction || Tuple.Elements.empty() ||
-      Construction->getNumArgs() != 1)
+  if (Tuple.Elements.empty())
     return std::nullopt;
-  const auto *SelectedTuple = Construction->getConstructor();
   const auto *TupleConstructor =
       SelectedTuple
           ? dyn_cast_or_null<CXXConstructorDecl>(SelectedTuple->getDefinition())
@@ -12304,9 +12302,7 @@ approvedUtilityTupleSelectedWholeCopies(const State &S, const SourceManager &SM,
                                           RecordType.withConst()));
   };
   if (!Generated(TupleConstructor, Tuple.Record) ||
-      TupleConstructor->getNumCtorInitializers() != 1 ||
-      !Context.hasSameUnqualifiedType(Construction->getArg(0)->getType(),
-                                      Context.getRecordType(Tuple.Record)))
+      TupleConstructor->getNumCtorInitializers() != 1)
     return std::nullopt;
   auto Fields = Tuple.Record->fields();
   const auto *BaseField =
@@ -12577,7 +12573,10 @@ approvedUtilityTupleConstructionImpl(const State &S, const SourceManager &SM,
     return UtilityTupleConstruction::CopyOrMove;
   if (OwnedElements && Construction->getNumArgs() == 1 &&
       Constructor->isCopyOrMoveConstructor() && Constructor->isDefaulted()) {
-    auto Copies = approvedUtilityTupleSelectedWholeCopies(S, SM, Construction,
+    if (!Context.hasSameUnqualifiedType(Construction->getArg(0)->getType(),
+                                        Context.getRecordType(Tuple->Record)))
+      return std::nullopt;
+    auto Copies = approvedUtilityTupleSelectedWholeCopies(S, SM, Constructor,
                                                           *Tuple, Context, Depth);
     if (!Copies)
       return std::nullopt;
@@ -47444,6 +47443,22 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   return Allocator;
 }
 
+static std::optional<UtilityTupleRecord> vectorOwningTuple(
+    const State &S, const SourceManager &SM, std::optional<UtilityTupleRecord> Tuple,
+    const ASTContext &Context) {
+  if (!Tuple || !Tuple->RequiresSelectedElementOperations)
+    return std::nullopt;
+  for (const auto &Element : Tuple->Elements) {
+    const auto Type = Element.getType();
+    if (!Element.Field || Type.hasQualifiers() ||
+        (!utilityScalar(Context, Type) &&
+         !utilityPairSelectedOwnerValue(S, SM, Context, Type) &&
+         !approvedUtilityStringRecord(S, SM, Type->getAsCXXRecordDecl(), Context)))
+      return std::nullopt;
+  }
+  return Tuple;
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -47553,8 +47568,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool StringElement =
       approvedUtilityStringRecord(S, SM, ElementRecord, Context).has_value();
   const auto OwningPair = utilityOwningPair(S, SM, ValuePair, Context);
+  const auto OwningTuple = vectorOwningTuple(S, SM, ValueTuple, Context);
   const bool OwningElement =
-      StringElement || UniqueElement || NestedVector || OwningPair;
+      StringElement || UniqueElement || NestedVector || OwningPair || OwningTuple;
   const bool SourceOwnedElement =
       ElementRecord &&
       (!ElementRecord->hasTrivialDestructor() ||
@@ -47748,7 +47764,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               Context);
-  if (!Allocator && (!SourceAllocator ||
+  if (!Allocator && (OwningTuple || !SourceAllocator ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
                       !TrivialSourceRecord && !CheckedOwnerElement) ||
@@ -47785,7 +47801,41 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                              CopyElementAssignment,
                              SourceAllocator,
                              CopyOnRelocation,
-                             OwningPair};
+                             OwningPair,
+                             OwningTuple};
+}
+
+std::optional<std::vector<const CXXConstructExpr *>>
+approvedUtilityVectorOwningTupleMove(
+    const State &S, const SourceManager &SM, const UtilityTupleRecord &Tuple,
+    const ASTContext &Context) {
+  for (const auto *Constructor : Tuple.Record->ctors()) {
+    if (!Constructor->isMoveConstructor() || Constructor->isDeleted() ||
+        !Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
+      continue;
+    auto Members = approvedUtilityTupleSelectedWholeCopies(S, SM, Constructor,
+                                                            Tuple, Context, 0);
+    if (!Members || Members->size() != Tuple.Elements.size())
+      return std::nullopt;
+    for (unsigned I = 0; I < Members->size(); ++I) {
+      const auto *Member = (*Members)[I];
+      if (!Member) {
+        if (!utilityScalar(Context, Tuple.Elements[I].getType()))
+          return std::nullopt;
+        continue;
+      }
+      const auto *Selected = Member->getConstructor();
+      if (!Selected->isMoveConstructor() ||
+          !Selected->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+          (approvedUtilityUniquePtrConstruction(S, SM, Member, Context) !=
+               UtilityUniquePtrConstruction::Move &&
+           approvedUtilityStringConstruction(S, SM, Member, Context) !=
+               UtilityStringConstruction::Move))
+        return std::nullopt;
+    }
+    return Members;
+  }
+  return std::nullopt;
 }
 
 static bool vectorOwningPairMove(const State &S, const SourceManager &SM,
@@ -49296,7 +49346,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Parameter->getPointeeType(), VectorType))
       return UtilityVectorConstruction::Move;
   }
-  if (Vector->OwningPair)
+  if (Vector->OwningPair || Vector->OwningTuple)
     return std::nullopt;
   if (Construction->getNumArgs() == 1 &&
       (!Vector->OwningElement || CopyableString || CopyableNestedVector ||
@@ -136483,16 +136533,21 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("front", "back", "clear", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
-    if (Vector->OwningPair) {
+    if (Vector->OwningPair || Vector->OwningTuple) {
       if (!(Operator && Method->getOverloadedOperator() == OO_Subscript) &&
           !llvm::StringSwitch<bool>(Name)
                .Cases("size", "capacity", "empty", "data", "max_size", true)
                .Cases("front", "back", "at", "reserve", "push_back", "pop_back", "clear", true)
                .Default(false))
         return std::nullopt;
-      if ((Name == "reserve" || Name == "push_back") &&
-          !vectorOwningPairMove(S, SM, *Vector->OwningPair, Context))
-        return std::nullopt;
+      if (Name == "reserve" || Name == "push_back") {
+        const bool Checked = Vector->OwningPair
+            ? vectorOwningPairMove(S, SM, *Vector->OwningPair, Context)
+            : approvedUtilityVectorOwningTupleMove(S, SM, *Vector->OwningTuple, Context)
+                  .has_value();
+        if (!Checked)
+          return std::nullopt;
+      }
     }
     if (Vector->CopyOnRelocation &&
         (Name == "insert" || Name == "emplace" || Name == "emplace_back" ||
