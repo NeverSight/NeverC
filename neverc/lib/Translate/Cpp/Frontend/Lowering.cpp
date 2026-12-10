@@ -23532,12 +23532,12 @@ class FunctionLowering {
 
   void checkVectorLength(const CallExpr *Call, Expression Count, Expression Limit,
                          SourceLocation L) {
-    if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+    if (const auto Tag = A.ContainerExceptionSources.lookup(Call)) {
       const auto Fits = labelName(), Exceeds = labelName();
       branch(binary(">", std::move(Count), std::move(Limit), "bool", L),
              Exceeds, Fits, L);
       label(Exceeds, L);
-      propagateException(createVectorException(Tag, L), L);
+      propagateException(createContainerException(Tag, Adapter::VectorExceptionMessage, L), L);
       label(Fits, L);
     }
   }
@@ -23822,7 +23822,8 @@ class FunctionLowering {
         auto Count = cast(binary("-", Member("nct_vector_end"), First, Difference, L), Size, L);
         branch(binary("<", Index, std::move(Count), "bool", L), Element, Fail, L);
         label(Fail, L);
-        propagateException(createVectorException(Adapter::VectorOutOfRangeTag, L), L);
+        propagateException(createContainerException(Adapter::VectorOutOfRangeTag,
+                                                   Adapter::VectorExceptionMessage, L), L);
         label(Element, L);
         return dereference(binary("+", std::move(First), cast(std::move(Index), Difference, L),
                                   type(Vector->PointerType, L), L), L);
@@ -24427,7 +24428,7 @@ class FunctionLowering {
       // any element copy. The original fill reference stays live until the new
       // tail is constructed, including when the reference aliases an element.
       const bool CheckedOwningFill =
-          FillResize && Vector->OwningElement && A.VectorExceptionSources.count(Call);
+          FillResize && Vector->OwningElement && A.ContainerExceptionSources.count(Call);
       const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
           (Allocator && Vector->OwningElement) || AllocatorDestroys || ConstructTail ||
           Relocate || CheckedOwningFill;
@@ -24522,7 +24523,7 @@ class FunctionLowering {
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
         label(Grow, L);
-        if (A.VectorExceptionSources.count(Call)) {
+        if (A.ContainerExceptionSources.count(Call)) {
           auto Maximum = Allocator
               ? vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L)
               : quantity(vectorConstantMaximum(*Vector), SizeType, L);
@@ -24576,7 +24577,7 @@ class FunctionLowering {
         jump(Fill, L);
         label(Grow, L);
         assign(TargetSize, json::Object(Requested), L);
-        if (Allocator || A.VectorExceptionSources.count(Call)) {
+        if (Allocator || A.ContainerExceptionSources.count(Call)) {
           assign(NewCapacity, recommendVectorCapacity(
               Call, dereference(Receiver, L), Capacity, Requested, *Vector, L), L);
         } else {
@@ -32625,6 +32626,18 @@ class FunctionLowering {
         quantity(0, Size, L), "bool", L);
     if (Operation == UtilityDequeOperation::Begin || Operation == UtilityDequeOperation::End)
       return dequeOwnerIterator(Place, Method->getReturnType(), Operation == UtilityDequeOperation::End, L);
+    if (Operation == UtilityDequeOperation::At) {
+      if (A.ContainerExceptionSources.lookup(Call) != Adapter::VectorOutOfRangeTag)
+        reject(L, "deque at", "The selected bounds exception path is required.");
+      const auto OutOfRange = labelName(), InRange = labelName();
+      branch(binary(">=", Operands[0], dequeOwnerMember(Place, "nct_deque_size", L), "bool", L),
+             OutOfRange, InRange, L);
+      label(OutOfRange, L);
+      propagateException(createContainerException(Adapter::VectorOutOfRangeTag,
+                                                   Adapter::DequeExceptionMessage, L), L);
+      label(InRange, L);
+      return dequeOwnerValue(Place, Operands[0], Method->isConst(), L);
+    }
     if (Operation == UtilityDequeOperation::Front || Operation == UtilityDequeOperation::Back ||
         Operation == UtilityDequeOperation::Index) {
       auto Position = Operation == UtilityDequeOperation::Index ? Operands[0]
@@ -43148,10 +43161,10 @@ class FunctionLowering {
                                   A.exceptionTag(Type), L);
   }
 
-  Expression createVectorException(unsigned Tag, SourceLocation L) {
+  Expression createContainerException(unsigned Tag, llvm::StringRef Message,
+                                      SourceLocation L) {
     const auto CharType = type(A.Context.CharTy, L);
     const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
-    constexpr auto Message = Adapter::VectorExceptionMessage;
     auto Object = createExceptionStorage(exceptionPayloadOffset(A.Context.CharTy) + Message.size() + 1,
                                          Tag, L);
     const auto Buffer = address(exceptionValue(Object, A.Context.CharTy, L), A.Context.CharTy, L);

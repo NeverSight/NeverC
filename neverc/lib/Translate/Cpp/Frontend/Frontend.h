@@ -4184,7 +4184,7 @@ std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(con
 
 enum class UtilityDequeConstruction { Default, Allocator, InitializerList, Copy, Move, Count, CountFill, PointerRange, CountAllocator, CountFillAllocator, PointerRangeAllocator, CopyAllocator, MoveAllocator,
   IteratorDefault, IteratorCopy, IteratorConstConversion };
-enum class UtilityDequeOperation { Empty, Size, Begin, End, Front, Back, Index, CopyAssign, MoveAssign, Swap, Resize, ResizeFill, AssignCount, AssignPointerRange, AssignInitializerList, Erase, EraseRange, InsertCopy, InsertMove, EmplacePosition, InsertCount, InsertPointerRange, InsertInitializerList,
+enum class UtilityDequeOperation { Empty, Size, Begin, End, Front, Back, Index, At, CopyAssign, MoveAssign, Swap, Resize, ResizeFill, AssignCount, AssignPointerRange, AssignInitializerList, Erase, EraseRange, InsertCopy, InsertMove, EmplacePosition, InsertCount, InsertPointerRange, InsertInitializerList,
   PushFront, PushBack, EmplaceFront, EmplaceBack, PopFront, PopBack, Clear, IteratorDereference, IteratorArrow,
   IteratorPreIncrement, IteratorPostIncrement, IteratorPreDecrement, IteratorPostDecrement,
   IteratorAssign, IteratorAdvance, IteratorRetreat, IteratorAdd, IteratorSubtract,
@@ -5218,11 +5218,12 @@ public:
   static constexpr unsigned VectorLengthErrorTag = 1u << 31;
   static constexpr unsigned VectorOutOfRangeTag = VectorLengthErrorTag + 1;
   static constexpr llvm::StringLiteral VectorExceptionMessage = "vector";
+  static constexpr llvm::StringLiteral DequeExceptionMessage = "deque";
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
-  llvm::DenseMap<const clang::CallExpr *, unsigned> VectorExceptionSources;
+  llvm::DenseMap<const clang::CallExpr *, unsigned> ContainerExceptionSources;
   std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>

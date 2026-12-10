@@ -32100,8 +32100,16 @@ public:
             }
             break;
           }
+          case UtilityOperation::Deque: {
+            const auto Proof = approvedUtilityDequeCall(A.S, A.Sources, C, A.Context);
+            if (Proof && Proof->Operation == UtilityDequeOperation::At) {
+              A.ContainerExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
+              A.HasThrow = true;
+            }
+            break;
+          }
           case UtilityOperation::VectorAt:
-            A.VectorExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
+            A.ContainerExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
             A.HasThrow = true;
             break;
           case UtilityOperation::VectorReserve:
@@ -32120,7 +32128,7 @@ public:
                  (*Operation == UtilityOperation::VectorPushBack &&
                   approvedUtilityVectorPushBackLengthError(A.S, A.Sources, *Vector, C, A.Context)))) {
               if (Vector->Allocator)
-                A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
+                A.ContainerExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
               else
                 A.LocalVectorLengthSources.insert(C);
               A.HasThrow = true;
@@ -33012,14 +33020,14 @@ static bool qualifyExceptionCalls(Adapter &A) {
                 ? FindHandler(Region, Adapter::VectorLengthErrorTag, Call->getExprLoc())
                 : nullptr;
         if (LengthHandler) {
-          A.VectorExceptionSources.try_emplace(Call, Adapter::VectorLengthErrorTag);
+          A.ContainerExceptionSources.try_emplace(Call, Adapter::VectorLengthErrorTag);
           Receive(LengthHandler, Adapter::VectorLengthErrorTag);
-        } else if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
-          // Vector at lowers as an lvalue, including in assignment and
+        } else if (const auto Tag = A.ContainerExceptionSources.lookup(Call)) {
+          // Checked at() lowers as an lvalue, including in assignment and
           // reference initialization. Its bounds check uses the active
           // full-expression cleanup and the exception target directly.
-          const bool CheckedVectorAccess = Tag == Adapter::VectorOutOfRangeTag;
-          if ((!CheckedContext && !CheckedVectorAccess) || !A.S.owns(A.Sources, Call->getExprLoc()))
+          const bool CheckedElementAccess = Tag == Adapter::VectorOutOfRangeTag;
+          if ((!CheckedContext && !CheckedElementAccess) || !A.S.owns(A.Sources, Call->getExprLoc()))
             A.reject(Call->getExprLoc(), "vector exception",
                      "A checked direct vector call is required to propagate an exception.");
           else

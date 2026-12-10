@@ -50107,25 +50107,16 @@ const VarDecl *approvedUtilityVectorExceptionObserver(const State &S, const Sour
   return Variable->getCanonicalDecl();
 }
 
-static bool vectorExceptionSource(
-    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
-    const Stmt *Statement, UtilityVectorException Kind, const ASTContext &Context) {
+static bool standardContainerExceptionSource(
+    const State &S, const SourceManager &SM, const CallExpr *Forward,
+    UtilityVectorException Kind, llvm::StringRef ExpectedMessage, const ASTContext &Context) {
   const llvm::StringRef Name = Kind == UtilityVectorException::LengthError
       ? "__throw_length_error" : "__throw_out_of_range";
-  const auto *Invoke = dyn_cast_or_null<Expr>(Statement);
-  const auto *Failure = dyn_cast_or_null<CXXMethodDecl>(
-      vectorAllocatorCallDefinition(S, SM, Invoke, Name, "__vector/vector.h", 0));
-  const auto *FailureBody = Failure ? dyn_cast_or_null<CompoundStmt>(Failure->getBody()) : nullptr;
-  const auto *Forward = FailureBody && FailureBody->size() == 1
-      ? variantVisitCall(dyn_cast<Expr>(FailureBody->body_front())) : nullptr;
-  const auto *Thrower =
-      vectorAllocatorCallDefinition(S, SM, Forward, Name, "stdexcept", 1);
+  const auto *Thrower = vectorAllocatorCallDefinition(S, SM, Forward, Name, "stdexcept", 1);
   const auto *Message = Forward && Forward->getNumArgs() == 1
       ? dyn_cast<StringLiteral>(Forward->getArg(0)->IgnoreParenImpCasts()) : nullptr;
-  if (!Failure || !Failure->isStatic() ||
-      Failure->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      !Thrower || isa<CXXMethodDecl>(Thrower) || Thrower->getNumParams() != 1 ||
-      !Message || Message->getString() != Adapter::VectorExceptionMessage ||
+  if (!Thrower || isa<CXXMethodDecl>(Thrower) || Thrower->getNumParams() != 1 ||
+      !Message || Message->getString() != ExpectedMessage ||
       !Context.hasSameType(Thrower->getParamDecl(0)->getType(),
                            Context.getPointerType(Context.CharTy.withConst())))
     return false;
@@ -50158,6 +50149,24 @@ static bool vectorExceptionSource(
          approvedStandardSDKDeclaration(S, SM, Initialize->getConstructor()) &&
          cstddefOrigin(S, SM, Initialize->getConstructor()->getLocation(), "libcxx", "stdexcept") &&
          variantParameter(Initialize->getArg(0), Ctor->getParamDecl(0));
+}
+
+static bool vectorExceptionSource(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const Stmt *Statement, UtilityVectorException Kind, const ASTContext &Context) {
+  const llvm::StringRef Name = Kind == UtilityVectorException::LengthError
+      ? "__throw_length_error" : "__throw_out_of_range";
+  const auto *Invoke = dyn_cast_or_null<Expr>(Statement);
+  const auto *Failure = dyn_cast_or_null<CXXMethodDecl>(
+      vectorAllocatorCallDefinition(S, SM, Invoke, Name, "__vector/vector.h", 0));
+  if (!Failure || !Failure->isStatic() ||
+      Failure->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
+    return false;
+  const auto *Body = dyn_cast<CompoundStmt>(Failure->getBody());
+  const auto *Forward = Body && Body->size() == 1
+      ? variantVisitCall(dyn_cast<Expr>(Body->body_front())) : nullptr;
+  return standardContainerExceptionSource(S, SM, Forward, Kind,
+                                          Adapter::VectorExceptionMessage, Context);
 }
 
 bool approvedUtilityVectorReserveLengthError(
@@ -66514,6 +66523,11 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
     }
     if (!M->getIdentifier()) return std::nullopt;
     const auto Name = M->getName();
+    if (!Stack && !Queue && Name == "at" && M->getRefQualifier() == RQ_None &&
+        M->getNumParams() == 1 && !M->getParamDecl(0)->hasDefaultArg() &&
+        Context.hasSameType(M->getParamDecl(0)->getType(), Context.getSizeType()) &&
+        Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Element)))
+      return UtilityDequeOperation::At;
     if (!Stack && !Queue && dequePositionalEmplaceTemplate(S, SM, M, Context))
       return UtilityDequeOperation::EmplacePosition;
     if (Name == "insert" && !Stack && !Queue && !M->isConst() && M->getRefQualifier() == RQ_None &&
@@ -69414,6 +69428,38 @@ bool dequeDefaultAllocatorMoveBranch(const State &S, const SourceManager &SM,
       cstddefOrigin(S, SM, Value->getExprLoc(), "libcxx", "__memory/allocator.h");
 }
 
+const CallExpr *dequeBoundsFailure(const State &S, const SourceManager &SM,
+                                   const CXXMethodDecl *Method, const ASTContext &Context) {
+  const auto Owner = approvedUtilityDequeRecord(S, SM, Method->getParent(), Context);
+  const auto *Definition = Method->getDefinition();
+  const auto *Body = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Check = Body && Body->size() == 3 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
+  const auto *Compare = Check && !Check->getElse() && !Check->getInit() &&
+                              !Check->getConditionVariable()
+      ? dyn_cast<BinaryOperator>(Check->getCond()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Index = Definition ? Definition->getParamDecl(0) : nullptr;
+  if (!Owner || !Compare || Compare->getOpcode() != BO_GE ||
+      !variantParameter(Compare->getLHS(), Index))
+    return nullptr;
+  const auto *Size = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Compare->getRHS()));
+  const auto *SizeMethod = Size ? Size->getMethodDecl() : nullptr;
+  if (!SizeMethod || Size->getNumArgs() ||
+      SizeMethod->getParent()->getCanonicalDecl() != Owner->Record->getCanonicalDecl() ||
+      dequeMethodSignature(S, SM, SizeMethod, Context) != UtilityDequeOperation::Size ||
+      !isa<CXXThisExpr>(Size->getImplicitObjectArgument()->IgnoreParenImpCasts()))
+    return nullptr;
+  const auto *Position = variantVisitVariable(Body->body_begin()[1]);
+  const auto *Sum = Position && Position->getInit()
+      ? dyn_cast<BinaryOperator>(Position->getInit()->IgnoreParenImpCasts()) : nullptr;
+  if (!Sum || Sum->getOpcode() != BO_Add || !variantThisField(Sum->getLHS(), Owner->Start) ||
+      !variantParameter(Sum->getRHS(), Index) || !isa<ReturnStmt>(Body->body_back()))
+    return nullptr;
+  const auto *Failure = variantVisitCall(dyn_cast<Expr>(Check->getThen()));
+  return standardContainerExceptionSource(S, SM, Failure, UtilityVectorException::OutOfRange,
+                                          Adapter::DequeExceptionMessage, Context)
+             ? Failure : nullptr;
+}
+
 bool dequeSourceGraph(const State &S, const SourceManager &SM,
                          const FunctionDecl *Root, const ASTContext &Context, bool PriorityRoot = false,
                          const FunctionDecl *ClosedCopyRoot = nullptr, unsigned *SharedNodes = nullptr,
@@ -69455,6 +69501,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
+  const auto *BoundsFailure = CountOperation == UtilityDequeOperation::At
+      ? dequeBoundsFailure(S, SM, RootMethod, Context) : nullptr;
+  if (CountOperation == UtilityDequeOperation::At && !BoundsFailure)
+    return false;
   const bool DequePointerAssign = CountOperation &&
       (*CountOperation == UtilityDequeOperation::AssignPointerRange ||
        *CountOperation == UtilityDequeOperation::AssignInitializerList);
@@ -69654,6 +69704,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
             !Statement(Default->getExpr(), Depth + 1)) return false;
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
+        // The exact out-of-range edge carries only the checked constant message.
+        if (Call == BoundsFailure)
+          return true;
         // The exact SDK pointer-comparison query has a closed, separately bounded
         // and authenticated operand tree; its callee has no run-time effects.
         if (PriorityRoot) {
