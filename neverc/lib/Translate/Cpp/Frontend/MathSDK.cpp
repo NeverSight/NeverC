@@ -47445,19 +47445,23 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       (!Allocator.MaximumMethod && !Allocator.Allocate->hasBody()))
     return std::nullopt;
   if (Record->isEmpty()) {
-    // C23 needs an object for a callback receiver. The SDK can overlap this
-    // field with a container pointer, so a temporary is valid only when the
-    // allocator has no state or receiver-dependent effects.
+    // The SDK may overlap the empty allocator with a container pointer.
+    // Every callback using a temporary C23 receiver must be independent of it.
+    const CXXMethodDecl *Callbacks[] = {
+        Allocator.Allocate, Allocator.Deallocate, Allocator.MaximumMethod,
+        Allocator.ConstructDefault, Allocator.ConstructFill,
+        Allocator.ConstructMove, Allocator.Destroy};
     if (!Record->field_empty() || !Record->isTriviallyCopyable() ||
         !Record->hasTrivialDefaultConstructor() ||
         !Field->hasAttr<NoUniqueAddressAttr>() ||
         Context.getTypeSizeInChars(Field->getType()).getQuantity() != 1 ||
         Context.getTypeAlignInChars(Field->getType()).getQuantity() != 1 ||
-        Allocator.PointerStorage || Allocator.hasLifetimeHook() ||
+        Allocator.PointerStorage ||
         Allocator.SelectOnCopy || !Allocator.CopySelectionSupported ||
-        Allocator.MaximumMethod || !Allocator.Allocate->hasBody() ||
-        vectorAllocatorUsesThis(Allocator.Allocate->getBody()) ||
-        vectorAllocatorUsesThis(Allocator.Deallocate->getBody()))
+        llvm::any_of(Callbacks, [](const CXXMethodDecl *Method) {
+          return Method &&
+                 (!Method->hasBody() || vectorAllocatorUsesThis(Method->getBody()));
+        }))
       return std::nullopt;
     Allocator.Stateless = true;
   }
