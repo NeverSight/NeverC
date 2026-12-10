@@ -4352,6 +4352,7 @@ struct UtilityVectorRecord {
   const clang::CXXMethodDecl *CopyElementAssignment;
   std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
   bool CopyOnRelocation = false;
+  std::optional<UtilityPairRecord> OwningPair = std::nullopt;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,

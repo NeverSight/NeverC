@@ -5580,6 +5580,39 @@ approvedUtilityPairRecord(const State &S, const SourceManager &SM,
   return approvedUtilityPairRecordImpl(S, SM, Record, Context, false);
 }
 
+static std::optional<UtilityPairRecord>
+utilityOwningPair(const State &S, const SourceManager &SM,
+                  std::optional<UtilityPairRecord> Pair,
+                  const ASTContext &Context) {
+  if (!Pair)
+    return std::nullopt;
+  auto String = [&](const FieldDecl *Field) {
+    const auto Type = Field->getType();
+    return !Type.hasQualifiers() &&
+           approvedUtilityStringRecord(S, SM, Type->getAsCXXRecordDecl(),
+                                       Context).has_value();
+  };
+  auto Unique = [&](const FieldDecl *Field) {
+    return utilityPairSelectedOwnerValue(S, SM, Context, Field->getType());
+  };
+  if ((String(Pair->First) && Unique(Pair->Second)) ||
+      (Unique(Pair->First) && String(Pair->Second)))
+    return Pair;
+  return std::nullopt;
+}
+
+static bool approvedUtilityOwningPairDestructor(
+    const State &S, const SourceManager &SM, const CXXDestructorDecl *Destructor,
+    const ASTContext &Context) {
+  return Destructor && Destructor->isImplicit() && Destructor->isDefaulted() &&
+         !Destructor->isDeleted() && !Destructor->isVirtual() &&
+         Destructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+         utilityOwningPair(
+             S, SM,
+             approvedUtilityPairRecord(S, SM, Destructor->getParent(), Context),
+             Context);
+}
+
 std::optional<UtilityPairRecord>
 approvedUtilityReferencePairRecord(const State &S, const SourceManager &SM,
                                    const CXXRecordDecl *Record,
@@ -5788,13 +5821,11 @@ approvedUtilityPairSelectedCopies(const State &S, const SourceManager &SM,
 
 static std::optional<std::vector<const CXXConstructExpr *>>
 approvedUtilityPairSelectedWholeCopies(const State &S, const SourceManager &SM,
-                                       const CXXConstructExpr *Construction,
+                                       const CXXConstructorDecl *SelectedConstructor,
                                        const UtilityPairRecord &Pair,
                                        const ASTContext &Context) {
-  const auto *Constructor =
-      Construction ? dyn_cast_or_null<CXXConstructorDecl>(
-                         Construction->getConstructor()->getDefinition())
-                   : nullptr;
+  const auto *Constructor = SelectedConstructor
+      ? dyn_cast_or_null<CXXConstructorDecl>(SelectedConstructor->getDefinition()) : nullptr;
   const auto *Body =
       Constructor ? dyn_cast_or_null<CompoundStmt>(Constructor->getBody())
                   : nullptr;
@@ -5809,10 +5840,7 @@ approvedUtilityPairSelectedWholeCopies(const State &S, const SourceManager &SM,
       !Constructor->isCopyOrMoveConstructor() || !Constructor->isDefaulted() ||
       Constructor->getParent()->getCanonicalDecl() !=
           Pair.Record->getCanonicalDecl() ||
-      Construction->getNumArgs() != 1 ||
       !Context.hasSameUnqualifiedType(Parameter->getPointeeType(),
-                                      Context.getRecordType(Pair.Record)) ||
-      !Context.hasSameUnqualifiedType(Construction->getArg(0)->getType(),
                                       Context.getRecordType(Pair.Record)) ||
       !approvedStandardSDKDeclaration(S, SM, Constructor) ||
       !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx",
@@ -5897,6 +5925,19 @@ approvedUtilityPairSelectedWholeCopies(const State &S, const SourceManager &SM,
     Copies[I] = Copy;
   }
   return Copies;
+}
+
+static std::optional<std::vector<const CXXConstructExpr *>>
+approvedUtilityPairSelectedWholeCopies(const State &S, const SourceManager &SM,
+                                       const CXXConstructExpr *Construction,
+                                       const UtilityPairRecord &Pair,
+                                       const ASTContext &Context) {
+  if (!Construction || Construction->getNumArgs() != 1 ||
+      !Context.hasSameUnqualifiedType(Construction->getArg(0)->getType(),
+                                      Context.getRecordType(Pair.Record)))
+    return std::nullopt;
+  return approvedUtilityPairSelectedWholeCopies(
+      S, SM, Construction->getConstructor(), Pair, Context);
 }
 
 static std::optional<std::vector<const CXXConstructExpr *>>
@@ -47433,11 +47474,12 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       ElementRecord->hasTrivialCopyAssignment() &&
       ElementRecord->hasTrivialMoveAssignment() &&
       ElementRecord->hasTrivialDestructor();
+  const auto ValuePair = approvedUtilityPairRecord(S, SM, ElementRecord, Context);
   const bool ValuePairElement =
       ElementRecord && ElementRecord->hasTrivialCopyConstructor() &&
       ElementRecord->hasTrivialMoveConstructor() &&
       ElementRecord->hasTrivialDestructor() &&
-      approvedUtilityPairRecord(S, SM, ElementRecord, Context) &&
+      ValuePair &&
       utilityPairValue(S, SM, Context, Element, 0) &&
       utilityPairAssignableValue(S, SM, Context, Element);
   const auto ValueArray =
@@ -47490,7 +47532,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       approvedUtilityUniquePtrRecord(S, SM, ElementRecord, Context);
   const bool StringElement =
       approvedUtilityStringRecord(S, SM, ElementRecord, Context).has_value();
-  const bool OwningElement = StringElement || UniqueElement || NestedVector;
+  const auto OwningPair = utilityOwningPair(S, SM, ValuePair, Context);
+  const bool OwningElement =
+      StringElement || UniqueElement || NestedVector || OwningPair;
   const bool SourceOwnedElement =
       ElementRecord &&
       (!ElementRecord->hasTrivialDestructor() ||
@@ -47677,7 +47721,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   // The checked unique_ptr representation includes empty, trivial custom
   // deleters. They share the same ownership transfer and cleanup as default
   // deleters while retaining their source deletion callback.
-  const bool CheckedOwnerElement = StringElement || NestedVector || UniqueElement;
+  const bool CheckedOwnerElement =
+      StringElement || NestedVector || UniqueElement || OwningPair;
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
@@ -47686,7 +47731,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   if (!Allocator && (!SourceAllocator ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
-                      !TrivialSourceRecord && !UniqueElement && !StringElement && !NestedVector)))
+                      !TrivialSourceRecord && !CheckedOwnerElement) ||
+                     (OwningPair && (SourceAllocator->ConstructDefault ||
+                                     SourceAllocator->ConstructFill))))
     return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
@@ -47717,7 +47764,26 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                              ShiftElementAssignment,
                              CopyElementAssignment,
                              SourceAllocator,
-                             CopyOnRelocation};
+                             CopyOnRelocation,
+                             OwningPair};
+}
+
+static bool vectorOwningPairMove(const State &S, const SourceManager &SM,
+                                 const UtilityPairRecord &Pair,
+                                 const ASTContext &Context) {
+  for (const auto *Constructor : Pair.Record->ctors()) {
+    if (!Constructor->isMoveConstructor() || Constructor->isDeleted() ||
+        !Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
+      continue;
+    if (const auto Members =
+            approvedUtilityPairSelectedWholeCopies(S, SM, Constructor, Pair,
+                                                   Context))
+      return llvm::all_of(*Members, [](const CXXConstructExpr *Member) {
+        return Member && Member->getConstructor()->isMoveConstructor() &&
+               Member->getConstructor()->getType()->castAs<FunctionProtoType>()->isNothrow();
+      });
+  }
+  return false;
 }
 
 std::optional<UtilityVectorRecord>
@@ -49046,7 +49112,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     if (Copyable && Count == 3 &&
         AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange() && SizedAllocation())
       return UtilityVectorConstruction::Range;
-    if (!RuntimeMaximum && Count && Count <= 3 && CheckedCount()) {
+    if (!Vector->OwningPair && !RuntimeMaximum && Count && Count <= 3 &&
+        CheckedCount()) {
       const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
       const auto ElementArguments = Count - unsigned(Explicit);
       const auto Fill = Context.getLValueReferenceType(Vector->ElementType.withConst());
@@ -49131,6 +49198,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Context.hasSameType(Parameter->getPointeeType(), VectorType))
       return UtilityVectorConstruction::Move;
   }
+  if (Vector->OwningPair)
+    return std::nullopt;
   if (Construction->getNumArgs() == 1 &&
       (!Vector->OwningElement || CopyableString || CopyableNestedVector ||
        Vector->CopyElementConstructor) && CheckedList())
@@ -53661,6 +53730,7 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
         if (!VectorLifetime ||
             !(approvedUtilityUniquePtrDestructor(S, SM, Dtor, Context) ||
               approvedUtilityStringDestructor(S, SM, Dtor, Context) ||
+              approvedUtilityOwningPairDestructor(S, SM, Dtor, Context) ||
               (approvedUtilityVectorRecord(S, SM, Record, Context) &&
                approvedUtilityVectorDestructor(S, SM, Dtor, Context))))
           return std::nullopt;
@@ -136293,6 +136363,17 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
              .Cases("front", "back", "clear", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
+    if (Vector->OwningPair) {
+      if (!(Operator && Method->getOverloadedOperator() == OO_Subscript) &&
+          !llvm::StringSwitch<bool>(Name)
+               .Cases("size", "capacity", "empty", "data", "max_size", true)
+               .Cases("front", "back", "at", "reserve", "push_back", "pop_back", "clear", true)
+               .Default(false))
+        return std::nullopt;
+      if ((Name == "reserve" || Name == "push_back") &&
+          !vectorOwningPairMove(S, SM, *Vector->OwningPair, Context))
+        return std::nullopt;
+    }
     if (Vector->CopyOnRelocation &&
         (Name == "insert" || Name == "emplace" || Name == "emplace_back" ||
          Name == "shrink_to_fit" ||
@@ -138550,7 +138631,9 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         const auto *Destructor = Record ? Record->getDestructor() : nullptr;
         if (approvedUtilityStringDestructor(S, SM, Destructor, Context) ||
             approvedUtilityUniquePtrDestructor(S, SM, Destructor, Context) ||
-            approvedUtilityVectorDestructor(S, SM, Destructor, Context))
+            approvedUtilityVectorDestructor(S, SM, Destructor, Context) ||
+            (!Pointer->getPointeeType().hasQualifiers() &&
+             approvedUtilityOwningPairDestructor(S, SM, Destructor, Context)))
           return UtilityOperation::MemoryDestroyAt;
       }
     }
