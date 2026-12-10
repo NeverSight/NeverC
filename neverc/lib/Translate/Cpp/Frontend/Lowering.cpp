@@ -23694,6 +23694,7 @@ class FunctionLowering {
     case UtilityOperation::VectorEmpty:
     case UtilityOperation::VectorData:
     case UtilityOperation::VectorSubscript:
+    case UtilityOperation::VectorAt:
     case UtilityOperation::VectorFront:
     case UtilityOperation::VectorBack:
     case UtilityOperation::VectorClear:
@@ -23734,7 +23735,7 @@ class FunctionLowering {
                             : DifferenceMaximum,
                         SizeType, L);
       }
-      if (Operation == UtilityOperation::VectorClear)
+      if (Operation == UtilityOperation::VectorClear || Operation == UtilityOperation::VectorAt)
         Base = dereference(
             snapshot(address(std::move(Base), Object->getType(), L), L), L);
       auto Member = [&](const char *Name) {
@@ -23806,6 +23807,22 @@ class FunctionLowering {
                                    type(A.Context.getPointerDiffType(), L), L),
                               type(Vector->PointerType, L), L);
         return dereference(std::move(Pointer), L);
+      }
+      if (Operation == UtilityOperation::VectorAt) {
+        auto Index = snapshot(expression(Call->getArg(0)), L);
+        auto First = snapshot(std::move(Begin), L);
+        const auto Measure = labelName(), Fail = labelName(), Element = labelName();
+        const auto Difference = type(A.Context.getPointerDiffType(), L);
+        const auto Size = type(A.Context.getSizeType(), L);
+        branch(cast(First, "bool", L), Measure, Fail, L);
+        label(Measure, L);
+        auto Count = cast(binary("-", Member("nct_vector_end"), First, Difference, L), Size, L);
+        branch(binary("<", Index, std::move(Count), "bool", L), Element, Fail, L);
+        label(Fail, L);
+        propagateException(createVectorException(Adapter::VectorOutOfRangeTag, L), L);
+        label(Element, L);
+        return dereference(binary("+", std::move(First), cast(std::move(Index), Difference, L),
+                                  type(Vector->PointerType, L), L), L);
       }
       auto End = Member(Operation == UtilityOperation::VectorCapacity
                             ? "nct_vector_capacity"
@@ -24489,7 +24506,7 @@ class FunctionLowering {
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
         label(Grow, L);
-        if (A.VectorReserveLengthErrors.count(Call)) {
+        if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
           if (!Allocator || !Allocator->MaximumMethod)
             reject(L, "vector reserve", "A checked maximum is required before reporting a length error.");
           auto Maximum = vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
@@ -24497,7 +24514,7 @@ class FunctionLowering {
           branch(binary(">", json::Object(Requested), std::move(Maximum), "bool", L),
                  Exceeds, Fits, L);
           label(Exceeds, L);
-          propagateException(createVectorLengthError(L), L);
+          propagateException(createVectorException(Tag, L), L);
           label(Fits, L);
         } else if (Allocator && Allocator->MaximumMethod)
           callVectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
@@ -37970,6 +37987,7 @@ class FunctionLowering {
     case UtilityOperation::VectorEmpty:
     case UtilityOperation::VectorData:
     case UtilityOperation::VectorSubscript:
+    case UtilityOperation::VectorAt:
     case UtilityOperation::VectorFront:
     case UtilityOperation::VectorBack:
     case UtilityOperation::VectorClear:
@@ -38782,11 +38800,11 @@ class FunctionLowering {
       reject(L, "exception call",
              "Exception propagation requires a checked direct call.");
     if (A.S.coreV2()) {
-      if (const auto Observer = A.VectorLengthErrorObservers.find(Call);
-          Observer != A.VectorLengthErrorObservers.end()) {
+      if (const auto Observer = A.VectorExceptionObservers.find(Call);
+          Observer != A.VectorExceptionObservers.end()) {
         const auto Value = Storage.find(Observer->second);
         if (Value == Storage.end())
-          reject(L, "length error observer", "The checked catch parameter must be active.");
+          reject(L, "vector exception observer", "The checked catch parameter must be active.");
         return cast(address(Value->second, A.Context.CharTy, L), T, L);
       }
       if (const auto Factory = A.VerifiedBindFactories.find(Call);
@@ -43109,12 +43127,12 @@ class FunctionLowering {
                                   A.exceptionTag(Type), L);
   }
 
-  Expression createVectorLengthError(SourceLocation L) {
+  Expression createVectorException(unsigned Tag, SourceLocation L) {
     const auto CharType = type(A.Context.CharTy, L);
     const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
-    constexpr auto Message = Adapter::VectorLengthErrorMessage;
+    constexpr auto Message = Adapter::VectorExceptionMessage;
     auto Object = createExceptionStorage(exceptionPayloadOffset(A.Context.CharTy) + Message.size() + 1,
-                                         Adapter::VectorLengthErrorTag, L);
+                                         Tag, L);
     const auto Buffer = address(exceptionValue(Object, A.Context.CharTy, L), A.Context.CharTy, L);
     for (size_t I = 0; I < Message.size(); ++I)
       assign(index(Buffer, quantity(I, DifferenceType, L), CharType, L),
@@ -43227,19 +43245,27 @@ class FunctionLowering {
       const auto *Variable = Handler->getExceptionDecl();
       const auto CatchLocation = Handler->getCatchLoc();
       const auto Next = Variable ? labelName() : std::string();
-      const auto Kind = Variable ? A.exceptionTag(Variable->getType()) : 0;
+      const bool VectorHandler = Variable &&
+          A.vectorExceptionType(Variable->getType()) != UtilityVectorException::None;
       if (Variable) {
-        if (!Kind)
+        const auto Tags = A.exceptionHandlerTags(Variable->getType());
+        if (Tags.empty())
           reject(Variable->getLocation(), "catch parameter",
                  "A checked exception parameter type is required.");
         const auto Match = labelName();
-        branch(binary("==", Tag, quantity(Kind, Word, CatchLocation),
-                      "bool", CatchLocation), Match, Next, CatchLocation);
+        for (unsigned I = 0; I < Tags.size(); ++I) {
+          const bool Last = I + 1 == Tags.size();
+          const auto Unmatched = Last ? Next : labelName();
+          branch(binary("==", Tag, quantity(Tags[I], Word, CatchLocation),
+                        "bool", CatchLocation), Match, Unmatched, CatchLocation);
+          if (!Last)
+            label(Unmatched, CatchLocation);
+        }
         label(Match, CatchLocation);
       }
       Scopes.emplace_back();
       own(Object, A.Context.VoidTy, CatchLocation, Scopes.back(), CleanupKind::Exception);
-      if (Kind == Adapter::VectorLengthErrorTag) {
+      if (VectorHandler) {
         Storage.emplace(Variable->getCanonicalDecl(), exceptionValue(Object, A.Context.CharTy, CatchLocation));
       } else if (Variable) {
         const auto Type = Variable->getType();
@@ -43269,7 +43295,7 @@ class FunctionLowering {
       CaughtExceptionObjects.push_back(Object);
       statement(Handler->getHandlerBlock());
       CaughtExceptionObjects.pop_back();
-      if (Kind == Adapter::VectorLengthErrorTag)
+      if (VectorHandler)
         Storage.erase(Variable->getCanonicalDecl());
       if (Open) {
         cleanup(Scopes.back());

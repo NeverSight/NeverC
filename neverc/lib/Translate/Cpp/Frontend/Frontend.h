@@ -1379,6 +1379,7 @@ enum class UtilityOperation {
   VectorEmpty,
   VectorData,
   VectorSubscript,
+  VectorAt,
   VectorFront,
   VectorBack,
   VectorClear,
@@ -4407,9 +4408,10 @@ const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
 const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
     const State &S, const clang::SourceManager &SM, const UtilityVectorRecord &Vector,
     const clang::CallExpr *Call, const clang::ASTContext &Context);
-bool approvedUtilityVectorLengthErrorHandler(const State &S, const clang::SourceManager &SM,
-                                             const clang::CXXRecordDecl *Record);
-const clang::VarDecl *approvedUtilityVectorLengthErrorObserver(
+enum class UtilityVectorException { None, LengthError, OutOfRange, LogicError, Exception };
+UtilityVectorException approvedUtilityVectorException(const State &S, const clang::SourceManager &SM,
+                                                       const clang::CXXRecordDecl *Record);
+const clang::VarDecl *approvedUtilityVectorExceptionObserver(
     const State &S, const clang::SourceManager &SM, const clang::CXXMemberCallExpr *Call,
     const clang::ASTContext &Context);
 bool approvedUtilityVectorReserveLengthError(const State &S, const clang::SourceManager &SM,
@@ -5202,13 +5204,14 @@ public:
   std::vector<clang::FunctionDecl *> Functions;
   bool HasThrow = false;
   static constexpr unsigned VectorLengthErrorTag = 1u << 31;
-  static constexpr llvm::StringLiteral VectorLengthErrorMessage = "vector";
+  static constexpr unsigned VectorOutOfRangeTag = VectorLengthErrorTag + 1;
+  static constexpr llvm::StringLiteral VectorExceptionMessage = "vector";
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
-  std::set<const clang::CallExpr *> VectorReserveLengthErrors;
-  llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorLengthErrorObservers;
+  llvm::DenseMap<const clang::CallExpr *, unsigned> VectorExceptionSources;
+  llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
       VectorEmplacementConstructors;
   llvm::DenseMap<const clang::CXXConstructExpr *,
@@ -5226,7 +5229,9 @@ public:
   }
   std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
   bool checkVectorFancyPointerSources();
+  UtilityVectorException vectorExceptionType(clang::QualType Type) const;
   unsigned exceptionTag(clang::QualType Type) const;
+  llvm::SmallVector<unsigned, 2> exceptionHandlerTags(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);
   // Identity metadata only; authorization is repeated for every typed use.
   std::map<std::string, const clang::FunctionDecl *> DefaultHeapIdentities;

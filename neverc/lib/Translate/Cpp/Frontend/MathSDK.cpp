@@ -49832,31 +49832,30 @@ static const CXXRecordDecl *vectorExceptionBase(const CXXRecordDecl *Record) {
              ? Base.getType()->getAsCXXRecordDecl() : nullptr;
 }
 
-static bool approvedUtilityLengthErrorRecord(const State &S, const SourceManager &SM,
-                                             const CXXRecordDecl *Record) {
-  const auto *Logic = vectorExceptionBase(Record);
-  return pinnedVectorExceptionRecord(S, SM, Record, "length_error", "stdexcept") &&
-         pinnedVectorExceptionRecord(S, SM, Logic, "logic_error", "stdexcept") &&
-         pinnedVectorExceptionRecord(S, SM, vectorExceptionBase(Logic),
-                                     "exception", "__exception/exception.h");
-}
-
-bool approvedUtilityVectorLengthErrorHandler(const State &S, const SourceManager &SM,
-                                              const CXXRecordDecl *Record) {
+UtilityVectorException approvedUtilityVectorException(const State &S, const SourceManager &SM,
+                                                       const CXXRecordDecl *Record) {
   if (!Record || !Record->getIdentifier())
-    return false;
-  if (Record->getName() == "length_error")
-    return approvedUtilityLengthErrorRecord(S, SM, Record);
-  if (Record->getName() == "logic_error")
-    return pinnedVectorExceptionRecord(S, SM, Record, "logic_error", "stdexcept") &&
-           pinnedVectorExceptionRecord(S, SM, vectorExceptionBase(Record),
-                                       "exception", "__exception/exception.h");
-  return pinnedVectorExceptionRecord(S, SM, Record, "exception", "__exception/exception.h");
+    return UtilityVectorException::None;
+  if (pinnedVectorExceptionRecord(S, SM, Record, "exception", "__exception/exception.h"))
+    return UtilityVectorException::Exception;
+  const auto Name = Record->getName();
+  const bool Logic = Name == "logic_error";
+  if (!Logic && Name != "length_error" && Name != "out_of_range")
+    return UtilityVectorException::None;
+  const auto *Base = vectorExceptionBase(Record);
+  const auto *Root = Logic ? Base : vectorExceptionBase(Base);
+  if (!pinnedVectorExceptionRecord(S, SM, Record, Name, "stdexcept") ||
+      (!Logic && !pinnedVectorExceptionRecord(S, SM, Base, "logic_error", "stdexcept")) ||
+      !pinnedVectorExceptionRecord(S, SM, Root, "exception", "__exception/exception.h"))
+    return UtilityVectorException::None;
+  if (Logic)
+    return UtilityVectorException::LogicError;
+  return Name == "length_error" ? UtilityVectorException::LengthError : UtilityVectorException::OutOfRange;
 }
 
-const VarDecl *approvedUtilityVectorLengthErrorObserver(const State &S, const SourceManager &SM,
-                                                       const CXXMemberCallExpr *Call,
-                                                       const ASTContext &Context) {
+const VarDecl *approvedUtilityVectorExceptionObserver(const State &S, const SourceManager &SM,
+                                                     const CXXMemberCallExpr *Call,
+                                                     const ASTContext &Context) {
   const auto *Method = Call->getMethodDecl();
   if (!Method || !Method->getIdentifier() || Method->getName() != "what" ||
       Call->getNumArgs() || Method->getNumParams() || !Method->isConst() ||
@@ -49877,7 +49876,7 @@ const VarDecl *approvedUtilityVectorLengthErrorObserver(const State &S, const So
   const auto Type = Variable->getType()->getPointeeType();
   const auto *Caught = Type->getAsCXXRecordDecl();
   if (!Type.isConstQualified() || Type.isVolatileQualified() ||
-      !approvedUtilityVectorLengthErrorHandler(S, SM, Caught))
+      approvedUtilityVectorException(S, SM, Caught) == UtilityVectorException::None)
     return nullptr;
   const auto *Owner = Method->getParent();
   const bool Root = Owner->getIdentifier() && Owner->getName() == "exception";
@@ -49889,6 +49888,59 @@ const VarDecl *approvedUtilityVectorLengthErrorObserver(const State &S, const So
       }))
     return nullptr;
   return Variable->getCanonicalDecl();
+}
+
+static bool vectorExceptionSource(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const Stmt *Statement, UtilityVectorException Kind, const ASTContext &Context) {
+  const llvm::StringRef Name = Kind == UtilityVectorException::LengthError
+      ? "__throw_length_error" : "__throw_out_of_range";
+  const auto *Invoke = dyn_cast_or_null<Expr>(Statement);
+  const auto *Failure = dyn_cast_or_null<CXXMethodDecl>(
+      vectorAllocatorCallDefinition(S, SM, Invoke, Name, "__vector/vector.h", 0));
+  const auto *FailureBody = Failure ? dyn_cast_or_null<CompoundStmt>(Failure->getBody()) : nullptr;
+  const auto *Forward = FailureBody && FailureBody->size() == 1
+      ? variantVisitCall(dyn_cast<Expr>(FailureBody->body_front())) : nullptr;
+  const auto *Thrower =
+      vectorAllocatorCallDefinition(S, SM, Forward, Name, "stdexcept", 1);
+  const auto *Message = Forward && Forward->getNumArgs() == 1
+      ? dyn_cast<StringLiteral>(Forward->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+  if (!Failure || !Failure->isStatic() ||
+      Failure->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      !Thrower || isa<CXXMethodDecl>(Thrower) || Thrower->getNumParams() != 1 ||
+      !Message || Message->getString() != Adapter::VectorExceptionMessage ||
+      !Context.hasSameType(Thrower->getParamDecl(0)->getType(),
+                           Context.getPointerType(Context.CharTy.withConst())))
+    return false;
+  const auto *ThrowBody = dyn_cast<CompoundStmt>(Thrower->getBody());
+  const auto *Throw = ThrowBody && ThrowBody->size() == 1
+      ? dyn_cast_or_null<CXXThrowExpr>(functionalInvokeStrippedExpression(
+            dyn_cast<Expr>(ThrowBody->body_front()))) : nullptr;
+  const auto *Value = Throw ? functionalInvokeStrippedExpression(Throw->getSubExpr()) : nullptr;
+  const auto *Conversion = dyn_cast_or_null<CXXFunctionalCastExpr>(Value);
+  const auto *Construct = Conversion && Conversion->getCastKind() == CK_ConstructorConversion
+      ? variantConstruct(functionalInvokeStrippedExpression(Conversion->getSubExpr()))
+      : variantConstruct(Value);
+  if (!Construct || Construct->getNumArgs() != 1 ||
+      !Context.hasSameType(Construct->getType(), Value->getType()) ||
+      Construct->getConstructionKind() != CXXConstructionKind::Complete ||
+      approvedUtilityVectorException(S, SM, Construct->getConstructor()->getParent()) != Kind ||
+      !variantParameter(Construct->getArg(0), Thrower->getParamDecl(0)))
+    return false;
+  const auto *Ctor = dyn_cast_or_null<CXXConstructorDecl>(Construct->getConstructor()->getDefinition());
+  if (!Ctor || Ctor->getNumParams() != 1 || Ctor->getNumCtorInitializers() != 1 ||
+      !approvedStandardSDKDeclaration(S, SM, Ctor) ||
+      !cstddefOrigin(S, SM, Ctor->getLocation(), "libcxx", "stdexcept"))
+    return false;
+  const auto *Base = *Ctor->init_begin();
+  const auto *Initialize = variantConstruct(Base->getInit());
+  return Base->isBaseInitializer() && Initialize && Initialize->getNumArgs() == 1 &&
+         Initialize->getConstructionKind() == CXXConstructionKind::NonVirtualBase &&
+         Initialize->getConstructor()->getParent()->getCanonicalDecl() ==
+             vectorExceptionBase(Ctor->getParent())->getCanonicalDecl() &&
+         approvedStandardSDKDeclaration(S, SM, Initialize->getConstructor()) &&
+         cstddefOrigin(S, SM, Initialize->getConstructor()->getLocation(), "libcxx", "stdexcept") &&
+         variantParameter(Initialize->getArg(0), Ctor->getParamDecl(0));
 }
 
 bool approvedUtilityVectorReserveLengthError(
@@ -49907,51 +49959,30 @@ bool approvedUtilityVectorReserveLengthError(
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
   const auto *Check = Grow && Grow->size() == 3 ? dyn_cast<IfStmt>(Grow->body_front()) : nullptr;
-  const auto *Failure = Check ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-      S, SM, dyn_cast<Expr>(Check->getThen()), "__throw_length_error", "__vector/vector.h", 0)) : nullptr;
-  const auto *FailureBody = Failure ? dyn_cast_or_null<CompoundStmt>(Failure->getBody()) : nullptr;
-  const auto *Forward = FailureBody && FailureBody->size() == 1
-      ? variantVisitCall(dyn_cast<Expr>(FailureBody->body_front())) : nullptr;
-  const auto *Thrower = vectorAllocatorCallDefinition(
-      S, SM, Forward, "__throw_length_error", "stdexcept", 1);
-  const auto *Message = Forward && Forward->getNumArgs() == 1
-      ? dyn_cast<StringLiteral>(Forward->getArg(0)->IgnoreParenImpCasts()) : nullptr;
-  if (!Failure || !Failure->isStatic() ||
-      Failure->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      !Thrower || isa<CXXMethodDecl>(Thrower) || Thrower->getNumParams() != 1 ||
-      !Message || Message->getString() != Adapter::VectorLengthErrorMessage ||
-      !Context.hasSameType(Thrower->getParamDecl(0)->getType(),
-                           Context.getPointerType(Context.CharTy.withConst())))
+  return Check && vectorExceptionSource(S, SM, Vector, Check->getThen(),
+                                        UtilityVectorException::LengthError, Context);
+}
+
+static bool vectorAtOutOfRange(const State &S, const SourceManager &SM, const CXXMethodDecl *At,
+                               const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(At->getBody());
+  const auto *Check = Body && Body->size() == 2 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
+  const auto *Limit = Check ? dyn_cast<BinaryOperator>(Check->getCond()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Position = At->getParamDecl(0);
+  if (!Check || Check->getElse() || Check->getInit() || Check->getConditionVariable() ||
+      !Limit || Limit->getOpcode() != BO_GE || !variantParameter(Limit->getLHS(), Position) ||
+      !vectorAllocatorCountQuery(S, SM, Limit->getRHS(), Vector, "size", Context) ||
+      !vectorExceptionSource(S, SM, Vector, Check->getThen(), UtilityVectorException::OutOfRange, Context))
     return false;
-  const auto *ThrowBody = dyn_cast<CompoundStmt>(Thrower->getBody());
-  const auto *Throw = ThrowBody && ThrowBody->size() == 1
-      ? dyn_cast_or_null<CXXThrowExpr>(functionalInvokeStrippedExpression(
-            dyn_cast<Expr>(ThrowBody->body_front()))) : nullptr;
-  const auto *Value = Throw ? functionalInvokeStrippedExpression(Throw->getSubExpr()) : nullptr;
-  const auto *Conversion = dyn_cast_or_null<CXXFunctionalCastExpr>(Value);
-  const auto *Construct = Conversion && Conversion->getCastKind() == CK_ConstructorConversion
-      ? variantConstruct(functionalInvokeStrippedExpression(Conversion->getSubExpr()))
-      : variantConstruct(Value);
-  if (!Construct || Construct->getNumArgs() != 1 ||
-      !Context.hasSameType(Construct->getType(), Value->getType()) ||
-      Construct->getConstructionKind() != CXXConstructionKind::Complete ||
-      !approvedUtilityLengthErrorRecord(S, SM, Construct->getConstructor()->getParent()) ||
-      !variantParameter(Construct->getArg(0), Thrower->getParamDecl(0)))
-    return false;
-  const auto *Ctor = dyn_cast_or_null<CXXConstructorDecl>(Construct->getConstructor()->getDefinition());
-  if (!Ctor || Ctor->getNumParams() != 1 || Ctor->getNumCtorInitializers() != 1 ||
-      !approvedStandardSDKDeclaration(S, SM, Ctor) ||
-      !cstddefOrigin(S, SM, Ctor->getLocation(), "libcxx", "stdexcept"))
-    return false;
-  const auto *Base = *Ctor->init_begin();
-  const auto *Initialize = variantConstruct(Base->getInit());
-  return Base->isBaseInitializer() && Initialize && Initialize->getNumArgs() == 1 &&
-         Initialize->getConstructionKind() == CXXConstructionKind::NonVirtualBase &&
-         Initialize->getConstructor()->getParent()->getCanonicalDecl() ==
-             vectorExceptionBase(Ctor->getParent())->getCanonicalDecl() &&
-         approvedStandardSDKDeclaration(S, SM, Initialize->getConstructor()) &&
-         cstddefOrigin(S, SM, Initialize->getConstructor()->getLocation(), "libcxx", "stdexcept") &&
-         variantParameter(Initialize->getArg(0), Ctor->getParamDecl(0));
+  const auto *Return = dyn_cast<ReturnStmt>(Body->body_back());
+  const auto *Result = Return ? Return->getRetValue()->IgnoreParenImpCasts() : nullptr;
+  const auto *Begin = *Vector.Record->field_begin();
+  if (const auto *Index = dyn_cast_or_null<ArraySubscriptExpr>(Result))
+    return variantThisField(Index->getBase(), Begin) && variantParameter(Index->getIdx(), Position);
+  const auto *Index = dyn_cast_or_null<CXXOperatorCallExpr>(Result);
+  return Vector.Allocator && Vector.Allocator->PointerStorage && Index &&
+         Index->getOperator() == OO_Subscript && Index->getNumArgs() == 2 &&
+         variantThisField(Index->getArg(0), Begin) && variantParameter(Index->getArg(1), Position);
 }
 
 static bool vectorAllocatorAppendRelocation(
@@ -136211,7 +136242,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     if (!Reference || !Object || !Prototype ||
         (!Prototype->isNothrow() && Name != "push_back" &&
          Name != "emplace_back" && Name != "pop_back" && Name != "reserve" &&
-         Name != "resize" && Name != "erase" && Name != "insert" &&
+         Name != "resize" && Name != "erase" && Name != "insert" && Name != "at" &&
          Name != "emplace" && Name != "assign" &&
          !(Operator && Method->getOverloadedOperator() == OO_Equal)) ||
         Method->isStatic() || Method->isVariadic() || !Method->hasBody() ||
@@ -136231,13 +136262,14 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         !llvm::StringSwitch<bool>(Name)
              .Cases("get_allocator", "size", "capacity", "empty", "max_size", true)
              .Cases("data", "front", "back", "clear", "begin", "end", true)
+             .Case("at", true)
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
     if (Vector->Allocator && Vector->Allocator->PointerStorage &&
         !(Operator && Method->getOverloadedOperator() == OO_Subscript) &&
         !llvm::StringSwitch<bool>(Name)
-             .Cases("size", "capacity", "empty", "max_size", "data", true)
+             .Cases("size", "capacity", "empty", "max_size", "data", "at", true)
              .Cases("front", "back", "clear", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
@@ -136362,6 +136394,15 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
             Method->getReturnType()->getPointeeType(), Vector->ElementType) &&
         Context.hasSameUnqualifiedType(Call->getType(), Vector->ElementType))
       return UtilityOperation::VectorSubscript;
+    if (!Operator && Name == "at" && Method->getNumParams() == 1 &&
+        Call->isLValue() && Method->getReturnType()->isLValueReferenceType() &&
+        Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getSizeType()) &&
+        Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
+        Context.hasSameType(Method->getReturnType()->getPointeeType(),
+                            Method->isConst() ? Vector->ElementType.withConst() : Vector->ElementType) &&
+        Context.hasSameUnqualifiedType(Call->getType(), Vector->ElementType) &&
+        vectorAtOutOfRange(S, SM, Method, *Vector, Context))
+      return UtilityOperation::VectorAt;
     if (!Operator && !Method->getNumParams() && !Call->getNumArgs() &&
         Method->getReturnType()->isLValueReferenceType() && Call->isLValue() &&
         Context.hasSameType(Method->getReturnType()->getPointeeType(),

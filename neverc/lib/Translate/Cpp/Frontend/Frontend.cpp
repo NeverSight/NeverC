@@ -922,16 +922,33 @@ static unsigned scalarExceptionTag(QualType Value, const ASTContext &Context) {
   return 0;
 }
 
+UtilityVectorException Adapter::vectorExceptionType(QualType Type) const {
+  return approvedUtilityVectorException(S, Sources, Type.getNonReferenceType()->getAsCXXRecordDecl());
+}
+
 unsigned Adapter::exceptionTag(QualType Type) const {
   const auto Value = Context.getCanonicalType(Type.getNonReferenceType()).getUnqualifiedType();
   if (const auto Scalar = scalarExceptionTag(Value, Context))
     return Scalar;
-  // Vector reserve is the only checked source of an SDK exception object.
-  // Its public base-reference handlers match the same dynamic discriminator.
-  if (approvedUtilityVectorLengthErrorHandler(S, Sources, Value->getAsCXXRecordDecl()))
-    return VectorLengthErrorTag;
   const auto Found = AdditionalExceptionTags.find(Value.getTypePtr());
   return Found == AdditionalExceptionTags.end() ? 0 : Found->second;
+}
+
+llvm::SmallVector<unsigned, 2> Adapter::exceptionHandlerTags(QualType Type) const {
+  switch (vectorExceptionType(Type)) {
+  case UtilityVectorException::LengthError:
+    return {VectorLengthErrorTag};
+  case UtilityVectorException::OutOfRange:
+    return {VectorOutOfRangeTag};
+  case UtilityVectorException::LogicError:
+  case UtilityVectorException::Exception:
+    return {VectorLengthErrorTag, VectorOutOfRangeTag};
+  case UtilityVectorException::None:
+    if (const auto Tag = exceptionTag(Type))
+      return {Tag};
+    return {};
+  }
+  llvm_unreachable("unknown vector exception type");
 }
 
 bool Adapter::checkExceptionType(QualType Type, bool Thrown) {
@@ -939,7 +956,7 @@ bool Adapter::checkExceptionType(QualType Type, bool Thrown) {
   if (Type->isRValueReferenceType() || Value.isVolatileQualified() ||
       Value.isRestrictQualified() || Value.getAddressSpace() != LangAS::Default)
     return false;
-  if (approvedUtilityVectorLengthErrorHandler(S, Sources, Value->getAsCXXRecordDecl()))
+  if (vectorExceptionType(Type) != UtilityVectorException::None)
     return !Thrown && Type->isLValueReferenceType() && Value.isConstQualified();
   Value = Context.getCanonicalType(Value).getUnqualifiedType();
   if (scalarExceptionTag(Value, Context))
@@ -26234,9 +26251,9 @@ public:
       return true; // The lexical template argument is still traversed.
     if (const auto *Variable = dyn_cast<VarDecl>(Reference->getDecl())) {
       if (Variable->isExceptionVariable() &&
-          A.exceptionTag(Variable->getType()) == Adapter::VectorLengthErrorTag) {
-        A.reject(Reference->getLocation(), "length error handler",
-                 "The checked vector length error supports type matching, what(), and rethrow.");
+          A.vectorExceptionType(Variable->getType()) != UtilityVectorException::None) {
+        A.reject(Reference->getLocation(), "vector exception handler",
+                 "The checked vector exception supports type matching, what(), and rethrow.");
         return true;
       }
       const auto *Space = dyn_cast<NamespaceDecl>(Variable->getDeclContext());
@@ -29210,8 +29227,8 @@ public:
 
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (A.S.coreV2())
-      if (const auto *Caught = approvedUtilityVectorLengthErrorObserver(A.S, A.Sources, Call, A.Context)) {
-        A.VectorLengthErrorObservers.try_emplace(Call, Caught);
+      if (const auto *Caught = approvedUtilityVectorExceptionObserver(A.S, A.Sources, Call, A.Context)) {
+        A.VectorExceptionObservers.try_emplace(Call, Caught);
         // The checked virtual observer consumes an exact catch variable with no
         // operand effects. Its implementation uses the retained message bytes.
         return WalkUpFromCXXMemberCallExpr(Call);
@@ -30375,7 +30392,7 @@ public:
       if (!A.checkExceptionType(D->getType(), false))
         A.reject(D->getLocation(), "catch parameter",
                  "The handler requires an admitted exception type, an lvalue reference to that type, or an ellipsis.");
-      if (A.exceptionTag(D->getType()) != Adapter::VectorLengthErrorTag)
+      if (A.vectorExceptionType(D->getType()) == UtilityVectorException::None)
         A.type(D->getType(), D->getLocation());
       return true;
     }
@@ -31604,7 +31621,7 @@ public:
       }
     }
     if (const auto *C = dyn_cast<CallExpr>(S)) {
-      if (A.VectorLengthErrorObservers.count(C))
+      if (A.VectorExceptionObservers.count(C))
         return true;
       if (GeneratedArrayAssignments.count(C))
         return true; // Its typed argument subtrees are still visited by RAV.
@@ -32083,6 +32100,10 @@ public:
             }
             break;
           }
+          case UtilityOperation::VectorAt:
+            A.VectorExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
+            A.HasThrow = true;
+            break;
           case UtilityOperation::VectorReserve:
           case UtilityOperation::VectorResize:
           case UtilityOperation::VectorResizeFill:
@@ -32093,7 +32114,7 @@ public:
             if (Vector && Vector->Allocator) {
               if (*Operation == UtilityOperation::VectorReserve &&
                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) {
-                A.VectorReserveLengthErrors.insert(C);
+                A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
                 A.HasThrow = true;
               }
               if (Vector->Allocator->MaximumMethod)
@@ -32932,7 +32953,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
         A.chargeExpansion(1, L);
         const auto *Handler = Region->Try->getHandler(I);
         const auto *Variable = Handler->getExceptionDecl();
-        if (Variable && A.exceptionTag(Variable->getType()) != Tag)
+        if (Variable && !llvm::is_contained(A.exceptionHandlerTags(Variable->getType()), Tag))
           continue;
         if (Incoming[Handler].insert(Tag).second)
           PendingUpdates.push_back({nullptr, Handler, Tag});
@@ -32968,12 +32989,16 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
-        if (A.VectorReserveLengthErrors.count(Call)) {
-          if (!CheckedContext || !A.S.owns(A.Sources, Call->getExprLoc()))
-            A.reject(Call->getExprLoc(), "vector reserve exception",
-                     "A potentially exceeding reserve requires a checked direct call.");
+        if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+          // Vector at lowers as an lvalue, including in assignment and
+          // reference initialization. Its bounds check uses the active
+          // full-expression cleanup and the exception target directly.
+          const bool CheckedVectorAccess = Tag == Adapter::VectorOutOfRangeTag;
+          if ((!CheckedContext && !CheckedVectorAccess) || !A.S.owns(A.Sources, Call->getExprLoc()))
+            A.reject(Call->getExprLoc(), "vector exception",
+                     "A checked direct vector call is required to propagate an exception.");
           else
-            Deliver({F, Region}, Adapter::VectorLengthErrorTag, Call->getExprLoc());
+            Deliver({F, Region}, Tag, Call->getExprLoc());
         }
         if (const auto *Callee = Call->getDirectCallee())
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
