@@ -14504,6 +14504,37 @@ class UtilityTupleQueryGraph
       if (!Argument(Argument, Value, Nesting + 1)) return false;
     return true;
   }
+  bool bindPairCallerFunctionFamily(const FunctionDecl *Function,
+                                    llvm::StringRef Path, bool AllowNonType) {
+    const auto *Primary = Function ? Function->getPrimaryTemplate() : nullptr;
+    if (!Primary)
+      return false;
+    std::vector<const Decl *> Pending{Function, Primary};
+    std::set<const Decl *> Family;
+    while (!Pending.empty()) {
+      const auto *Current = Pending.back();
+      Pending.pop_back();
+      if (!Current || !step()) return false;
+      if (!Family.insert(Current).second) continue;
+      if (!approvedStandardSDKDeclaration(S, SM, Current) ||
+          !cstddefOrigin(S, SM, Current->getLocation(), "libcxx", Path)) return false;
+      if (const auto *F = dyn_cast<FunctionDecl>(Current)) {
+        for (const auto *D : F->redecls()) Pending.push_back(D);
+        if (const auto *Pattern = F->getTemplateInstantiationPattern()) Pending.push_back(Pattern);
+        if (const auto *Template = F->getPrimaryTemplate()) Pending.push_back(Template);
+      } else if (const auto *T = dyn_cast<FunctionTemplateDecl>(Current)) {
+        for (const auto *D : T->redecls()) Pending.push_back(D);
+        Pending.push_back(T->getTemplatedDecl());
+        for (const auto *Parameter : *T->getTemplateParameters()) Pending.push_back(Parameter);
+      } else if (!isa<TemplateTypeParmDecl>(Current) &&
+                 (!AllowNonType || !isa<NonTypeTemplateParmDecl>(Current)))
+        return false;
+    }
+    // Only the declaration family supplies substitution provenance. The
+    // ordinary caller check still owns the call expression and its operands.
+    PairInputFamilies.insert(Family.begin(), Family.end());
+    return true;
+  }
   bool bindPairReferenceFactory(const Expr *Argument) {
     const auto *Call = dyn_cast_or_null<CallExpr>(functionalInvokeStrippedExpression(Argument));
     if (!Call) return true;
@@ -14520,30 +14551,39 @@ class UtilityTupleQueryGraph
     if (!Function || !Primary ||
         (!PairInputRecords.count(Factory->Result.Record->getCanonicalDecl()) && !NotFnInput))
       return false;
-    std::vector<const Decl *> Pending{Function, Primary};
-    std::set<const Decl *> Family;
-    while (!Pending.empty()) {
-      const auto *Current = Pending.back();
-      Pending.pop_back();
-      if (!Current || !step()) return false;
-      if (!Family.insert(Current).second) continue;
-      if (!approvedStandardSDKDeclaration(S, SM, Current) ||
-          !cstddefOrigin(S, SM, Current->getLocation(), "libcxx",
-                         "__functional/reference_wrapper.h")) return false;
-      if (const auto *F = dyn_cast<FunctionDecl>(Current)) {
-        for (const auto *D : F->redecls()) Pending.push_back(D);
-        if (const auto *Pattern = F->getTemplateInstantiationPattern()) Pending.push_back(Pattern);
-        if (const auto *Template = F->getPrimaryTemplate()) Pending.push_back(Template);
-      } else if (const auto *T = dyn_cast<FunctionTemplateDecl>(Current)) {
-        for (const auto *D : T->redecls()) Pending.push_back(D);
-        Pending.push_back(T->getTemplatedDecl());
-        for (const auto *Parameter : *T->getTemplateParameters()) Pending.push_back(Parameter);
-      } else if (!isa<TemplateTypeParmDecl, NonTypeTemplateParmDecl>(Current)) return false;
+    return bindPairCallerFunctionFamily(Function,
+                                       "__functional/reference_wrapper.h", true);
+  }
+  bool bindPairOwnerFactory(const Expr *Argument) {
+    if (!utilityPairSelectedOwnerValue(S, SM, Context, Argument->getType()))
+      return true;
+    const Expr *Source = functionalInvokeStrippedExpression(Argument);
+    if (const auto *Adapter = dyn_cast_or_null<CallExpr>(Source);
+        Adapter && Adapter->getNumArgs() == 1) {
+      const auto *Function = Adapter->getDirectCallee();
+      if (Function && Function->getIdentifier() &&
+          (Function->getName() == "move" || Function->getName() == "forward")) {
+        const auto Operation = approvedUtilityOperation(S, SM, Adapter, Context);
+        if (Operation == UtilityOperation::Move || Operation == UtilityOperation::Forward)
+          Source = functionalInvokeStrippedExpression(Adapter->getArg(0));
+      }
     }
-    // Only metadata substitutions of this exact admitted caller factory join
-    // the graph. The caller still checks its actual call and referent source.
-    PairInputFamilies.insert(Family.begin(), Family.end());
-    return true;
+    if (const auto *Reference = dyn_cast_or_null<DeclRefExpr>(Source))
+      if (const auto *Variable = dyn_cast<VarDecl>(Reference->getDecl());
+          Variable && Variable->getType()->getContainedAutoType() &&
+          Variable->hasLocalStorage() && Variable->hasInit() &&
+          S.owns(SM, Variable->getLocation()))
+        Source = functionalInvokeStrippedExpression(Variable->getInit());
+    const auto *Call = dyn_cast_or_null<CallExpr>(Source);
+    const auto *Function = Call ? Call->getDirectCallee() : nullptr;
+    if (!Function || !Function->getIdentifier() || Function->getName() != "make_unique" ||
+        !approvedStandardSDKDeclaration(S, SM, Function) ||
+        !cstddefOrigin(S, SM, Function->getLocation(), "libcxx", "__memory/unique_ptr.h"))
+      return true;
+    const auto Factory = approvedUtilityMakeUniqueCall(S, SM, Call, Context);
+    return Factory && Context.hasSameUnqualifiedType(Call->getType(), Argument->getType()) &&
+           PairInputRecords.count(Factory->Owner.Record->getCanonicalDecl()) &&
+           bindPairCallerFunctionFamily(Function, "__memory/unique_ptr.h", true);
   }
   bool bindPairCallerTupleSource(const Expr *Argument) {
     const auto *Get = dyn_cast_or_null<CallExpr>(functionalInvokeStrippedExpression(Argument));
@@ -14611,28 +14651,7 @@ class UtilityTupleQueryGraph
         : Operation == UtilityOperation::Forward ? "__utility/forward.h" : "";
     if (!*Path ||
         !PairInputTypes.count(Call->getType().getCanonicalType().getTypePtr())) return false;
-    std::vector<const Decl *> Pending{Function, Primary};
-    std::set<const Decl *> Family;
-    while (!Pending.empty()) {
-      const auto *Current = Pending.back(); Pending.pop_back();
-      if (!Current || !step()) return false;
-      if (!Family.insert(Current).second) continue;
-      if (!approvedStandardSDKDeclaration(S, SM, Current) ||
-          !cstddefOrigin(S, SM, Current->getLocation(), "libcxx", Path)) return false;
-      if (const auto *F = dyn_cast<FunctionDecl>(Current)) {
-        for (const auto *D : F->redecls()) Pending.push_back(D);
-        if (const auto *Pattern = F->getTemplateInstantiationPattern()) Pending.push_back(Pattern);
-        if (const auto *Template = F->getPrimaryTemplate()) Pending.push_back(Template);
-      } else if (const auto *T = dyn_cast<FunctionTemplateDecl>(Current)) {
-        for (const auto *D : T->redecls()) Pending.push_back(D);
-        Pending.push_back(T->getTemplatedDecl());
-        for (const auto *Parameter : *T->getTemplateParameters()) Pending.push_back(Parameter);
-      } else if (!isa<TemplateTypeParmDecl>(Current)) return false;
-    }
-    // These actual caller adapters supply metadata substitution provenance.
-    // Ordinary completion still authenticates their calls and original operands.
-    PairInputFamilies.insert(Family.begin(), Family.end());
-    return true;
+    return bindPairCallerFunctionFamily(Function, Path, false);
   }
   bool pairOwner(const CXXRecordDecl *Record) {
     if (Mode != UtilityTupleQueryMode::PairConstruction || !PairConstructor ||
@@ -23146,7 +23165,8 @@ public:
       if (!bindPairReferenceFactory(Argument)) return false;
     for (const auto *Argument : Arguments)
       if (!bindPairCallerTupleSource(Argument) ||
-          !bindPairCallerValueAdapter(Argument)) return false;
+          !bindPairCallerValueAdapter(Argument) ||
+          !bindPairOwnerFactory(Argument)) return false;
     if (Factory) {
       // Only this authenticated factory's substitutions join this fresh graph.
       // The caller's actual template use and arguments still complete ordinarily.
