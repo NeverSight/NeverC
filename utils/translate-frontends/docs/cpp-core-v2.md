@@ -19069,3 +19069,7 @@ A checked vector max_size query calls max_size on the stored allocator and clamp
 ## Bounded vector allocation and custom deleter elements
 
 Source-allocated vectors accept bounded runtime constructor counts. A constructor that fails partway destroys completed elements and releases the original allocation. Checked unique_ptr elements with empty custom deleters retain ownership and invoke their deleters during release, including after vector relocation and move assignment.
+
+## Bounded vector reserve with stateful allocators
+
+When a reserve count is proven to fit the allocator's minimum supported limit, the generated C23 invokes the checked allocator max_size callback before allocating. Calls that fit the existing capacity skip the callback. Allocation failure preserves the previous buffer and propagates the checked exception.

@@ -47153,6 +47153,33 @@ static bool utilityVectorOptionalValue(const State &S, const SourceManager &SM,
 
 static const CXXRecordDecl *definedRecord(QualType Type);
 
+static std::optional<uint64_t>
+sourceAllocatorReserveMinimum(const Expr *Value, const ASTContext &Context) {
+  if (!Value)
+    return std::nullopt;
+  Value = Value->IgnoreParens();
+  // The left operand of a built-in comma can have effects. Only its right
+  // operand determines the returned count, and lowering still calls the method.
+  if (const auto *Comma = dyn_cast<BinaryOperator>(Value);
+      Comma && Comma->getOpcode() == BO_Comma)
+    Value = Comma->getRHS()->IgnoreParens();
+  auto Constant = [&](const Expr *Operand) -> std::optional<uint64_t> {
+    if (!Context.hasSameType(Operand->getType(), Context.getSizeType()))
+      return std::nullopt;
+    if (const auto Integer = Operand->getIntegerConstantExpr(Context))
+      return Integer->getLimitedValue(65536);
+    return std::nullopt;
+  };
+  if (const auto *Conditional = dyn_cast<ConditionalOperator>(Value)) {
+    const auto Yes = Constant(Conditional->getTrueExpr());
+    const auto No = Constant(Conditional->getFalseExpr());
+    if (Yes && No)
+      return std::min(*Yes, *No);
+    return std::nullopt;
+  }
+  return Constant(Value);
+}
+
 static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
@@ -47241,6 +47268,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
         if (Allocator.MaximumMethod && Allocator.MaximumMethod != Definition)
           return std::nullopt;
         Allocator.MaximumMethod = Definition;
+        Allocator.ReserveMinimumCount = sourceAllocatorReserveMinimum(Value, Context);
       }
       continue;
     }
@@ -49327,6 +49355,34 @@ static bool vectorAllocatorReserveRelocation(
   const auto *Body = dyn_cast<CompoundStmt>(Reserve->getBody());
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+  if (Vector.Allocator->MaximumMethod) {
+    if (!Vector.Allocator->ReserveMinimumCount || Reserve->getNumParams() != 1 ||
+        !Grow || Grow->size() != 3)
+      return false;
+    auto Query = [&](const IfStmt *Check, llvm::StringRef Name) -> const CXXMethodDecl * {
+      const auto *Comparison = Check && !Check->getElse()
+          ? dyn_cast<BinaryOperator>(Check->getCond()->IgnoreParenImpCasts()) : nullptr;
+      const auto *Count = Comparison && Comparison->getOpcode() == BO_GT
+          ? variantReference(Comparison->getLHS()) : nullptr;
+      const auto *Call = Count && Count->getDecl() == Reserve->getParamDecl(0)
+          ? dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Comparison->getRHS())) : nullptr;
+      const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+      return Method && Method->getIdentifier() && Method->getName() == Name &&
+             !Call->getNumArgs() && Method->isConst() &&
+             Method->getParent()->getCanonicalDecl() == Vector.Record->getCanonicalDecl() &&
+             isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) &&
+             approvedStandardSDKDeclaration(S, SM, Method) &&
+             cstddefOrigin(S, SM, Method->getLocation(), "libcxx", "__vector/vector.h")
+                 ? Method : nullptr;
+    };
+    const auto *Limit = dyn_cast<IfStmt>(Grow->body_front());
+    const auto *Maximum = Query(Limit, "max_size");
+    if (!Query(Space, "capacity") || !Maximum ||
+        !vectorAllocatorMaximumQuery(S, SM, Maximum, *Vector.Allocator, Context) ||
+        !vectorAllocatorCallDefinition(S, SM, dyn_cast<Expr>(Limit->getThen()),
+                                       "__throw_length_error", "__vector/vector.h", 0))
+      return false;
+  }
   if (Vector.Allocator->allocationMayThrow() &&
       (!Grow || Grow->size() != 3 ||
        !vectorAllocatorBufferAllocation(S, SM, Grow->body_begin()[1], Vector, Context)))
@@ -135411,7 +135467,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         Vector->Allocator ? Vector->Allocator->MaximumMethod : nullptr;
     // Growth needs the selected limit at the same point as the SDK operation.
     if ((Name == "push_back" && (Maximum || MaximumMethod)) ||
-        (MaximumMethod && (Name == "reserve" || Name == "resize")))
+        (MaximumMethod && Name == "resize"))
       return std::nullopt;
     if (Vector->Allocator && Vector->Allocator->Destroy &&
         (Name == "clear" || Name == "pop_back") &&
@@ -135870,7 +135926,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                               Context.getSizeType()) &&
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
           (!Vector->Allocator ||
-           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true, Maximum)))
+           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true,
+                                     MaximumMethod ? Vector->Allocator->ReserveMinimumCount : Maximum)))
         return UtilityOperation::VectorReserve;
       if (Name == "resize" &&
           (Method->getNumParams() == 1 || Method->getNumParams() == 2) &&
