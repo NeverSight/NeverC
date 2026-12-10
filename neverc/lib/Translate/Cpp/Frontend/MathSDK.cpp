@@ -47263,6 +47263,13 @@ static const FieldDecl *vectorFancyPointerStorage(const State &S, const SourceMa
   return Field;
 }
 
+static bool vectorAllocatorUsesThis(const Stmt *Body) {
+  if (!Body)
+    return false;
+  return isa<CXXThisExpr>(Body) ||
+         llvm::any_of(Body->children(), vectorAllocatorUsesThis);
+}
+
 static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
@@ -47271,7 +47278,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
   if (Value.isNull() || !Context.hasSameType(Value, Element) ||
-      Record->isEmpty() || !Record->hasTrivialCopyConstructor() ||
+      !Record->hasTrivialCopyConstructor() ||
       !Record->hasTrivialDestructor() ||
       !(Element->isIntegerType() || Element->isFloatingType() ||
         fixedScalarEnumLayout(Element, Context) || Element->isObjectPointerType() ||
@@ -47436,6 +47443,23 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   if (!Allocator.Allocate || !Allocator.Deallocate ||
       (!Allocator.MaximumMethod && !Allocator.Allocate->hasBody()))
     return std::nullopt;
+  if (Record->isEmpty()) {
+    // C23 needs an object for a callback receiver. The SDK can overlap this
+    // field with a container pointer, so a temporary is valid only when the
+    // allocator has no state or receiver-dependent effects.
+    if (!Record->field_empty() || !Record->isTriviallyCopyable() ||
+        !Record->hasTrivialDefaultConstructor() ||
+        !Field->hasAttr<NoUniqueAddressAttr>() ||
+        Context.getTypeSizeInChars(Field->getType()).getQuantity() != 1 ||
+        Context.getTypeAlignInChars(Field->getType()).getQuantity() != 1 ||
+        Allocator.PointerStorage || Allocator.hasLifetimeHook() ||
+        Allocator.SelectOnCopy || !Allocator.CopySelectionSupported ||
+        Allocator.MaximumMethod || !Allocator.Allocate->hasBody() ||
+        vectorAllocatorUsesThis(Allocator.Allocate->getBody()) ||
+        vectorAllocatorUsesThis(Allocator.Deallocate->getBody()))
+      return std::nullopt;
+    Allocator.Stateless = true;
+  }
   if (Allocator.PointerStorage &&
       (Allocator.allocationMayThrow() || Allocator.hasLifetimeHook() || Allocator.SelectOnCopy ||
        Allocator.MaximumCount || Allocator.MaximumMethod))
@@ -47776,16 +47800,17 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto &Layout = Context.getASTRecordLayout(Vector);
   const uint64_t PointerBits = Context.getTypeSize(Pointer);
   const uint64_t PointerAlign = Context.getTypeAlign(Pointer);
-  const auto AllocatorBits = SourceAllocator
+  const bool StoresAllocator = SourceAllocator && !SourceAllocator->Stateless;
+  const auto AllocatorBits = StoresAllocator
       ? Context.getTypeSize(Fields[AllocatorIndex]->getType()) : 0;
-  const auto AllocatorOffset = SourceAllocator ? 3 * PointerBits : 0;
+  const auto AllocatorOffset = StoresAllocator ? 3 * PointerBits : 0;
   const auto NaturalBits = ((3 * PointerBits + AllocatorBits + PointerAlign - 1) /
                             PointerAlign) * PointerAlign;
   if (Layout.getFieldCount() != ExpectedFields || Layout.getFieldOffset(0) != 0 ||
       Layout.getFieldOffset(1) != PointerBits ||
       Layout.getFieldOffset(2) != 2 * PointerBits ||
       Layout.getFieldOffset(AllocatorIndex) != AllocatorOffset ||
-      (SourceAllocator && Context.getTypeAlign(Fields[AllocatorIndex]->getType()) >
+      (StoresAllocator && Context.getTypeAlign(Fields[AllocatorIndex]->getType()) >
                               PointerAlign) ||
       (!CompactMicrosoft &&
        (Layout.getFieldOffset(3) != 0 || Layout.getFieldOffset(5) != 0)) ||
@@ -49693,6 +49718,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   }
   const FunctionDecl *NotEqual = nullptr;
   if (Copy == *Propagate) {
+    if (Vector->Allocator->Stateless)
+      return std::nullopt;
     NotEqual = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method, Copy,
                                                     ElementMoveOwner.has_value(), Context);
     if (!NotEqual)

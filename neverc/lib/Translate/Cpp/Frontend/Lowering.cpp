@@ -23517,8 +23517,14 @@ class FunctionLowering {
   Expression vectorAllocatorStorage(Expression Vector,
                                     const UtilityVectorAllocator &Allocator,
                                     SourceLocation L) {
+    const auto AllocatorType = Allocator.Storage->getType();
+    if (Allocator.Stateless) {
+      auto Receiver = objectTemporary(AllocatorType, L);
+      initializeZero(Receiver, AllocatorType, L);
+      return Receiver;
+    }
     return Expression{{"kind", "member"},
-                      {"type", type(Allocator.Storage->getType(), L)},
+                      {"type", type(AllocatorType, L)},
                       {"name", "nct_vector_allocator"},
                       {"args", json::Array{std::move(Vector)}},
                       {"loc", A.loc(L)}};

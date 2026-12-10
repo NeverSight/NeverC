@@ -15123,7 +15123,7 @@ json::Object Adapter::zero(QualType T, SourceLocation L) {
                                                                Context)) {
       for (unsigned I = 0; I != 3; ++I)
         Args.push_back(zero(Vector->PointerType, L));
-      if (Vector->Allocator)
+      if (Vector->Allocator && !Vector->Allocator->Stateless)
         Args.push_back(zero(Vector->Allocator->Storage->getType(), L));
     } else if (approvedUtilityDefaultDeleteRecord(S, Sources, R, Context) ||
                approvedUtilityAllocatorRecord(S, Sources, R, Context)) {
@@ -33620,7 +33620,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
         Fields.push_back(json::Object{
             {"name", Name},
             {"type", type(UtilityVector->PointerType, R->getLocation())}});
-      if (UtilityVector->Allocator)
+      if (UtilityVector->Allocator && !UtilityVector->Allocator->Stateless)
         Fields.push_back(json::Object{
             {"name", "nct_vector_allocator"},
             {"type", type(UtilityVector->Allocator->Storage->getType(),
@@ -33701,7 +33701,8 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
                                      : Context.getTypeSize(UtilityVector->PointerType);
         for (unsigned I = 0; I != 3; ++I)
           Offsets.push_back(I * PointerBits);
-        if (UtilityVector && UtilityVector->Allocator)
+        if (UtilityVector && UtilityVector->Allocator &&
+            !UtilityVector->Allocator->Stateless)
           Offsets.push_back(Layout.getFieldOffset(
               UtilityVector->Allocator->Storage->getFieldIndex()));
       } else if (UtilityForwardList || UtilityForwardIterator) {

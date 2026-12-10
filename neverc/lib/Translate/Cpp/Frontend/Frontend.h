@@ -4330,6 +4330,7 @@ struct UtilityVectorAllocator {
   std::optional<uint64_t> MinimumCount = std::nullopt;
   const clang::FieldDecl *PointerStorage = nullptr;
   const clang::FieldDecl *ConstPointerStorage = nullptr;
+  bool Stateless = false;
 
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
