@@ -50219,9 +50219,15 @@ static bool vectorAtOutOfRange(const State &S, const SourceManager &SM, const CX
          variantThisField(Index->getArg(0), Begin) && variantParameter(Index->getArg(1), Position);
 }
 
+static bool vectorAllocatorGrowthRecommendation(
+    const State &S, const SourceManager &SM, const Stmt *Buffer,
+    const ParmVarDecl *Increase, const UtilityVectorRecord &Vector,
+    const ASTContext &Context, const Stmt **LengthFailure);
+
 static bool vectorAllocatorAppendRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Push,
-    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+    const UtilityVectorRecord &Vector, const ASTContext &Context,
+    const Stmt **LengthFailure = nullptr) {
   if (Push->getNumParams() != 1)
     return false;
   const auto *Body = dyn_cast<CompoundStmt>(Push->getBody());
@@ -50255,10 +50261,28 @@ static bool vectorAllocatorAppendRelocation(
   if (!Slow || Slow->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
     return false;
   const auto *SlowBody = dyn_cast<CompoundStmt>(Slow->getBody());
-  if (Vector.Allocator && Vector.Allocator->allocationMayThrow() &&
+  if (Vector.Allocator && (Vector.Allocator->allocationMayThrow() || LengthFailure) &&
       (!SlowBody || SlowBody->size() != 5 ||
        !vectorAllocatorBufferAllocation(S, SM, SlowBody->body_front(), Vector, Context)))
     return false;
+  if (LengthFailure) {
+    const auto *End = variantVisitVariable(EmplaceBody->body_front());
+    const auto *HasRoom = dyn_cast<BinaryOperator>(Space->getCond()->IgnoreParenImpCasts());
+    const auto *OldEnd = HasRoom ? variantReference(HasRoom->getLHS()) : nullptr;
+    const auto *AssignedEnd = variantReference(Assignment->getLHS());
+    const auto *EndField = *std::next(Vector.Record->field_begin());
+    const auto *Capacity = *std::next(Vector.Record->field_begin(), 2);
+    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Assignment->getRHS()));
+    if (!End || !variantThisField(End->getInit(), EndField) ||
+        !OldEnd || OldEnd->getDecl() != End || HasRoom->getOpcode() != BO_LT ||
+        !variantThisField(HasRoom->getRHS(), Capacity) ||
+        !AssignedEnd || AssignedEnd->getDecl() != End || !Call ||
+        !isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+        !approvedFunctionalForwardingCall(S, SM, Call->getArg(0), Emplace->getParamDecl(0)) ||
+        !vectorAllocatorGrowthRecommendation(S, SM, SlowBody->body_front(), nullptr,
+                                            Vector, Context, LengthFailure))
+      return false;
+  }
   if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
     return true;
   const auto *Hook = Vector.Allocator
@@ -50393,10 +50417,10 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
   return Constructor;
 }
 
-static bool vectorAllocatorResizeRecommendation(
+static bool vectorAllocatorGrowthRecommendation(
     const State &S, const SourceManager &SM, const Stmt *Buffer,
-    const CXXMethodDecl *Append, const UtilityVectorRecord &Vector,
-    const ASTContext &Context, const Stmt **LengthFailure = nullptr) {
+    const ParmVarDecl *Increase, const UtilityVectorRecord &Vector,
+    const ASTContext &Context, const Stmt **LengthFailure) {
   const auto *Storage = variantVisitVariable(Buffer);
   const auto *Init = Storage ? variantConstruct(Storage->getInit()) : nullptr;
   const auto *Allocator = vectorAllocatorField(Vector);
@@ -50413,9 +50437,18 @@ static bool vectorAllocatorResizeRecommendation(
   if (!Requested || Requested->getOpcode() != BO_Add ||
       Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
       !isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
-      !vectorAllocatorCountQuery(S, SM, Requested->getLHS(), Vector, "size", Context) ||
-      !variantParameter(Requested->getRHS(), Append->getParamDecl(0)))
+      !vectorAllocatorCountQuery(S, SM, Requested->getLHS(), Vector, "size", Context))
     return false;
+  const auto *Increment = Requested->getRHS();
+  if (Increase) {
+    if (!variantParameter(Increment, Increase))
+      return false;
+  } else {
+    const auto *One = dyn_cast<IntegerLiteral>(Increment->IgnoreParenImpCasts());
+    if (!One || One->getValue() != 1 ||
+        !Context.hasSameType(Increment->getType(), Context.getSizeType()))
+      return false;
+  }
 
   const auto *Body = dyn_cast<CompoundStmt>(Method->getBody());
   if (!Body || Body->size() != 5)
@@ -50537,8 +50570,8 @@ static bool vectorAllocatorResizeRelocation(
         !Context.hasSameType(Unsigned->getType(), Context.getSizeType()) ||
         !variantThisField(Free->getLHS(), Capacity) || !variantThisField(Free->getRHS(), End) ||
         Enough->getOpcode() != BO_GE || !variantParameter(Enough->getRHS(), Append->getParamDecl(0)) ||
-        !vectorAllocatorResizeRecommendation(S, SM, Grow->body_front(), Append, Vector,
-                                              Context, LengthFailure))
+        !vectorAllocatorGrowthRecommendation(S, SM, Grow->body_front(), Append->getParamDecl(0),
+                                             Vector, Context, LengthFailure))
       return false;
   }
   if (!Vector.CopyOnRelocation &&
@@ -50594,6 +50627,20 @@ static bool vectorAllocatorResizeRelocation(
             "__swap_out_circular_buffer", "__vector/vector.h", 1)
       : nullptr;
   return vectorAllocatorRelocation(S, SM, dyn_cast_or_null<CXXMethodDecl>(Swap), Vector, Context);
+}
+
+bool approvedUtilityVectorPushBackLengthError(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CallExpr *Call, const ASTContext &Context) {
+  if (!Call || Call->getNumArgs() != 1 || !Vector.Allocator ||
+      !Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount ||
+      Vector.Allocator->PointerStorage)
+    return false;
+  const auto *Push = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
+  const Stmt *Failure = nullptr;
+  return Push && Push->getIdentifier() && Push->getName() == "push_back" &&
+         vectorAllocatorAppendRelocation(S, SM, Push, Vector, Context, &Failure) &&
+         vectorExceptionSource(S, SM, Vector, Failure, UtilityVectorException::LengthError, Context);
 }
 
 bool approvedUtilityVectorResizeLengthError(
@@ -136579,7 +136626,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     const auto *MaximumMethod =
         Vector->Allocator ? Vector->Allocator->MaximumMethod : nullptr;
     // Growth needs the selected limit at the same point as the SDK operation.
-    if (Name == "push_back" && (Maximum || MaximumMethod))
+    if (Name == "push_back" && (Maximum || MaximumMethod) &&
+        !approvedUtilityVectorPushBackLengthError(S, SM, *Vector, Call, Context))
       return std::nullopt;
     if (Allocator && (Allocator->Destroy || Vector->CopyOnRelocation) &&
         (Name == "clear" || Name == "pop_back") &&

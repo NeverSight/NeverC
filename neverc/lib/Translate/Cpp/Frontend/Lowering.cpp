@@ -24132,16 +24132,23 @@ class FunctionLowering {
       jump(Sized, L);
       label(Sized, L);
       auto NewCapacity = temporary(SizeType, L);
-      assign(NewCapacity, quantity(1, SizeType, L), L);
-      const auto Double = labelName(), Allocate = labelName();
-      branch(binary("!=", json::Object(Count), quantity(0, SizeType, L),
-                    "bool", L), Double, Allocate, L);
-      label(Double, L);
-      assign(NewCapacity,
-             binary("*", json::Object(Count), quantity(2, SizeType, L),
-                    SizeType, L), L);
-      jump(Allocate, L);
-      label(Allocate, L);
+      if (Allocator && Allocator->MaximumMethod) {
+        auto Requested = snapshot(binary("+", json::Object(Count),
+                                         quantity(1, SizeType, L), SizeType, L), L);
+        assign(NewCapacity, recommendVectorCapacity(
+            Call, dereference(Receiver, L), Count, std::move(Requested), *Vector, L), L);
+      } else {
+        assign(NewCapacity, quantity(1, SizeType, L), L);
+        const auto Double = labelName(), Allocate = labelName();
+        branch(binary("!=", json::Object(Count), quantity(0, SizeType, L),
+                      "bool", L), Double, Allocate, L);
+        label(Double, L);
+        assign(NewCapacity,
+               binary("*", json::Object(Count), quantity(2, SizeType, L),
+                      SizeType, L), L);
+        jump(Allocate, L);
+        label(Allocate, L);
+      }
       auto NewBegin = snapshot(allocateVectorBuffer(dereference(Receiver, L),
                                                      NewCapacity, *Vector, L, Call), L);
       auto CheckGrowth = [&](const std::optional<Expression> &Outcome, auto Cleanup) {

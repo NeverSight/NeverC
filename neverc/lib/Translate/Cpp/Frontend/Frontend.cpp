@@ -32116,7 +32116,9 @@ public:
                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
                  ((*Operation == UtilityOperation::VectorResize ||
                    *Operation == UtilityOperation::VectorResizeFill) &&
-                  approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context)))) {
+                  approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
+                 (*Operation == UtilityOperation::VectorPushBack &&
+                  approvedUtilityVectorPushBackLengthError(A.S, A.Sources, *Vector, C, A.Context)))) {
               if (Vector->Allocator)
                 A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
               else
