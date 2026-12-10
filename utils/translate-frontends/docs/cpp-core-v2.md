@@ -19065,3 +19065,7 @@ Checked vector resize uses the selected allocator construction and destruction h
 ## Stateful vector allocators, callback tuples and temporary unwinding
 
 A checked vector max_size query calls max_size on the stored allocator and clamps the result to difference_type's maximum. Vectors preserve checked function-pointer tuple elements through construction, growth and resize. A checked scalar observation of a returned vector preserves full-expression cleanup when a subsequent call throws.
+
+## Bounded vector allocation and custom deleter elements
+
+Source-allocated vectors accept bounded runtime constructor counts. A constructor that fails partway destroys completed elements and releases the original allocation. Checked unique_ptr elements with empty custom deleters retain ownership and invoke their deleters during release, including after vector relocation and move assignment.

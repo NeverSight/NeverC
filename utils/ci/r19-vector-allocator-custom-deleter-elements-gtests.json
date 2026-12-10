@@ -1,0 +1,115 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-source-allocator-bounded-default-count",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorBoundedDefaultCountRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "abe27f2f2b5557be87d41a8f9fe0697b85c699e40641b70dc689ef728fbd31fd",
+      "original_case_source_sha256": "abe27f2f2b5557be87d41a8f9fe0697b85c699e40641b70dc689ef728fbd31fd",
+      "gtest_body_sha256": "a09ff54526c1fadf73d2ed8551e465f1de4c5d992b973bf35f490d60bb60b043"
+    },
+    {
+      "name": "vector-source-allocator-bounded-count-construction-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorBoundedCountConstructionUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3d8d7d0f4844bbb9cf91b8fa09e5774e4f49b7ead86406a2aab0a5cd986cafaf",
+      "original_case_source_sha256": "3d8d7d0f4844bbb9cf91b8fa09e5774e4f49b7ead86406a2aab0a5cd986cafaf",
+      "gtest_body_sha256": "ddd50892e8e18ffef6a64c8ffc53fd4262f4d184dbea419da88b83200164667d"
+    },
+    {
+      "name": "vector-source-allocator-custom-deleter-elements",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3758536e94e060d896ac93bafbf676c5d00dfd98eccb9b77f710f39381947b0d",
+      "original_case_source_sha256": "3758536e94e060d896ac93bafbf676c5d00dfd98eccb9b77f710f39381947b0d",
+      "gtest_body_sha256": "ecd0af9db42cc3675b8803e0e022a235c4ea82a5590054ec8327572e8aa83667"
+    },
+    {
+      "name": "vector-source-allocator-custom-deleter-reserve-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterReserveUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "22a856004b6eb2448d890a516aa76025e6c026ccd70868727620af094abb9f3f",
+      "original_case_source_sha256": "22a856004b6eb2448d890a516aa76025e6c026ccd70868727620af094abb9f3f",
+      "gtest_body_sha256": "d8fad66fba971193fc4899305237754e6fa3f7f73607f61bfbe149a24a75039e"
+    },
+    {
+      "name": "vector-source-allocator-custom-deleter-move-assignment",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterMoveAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "015e4f5afff969738623be0a7b2f0a21e2fa77aa28243d11becb447ce0b04661",
+      "original_case_source_sha256": "015e4f5afff969738623be0a7b2f0a21e2fa77aa28243d11becb447ce0b04661",
+      "gtest_body_sha256": "419d2024fc5435db7b9fd4d47a5e4440cad4b5238bbc9de45794a3ea744cc995"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-source-allocator-bounded-default-count",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned char selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 255; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty(selected_count(counts), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 3;\n  {\n    std::vector<int, Arena<int>> values(selected_count(counts), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "abe27f2f2b5557be87d41a8f9fe0697b85c699e40641b70dc689ef728fbd31fd",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-bounded-count-construction-unwind",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n#include <vector>\n\nstruct AllocationFault { int extent; };\nstruct ConstructionFault { int attempt; };\nstruct State {\n  int count_queries;\n  int allocations;\n  int constructs;\n  int buffers;\n  int releases;\n  int fail_construct;\n  bool fail_allocate;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(decltype(sizeof(0)) n) {\n    ++state->allocations;\n    if (state->fail_allocate)\n      throw AllocationFault{static_cast<int>(n)};\n    ++state->buffers;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, decltype(sizeof(0)) n) noexcept {\n    --state->buffers;\n    state->releases = state->releases * 10 + n;\n    std::free(p);\n  }\n  void construct(T* p, const T& value) {\n    const int attempt = ++state->constructs;\n    if (attempt == state->fail_construct)\n      throw ConstructionFault{attempt};\n    ::new (static_cast<void*>(p)) T(value);\n  }\n  void destroy(T* p) noexcept {\n    state->releases = state->releases * 10 + *p;\n    std::destroy_at(p);\n  }\n};\n\nunsigned short request_count(State& state, unsigned short count) {\n  ++state.count_queries;\n  return count;\n}\n\nint main() {\n  State state{};\n  const Arena<int> arena{&state};\n  state.fail_allocate = true;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 3), 7, arena);\n    return 1;\n  } catch (const AllocationFault& fault) {\n    if (state.count_queries != 1 || fault.extent != 3 || state.allocations != 1 || state.constructs != 0 ||\n        state.buffers != 0 || state.releases != 0)\n      return 2;\n  } catch (...) {\n    return 7;\n  }\n  state.fail_allocate = false;\n  state.fail_construct = 2;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 3), 7, arena);\n    return 3;\n  } catch (const ConstructionFault& fault) {\n    if (state.count_queries != 2 || fault.attempt != 2 || state.allocations != 2 || state.constructs != 2 ||\n        state.buffers != 0 || state.releases != 73)\n      return 4;\n  } catch (...) {\n    return 8;\n  }\n  state.fail_construct = 0;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 2), 3, arena);\n    if (state.count_queries != 3 || values.size() != 2 || values[0] != 3 || values[1] != 3 ||\n        state.allocations != 3 || state.constructs != 4 || state.buffers != 1)\n      return 5;\n  } catch (...) {\n    return 6;\n  }\n  return state.buffers != 0 || state.releases != 73332;\n}\n",
+      "source_sha256": "3d8d7d0f4844bbb9cf91b8fa09e5774e4f49b7ead86406a2aab0a5cd986cafaf",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-custom-deleter-elements",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nint deletions, deleted_values;\n\nstruct Delete {\n  void operator()(int* value) const noexcept {\n    ++deletions;\n    deleted_values += *value;\n    delete value;\n  }\n};\n\nusing Owner = std::unique_ptr<int, Delete>;\n\nstruct State {\n  int allocations;\n  int releases;\n  int buffers;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(Size count) noexcept {\n    state->allocations += static_cast<int>(count);\n    ++state->buffers;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size count) noexcept {\n    state->releases += static_cast<int>(count);\n    --state->buffers;\n    std::free(pointer);\n  }\n};\n\nint main() {\n  State state{};\n  {\n    std::vector<Owner, Arena<Owner>> owners(Arena<Owner>{&state});\n    Owner first(new int(3));\n    owners.push_back(static_cast<Owner&&>(first));\n    if (first || owners.size() != 1 || *owners.front() != 3 || deletions)\n      return 1;\n    owners.reserve(4);\n    owners.resize(3);\n    if (owners.size() != 3 || *owners[0] != 3 || owners[1] || owners[2] ||\n        state.allocations != 5 || state.releases != 1 || deletions)\n      return 2;\n    owners[1].reset(new int(7));\n    owners.pop_back();\n    if (owners.size() != 2 || deletions)\n      return 3;\n    owners.clear();\n    if (!owners.empty() || deletions != 2 || deleted_values != 10 || state.buffers != 1)\n      return 4;\n  }\n  return state.buffers != 0 || state.releases != 5 || deletions != 2;\n}\n",
+      "source_sha256": "3758536e94e060d896ac93bafbf676c5d00dfd98eccb9b77f710f39381947b0d",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-custom-deleter-reserve-unwind",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nint deletions, deleted_value;\n\nstruct Delete {\n  void operator()(int* value) const noexcept {\n    ++deletions;\n    deleted_value = *value;\n    delete value;\n  }\n};\n\nusing Owner = std::unique_ptr<int, Delete>;\n\nstruct AllocationFailure { Size count; };\nstruct State {\n  bool fail;\n  int allocations;\n  int releases;\n  int buffers;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(Size count) {\n    if (state->fail)\n      throw AllocationFailure{count};\n    ++state->allocations;\n    ++state->buffers;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size count) noexcept {\n    state->releases += static_cast<int>(count);\n    --state->buffers;\n    std::free(pointer);\n  }\n};\n\nint exercise() {\n  State state{};\n  {\n    std::vector<Owner, Arena<Owner>> owners(1, Arena<Owner>{&state});\n    owners.front().reset(new int(37));\n    Owner* original = owners.data();\n    state.fail = true;\n    try {\n      owners.reserve(6);\n      return 1;\n    } catch (const AllocationFailure& error) {\n      if (error.count != 6 || owners.data() != original || owners.size() != 1 ||\n          *owners.front() != 37 || state.allocations != 1 || state.releases || deletions)\n        return 2;\n    } catch (...) {\n      return 3;\n    }\n    state.fail = false;\n    owners.reserve(6);\n    if (owners.size() != 1 || *owners.front() != 37 || state.allocations != 2 ||\n        state.releases != 1 || state.buffers != 1 || deletions)\n      return 4;\n  }\n  return state.releases != 7 || state.buffers || deletions != 1 || deleted_value != 37;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (...) {\n    return 5;\n  }\n}\n",
+      "source_sha256": "22a856004b6eb2448d890a516aa76025e6c026ccd70868727620af094abb9f3f",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-custom-deleter-move-assignment",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nint deleted_values, comparisons;\n\nstruct Delete {\n  void operator()(int* value) const noexcept {\n    deleted_values = deleted_values * 10 + *value;\n    delete value;\n  }\n};\n\nusing Owner = std::unique_ptr<int, Delete>;\n\nstruct State {\n  int allocated;\n  int released;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(Size count) noexcept {\n    state->allocated += static_cast<int>(count);\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size count) noexcept {\n    state->released += static_cast<int>(count);\n    std::free(pointer);\n  }\n  bool operator!=(const Arena& right) const noexcept {\n    ++comparisons;\n    return state != right.state;\n  }\n};\n\nint main() {\n  State left{}, right{};\n  using Owners = std::vector<Owner, Arena<Owner>>;\n  {\n    Owners target(2, Arena<Owner>{&left});\n    Owners source(2, Arena<Owner>{&right});\n    target[0].reset(new int(1));\n    target[1].reset(new int(2));\n    source[0].reset(new int(3));\n    source[1].reset(new int(4));\n    Owner* target_storage = target.data();\n    Owner* source_storage = source.data();\n    target = static_cast<Owners&&>(source);\n    if (target.data() != target_storage || source.data() != source_storage ||\n        target.size() != 2 || source.size() != 2 || source[0] || source[1] ||\n        *target[0] != 3 || *target[1] != 4 || deleted_values != 12 || comparisons != 1)\n      return 1;\n    if (left.allocated != 2 || right.allocated != 2 || left.released || right.released)\n      return 2;\n  }\n  return left.released != 2 || right.released != 2 || deleted_values != 1243;\n}\n",
+      "source_sha256": "015e4f5afff969738623be0a7b2f0a21e2fa77aa28243d11becb447ce0b04661",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorSourceAllocatorBoundedDefaultCountRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorBoundedCountConstructionUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterReserveUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCustomDeleterMoveAssignmentRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11014,
+  "current_python_registry_tests": 566,
+  "registered_source_sha256": "0a2d88899b1b0498b0331693f4032f46be249f313d8728ebc61f13ce7d906e08",
+  "maintained_original_sha256": "74831312a675e013cbedca06261221069c965ebad71175a2256d53a8a366784c",
+  "previous_registered_source_sha256": "84eac8cc44cd22f9718a06fc03000f8b7f4f5b14f3635ce5a8f7715ddefb04f9",
+  "restorer_sha256": "b927656adadff76cfb0ce84c0f63984b686043c0a8baf5116862284828144a0d",
+  "extractor_sha256": "394e7f4671f9b394ac984802155a356106108011372c1445c976dc4c0437abab",
+  "source_proof_sha256": "ce2135fd66784e035f16bdfc131bd7abb75ff39f324c8d7f32d1cd225d42b7eb",
+  "original750_proof_sha256": "01c8674e590c5cbea4e956559b7136ae53dc9105b07c54ffbadb7404068666ed",
+  "native_reference_proofs": {
+    "vector-allocator-custom-deleter-elements": "2c8c4b67e28ccc1f1b38f8e2b039d4f4342b5ab793b9ad9019881aa901abc06e"
+  },
+  "native_reference_sources": {
+    "vector-source-allocator-bounded-default-count": "abe27f2f2b5557be87d41a8f9fe0697b85c699e40641b70dc689ef728fbd31fd",
+    "vector-source-allocator-bounded-count-construction-unwind": "3d8d7d0f4844bbb9cf91b8fa09e5774e4f49b7ead86406a2aab0a5cd986cafaf",
+    "vector-source-allocator-custom-deleter-elements": "3758536e94e060d896ac93bafbf676c5d00dfd98eccb9b77f710f39381947b0d",
+    "vector-source-allocator-custom-deleter-reserve-unwind": "22a856004b6eb2448d890a516aa76025e6c026ccd70868727620af094abb9f3f",
+    "vector-source-allocator-custom-deleter-move-assignment": "015e4f5afff969738623be0a7b2f0a21e2fa77aa28243d11becb447ce0b04661"
+  },
+  "native_reference_authentication_sha256": "da8f8eaf1c6face9474cf168a726096748e470cf62ab8fdd61558e2a212516b1"
+}
