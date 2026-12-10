@@ -24416,8 +24416,14 @@ class FunctionLowering {
       };
       const bool RelocationPropagates = CheckCallback(Relocate);
       const bool TailPropagates = CheckCallback(ConstructTail);
+      // On the checked owning fill path the capacity recommendation precedes
+      // any element copy. The original fill reference stays live until the new
+      // tail is constructed, including when the reference aliases an element.
+      const bool CheckedOwningFill =
+          FillResize && Vector->OwningElement && A.VectorExceptionSources.count(Call);
       const bool ConstructElementsInPlace = Vector->MoveElementConstructor ||
-          (Allocator && Vector->OwningElement) || AllocatorDestroys || ConstructTail || Relocate;
+          (Allocator && Vector->OwningElement) || AllocatorDestroys || ConstructTail ||
+          Relocate || CheckedOwningFill;
       if (FillResize) {
         if (Vector->OwningElement) {
           FillAddress = snapshot(address(lvalue(Call->getArg(1)),
