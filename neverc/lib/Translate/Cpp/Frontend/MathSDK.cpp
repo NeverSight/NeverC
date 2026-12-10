@@ -48928,6 +48928,26 @@ static const FieldDecl *vectorAllocatorField(const UtilityVectorRecord &Vector) 
   return nullptr;
 }
 
+static bool vectorAllocatorGetter(const State &S, const SourceManager &SM,
+                                  const CXXMethodDecl *Method,
+                                  const UtilityVectorRecord &Vector,
+                                  const ASTContext &Context) {
+  const auto *Storage = vectorAllocatorField(Vector);
+  const auto *Definition = Method->getDefinition();
+  if (!Storage || !Definition || Method->getNumParams() || !Method->isConst() ||
+      !Method->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+      !approvedStandardSDKDeclaration(S, SM, Definition) ||
+      !cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h") ||
+      !Context.hasSameType(Method->getReturnType(), Storage->getType()))
+    return false;
+  const auto *Copy = variantConstruct(variantReturned(Definition));
+  const auto *Constructor = Copy ? Copy->getConstructor() : nullptr;
+  return Constructor && Copy->getConstructionKind() == CXXConstructionKind::Complete &&
+         Constructor->isCopyConstructor() && Constructor->isTrivial() &&
+         Copy->getNumArgs() == 1 && Context.hasSameType(Copy->getType(), Storage->getType()) &&
+         variantThisField(Copy->getArg(0), Storage);
+}
+
 static const FunctionDecl *vectorAllocatorCallDefinition(
     const State &S, const SourceManager &SM, const Expr *Expression,
     llvm::StringRef Name, llvm::StringRef Header, unsigned Arguments);
@@ -136675,7 +136695,11 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           !llvm::StringSwitch<bool>(Name)
                .Cases("size", "capacity", "empty", "data", "max_size", true)
                .Cases("front", "back", "at", "reserve", "push_back", "pop_back", "clear", true)
+               .Case("get_allocator", true)
                .Default(false))
+        return std::nullopt;
+      if (Name == "get_allocator" &&
+          !vectorAllocatorGetter(S, SM, Method, *Vector, Context))
         return std::nullopt;
       if (Name == "reserve" || Name == "push_back") {
         const bool Checked = Vector->OwningPair
