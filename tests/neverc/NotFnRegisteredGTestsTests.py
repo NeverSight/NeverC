@@ -44,6 +44,55 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_throwing_fancy_allocator_registered = cls.registered
+        cls.vector_throwing_fancy_allocator_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_throwing_fancy_allocator_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_throwing_fancy_allocator_suffix)
+        cls.vector_throwing_fancy_allocator_predecessor = cls.adapter.restore_vector_throwing_fancy_allocator_history(
+            cls.registered, cls.vector_throwing_fancy_allocator_suffix)
+        cls.registered = cls.vector_throwing_fancy_allocator_predecessor
+        cls.vector_fancy_owning_tuple_registered = cls.registered
+        cls.vector_fancy_owning_tuple_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_fancy_owning_tuple_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_fancy_owning_tuple_suffix)
+        cls.vector_fancy_owning_tuple_predecessor = cls.adapter.restore_vector_fancy_owning_tuple_history(
+            cls.registered, cls.vector_fancy_owning_tuple_suffix)
+        cls.registered = cls.vector_fancy_owning_tuple_predecessor
+        cls.vector_owning_iterators_registered = cls.registered
+        cls.vector_owning_iterators_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_owning_iterators_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_owning_iterators_suffix)
+        cls.vector_owning_iterators_predecessor = cls.adapter.restore_vector_owning_iterators_history(
+            cls.registered, cls.vector_owning_iterators_suffix)
+        cls.registered = cls.vector_owning_iterators_predecessor
+        cls.vector_stateless_allocator_callbacks_registered = cls.registered
+        cls.vector_stateless_allocator_callbacks_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_stateless_allocator_callbacks_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_stateless_allocator_callbacks_suffix)
+        cls.vector_stateless_allocator_callbacks_predecessor = cls.adapter.restore_vector_stateless_allocator_callbacks_history(
+            cls.registered, cls.vector_stateless_allocator_callbacks_suffix)
+        cls.registered = cls.vector_stateless_allocator_callbacks_predecessor
+        cls.vector_scalar_owning_pair_registered = cls.registered
+        cls.vector_scalar_owning_pair_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_scalar_owning_pair_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_scalar_owning_pair_suffix)
+        cls.vector_scalar_owning_pair_predecessor = cls.adapter.restore_vector_scalar_owning_pair_history(
+            cls.registered, cls.vector_scalar_owning_pair_suffix)
+        cls.registered = cls.vector_scalar_owning_pair_predecessor
+        cls.vector_owning_allocator_observer_registered = cls.registered
+        cls.vector_owning_allocator_observer_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_owning_allocator_observer_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_owning_allocator_observer_suffix)
+        cls.vector_owning_allocator_observer_predecessor = cls.adapter.restore_vector_owning_allocator_observer_history(
+            cls.registered, cls.vector_owning_allocator_observer_suffix)
+        cls.registered = cls.vector_owning_allocator_observer_predecessor
+        cls.vector_stateless_allocator_registered = cls.registered
+        cls.vector_stateless_allocator_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_stateless_allocator_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_stateless_allocator_suffix)
+        cls.vector_stateless_allocator_predecessor = cls.adapter.restore_vector_stateless_allocator_history(
+            cls.registered, cls.vector_stateless_allocator_suffix)
+        cls.registered = cls.vector_stateless_allocator_predecessor
         cls.deque_at_bounds_exception_registered = cls.registered
         cls.deque_at_bounds_exception_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.deque_at_bounds_exception_maintained = cls.adapter.restore_original_gtests(
@@ -6966,6 +7015,111 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.deque_at_bounds_exception_maintained, selected)
         self.assertEqual(report['selected_count'], 12)
         self.assertEqual(report['original_test_names'], 11060)
+
+
+    def test_vector_stateless_allocator_preserves_previous_source(self):
+        self.assertEqual(self.vector_stateless_allocator_maintained + self.vector_stateless_allocator_suffix,
+                         self.vector_stateless_allocator_registered)
+        self.assertEqual(self.adapter.restore_vector_stateless_allocator_history(
+            self.vector_stateless_allocator_registered, self.vector_stateless_allocator_suffix),
+            self.vector_stateless_allocator_predecessor)
+
+    def test_vector_stateless_allocator_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorSourceAllocatorOwningTupleAllocationUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorOwningTupleReserveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorStatelessAllocatorOwningTupleRunAtBothOptimizations', 'TranslateTest.CoreV2VectorStatelessAllocatorThrowingAppendRunAtBothOptimizations']
+        extractor = module('extract_vector_stateless_allocator_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_stateless_allocator_maintained, selected)
+        self.assertEqual(report['selected_count'], 4)
+        self.assertEqual(report['original_test_names'], 11064)
+
+
+    def test_vector_owning_allocator_observer_preserves_previous_source(self):
+        self.assertEqual(self.vector_owning_allocator_observer_maintained + self.vector_owning_allocator_observer_suffix,
+                         self.vector_owning_allocator_observer_registered)
+        self.assertEqual(self.adapter.restore_vector_owning_allocator_observer_history(
+            self.vector_owning_allocator_observer_registered, self.vector_owning_allocator_observer_suffix),
+            self.vector_owning_allocator_observer_predecessor)
+
+    def test_vector_owning_allocator_observer_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorNestedOwningTupleReserveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorNestedOwningTupleAllocatorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOwningAllocatorObserverStateRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOwningAllocatorObserverDefaultRunAtBothOptimizations']
+        extractor = module('extract_vector_owning_allocator_observer_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_owning_allocator_observer_maintained, selected)
+        self.assertEqual(report['selected_count'], 4)
+        self.assertEqual(report['original_test_names'], 11068)
+
+
+    def test_vector_scalar_owning_pair_preserves_previous_source(self):
+        self.assertEqual(self.vector_scalar_owning_pair_maintained + self.vector_scalar_owning_pair_suffix,
+                         self.vector_scalar_owning_pair_registered)
+        self.assertEqual(self.adapter.restore_vector_scalar_owning_pair_history(
+            self.vector_scalar_owning_pair_registered, self.vector_scalar_owning_pair_suffix),
+            self.vector_scalar_owning_pair_predecessor)
+
+    def test_vector_scalar_owning_pair_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorPairScalarStringRunAtBothOptimizations', 'TranslateTest.CoreV2VectorPairScalarOwnerUnwindRunAtBothOptimizations']
+        extractor = module('extract_vector_scalar_owning_pair_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_scalar_owning_pair_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11070)
+
+
+    def test_vector_stateless_allocator_callbacks_preserves_previous_source(self):
+        self.assertEqual(self.vector_stateless_allocator_callbacks_maintained + self.vector_stateless_allocator_callbacks_suffix,
+                         self.vector_stateless_allocator_callbacks_registered)
+        self.assertEqual(self.adapter.restore_vector_stateless_allocator_callbacks_history(
+            self.vector_stateless_allocator_callbacks_registered, self.vector_stateless_allocator_callbacks_suffix),
+            self.vector_stateless_allocator_callbacks_predecessor)
+
+    def test_vector_stateless_allocator_callbacks_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorStatelessAllocatorLengthErrorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorStatelessAllocatorLifetimeCallbacksRunAtBothOptimizations']
+        extractor = module('extract_vector_stateless_allocator_callbacks_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_stateless_allocator_callbacks_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11072)
+
+
+    def test_vector_owning_iterators_preserves_previous_source(self):
+        self.assertEqual(self.vector_owning_iterators_maintained + self.vector_owning_iterators_suffix,
+                         self.vector_owning_iterators_registered)
+        self.assertEqual(self.adapter.restore_vector_owning_iterators_history(
+            self.vector_owning_iterators_registered, self.vector_owning_iterators_suffix),
+            self.vector_owning_iterators_predecessor)
+
+    def test_vector_owning_iterators_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorOwningPairIteratorsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOwningTupleAllocatorIteratorsRunAtBothOptimizations']
+        extractor = module('extract_vector_owning_iterators_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_owning_iterators_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11074)
+
+
+    def test_vector_fancy_owning_tuple_preserves_previous_source(self):
+        self.assertEqual(self.vector_fancy_owning_tuple_maintained + self.vector_fancy_owning_tuple_suffix,
+                         self.vector_fancy_owning_tuple_registered)
+        self.assertEqual(self.adapter.restore_vector_fancy_owning_tuple_history(
+            self.vector_fancy_owning_tuple_registered, self.vector_fancy_owning_tuple_suffix),
+            self.vector_fancy_owning_tuple_predecessor)
+
+    def test_vector_fancy_owning_tuple_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorFancyStorageOwningTupleRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyStorageOwningTupleUnwindRunAtBothOptimizations']
+        extractor = module('extract_vector_fancy_owning_tuple_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_fancy_owning_tuple_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11076)
+
+
+    def test_vector_throwing_fancy_allocator_preserves_previous_source(self):
+        self.assertEqual(self.vector_throwing_fancy_allocator_maintained + self.vector_throwing_fancy_allocator_suffix,
+                         self.vector_throwing_fancy_allocator_registered)
+        self.assertEqual(self.adapter.restore_vector_throwing_fancy_allocator_history(
+            self.vector_throwing_fancy_allocator_registered, self.vector_throwing_fancy_allocator_suffix),
+            self.vector_throwing_fancy_allocator_predecessor)
+
+    def test_vector_throwing_fancy_allocator_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorThrowingFancyTupleReserveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorThrowingFancyTupleAppendRunAtBothOptimizations']
+        extractor = module('extract_vector_throwing_fancy_allocator_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_throwing_fancy_allocator_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11078)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

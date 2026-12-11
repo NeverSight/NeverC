@@ -68,7 +68,21 @@ def body_end(source, opening):
 def extract(source, selected_names):
     pattern = re.compile(rb'(?m)^TEST_F\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{')
     matches = list(pattern.finditer(source))
-    if sha(source) == 'd2cec86ec9af50e05023ac1662352eb79e05b1c976b04897d4339845ebe4e87f':
+    if sha(source) == '5134821b5de3bf81a457916a6d68e330e3a06fda8b97d87fafa792091bc97ae6':
+        expected_count = 11078
+    elif sha(source) == 'e56183090cd219b5fd6ef1a4ed79188e05884667b96adcf72801a3b242885514':
+        expected_count = 11076
+    elif sha(source) == 'a3da3eefdf076975296d9f62bb0f2ecdfbe81ade907f04ca870633141fd506da':
+        expected_count = 11074
+    elif sha(source) == 'd6fd73bcd4a6ce0db1714dbedbb4b68a046cc0785b41c4cb115a94bcb5ec2c27':
+        expected_count = 11072
+    elif sha(source) == 'a6d243910c791dec5d94d10302ea25362bf83436415e278fcee2306b587a8a06':
+        expected_count = 11070
+    elif sha(source) == '3ef07587b12894491c39ceeadd5115cf9030a97d981faa3092d6b35515288686':
+        expected_count = 11068
+    elif sha(source) == 'dba0e5edcb5f67e855d2f802e3bd835744a08fe15288d7720ae69645dbdf02d6':
+        expected_count = 11064
+    elif sha(source) == 'd2cec86ec9af50e05023ac1662352eb79e05b1c976b04897d4339845ebe4e87f':
         expected_count = 11060
     elif sha(source) == '6cadd11ab651fae710b9bc6c7ec7222dede6f8d566f7533d37a39de320fcb1b6':
         expected_count = 11048

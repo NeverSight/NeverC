@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-pair-scalar-string",
+      "formal_test_name": "TranslateTest.CoreV2VectorPairScalarStringRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "16bc92f492ca74e3886a33cba4298f8e08511fa5fbe5e0e2392ec40b7e729868",
+      "original_case_source_sha256": "16bc92f492ca74e3886a33cba4298f8e08511fa5fbe5e0e2392ec40b7e729868",
+      "gtest_body_sha256": "cea0e21f575380dc02671ec42478e0faa66f99523c9caca507bb75b0faf2cd2c"
+    },
+    {
+      "name": "vector-pair-scalar-owner-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorPairScalarOwnerUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "eb1f81cce2a66bd25e749512cb56db3e8b10552a01367bc4fc6668264cccbc2e",
+      "original_case_source_sha256": "eb1f81cce2a66bd25e749512cb56db3e8b10552a01367bc4fc6668264cccbc2e",
+      "gtest_body_sha256": "f4907dc6da22f057c4e301332f04418eb17feeaeb39a7c9346e5910459512e4f"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-pair-scalar-string",
+      "source": "#include <string>\n#include <utility>\n#include <vector>\n\nint main() {\n  using Item = std::pair<std::string, unsigned>;\n  std::vector<Item> rows;\n  std::string text(\"pair member owns the same long allocation\");\n  const auto* data = text.data();\n  Item row(std::move(text), 47U);\n  rows.push_back(std::move(row));\n  rows.reserve(12);\n  if (!row.first.empty() || row.second != 47U ||\n      rows.size() != 1 || rows.capacity() != 12 ||\n      rows.front().first.data() != data || rows.front().second != 47U)\n    return 1;\n  rows.push_back(std::move(rows.front()));\n  if (rows.size() != 2 || !rows.front().first.empty() || rows.front().second != 47U ||\n      rows.back().first.data() != data || rows.back().second != 47U)\n    return 2;\n  return rows.back().first.back() != 'n';\n}\n",
+      "source_sha256": "16bc92f492ca74e3886a33cba4298f8e08511fa5fbe5e0e2392ec40b7e729868",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-pair-scalar-owner-unwind",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nbool fail = false;\nint requests = 0;\nint releases = 0;\nint drops = 0;\n\ntemplate<class T> struct Block {\n  using value_type = T;\n  T* allocate(Size count) {\n    ++requests;\n    if (fail) throw 62;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* memory, Size) noexcept {\n    ++releases;\n    std::free(memory);\n  }\n};\n\nstruct Drop {\n  void operator()(int* p) const noexcept {\n    drops = drops * 10 + *p;\n    delete p;\n  }\n};\n\nint main() {\n  try {\n    using Owner = std::unique_ptr<int, Drop>;\n    using Item = std::pair<unsigned, Owner>;\n    std::vector<Item, Block<Item>> rows;\n    Owner left(new int(4));\n    Item first(12U, std::move(left));\n    rows.push_back(std::move(first));\n    Owner right(new int(9));\n    auto* original = right.get();\n    Item second(74U, std::move(right));\n    fail = true;\n    try {\n      rows.push_back(std::move(second));\n      return 1;\n    } catch (int marker) {\n      if (marker != 62 || requests != 2 || releases || drops ||\n          first.first != 12U || first.second || rows.size() != 1 ||\n          rows.front().first != 12U || *rows.front().second != 4 ||\n          second.first != 74U || second.second.get() != original)\n        return 2;\n    }\n    fail = false;\n    rows.push_back(std::move(second));\n    if (requests != 3 || releases != 1 || drops || rows.size() != 2 ||\n        second.first != 74U || second.second || rows.front().first != 12U ||\n        rows.back().first != 74U || rows.back().second.get() != original)\n      return 3;\n  } catch (int) {\n    return 4;\n  }\n  return releases != 2 || drops != 94;\n}\n",
+      "source_sha256": "eb1f81cce2a66bd25e749512cb56db3e8b10552a01367bc4fc6668264cccbc2e",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorPairScalarStringRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorPairScalarOwnerUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11070,
+  "current_python_registry_tests": 584,
+  "registered_source_sha256": "3fcd800383ead5d7bbbe8f93b03747e7cdf02b070543de3e4405c11eda22fc9c",
+  "maintained_original_sha256": "a6d243910c791dec5d94d10302ea25362bf83436415e278fcee2306b587a8a06",
+  "previous_registered_source_sha256": "e4775b17fddfe557c32a1cf0f4b73282178af12fee420b3f74bf1d6560f51200",
+  "restorer_sha256": "b5d26aebb1eebad9af64273bb3f7f90260c0579c514d4af2cfab2d3658c71151",
+  "extractor_sha256": "19d1234a394f46223524b8805f52bc0de43782906050a89c92740253e6847dd0",
+  "source_proof_sha256": "ae4088eebed0dfb8d43f2bf0ce6b0fbb66d9b9854ca3b4d9093420a7b8aeefec",
+  "original750_proof_sha256": "1f58349ba776f7790ebecfc719677d590378ff3913d6b37b3ea57e585c84a7aa",
+  "native_reference_proofs": {
+    "vector-scalar-owning-pair": "c9909b2aaacfad44a70b24499a93c6751e36c93b350485957aad83f58f9f457a"
+  },
+  "native_reference_sources": {
+    "vector-pair-scalar-string": "16bc92f492ca74e3886a33cba4298f8e08511fa5fbe5e0e2392ec40b7e729868",
+    "vector-pair-scalar-owner-unwind": "eb1f81cce2a66bd25e749512cb56db3e8b10552a01367bc4fc6668264cccbc2e"
+  },
+  "native_reference_authentication_sha256": "ed4c64a9317775b6b4e8514ed5510c3e8e010d131b85fc97f77d7687cc466649"
+}

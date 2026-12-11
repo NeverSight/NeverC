@@ -4330,6 +4330,7 @@ struct UtilityVectorAllocator {
   std::optional<uint64_t> MinimumCount = std::nullopt;
   const clang::FieldDecl *PointerStorage = nullptr;
   const clang::FieldDecl *ConstPointerStorage = nullptr;
+  bool Stateless = false;
 
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
@@ -4365,6 +4366,10 @@ approvedUtilityVectorRuntimeRecord(const State &S,
                                    const clang::CXXRecordDecl *Record,
                                    const clang::ASTContext &Context);
 
+std::optional<std::vector<const clang::CXXConstructExpr *>>
+approvedUtilityVectorOwningPairMove(
+    const State &S, const clang::SourceManager &SM, const UtilityPairRecord &Pair,
+    const clang::ASTContext &Context);
 std::optional<std::vector<const clang::CXXConstructExpr *>>
 approvedUtilityVectorOwningTupleMove(
     const State &S, const clang::SourceManager &SM, const UtilityTupleRecord &Tuple,
