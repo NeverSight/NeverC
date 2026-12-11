@@ -31037,9 +31037,10 @@ class FunctionLowering {
     return cast(binary("+", cast(std::move(Pointer), PointerType, L),
         std::move(Distance), PointerType, L), "ptr:void", L);
   }
-  void advanceDequeIterator(Expression Place, Expression Distance, SourceLocation L) {
+  void advanceDequeIterator(Expression Place, Expression Distance, QualType Element, SourceLocation L) {
+    const auto BlockElements = dequeBlockElements(Element);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
-    type(A.Context.getPointerType(A.Context.IntTy), L);
+    const auto PointerType = type(A.Context.getPointerType(Element), L);
     auto N = snapshot(std::move(Distance), L);
     const auto Move = labelName(), Positive = labelName(), Negative = labelName(), Done = labelName();
     // The SDK's zero-distance path does not inspect a default iterator's map.
@@ -31048,31 +31049,32 @@ class FunctionLowering {
     auto Map = snapshot(dequeIteratorMember(Place, true, L), L);
     auto Pointer = snapshot(dequeIteratorMember(Place, false, L), L);
     auto Base = snapshot(dequeMapValue(Map, L), L);
-    auto Offset = snapshot(binary("-", cast(Pointer, "ptr:int", L), cast(Base, "ptr:int", L), Diff, L), L);
+    auto Offset = snapshot(binary("-", cast(Pointer, PointerType, L), cast(Base, PointerType, L), Diff, L), L);
     auto Position = snapshot(binary("+", N, Offset, Diff, L), L);
     branch(binary(">", Position, quantity(0, Diff, L), "bool", L), Positive, Negative, L);
     label(Positive, L);
     auto ForwardMap = snapshot(dequeMapOffset(Map,
-        binary("/", Position, quantity(1024, Diff, L), Diff, L), L), L);
+        binary("/", Position, quantity(BlockElements, Diff, L), Diff, L), L), L);
     assign(dequeIteratorMember(Place, true, L), ForwardMap, L);
     assign(dequeIteratorMember(Place, false, L), dequePointerOffset(dequeMapValue(ForwardMap, L),
-        binary("%", Position, quantity(1024, Diff, L), Diff, L), A.Context.IntTy, L), L);
+        binary("%", Position, quantity(BlockElements, Diff, L), Diff, L), Element, L), L);
     jump(Done, L);
     label(Negative, L);
     // Preserve the SDK expression for negative positions and exact block edges.
-    auto Z = snapshot(binary("-", quantity(1023, Diff, L), Position, Diff, L), L);
+    auto Z = snapshot(binary("-", quantity(BlockElements - 1, Diff, L), Position, Diff, L), L);
     auto Backward = snapshot(binary("-", quantity(0, Diff, L),
-        binary("/", Z, quantity(1024, Diff, L), Diff, L), Diff, L), L);
+        binary("/", Z, quantity(BlockElements, Diff, L), Diff, L), Diff, L), L);
     auto BackwardMap = snapshot(dequeMapOffset(Map, Backward, L), L);
     assign(dequeIteratorMember(Place, true, L), BackwardMap, L);
     assign(dequeIteratorMember(Place, false, L), dequePointerOffset(dequeMapValue(BackwardMap, L),
-        binary("-", quantity(1023, Diff, L), binary("%", Z, quantity(1024, Diff, L), Diff, L), Diff, L),
-        A.Context.IntTy, L), L);
+        binary("-", quantity(BlockElements - 1, Diff, L), binary("%", Z, quantity(BlockElements, Diff, L), Diff, L), Diff, L),
+        Element, L), L);
     jump(Done, L); label(Done, L);
   }
-  Expression dequeIteratorDifference(Expression Left, Expression Right, SourceLocation L) {
+  Expression dequeIteratorDifference(Expression Left, Expression Right, QualType Element, SourceLocation L) {
+    const auto BlockElements = dequeBlockElements(Element);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
-    type(A.Context.getPointerType(A.Context.IntTy), L);
+    const auto PointerType = type(A.Context.getPointerType(Element), L);
     type(A.Context.getPointerType(A.Context.VoidPtrTy), L);
     auto Result = temporary(Diff, L);
     assign(Result, quantity(0, Diff, L), L);
@@ -31085,14 +31087,14 @@ class FunctionLowering {
     auto LM = snapshot(dequeIteratorMember(Left, true, L), L);
     auto RM = snapshot(dequeIteratorMember(Right, true, L), L);
     auto Blocks = snapshot(binary("-", cast(LM, "ptr:ptr:void", L), cast(RM, "ptr:ptr:void", L), Diff, L), L);
-    auto LO = snapshot(binary("-", cast(LP, "ptr:int", L), cast(dequeMapValue(LM, L), "ptr:int", L), Diff, L), L);
-    auto RO = snapshot(binary("-", cast(RP, "ptr:int", L), cast(dequeMapValue(RM, L), "ptr:int", L), Diff, L), L);
-    assign(Result, binary("-", binary("+", binary("*", Blocks, quantity(1024, Diff, L), Diff, L), LO, Diff, L), RO, Diff, L), L);
+    auto LO = snapshot(binary("-", cast(LP, PointerType, L), cast(dequeMapValue(LM, L), PointerType, L), Diff, L), L);
+    auto RO = snapshot(binary("-", cast(RP, PointerType, L), cast(dequeMapValue(RM, L), PointerType, L), Diff, L), L);
+    assign(Result, binary("-", binary("+", binary("*", Blocks, quantity(BlockElements, Diff, L), Diff, L), LO, Diff, L), RO, Diff, L), L);
     jump(Done, L); label(Done, L);
     return Result;
   }
-  Expression dequeIteratorLess(Expression Left, Expression Right, SourceLocation L) {
-    type(A.Context.getPointerType(A.Context.IntTy), L);
+  Expression dequeIteratorLess(Expression Left, Expression Right, QualType Element, SourceLocation L) {
+    const auto PointerType = type(A.Context.getPointerType(Element), L);
     type(A.Context.getPointerType(A.Context.VoidPtrTy), L);
     auto Result = temporary("bool", L);
     auto LM = snapshot(dequeIteratorMember(Left, true, L), L);
@@ -31100,8 +31102,8 @@ class FunctionLowering {
     const auto Same = labelName(), Other = labelName(), Done = labelName();
     branch(binary("==", LM, RM, "bool", L), Same, Other, L);
     label(Same, L);
-    assign(Result, binary("<", cast(dequeIteratorMember(Left, false, L), "ptr:int", L),
-        cast(dequeIteratorMember(Right, false, L), "ptr:int", L), "bool", L), L);
+    assign(Result, binary("<", cast(dequeIteratorMember(Left, false, L), PointerType, L),
+        cast(dequeIteratorMember(Right, false, L), PointerType, L), "bool", L), L);
     jump(Done, L); label(Other, L);
     assign(Result, binary("<", cast(LM, "ptr:ptr:void", L), cast(RM, "ptr:ptr:void", L), "bool", L), L);
     jump(Done, L); label(Done, L);
@@ -31140,21 +31142,23 @@ class FunctionLowering {
     auto Pointer = dequeOwnerPointer(std::move(Place), std::move(Index), Element.getUnqualifiedType(), L);
     return dereference(cast(std::move(Pointer), type(A.Context.getPointerType(Element), L), L), L);
   }
-  Expression dequeOwnerIterator(Expression Place, QualType IteratorType, bool End, SourceLocation L) {
+  Expression dequeOwnerIterator(Expression Place, QualType IteratorType,
+      QualType Element, bool End, SourceLocation L) {
+    const auto BlockElements = dequeBlockElements(Element);
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
     auto Position = snapshot(dequeOwnerMember(Place, "nct_deque_start", L), L);
     if (End) Position = snapshot(binary("+", Position, dequeOwnerMember(Place, "nct_deque_size", L), Size, L), L);
     auto Begin = snapshot(dequeOwnerMember(Place, "nct_deque_begin", L), L);
     auto Map = snapshot(dequeMapOffset(Begin,
-        cast(binary("/", Position, quantity(1024, Size, L), Size, L), Diff, L), L), L);
+        cast(binary("/", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), L), L);
     auto Pointer = temporary("ptr:void", L);
     initializeZero(Pointer, A.Context.VoidPtrTy, L);
     const auto Stored = labelName(), Done = labelName();
     branch(binary("!=", Begin, dequeOwnerMember(Place, "nct_deque_end", L), "bool", L), Stored, Done, L);
     label(Stored, L);
     assign(Pointer, dequePointerOffset(dequeMapValue(Map, L),
-        cast(binary("%", Position, quantity(1024, Size, L), Size, L), Diff, L), A.Context.IntTy, L), L);
+        cast(binary("%", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), Element, L), L);
     jump(Done, L); label(Done, L);
     return dequeIterator(IteratorType, Map, Pointer, L);
   }
@@ -31466,7 +31470,7 @@ class FunctionLowering {
       return Place;
     }
     const auto PointerType = type(A.Context.getPointerType(
-        Info.Const ? A.Context.IntTy.withConst() : A.Context.IntTy), L);
+        Info.Const ? Info.ElementType.withConst() : Info.ElementType), L);
     if (Operation == UtilityDequeOperation::IteratorDereference)
       return dereference(cast(dequeIteratorMember(Place, false, L), PointerType, L), L);
     if (Operation == UtilityDequeOperation::IteratorArrow)
@@ -31483,7 +31487,7 @@ class FunctionLowering {
           snapshot(dequeIteratorMember(Place, true, L), L), snapshot(dequeIteratorMember(Place, false, L), L), L);
       auto Distance = PreInc || PostInc ? quantity(1, Diff, L)
           : binary("-", quantity(0, Diff, L), quantity(1, Diff, L), Diff, L);
-      advanceDequeIterator(Place, std::move(Distance), L);
+      advanceDequeIterator(Place, std::move(Distance), Info.ElementType, L);
       return Previous ? *Previous : Place;
     }
     const bool Advance = Operation == UtilityDequeOperation::IteratorAdvance;
@@ -31495,12 +31499,12 @@ class FunctionLowering {
       auto Distance = Retreat || Subtract
           ? binary("-", quantity(0, Diff, L), Operands[0], Diff, L) : Operands[0];
       if (Advance || Retreat) {
-        advanceDequeIterator(Place, std::move(Distance), L);
+        advanceDequeIterator(Place, std::move(Distance), Info.ElementType, L);
         return Place;
       }
       auto Result = dequeIterator(RecordType, snapshot(dequeIteratorMember(Place, true, L), L),
           snapshot(dequeIteratorMember(Place, false, L), L), L);
-      advanceDequeIterator(Result, std::move(Distance), L);
+      advanceDequeIterator(Result, std::move(Distance), Info.ElementType, L);
       if (Index) return dereference(cast(dequeIteratorMember(Result, false, L), PointerType, L), L);
       return Result;
     }
@@ -31509,24 +31513,24 @@ class FunctionLowering {
 
 
   Expression dequeFreeIteratorOperation(UtilityDequeOperation Operation,
-      const std::vector<Expression> &Operands, QualType ReturnType, SourceLocation L) {
+      const std::vector<Expression> &Operands, QualType ReturnType, QualType Element, SourceLocation L) {
     if (Operation == UtilityDequeOperation::IteratorReverseAdd) {
       auto Source = dereference(Operands[1], L);
       auto Result = dequeIterator(ReturnType, snapshot(dequeIteratorMember(Source, true, L), L),
           snapshot(dequeIteratorMember(Source, false, L), L), L);
-      advanceDequeIterator(Result, Operands[0], L);
+      advanceDequeIterator(Result, Operands[0], Element, L);
       return Result;
     }
     auto Left = dereference(Operands[0], L), Right = dereference(Operands[1], L);
     if (Operation == UtilityDequeOperation::IteratorEqual || Operation == UtilityDequeOperation::IteratorNotEqual)
       return binary(Operation == UtilityDequeOperation::IteratorEqual ? "==" : "!=",
           dequeIteratorMember(Left, false, L), dequeIteratorMember(Right, false, L), "bool", L);
-    if (Operation == UtilityDequeOperation::IteratorDifference) return dequeIteratorDifference(Left, Right, L);
-    if (Operation == UtilityDequeOperation::IteratorLess) return dequeIteratorLess(Left, Right, L);
-    if (Operation == UtilityDequeOperation::IteratorGreater) return dequeIteratorLess(Right, Left, L);
+    if (Operation == UtilityDequeOperation::IteratorDifference) return dequeIteratorDifference(Left, Right, Element, L);
+    if (Operation == UtilityDequeOperation::IteratorLess) return dequeIteratorLess(Left, Right, Element, L);
+    if (Operation == UtilityDequeOperation::IteratorGreater) return dequeIteratorLess(Right, Left, Element, L);
     if (Operation == UtilityDequeOperation::IteratorLessEqual || Operation == UtilityDequeOperation::IteratorGreaterEqual) {
       auto Less = Operation == UtilityDequeOperation::IteratorLessEqual
-          ? dequeIteratorLess(Right, Left, L) : dequeIteratorLess(Left, Right, L);
+          ? dequeIteratorLess(Right, Left, Element, L) : dequeIteratorLess(Left, Right, Element, L);
       return binary("==", std::move(Less), quantity(0, "bool", L), "bool", L);
     }
     reject(L, "deque iterator", "Unknown checked free iterator operation.");
@@ -32389,8 +32393,8 @@ class FunctionLowering {
     label(BackFree, L); dequeRemoveSpareBlock(Place, false, A.Context.IntTy, L);
     jump(Single ? Done : BackRelease, L);
     label(Done, L);
-    auto Result = dequeOwnerIterator(Place, IteratorType, false, L);
-    advanceDequeIterator(Result, cast(Position, Diff, L), L);
+    auto Result = dequeOwnerIterator(Place, IteratorType, A.Context.IntTy, false, L);
+    advanceDequeIterator(Result, cast(Position, Diff, L), A.Context.IntTy, L);
     return Result;
   }
 
@@ -32455,8 +32459,8 @@ class FunctionLowering {
     assign(Cursor, binary("+", Cursor, quantity(1, Size, L), Size, L), L);
     jump(FillCheck, L);
     label(Done, L);
-    auto Result = dequeOwnerIterator(Place, IteratorType, false, L);
-    advanceDequeIterator(Result, cast(Position, Diff, L), L);
+    auto Result = dequeOwnerIterator(Place, IteratorType, A.Context.IntTy, false, L);
+    advanceDequeIterator(Result, cast(Position, Diff, L), A.Context.IntTy, L);
     return Result;
   }
 
@@ -32521,8 +32525,8 @@ class FunctionLowering {
     assign(Cursor, binary("+", Cursor, quantity(1, Size, L), Size, L), L);
     jump(FillCheck, L);
     label(Done, L);
-    auto Result = dequeOwnerIterator(Place, IteratorType, false, L);
-    advanceDequeIterator(Result, cast(Position, Diff, L), L);
+    auto Result = dequeOwnerIterator(Place, IteratorType, A.Context.IntTy, false, L);
+    advanceDequeIterator(Result, cast(Position, Diff, L), A.Context.IntTy, L);
     return Result;
   }
 
@@ -32580,8 +32584,8 @@ class FunctionLowering {
     assign(Cursor, binary("-", Cursor, quantity(1, Size, L), Size, L), L);
     jump(BackCheck, L); label(BackStore, L); StoreValue(); jump(Done, L);
     label(Done, L);
-    auto Result = dequeOwnerIterator(Place, IteratorType, false, L);
-    advanceDequeIterator(Result, cast(Position, Diff, L), L);
+    auto Result = dequeOwnerIterator(Place, IteratorType, A.Context.IntTy, false, L);
+    advanceDequeIterator(Result, cast(Position, Diff, L), A.Context.IntTy, L);
     return Result;
   }
 
@@ -32613,7 +32617,12 @@ class FunctionLowering {
         swapDequeStorage(dereference(Operands[0], L), dereference(Operands[1], L), L);
         return Expression{};
       }
-      return dequeFreeIteratorOperation(Operation, Operands, Call->getType(), L);
+      const auto Parameter = Proof->Function->getParamDecl(
+          Operation == UtilityDequeOperation::IteratorReverseAdd ? 1 : 0)->getType();
+      const auto Iterator = approvedUtilityDequeIteratorRecord(A.S, A.Sources,
+          Parameter->getPointeeType()->getAsCXXRecordDecl(), A.Context);
+      if (!Iterator) reject(L, "deque iterator", "The checked iterator operand is required.");
+      return dequeFreeIteratorOperation(Operation, Operands, Call->getType(), Iterator->ElementType, L);
     }
     auto Place = dereference(*Receiver, L);
     const auto *Method = dyn_cast<CXXMethodDecl>(Proof->Function);
@@ -32641,7 +32650,8 @@ class FunctionLowering {
     if (Operation == UtilityDequeOperation::Empty) return binary("==", dequeOwnerMember(Place, "nct_deque_size", L),
         quantity(0, Size, L), "bool", L);
     if (Operation == UtilityDequeOperation::Begin || Operation == UtilityDequeOperation::End)
-      return dequeOwnerIterator(Place, Method->getReturnType(), Operation == UtilityDequeOperation::End, L);
+      return dequeOwnerIterator(Place, Method->getReturnType(), Owner->ElementType,
+                                Operation == UtilityDequeOperation::End, L);
     if (Operation == UtilityDequeOperation::At) {
       if (A.ContainerExceptionSources.lookup(Call) != Adapter::VectorOutOfRangeTag)
         reject(L, "deque at", "The selected bounds exception path is required.");
@@ -32663,8 +32673,8 @@ class FunctionLowering {
     }
     if (Operation == UtilityDequeOperation::InsertPointerRange || Operation == UtilityDequeOperation::InsertInitializerList) {
       const auto Diff = type(A.Context.getPointerDiffType(), L);
-      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), false, L);
-      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, L), Size, L), L);
+      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), Owner->ElementType, false, L);
+      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, Owner->ElementType, L), Size, L), L);
       if (Operation == UtilityDequeOperation::InsertInitializerList) {
         const auto List = approvedUtilityInitializerListRecord(A.S, A.Sources,
             Method->getParamDecl(1)->getType()->getAsCXXRecordDecl(), A.Context);
@@ -32679,13 +32689,13 @@ class FunctionLowering {
       return insertDequeRange(Place, Position, Count, Input, Method->getReturnType(), L);
     }
     if (Operation == UtilityDequeOperation::InsertCount) {
-      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), false, L);
-      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, L), Size, L), L);
+      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), Owner->ElementType, false, L);
+      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, Owner->ElementType, L), Size, L), L);
       return insertDequeCount(Place, Position, Operands[1], Operands[2], Method->getReturnType(), L);
     }
     if (Operation == UtilityDequeOperation::EmplacePosition) {
-      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), false, L);
-      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, L), Size, L), L);
+      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), Owner->ElementType, false, L);
+      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, Owner->ElementType, L), Size, L), L);
       if (Operands.size() == 1) {
         auto Zero = temporary("int", L); assign(Zero, quantity(0, "int", L), L);
         return insertDequeValue(Place, Position, address(Zero, A.Context.IntTy, L), Method->getReturnType(), true, L);
@@ -32695,16 +32705,16 @@ class FunctionLowering {
       return insertDequeValue(Place, Position, Operands[1], Method->getReturnType(), true, L);
     }
     if (Operation == UtilityDequeOperation::InsertCopy || Operation == UtilityDequeOperation::InsertMove) {
-      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), false, L);
-      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, L), Size, L), L);
+      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), Owner->ElementType, false, L);
+      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, Owner->ElementType, L), Size, L), L);
       return insertDequeValue(Place, Position, Operands[1], Method->getReturnType(),
           Operation == UtilityDequeOperation::InsertCopy, L);
     }
     if (Operation == UtilityDequeOperation::Erase || Operation == UtilityDequeOperation::EraseRange) {
-      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), false, L);
-      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, L), Size, L), L);
+      auto Begin = dequeOwnerIterator(Place, Method->getReturnType(), Owner->ElementType, false, L);
+      auto Position = snapshot(cast(dequeIteratorDifference(dereference(Operands[0], L), Begin, Owner->ElementType, L), Size, L), L);
       auto Count = Operation == UtilityDequeOperation::Erase ? quantity(1, Size, L)
-          : snapshot(cast(dequeIteratorDifference(dereference(Operands[1], L), dereference(Operands[0], L), L), Size, L), L);
+          : snapshot(cast(dequeIteratorDifference(dereference(Operands[1], L), dereference(Operands[0], L), Owner->ElementType, L), Size, L), L);
       return eraseDequeRange(Place, Position, Count, Method->getReturnType(),
           Operation == UtilityDequeOperation::Erase, L);
     }
