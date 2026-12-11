@@ -6428,6 +6428,26 @@ def restore_vector_fancy_allocator_count_history(source, additions):
     return restored
 
 
+R19_VECTOR_FANCY_ALLOCATOR_FILL_REGISTERED_SHA256 = 'f74ea0045280b980fdb9e84d6aec522ad813efff17e3c813fe925c2804301c8d'
+R19_VECTOR_FANCY_ALLOCATOR_FILL_MAINTAINED_SHA256 = 'b0ebc7cf57e284eb028fbfba939019567e1699c7fcd3533a400d5582862b67dc'
+
+
+def restore_vector_fancy_allocator_fill_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_FANCY_ALLOCATOR_FILL_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 9863
+    assert sha(source[start:stop]) == 'f6bdfc9bb4833bb68f8a1ab29274477abbeac0d329d4a42b0cb07187c16c3a33'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'a099a05c03d3ac922b8c41b065f653858a99a8616f1c27719bccd8a807329dc3'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6470,6 +6490,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_FANCY_ALLOCATOR_FILL_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_FANCY_ALLOCATOR_FILL_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_FANCY_ALLOCATOR_FILL_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_FANCY_ALLOCATOR_COUNT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_FANCY_ALLOCATOR_COUNT_REGISTERED_SHA256:

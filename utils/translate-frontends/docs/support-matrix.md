@@ -1554,3 +1554,7 @@ The cumulative and original regressions passed 19,212 and 750 source requests ac
 ## R19 Vector count construction with fancy allocator pointers
 
 The cumulative and original regressions passed 19,224 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,296 tests with 2,406 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Vector fill construction with fancy allocator pointers
+
+The cumulative and original regressions passed 19,236 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,298 tests with 2,408 generated C23 programs matching native C++ at each of O0 and O2.

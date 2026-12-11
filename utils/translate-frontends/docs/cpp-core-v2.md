@@ -19105,3 +19105,7 @@ Checked pairs preserve their fields and the original buffer when reserve throws.
 ## Vector count construction with fancy allocator pointers
 
 Checked source allocators with a single-pointer carrier can construct a vector from a proved count. Zero count skips allocation. Nonzero count initializes the admitted elements in the acquired buffer. A throwing allocation in a checked automatic initializer runs source cleanup and enters the matching handler before any vector element is constructed.
+
+## Vector fill construction with fancy allocator pointers
+
+Checked source allocators with a single-pointer carrier can fill a vector with copies of an admitted value. Zero count evaluates the value and skips allocation. String elements own separate storage. A throwing allocation in a checked automatic initializer runs active source cleanup before entering the matching handler.
