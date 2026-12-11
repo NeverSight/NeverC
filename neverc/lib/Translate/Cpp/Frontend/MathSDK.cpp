@@ -47275,7 +47275,7 @@ static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
                       QualType Element, QualType StoragePointer, bool CheckedRecordElement,
-                      bool OwningPairOrTuple, const ASTContext &Context) {
+                      bool CheckedFancyPointerOwner, const ASTContext &Context) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
   if (Value.isNull() || !Context.hasSameType(Value, Element) ||
@@ -47332,7 +47332,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     const auto ConstStorage = Alias("const_pointer");
     Allocator.PointerStorage = vectorFancyPointerStorage(S, SM, StoragePointer, Pointer, Context);
     Allocator.ConstPointerStorage = vectorFancyPointerStorage(S, SM, ConstStorage, ConstPointer, Context);
-    if ((!Element->isScalarType() && !OwningPairOrTuple) ||
+    if ((!Element->isScalarType() && !CheckedFancyPointerOwner) ||
         !Allocator.PointerStorage || ConstStorage.isNull() ||
         (!Context.hasSameType(ConstStorage, ConstPointer) && !Allocator.ConstPointerStorage))
       return std::nullopt;
@@ -47467,7 +47467,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     Allocator.Stateless = true;
   }
   if (Allocator.PointerStorage &&
-      ((!OwningPairOrTuple && Allocator.allocationMayThrow()) ||
+      ((!CheckedFancyPointerOwner && Allocator.allocationMayThrow()) ||
        Allocator.hasLifetimeHook() || Allocator.SelectOnCopy ||
        Allocator.MaximumCount || Allocator.MaximumMethod))
     return std::nullopt;
@@ -47799,7 +47799,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
-                              OwningPair || OwningTuple,
+                              StringElement || UniqueElement || OwningPair || OwningTuple,
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
