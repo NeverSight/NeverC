@@ -47467,8 +47467,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     Allocator.Stateless = true;
   }
   if (Allocator.PointerStorage &&
-      ((!CheckedFancyPointerOwner && Allocator.allocationMayThrow()) ||
-       Allocator.hasLifetimeHook() || Allocator.SelectOnCopy ||
+      (Allocator.hasLifetimeHook() || Allocator.SelectOnCopy ||
        Allocator.MaximumCount || Allocator.MaximumMethod))
     return std::nullopt;
   return Allocator;
@@ -49557,13 +49556,29 @@ static bool vectorAllocatorAssignmentAllocation(
     const auto *Endpoint = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Adapt->getArg(0)));
     const auto *Method = Endpoint ? Endpoint->getMethodDecl() : nullptr;
     const auto BaseIterator = Iterator->getTemplateArgs()[0].getAsType();
-    const auto Wrap = approvedUtilityWrapIteratorRecord(S, SM, BaseIterator->getAsCXXRecordDecl(), Context);
     if (!Method || !Method->getIdentifier() || Method->getName() != (Index == 0 ? "begin" : "end") ||
         !Definition(Method) || Endpoint->getNumArgs() ||
         !variantParameter(Endpoint->getImplicitObjectArgument(), From) ||
-        !Context.hasSameType(Endpoint->getType(), BaseIterator) ||
-        !Wrap || !Context.hasSameType(Wrap->IteratorType, Vector.PointerType))
+        !Context.hasSameType(Endpoint->getType(), BaseIterator))
       return false;
+    const auto *Wrapped = BaseIterator->getAsCXXRecordDecl();
+    if (const auto *Storage = Vector.Allocator->PointerStorage) {
+      const auto *Specialization = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+          Wrapped ? Wrapped->getDefinition() : nullptr);
+      if (!approvedUtilityWrapIteratorMetadata(S, SM, Specialization) ||
+          !Specialization->hasTrivialCopyConstructor() ||
+          !Specialization->hasTrivialDestructor() || Specialization->field_empty())
+        return false;
+      const auto *Current = *Specialization->field_begin();
+      if (Current->getName() != "__i_" ||
+          std::next(Specialization->field_begin()) != Specialization->field_end() ||
+          !Context.hasSameType(Current->getType(), Context.getRecordType(Storage->getParent())))
+        return false;
+    } else {
+      const auto Wrap = approvedUtilityWrapIteratorRecord(S, SM, Wrapped, Context);
+      if (!Wrap || !Context.hasSameType(Wrap->IteratorType, Vector.PointerType))
+        return false;
+    }
   }
   const auto *Assign = Definition(Range->getMethodDecl());
   auto RangeParameter = [&](const Expr *Argument, unsigned Index) {
@@ -49695,7 +49710,7 @@ static const FunctionDecl *vectorAllocatorAssignmentComparison(
 
 static bool vectorFancyMoveAssignmentSource(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
-    const CXXMethodDecl *Entry, const ASTContext &Context) {
+    const CXXMethodDecl *Entry, bool Propagate, const ASTContext &Context) {
   auto Body = [&](const CXXMethodDecl *Method) -> const CompoundStmt * {
     const auto *Definition = Method ? Method->getDefinition() : nullptr;
     const auto *Statements = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
@@ -49714,7 +49729,8 @@ static bool vectorFancyMoveAssignmentSource(
                    isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) && Body(Method)
                ? Call : nullptr;
   };
-  auto TrueDispatch = [&](const CXXMemberCallExpr *Call, const ParmVarDecl *Source) {
+  auto HasDispatchTag = [&](const CXXMemberCallExpr *Call, const ParmVarDecl *Source,
+                            bool Expected) {
     if (!Call || !variantParameter(Call->getArg(0), Source) || Call->getArg(1)->HasSideEffects(Context))
       return false;
     const auto *Tag = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
@@ -49727,16 +49743,24 @@ static bool vectorFancyMoveAssignmentSource(
         Tag->getTemplateArgs()[0].getKind() == TemplateArgument::Type &&
         Context.hasSameType(Tag->getTemplateArgs()[0].getAsType(), Context.BoolTy) &&
         Tag->getTemplateArgs()[1].getKind() == TemplateArgument::Integral &&
-        Tag->getTemplateArgs()[1].getAsIntegral().isOne();
+        Tag->getTemplateArgs()[1].getAsIntegral().getBoolValue() == Expected;
   };
 
   const auto *Statements = Body(Entry);
   if (!Statements || Statements->size() != 2 ||
-      !Entry->getType()->castAs<FunctionProtoType>()->isNothrow())
+      (Propagate && !Entry->getType()->castAs<FunctionProtoType>()->isNothrow()))
     return false;
   const auto *Dispatch = Forward(Statements->body_front(), "__move_assign", 2);
-  if (!TrueDispatch(Dispatch, Entry->getDefinition()->getParamDecl(0)))
+  if (!HasDispatchTag(Dispatch, Entry->getDefinition()->getParamDecl(0), Propagate))
     return false;
+  if (!Propagate) {
+    const auto *Selected = Dispatch->getMethodDecl();
+    const auto *Choosing = Body(Selected);
+    const auto *Decision = Choosing->size() == 1 ? dyn_cast<IfStmt>(Choosing->body_front()) : nullptr;
+    Dispatch = Decision ? Forward(Decision->getElse(), "__move_assign", 2) : nullptr;
+    if (!HasDispatchTag(Dispatch, Selected->getDefinition()->getParamDecl(0), true))
+      return false;
+  }
   const auto *Transfer = Dispatch->getMethodDecl();
   const auto *Moving = Body(Transfer);
   if (Moving->size() != 6)
@@ -49749,28 +49773,34 @@ static bool vectorFancyMoveAssignmentSource(
   const auto *AllocatorBody = Body(Allocator->getMethodDecl());
   const auto *AllocatorDispatch = AllocatorBody->size() == 1
       ? Forward(AllocatorBody->body_front(), "__move_assign_alloc", 2) : nullptr;
-  if (!TrueDispatch(AllocatorDispatch, Allocator->getMethodDecl()->getDefinition()->getParamDecl(0)))
+  if (!HasDispatchTag(AllocatorDispatch, Allocator->getMethodDecl()->getDefinition()->getParamDecl(0),
+                      Propagate))
     return false;
   const auto *AllocatorMove = Body(AllocatorDispatch->getMethodDecl());
-  const auto *Assignment = AllocatorMove->size() == 1
-      ? dyn_cast_or_null<CXXOperatorCallExpr>(variantVisitCall(dyn_cast<Expr>(AllocatorMove->body_front())))
-      : nullptr;
-  const auto *Selected = dyn_cast_or_null<CXXMethodDecl>(Assignment ? Assignment->getDirectCallee() : nullptr);
   const auto *Storage = Vector.Allocator->Storage;
-  if (!Selected || !Selected->isTrivial() || Assignment->getOperator() != OO_Equal ||
-      Assignment->getNumArgs() != 2 || !variantThisField(Assignment->getArg(0), Storage) ||
-      Selected->getParent()->getCanonicalDecl() != Storage->getType()->getAsCXXRecordDecl()->getCanonicalDecl())
-    return false;
-  const auto *MovedAllocator = variantVisitCall(Assignment->getArg(1));
-  const auto *MoveFunction = MovedAllocator ? MovedAllocator->getDirectCallee() : nullptr;
-  const auto *SourceAllocator = MovedAllocator && MovedAllocator->getNumArgs() == 1
-      ? dyn_cast<MemberExpr>(MovedAllocator->getArg(0)->IgnoreParenImpCasts()) : nullptr;
-  if (!MoveFunction || !MoveFunction->getIdentifier() || MoveFunction->getName() != "move" ||
-      !scopedAllocatorFunction(S, SM, MoveFunction, false) ||
-      !cstddefOrigin(S, SM, MoveFunction->getLocation(), "libcxx", "__utility/move.h") ||
-      !SourceAllocator || SourceAllocator->isArrow() || SourceAllocator->getMemberDecl() != Storage ||
-      !variantParameter(SourceAllocator->getBase(), AllocatorDispatch->getMethodDecl()->getDefinition()->getParamDecl(0)))
-    return false;
+  if (!Propagate) {
+    if (!AllocatorMove->body_empty())
+      return false;
+  } else {
+    const auto *Assignment = AllocatorMove->size() == 1
+        ? dyn_cast_or_null<CXXOperatorCallExpr>(variantVisitCall(dyn_cast<Expr>(AllocatorMove->body_front())))
+        : nullptr;
+    const auto *Selected = dyn_cast_or_null<CXXMethodDecl>(Assignment ? Assignment->getDirectCallee() : nullptr);
+    if (!Selected || !Selected->isTrivial() || Assignment->getOperator() != OO_Equal ||
+        Assignment->getNumArgs() != 2 || !variantThisField(Assignment->getArg(0), Storage) ||
+        Selected->getParent()->getCanonicalDecl() != Storage->getType()->getAsCXXRecordDecl()->getCanonicalDecl())
+      return false;
+    const auto *MovedAllocator = variantVisitCall(Assignment->getArg(1));
+    const auto *MoveFunction = MovedAllocator ? MovedAllocator->getDirectCallee() : nullptr;
+    const auto *SourceAllocator = MovedAllocator && MovedAllocator->getNumArgs() == 1
+        ? dyn_cast<MemberExpr>(MovedAllocator->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+    if (!MoveFunction || !MoveFunction->getIdentifier() || MoveFunction->getName() != "move" ||
+        !scopedAllocatorFunction(S, SM, MoveFunction, false) ||
+        !cstddefOrigin(S, SM, MoveFunction->getLocation(), "libcxx", "__utility/move.h") ||
+        !SourceAllocator || SourceAllocator->isArrow() || SourceAllocator->getMemberDecl() != Storage ||
+        !variantParameter(SourceAllocator->getBase(), AllocatorDispatch->getMethodDecl()->getDefinition()->getParamDecl(0)))
+      return false;
+  }
 
   const auto *Dropping = Body(Drop->getMethodDecl());
   const auto *Nonempty = Dropping->size() == 1 ? dyn_cast<IfStmt>(Dropping->body_front()) : nullptr;
@@ -49855,8 +49885,9 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                            !S.owns(SM, Element->getLocation());
   if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
     return std::nullopt;
-  if (Vector->Allocator->PointerStorage &&
-      (Copy || !*Propagate || !vectorFancyMoveAssignmentSource(S, SM, *Vector, Method, Context)))
+  const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
+  if (Fancy && (Copy || (!*Propagate && !Vector->ElementType->isScalarType()) ||
+                !vectorFancyMoveAssignmentSource(S, SM, *Vector, Method, *Propagate, Context)))
     return std::nullopt;
   std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
   if (PinnedOwner && (Copy || !*Propagate)) {
@@ -49880,14 +49911,14 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     if (!NotEqual)
       return std::nullopt;
   }
-  const CXXMethodDecl *Allocation = nullptr;
-  if (Vector->Allocator->allocationMayThrow() && (Copy || !*Propagate)) {
-    if (Vector->OwningElement || Vector->Allocator->MaximumCount ||
-        Method->getType()->castAs<FunctionProtoType>()->isNothrow() ||
-        !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy, Context))
-      return std::nullopt;
-    Allocation = Vector->Allocator->Allocate;
-  }
+  const bool Allocates = Copy || !*Propagate;
+  const bool CanThrow = Vector->Allocator->allocationMayThrow();
+  if (Allocates && (Fancy || CanThrow) &&
+      (Vector->OwningElement || Vector->Allocator->MaximumCount ||
+       (CanThrow && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
+       !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy, Context)))
+    return std::nullopt;
+  const auto *Allocation = Allocates && CanThrow ? Vector->Allocator->Allocate : nullptr;
   return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner, Allocation};
 }
 

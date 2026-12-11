@@ -33146,8 +33146,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
         !Sites.empty() && llvm::all_of(Sites, [&](const auto &Site) {
           const CXXRecordDecl *Container = nullptr;
           llvm::ArrayRef<const CXXMethodDecl *> Callbacks;
-          if (const auto *Call = dyn_cast<CXXMemberCallExpr>(Site.Operation)) {
-            if (const auto *Selected = Call->getMethodDecl())
+          if (const auto *Call = dyn_cast<CallExpr>(Site.Operation)) {
+            if (const auto *Selected = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee()))
               Container = Selected->getParent();
             Callbacks = A.allocatorCallbacks(Call);
           } else if (const auto *Init = dyn_cast<CXXConstructExpr>(Site.Operation)) {
