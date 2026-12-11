@@ -466117,6 +466117,251 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorFancyRangeAndInitializerListRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-range-and-initializer-list.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) noexcept {
+    ++state->attempts;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+using Vector = std::vector<int, Arena<int>>;
+
+int main() {
+  State state{};
+  int input[]{5, 13, 21, 34};
+  {
+    Vector empty(input, input, Arena<int>{&state});
+    Vector empty_list(std::initializer_list<int>{}, Arena<int>{&state});
+    if (!empty.empty() || !empty_list.empty() || state.attempts)
+      return 1;
+
+    Vector values(input + 1, input + 4, Arena<int>{&state});
+    Vector named_values({8, 55}, Arena<int>{&state});
+    if (values.size() != 3 || values.capacity() != 3 || values[0] != 13 ||
+        values[1] != 21 || values[2] != 34 || named_values.size() != 2 ||
+        named_values[0] != 8 || named_values[1] != 55 || state.attempts != 2 ||
+        state.allocated != 5)
+      return 2;
+    values[0] = 17;
+    if (input[1] != 13 || state.released)
+      return 3;
+  }
+  return state.released != 5;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-range-and-initializer-list.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-range-and-initializer-list" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorThrowingFancyRangeStringRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-throwing-fancy-range-string.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) {
+    ++state->attempts;
+    if (state->fail) throw 47;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+using Item = std::string;
+using Vector = std::vector<Item, Arena<Item>>;
+
+int drops = 0;
+struct Drop {
+  void operator()(int* value) const noexcept {
+    drops = drops * 10 + *value;
+    delete value;
+  }
+};
+
+int main() {
+  try {
+    State state{};
+    Item seed("a checked input range must copy this allocation into the vector");
+    const Item* first = &seed;
+    const auto* original = seed.data();
+    state.fail = true;
+    try {
+      std::unique_ptr<int, Drop> local(new int(2));
+      Vector values(first, first + 1, Arena<Item>{&state});
+      return 1;
+    } catch (int marker) {
+      if (marker != 47 || state.attempts != 1 || state.allocated ||
+          state.released || drops != 2 || seed.data() != original)
+        return 2;
+    }
+
+    state.fail = false;
+    {
+      Vector values(first, first + 1, Arena<Item>{&state});
+      if (values.size() != 1 || state.attempts != 2 || state.allocated != 1 ||
+          values[0].size() != seed.size() || values[0].data() == original)
+        return 3;
+      values[0][0] = 'A';
+      if (values[0][0] != 'A' || seed[0] != 'a' || seed.data() != original)
+        return 4;
+    }
+    return state.released != 1 || drops != 2 || seed.data() != original;
+  } catch (int) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-throwing-fancy-range-string.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-throwing-fancy-range-string" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
