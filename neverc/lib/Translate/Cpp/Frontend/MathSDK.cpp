@@ -49314,23 +49314,25 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const auto ConstVector = Context.getLValueReferenceType(VectorType.withConst());
     const bool CustomConstruction = Vector->Allocator->hasConstructionHook();
     const bool RuntimeMaximum = Vector->Allocator->MaximumMethod != nullptr;
-    const bool Copyable = !FancyStorage && !RuntimeMaximum && !CustomConstruction &&
+    const bool Copyable = !RuntimeMaximum && !CustomConstruction &&
         utilityVectorCopyableElements(S, SM, *Vector, Context);
     const bool ThrowingAllocation = Vector->Allocator->allocationMayThrow();
     auto SizedAllocation = [&] {
       return !ThrowingAllocation ||
              vectorAllocatorSizedRangeAllocation(S, SM, Constructor, *Vector, Context);
     };
-    if (Copyable && Count == 2 &&
-        Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
-        AllocatorCopy(Constructor->getParamDecl(1)) && SizedAllocation())
-      return UtilityVectorConstruction::CopyWithAllocator;
-    if (Copyable && Count == 2 &&
-        AllocatorCopy(Constructor->getParamDecl(1)) && CheckedList() && SizedAllocation())
-      return UtilityVectorConstruction::InitializerList;
-    if (Copyable && Count == 3 &&
-        AllocatorCopy(Constructor->getParamDecl(2)) && CheckedRange() && SizedAllocation())
-      return UtilityVectorConstruction::Range;
+    if (!FancyStorage && Copyable) {
+      if (Count == 2 &&
+          Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
+          AllocatorCopy(Constructor->getParamDecl(1)) && SizedAllocation())
+        return UtilityVectorConstruction::CopyWithAllocator;
+      if (Count == 2 && AllocatorCopy(Constructor->getParamDecl(1)) &&
+          CheckedList() && SizedAllocation())
+        return UtilityVectorConstruction::InitializerList;
+      if (Count == 3 && AllocatorCopy(Constructor->getParamDecl(2)) &&
+          CheckedRange() && SizedAllocation())
+        return UtilityVectorConstruction::Range;
+    }
     if (!Vector->OwningPair && !RuntimeMaximum && Count && Count <= 3 &&
         CheckedCount()) {
       const bool Explicit = Count > 1 && AllocatorCopy(Constructor->getParamDecl(Count - 1));
