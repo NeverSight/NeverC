@@ -19073,3 +19073,7 @@ Source-allocated vectors accept bounded runtime constructor counts. A constructo
 ## Bounded vector reserve with stateful allocators
 
 When a reserve count is proven to fit the allocator's minimum supported limit, the generated C23 invokes the checked allocator max_size callback before allocating. Calls that fit the existing capacity skip the callback. Allocation failure preserves the previous buffer and propagates the checked exception.
+
+## Vector allocator relocation and exception cleanup
+
+Checked vector relocation prefers a proved nonthrowing copy when the element move can throw. Checked source allocator construction and destruction hooks run on supported elements, including nested vectors and pairs of std::string and std::unique_ptr. Relocation failure destroys constructed replacement elements and releases the replacement buffer. Checked scalar vectors can use validated single-pointer storage types with a source allocator. The selected vector at, reserve and resize overloads raise the corresponding standard range or length exception in supported catch contexts.

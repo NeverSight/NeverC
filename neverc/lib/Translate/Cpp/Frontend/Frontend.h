@@ -1379,6 +1379,7 @@ enum class UtilityOperation {
   VectorEmpty,
   VectorData,
   VectorSubscript,
+  VectorAt,
   VectorFront,
   VectorBack,
   VectorClear,
@@ -4322,15 +4323,21 @@ struct UtilityVectorAllocator {
   bool CopySelectionSupported = true;
   const clang::CXXMethodDecl *ConstructDefault = nullptr;
   const clang::CXXMethodDecl *ConstructFill = nullptr;
+  const clang::CXXMethodDecl *ConstructMove = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
   const clang::CXXMethodDecl *MaximumMethod = nullptr;
-  std::optional<uint64_t> ReserveMinimumCount = std::nullopt;
+  std::optional<uint64_t> MinimumCount = std::nullopt;
+  const clang::FieldDecl *PointerStorage = nullptr;
+  const clang::FieldDecl *ConstPointerStorage = nullptr;
 
   bool allocationMayThrow() const {
     return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
   }
-  bool hasConstructionHook() const { return ConstructDefault || ConstructFill; }
+  const clang::CXXMethodDecl *constructionForValue(bool RValue) const {
+    return RValue && ConstructMove ? ConstructMove : ConstructFill;
+  }
+  bool hasConstructionHook() const { return ConstructDefault || ConstructFill || ConstructMove; }
   bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
 };
 struct UtilityVectorRecord {
@@ -4339,10 +4346,13 @@ struct UtilityVectorRecord {
   bool OwningElement;
   const clang::CXXConstructorDecl *DefaultElementConstructor;
   const clang::CXXConstructorDecl *CopyElementConstructor;
+  // Construction from an rvalue may select the checked const copy constructor.
   const clang::CXXConstructorDecl *MoveElementConstructor;
   const clang::CXXMethodDecl *ShiftElementAssignment;
   const clang::CXXMethodDecl *CopyElementAssignment;
   std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
+  bool CopyOnRelocation = false;
+  std::optional<UtilityPairRecord> OwningPair = std::nullopt;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
@@ -4396,6 +4406,19 @@ const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
     const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call,
     unsigned FirstArgument, const clang::ASTContext &Context);
+const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
+    const State &S, const clang::SourceManager &SM, const UtilityVectorRecord &Vector,
+    const clang::CallExpr *Call, const clang::ASTContext &Context);
+enum class UtilityVectorException { None, LengthError, OutOfRange, LogicError, Exception };
+UtilityVectorException approvedUtilityVectorException(const State &S, const clang::SourceManager &SM,
+                                                       const clang::CXXRecordDecl *Record);
+const clang::VarDecl *approvedUtilityVectorExceptionObserver(
+    const State &S, const clang::SourceManager &SM, const clang::CXXMemberCallExpr *Call,
+    const clang::ASTContext &Context);
+bool approvedUtilityVectorReserveLengthError(const State &S, const clang::SourceManager &SM,
+    const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
+bool approvedUtilityVectorResizeLengthError(const State &S, const clang::SourceManager &SM,
+    const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
 std::optional<FunctionalReferenceRecord> approvedUtilityVectorReferenceEmplace(
     const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call,
@@ -5183,10 +5206,17 @@ public:
       FriendTemplateIdentityOwners;
   std::vector<clang::FunctionDecl *> Functions;
   bool HasThrow = false;
+  static constexpr unsigned VectorLengthErrorTag = 1u << 31;
+  static constexpr unsigned VectorOutOfRangeTag = VectorLengthErrorTag + 1;
+  static constexpr llvm::StringLiteral VectorExceptionMessage = "vector";
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  llvm::DenseMap<const clang::CallExpr *, unsigned> VectorExceptionSources;
+  llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
+  llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
+      VectorEmplacementConstructors;
   llvm::DenseMap<const clang::CXXConstructExpr *,
                  llvm::SmallVector<const clang::CXXMethodDecl *, 2>>
       VectorConstructionHooks;
@@ -5201,7 +5231,10 @@ public:
     return It->second;
   }
   std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
+  bool checkVectorFancyPointerSources();
+  UtilityVectorException vectorExceptionType(clang::QualType Type) const;
   unsigned exceptionTag(clang::QualType Type) const;
+  llvm::SmallVector<unsigned, 2> exceptionHandlerTags(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);
   // Identity metadata only; authorization is repeated for every typed use.
   std::map<std::string, const clang::FunctionDecl *> DefaultHeapIdentities;

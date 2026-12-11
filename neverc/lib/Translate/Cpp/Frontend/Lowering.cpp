@@ -21521,6 +21521,8 @@ class FunctionLowering {
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 1, A.Context)
               : nullptr;
+      if (DirectConstructor && A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl()))
+        reject(L, "vector emplace", "Propagating element construction requires a checked append operation.");
       const auto ReferenceEmplace =
           Operation == UtilityOperation::VectorEmplace
               ? approvedUtilityVectorReferenceEmplace(A.S, A.Sources, *Vector,
@@ -23528,9 +23530,21 @@ class FunctionLowering {
     return binary("*", std::move(Count), quantity(Bytes, Size, L), Size, L);
   }
 
-  Expression recommendSourceVectorCapacity(Expression Capacity, Expression Count,
-                                            const UtilityVectorRecord &Vector,
-                                            SourceLocation L) {
+  void checkVectorLength(const CallExpr *Call, Expression Count, Expression Limit,
+                         SourceLocation L) {
+    if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
+      const auto Fits = labelName(), Exceeds = labelName();
+      branch(binary(">", std::move(Count), std::move(Limit), "bool", L),
+             Exceeds, Fits, L);
+      label(Exceeds, L);
+      propagateException(createVectorException(Tag, L), L);
+      label(Fits, L);
+    }
+  }
+
+  Expression recommendSourceVectorCapacity(const CallExpr *Call, Expression Place,
+                                            Expression Capacity, Expression Count,
+                                            const UtilityVectorRecord &Vector, SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Bits = A.Context.getTypeSize(A.Context.getSizeType());
     const auto Bytes = A.Context.getTypeSizeInChars(Vector.ElementType).getQuantity();
@@ -23538,14 +23552,21 @@ class FunctionLowering {
         llvm::APInt::getMaxValue(Bits).udiv(llvm::APInt(Bits, Bytes)).getZExtValue());
     const auto DifferenceLimit = llvm::APInt::getSignedMaxValue(
         A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
-    const auto Limit = std::min(AllocationLimit, DifferenceLimit);
+    const auto ConstantLimit = std::min(AllocationLimit, DifferenceLimit);
+    auto Limit = Vector.Allocator->MaximumMethod
+        ? vectorAllocatorMaximum(Call, std::move(Place), *Vector.Allocator, L)
+        : quantity(ConstantLimit, Size, L);
+    checkVectorLength(Call, Count, Limit, L);
+    auto HalfLimit = Vector.Allocator->MaximumMethod
+        ? binary("/", Limit, quantity(2, Size, L), Size, L)
+        : quantity(ConstantLimit / 2, Size, L);
     auto Result = temporary(Size, L);
     const auto Saturate = labelName(), Compare = labelName(), Double = labelName();
     const auto Requested = labelName(), Ready = labelName();
-    branch(binary(">=", Capacity, quantity(Limit / 2, Size, L), "bool", L),
+    branch(binary(">=", Capacity, std::move(HalfLimit), "bool", L),
            Saturate, Compare, L);
     label(Saturate, L);
-    assign(Result, quantity(Limit, Size, L), L);
+    assign(Result, std::move(Limit), L);
     jump(Ready, L);
     label(Compare, L);
     auto Twice = snapshot(binary("*", std::move(Capacity), quantity(2, Size, L), Size, L), L);
@@ -23567,6 +23588,11 @@ class FunctionLowering {
     const auto *Allocate = Allocator ? static_cast<const FunctionDecl *>(Allocator->Allocate)
                                     : A.allocatorHeapFunction(true, Vector.ElementType, L);
     json::Array Args;
+    const auto Return = Allocate->getReturnType();
+    const auto *PointerStorage = Allocator ? Allocator->PointerStorage : nullptr;
+    auto Storage = PointerStorage ? objectTemporary(Return, L) : temporary(type(Return, L), L);
+    if (PointerStorage)
+      Args.push_back(address(Storage, Return, L));
     if (Allocator) {
       if (!Allocate->hasBody())
         reject(L, "vector allocation", "The selected allocator must have a checked definition.");
@@ -23588,13 +23614,14 @@ class FunctionLowering {
     }
     auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
-    auto Storage = temporary(type(Allocate->getReturnType(), L), L);
-    Body.push_back(json::Object{{"op", "call"},
-                                {"callee", A.name(Allocate)},
-                                {"args", std::move(Args)},
-                                {"target", json::Object(Storage)},
-                                {"loc", A.loc(L)}});
+    json::Object Instruction{{"op", "call"}, {"callee", A.name(Allocate)},
+                             {"args", std::move(Args)}, {"loc", A.loc(L)}};
+    if (!PointerStorage)
+      Instruction["target"] = json::Object(Storage);
+    Body.push_back(std::move(Instruction));
     checkCallExceptionResult(Outcome, L);
+    if (PointerStorage)
+      return fieldStorage(std::move(Storage), PointerStorage, L);
     return cast(std::move(Storage), type(Vector.PointerType, L), L);
   }
 
@@ -23607,7 +23634,14 @@ class FunctionLowering {
     if (Allocator) {
       Args.push_back(address(vectorAllocatorStorage(std::move(Place), *Allocator, L),
                              Allocator->Storage->getType(), L));
-      Args.push_back(std::move(Begin));
+      if (const auto *Field = Allocator->PointerStorage) {
+        const auto Pointer = Deallocate->getParamDecl(0)->getType();
+        auto Carrier = objectTemporary(Pointer, L);
+        assign(fieldStorage(Carrier, Field, L), std::move(Begin), L);
+        Args.push_back(address(std::move(Carrier), Pointer, L));
+      } else {
+        Args.push_back(std::move(Begin));
+      }
       Args.push_back(std::move(Count));
     } else {
       Args.push_back(cast(std::move(Begin), type(Deallocate->getParamDecl(0)->getType(), L), L));
@@ -23639,6 +23673,22 @@ class FunctionLowering {
     return Result;
   }
 
+  Expression vectorAllocatorMaximum(const CallExpr *Call, Expression Place,
+                                    const UtilityVectorAllocator &Allocator,
+                                    SourceLocation L) {
+    auto Result = callVectorAllocatorMaximum(Call, std::move(Place), Allocator, L);
+    const auto DifferenceMaximum = llvm::APInt::getSignedMaxValue(
+        A.Context.getTypeSize(A.Context.getPointerDiffType())).getZExtValue();
+    const auto Limit = quantity(DifferenceMaximum, type(A.Context.getSizeType(), L), L);
+    const auto Cap = labelName(), Done = labelName();
+    branch(binary(">", Result, Limit, "bool", L), Cap, Done, L);
+    label(Cap, L);
+    assign(Result, Limit, L);
+    jump(Done, L);
+    label(Done, L);
+    return Result;
+  }
+
   template <typename VectorForFunction, typename MemberObjectFunction, typename ReverseForFunction, typename ReverseValueFunction, typename AllocatorMaximumFunction>
   Expression utilityVectorStorageOperation(
       const CallExpr *Call,
@@ -23657,6 +23707,7 @@ class FunctionLowering {
     case UtilityOperation::VectorEmpty:
     case UtilityOperation::VectorData:
     case UtilityOperation::VectorSubscript:
+    case UtilityOperation::VectorAt:
     case UtilityOperation::VectorFront:
     case UtilityOperation::VectorBack:
     case UtilityOperation::VectorClear:
@@ -23675,6 +23726,9 @@ class FunctionLowering {
                       : lvalue(Object);
       if (Operation == UtilityOperation::VectorMaxSize) {
         auto Receiver = snapshot(address(std::move(Base), Object->getType(), L), L);
+        if (Vector->Allocator && Vector->Allocator->MaximumMethod)
+          return vectorAllocatorMaximum(Call, dereference(std::move(Receiver), L),
+                                        *Vector->Allocator, L);
         const auto SizeType = type(A.Context.getSizeType(), L);
         const unsigned SizeBits = integerBits(SizeType);
         const unsigned DifferenceBits =
@@ -23684,18 +23738,6 @@ class FunctionLowering {
                                          : (uint64_t(1) << SizeBits) - 1;
         const uint64_t DifferenceMaximum =
             (uint64_t(1) << (DifferenceBits - 1)) - 1;
-        if (Vector->Allocator && Vector->Allocator->MaximumMethod) {
-          auto Result = callVectorAllocatorMaximum(Call, dereference(std::move(Receiver), L),
-                                                   *Vector->Allocator, L);
-          const auto Limit = quantity(DifferenceMaximum, SizeType, L);
-          const auto Cap = labelName(), Done = labelName();
-          branch(binary(">", Result, Limit, "bool", L), Cap, Done, L);
-          label(Cap, L);
-          assign(Result, Limit, L);
-          jump(Done, L);
-          label(Done, L);
-          return Result;
-        }
         const uint64_t ElementBytes =
             A.Context.getTypeSizeInChars(Vector->ElementType).getQuantity();
         const uint64_t AllocatorMaximum = Vector->Allocator
@@ -23706,7 +23748,7 @@ class FunctionLowering {
                             : DifferenceMaximum,
                         SizeType, L);
       }
-      if (Operation == UtilityOperation::VectorClear)
+      if (Operation == UtilityOperation::VectorClear || Operation == UtilityOperation::VectorAt)
         Base = dereference(
             snapshot(address(std::move(Base), Object->getType(), L), L), L);
       auto Member = [&](const char *Name) {
@@ -23779,6 +23821,22 @@ class FunctionLowering {
                               type(Vector->PointerType, L), L);
         return dereference(std::move(Pointer), L);
       }
+      if (Operation == UtilityOperation::VectorAt) {
+        auto Index = snapshot(expression(Call->getArg(0)), L);
+        auto First = snapshot(std::move(Begin), L);
+        const auto Measure = labelName(), Fail = labelName(), Element = labelName();
+        const auto Difference = type(A.Context.getPointerDiffType(), L);
+        const auto Size = type(A.Context.getSizeType(), L);
+        branch(cast(First, "bool", L), Measure, Fail, L);
+        label(Measure, L);
+        auto Count = cast(binary("-", Member("nct_vector_end"), First, Difference, L), Size, L);
+        branch(binary("<", Index, std::move(Count), "bool", L), Element, Fail, L);
+        label(Fail, L);
+        propagateException(createVectorException(Adapter::VectorOutOfRangeTag, L), L);
+        label(Element, L);
+        return dereference(binary("+", std::move(First), cast(std::move(Index), Difference, L),
+                                  type(Vector->PointerType, L), L), L);
+      }
       auto End = Member(Operation == UtilityOperation::VectorCapacity
                             ? "nct_vector_capacity"
                             : "nct_vector_end");
@@ -23823,15 +23881,23 @@ class FunctionLowering {
       const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
       const auto SizeType = type(A.Context.getSizeType(), L);
       const bool AllocatorDestroys = Vector->Allocator && Vector->Allocator->Destroy;
-      const auto *AllocatorConstruct =
-          Vector->Allocator && Operation == UtilityOperation::VectorPushBack
-              ? Vector->Allocator->ConstructFill : nullptr;
-      const bool ConstructPropagates = AllocatorConstruct &&
-          A.ExceptionFunctions.count(AllocatorConstruct->getCanonicalDecl());
-      if (AllocatorConstruct &&
-          (!llvm::is_contained(A.allocatorCallbacks(Call), AllocatorConstruct) ||
-           (ConstructPropagates && !A.DirectExceptionCalls.count(Call))))
-        reject(L, "vector append", "The selected allocator construction callback was not checked.");
+      const auto *Allocator = Vector->Allocator && Operation == UtilityOperation::VectorPushBack
+          ? &*Vector->Allocator : nullptr;
+      const auto *AppendHook = Allocator
+          ? Allocator->constructionForValue(
+                Call->getDirectCallee()->getParamDecl(0)->getType()->isRValueReferenceType())
+          : nullptr;
+      const auto *RelocateHook = Allocator ? Allocator->constructionForValue(true) : nullptr;
+      auto CheckCallback = [&](const CXXMethodDecl *Callback) {
+        const bool Propagates = Callback &&
+            A.ExceptionFunctions.count(Callback->getCanonicalDecl());
+        if (Callback && (!llvm::is_contained(A.allocatorCallbacks(Call), Callback) ||
+                         (Propagates && !A.DirectExceptionCalls.count(Call))))
+          reject(L, "vector append", "The selected allocator construction callback was not checked.");
+        return Propagates;
+      };
+      const bool AppendPropagates = CheckCallback(AppendHook);
+      const bool RelocationPropagates = CheckCallback(RelocateHook);
       if (Operation == UtilityOperation::VectorPopBack) {
         auto End = Member("nct_vector_end");
         auto NewEnd =
@@ -23854,6 +23920,11 @@ class FunctionLowering {
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 0, A.Context)
               : nullptr;
+      const bool DirectPropagates = DirectConstructor &&
+          A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
+      if (DirectPropagates && (!A.VectorEmplacementConstructors.count(Call) ||
+                               !A.DirectExceptionCalls.count(Call)))
+        reject(L, "vector emplace_back", "The selected constructor's exception path was not checked.");
       const auto ReferenceEmplace =
           Operation == UtilityOperation::VectorEmplaceBack
               ? approvedUtilityVectorReferenceEmplace(A.S, A.Sources, *Vector,
@@ -23989,11 +24060,13 @@ class FunctionLowering {
             snapshot(address(std::move(Target), Vector->ElementType, L), L));
         for (const auto &Argument : DirectArguments)
           Args.push_back(json::Object(Argument));
+        auto Outcome = appendCallExceptionResult(Args, DirectPropagates, L);
         chargeCall(Args, L);
         Body.push_back(json::Object{{"op", "call"},
                                     {"callee", A.name(DirectConstructor)},
                                     {"args", std::move(Args)},
                                     {"loc", A.loc(L)}});
+        return Outcome;
       };
       auto ConstructFromSource = [&](Expression Target) {
         if (SourceConstructor) {
@@ -24006,16 +24079,16 @@ class FunctionLowering {
                             L, Call->getArg(0)->getType());
         }
       };
-      auto AllocatorCopy = [&](Expression Target, Expression Source) {
-        const auto &Allocator = *Vector->Allocator;
+      auto ConstructWithAllocator = [&](const CXXMethodDecl *Callback, bool Propagates,
+                                        Expression Target, Expression Source) {
         auto Place = dereference(Receiver, L);
-        json::Array Args{address(vectorAllocatorStorage(Place, Allocator, L),
-                                 Allocator.Storage->getType(), L),
+        json::Array Args{address(vectorAllocatorStorage(Place, *Allocator, L),
+                                 Allocator->Storage->getType(), L),
                          std::move(Target),
-                         cast(std::move(Source), type(AllocatorConstruct->getParamDecl(1)->getType(), L), L)};
-        auto Outcome = appendCallExceptionResult(Args, ConstructPropagates, L);
+                         cast(std::move(Source), type(Callback->getParamDecl(1)->getType(), L), L)};
+        auto Outcome = appendCallExceptionResult(Args, Propagates, L);
         chargeCall(Args, L);
-        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(AllocatorConstruct)},
+        Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Callback)},
                                     {"args", std::move(Args)}, {"loc", A.loc(L)}});
         return Outcome;
       };
@@ -24032,11 +24105,12 @@ class FunctionLowering {
       if (PairEmplace)
         constructVectorPairEmplace(json::Object(*Value), *PairEmplace, Call, 0,
                                    PairSources, L);
-      if (AllocatorConstruct) {
-        auto Result = AllocatorCopy(End, ScalarAddress ? *ScalarAddress : *SourceAddress);
+      if (AppendHook) {
+        auto Result = ConstructWithAllocator(AppendHook, AppendPropagates, End,
+                                             ScalarAddress ? *ScalarAddress : *SourceAddress);
         checkCallExceptionResult(Result, L);
       } else if (DirectConstructor)
-        ConstructDirect(dereference(json::Object(End), L));
+        checkCallExceptionResult(ConstructDirect(dereference(json::Object(End), L)), L);
       else if (SourceAddress)
         ConstructFromSource(dereference(json::Object(End), L));
       else if (ScalarAddress)
@@ -24110,12 +24184,13 @@ class FunctionLowering {
                             cast(json::Object(Count), DifferenceType, L),
                             PointerType, L),
                      L);
-        if (AllocatorConstruct) {
-          AddedElement = NewAppend;
-          auto Result = AllocatorCopy(NewAppend, ScalarAddress ? *ScalarAddress : *SourceAddress);
+        AddedElement = NewAppend;
+        if (AppendHook) {
+          auto Result = ConstructWithAllocator(AppendHook, AppendPropagates, NewAppend,
+                                               ScalarAddress ? *ScalarAddress : *SourceAddress);
           CheckGrowth(Result, [](const Expression &) {});
         } else if (DirectConstructor)
-          ConstructDirect(dereference(std::move(NewAppend), L));
+          CheckGrowth(ConstructDirect(dereference(std::move(NewAppend), L)), [](const Expression &) {});
         else if (ScalarAddress)
           assign(dereference(std::move(NewAppend), L),
                  dereference(*ScalarAddress, L), L);
@@ -24129,8 +24204,8 @@ class FunctionLowering {
           binary("!=", json::Object(OldCurrent), json::Object(End), "bool", L),
           Copy, Finish, L);
       label(Copy, L);
-      if (AllocatorConstruct) {
-        auto Result = AllocatorCopy(NewCurrent, OldCurrent);
+      if (RelocateHook) {
+        auto Result = ConstructWithAllocator(RelocateHook, RelocationPropagates, NewCurrent, OldCurrent);
         CheckGrowth(Result, [&](const Expression &Place) {
           // Relocation rollback precedes destruction of the newly appended
           // tail, which is owned by the replacement buffer.
@@ -24138,10 +24213,10 @@ class FunctionLowering {
           destroyVectorElement(*AddedElement, *Vector, L, &Place);
         });
       } else {
-        transferVectorElement(dereference(json::Object(NewCurrent), L),
+        relocateVectorElement(dereference(json::Object(NewCurrent), L),
                               dereference(json::Object(OldCurrent), L), *Vector, L);
       }
-      if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !AllocatorConstruct)
+      if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !RelocateHook)
         destroy(dereference(json::Object(OldCurrent), L), Vector->ElementType,
                 L);
       assign(OldCurrent,
@@ -24152,7 +24227,7 @@ class FunctionLowering {
                     quantity(1, DifferenceType, L), PointerType, L), L);
       jump(Check, L);
       label(Finish, L);
-      if (Vector->MoveElementConstructor || AllocatorDestroys || AllocatorConstruct) {
+      if (Vector->MoveElementConstructor || AllocatorDestroys || RelocateHook) {
         auto Place = dereference(Receiver, L);
         destroyVectorElementsForward(json::Object(Begin), json::Object(End),
                                      *Vector, L, &Place);
@@ -24337,9 +24412,9 @@ class FunctionLowering {
       const bool FillResize = Operation == UtilityOperation::VectorResizeFill;
       const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;
       const bool AllocatorDestroys = Allocator && Allocator->Destroy;
-      const auto *Relocate = Allocator ? Allocator->ConstructFill : nullptr;
+      const auto *Relocate = Allocator ? Allocator->constructionForValue(true) : nullptr;
       const auto *ConstructTail = !Allocator || Reserve ? nullptr
-                                 : FillResize ? Relocate : Allocator->ConstructDefault;
+                                 : FillResize ? Allocator->ConstructFill : Allocator->ConstructDefault;
       auto CheckCallback = [&](const CXXMethodDecl *Callback) {
         const bool Propagates = Callback &&
             A.ExceptionFunctions.count(Callback->getCanonicalDecl());
@@ -24444,7 +24519,12 @@ class FunctionLowering {
         branch(binary(">", json::Object(Requested), json::Object(Capacity),
                       "bool", L), Grow, Done, L);
         label(Grow, L);
-        if (Allocator && Allocator->MaximumMethod)
+        if (A.VectorExceptionSources.count(Call)) {
+          if (!Allocator || !Allocator->MaximumMethod)
+            reject(L, "vector reserve", "A checked maximum is required before reporting a length error.");
+          auto Maximum = vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
+          checkVectorLength(Call, Requested, std::move(Maximum), L);
+        } else if (Allocator && Allocator->MaximumMethod)
           callVectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L);
         assign(TargetSize, json::Object(Size), L);
         assign(NewCapacity, json::Object(Requested), L);
@@ -24494,7 +24574,8 @@ class FunctionLowering {
         label(Grow, L);
         assign(TargetSize, json::Object(Requested), L);
         if (Vector->Allocator) {
-          assign(NewCapacity, recommendSourceVectorCapacity(Capacity, Requested, *Vector, L), L);
+          assign(NewCapacity, recommendSourceVectorCapacity(
+              Call, dereference(Receiver, L), Capacity, Requested, *Vector, L), L);
         } else {
           assign(NewCapacity, json::Object(Requested), L);
           const auto Double = labelName(), Recommended = labelName();
@@ -24576,7 +24657,7 @@ class FunctionLowering {
           deallocateVectorBuffer(Place, TargetBegin, NewCapacity, *Vector, L);
         });
       } else {
-        transferVectorElement(dereference(json::Object(TargetCurrent), L),
+        relocateVectorElement(dereference(json::Object(TargetCurrent), L),
                               dereference(json::Object(SourceCurrent), L), *Vector, L);
       }
       if (Vector->OwningElement && !Vector->MoveElementConstructor && !AllocatorDestroys && !Relocate)
@@ -37914,6 +37995,7 @@ class FunctionLowering {
     case UtilityOperation::VectorEmpty:
     case UtilityOperation::VectorData:
     case UtilityOperation::VectorSubscript:
+    case UtilityOperation::VectorAt:
     case UtilityOperation::VectorFront:
     case UtilityOperation::VectorBack:
     case UtilityOperation::VectorClear:
@@ -38726,6 +38808,13 @@ class FunctionLowering {
       reject(L, "exception call",
              "Exception propagation requires a checked direct call.");
     if (A.S.coreV2()) {
+      if (const auto Observer = A.VectorExceptionObservers.find(Call);
+          Observer != A.VectorExceptionObservers.end()) {
+        const auto Value = Storage.find(Observer->second);
+        if (Value == Storage.end())
+          reject(L, "vector exception observer", "The checked catch parameter must be active.");
+        return cast(address(Value->second, A.Context.CharTy, L), T, L);
+      }
       if (const auto Factory = A.VerifiedBindFactories.find(Call);
           Factory != A.VerifiedBindFactories.end())
         return functionalBindFactoryValue(Call, Factory->second, std::move(Destination));
@@ -42828,6 +42917,9 @@ class FunctionLowering {
   void transferVectorElement(Expression To, Expression From,
                              const UtilityVectorRecord &Vector,
                              SourceLocation L) {
+    if (Vector.CopyOnRelocation)
+      reject(L, "vector element construction",
+             "This operation cannot invoke a potentially throwing element move.");
     if (Vector.MoveElementConstructor) {
       constructMemorySource(
           std::move(To), Vector.ElementType, Vector.MoveElementConstructor,
@@ -42841,6 +42933,16 @@ class FunctionLowering {
     auto Source = snapshot(address(std::move(From), Vector.ElementType, L), L);
     assign(std::move(To), dereference(json::Object(Source), L), L);
     initializeZero(dereference(std::move(Source), L), Vector.ElementType, L);
+  }
+  void relocateVectorElement(Expression To, Expression From,
+                             const UtilityVectorRecord &Vector, SourceLocation L) {
+    if (Vector.CopyOnRelocation) {
+      constructMemorySource(
+          std::move(To), Vector.ElementType, Vector.CopyElementConstructor,
+          snapshot(address(std::move(From), Vector.ElementType, L), L), L);
+      return;
+    }
+    transferVectorElement(std::move(To), std::move(From), Vector, L);
   }
   void destroyVectorElement(Expression Pointer, const UtilityVectorRecord &Vector,
                             SourceLocation L, const Expression *Place) {
@@ -43010,12 +43112,11 @@ class FunctionLowering {
     Open = false;
   }
 
-  Expression createException(QualType Type, SourceLocation L) {
+  Expression createExceptionStorage(uint64_t Bytes, unsigned Tag, SourceLocation L) {
     if (!A.nativeHeapABI())
       reject(L, "exception storage", "Exception objects require a hosted target ABI.");
     auto Storage = temporary("ptr:void", L);
     const auto Size = type(A.Context.getSizeType(), L);
-    const auto Bytes = exceptionPayloadOffset(Type) + A.Context.getTypeSizeInChars(Type).getQuantity();
     nativeExceptionHeapCall("malloc", quantity(Bytes, Size, L), L, Storage);
     const auto Ready = labelName(), Failed = labelName();
     branch(binary("!=", Storage, A.zero(A.Context.VoidPtrTy, L), "bool", L),
@@ -43025,9 +43126,28 @@ class FunctionLowering {
     label(Ready, L);
     const auto Word = type(A.Context.UnsignedIntTy, L);
     assign(exceptionHeader(Storage, 0, L), quantity(1, Word, L), L);
-    assign(exceptionHeader(Storage, 1, L),
-           quantity(A.exceptionTag(Type), Word, L), L);
+    assign(exceptionHeader(Storage, 1, L), quantity(Tag, Word, L), L);
     return Storage;
+  }
+
+  Expression createException(QualType Type, SourceLocation L) {
+    return createExceptionStorage(exceptionPayloadOffset(Type) + A.Context.getTypeSizeInChars(Type).getQuantity(),
+                                  A.exceptionTag(Type), L);
+  }
+
+  Expression createVectorException(unsigned Tag, SourceLocation L) {
+    const auto CharType = type(A.Context.CharTy, L);
+    const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
+    constexpr auto Message = Adapter::VectorExceptionMessage;
+    auto Object = createExceptionStorage(exceptionPayloadOffset(A.Context.CharTy) + Message.size() + 1,
+                                         Tag, L);
+    const auto Buffer = address(exceptionValue(Object, A.Context.CharTy, L), A.Context.CharTy, L);
+    for (size_t I = 0; I < Message.size(); ++I)
+      assign(index(Buffer, quantity(I, DifferenceType, L), CharType, L),
+             quantity(Message[I], CharType, L), L);
+    assign(index(Buffer, quantity(Message.size(), DifferenceType, L), CharType, L),
+           quantity(0, CharType, L), L);
+    return Object;
   }
 
   void retainException(Expression Object, SourceLocation L) {
@@ -43133,19 +43253,29 @@ class FunctionLowering {
       const auto *Variable = Handler->getExceptionDecl();
       const auto CatchLocation = Handler->getCatchLoc();
       const auto Next = Variable ? labelName() : std::string();
+      const bool VectorHandler = Variable &&
+          A.vectorExceptionType(Variable->getType()) != UtilityVectorException::None;
       if (Variable) {
-        const auto Kind = A.exceptionTag(Variable->getType());
-        if (!Kind)
+        const auto Tags = A.exceptionHandlerTags(Variable->getType());
+        if (Tags.empty())
           reject(Variable->getLocation(), "catch parameter",
                  "A checked exception parameter type is required.");
         const auto Match = labelName();
-        branch(binary("==", Tag, quantity(Kind, Word, CatchLocation),
-                      "bool", CatchLocation), Match, Next, CatchLocation);
+        for (unsigned I = 0; I < Tags.size(); ++I) {
+          const bool Last = I + 1 == Tags.size();
+          const auto Unmatched = Last ? Next : labelName();
+          branch(binary("==", Tag, quantity(Tags[I], Word, CatchLocation),
+                        "bool", CatchLocation), Match, Unmatched, CatchLocation);
+          if (!Last)
+            label(Unmatched, CatchLocation);
+        }
         label(Match, CatchLocation);
       }
       Scopes.emplace_back();
       own(Object, A.Context.VoidTy, CatchLocation, Scopes.back(), CleanupKind::Exception);
-      if (Variable) {
+      if (VectorHandler) {
+        Storage.emplace(Variable->getCanonicalDecl(), exceptionValue(Object, A.Context.CharTy, CatchLocation));
+      } else if (Variable) {
         const auto Type = Variable->getType();
         const auto ValueType = Type.getNonReferenceType().getUnqualifiedType();
         auto Value = exceptionValue(Object, ValueType, CatchLocation);
@@ -43173,6 +43303,8 @@ class FunctionLowering {
       CaughtExceptionObjects.push_back(Object);
       statement(Handler->getHandlerBlock());
       CaughtExceptionObjects.pop_back();
+      if (VectorHandler)
+        Storage.erase(Variable->getCanonicalDecl());
       if (Open) {
         cleanup(Scopes.back());
         jump(End, CatchLocation);

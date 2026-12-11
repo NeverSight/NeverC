@@ -1534,3 +1534,7 @@ The cumulative and original regressions passed 18,732 and 750 source requests ac
 ## R19 Bounded vector reserve with stateful allocators
 
 The cumulative and original regressions passed 18,744 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,228 tests with 2,338 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Vector allocator relocation and exception cleanup
+
+The cumulative and original regressions passed 19,008 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,260 tests with 2,370 generated C23 programs matching native C++ at each of O0 and O2. The execution suite retains the 19 historical nonzero exits.
