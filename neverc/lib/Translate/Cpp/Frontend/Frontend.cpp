@@ -32100,8 +32100,16 @@ public:
             }
             break;
           }
+          case UtilityOperation::Deque: {
+            const auto Proof = approvedUtilityDequeCall(A.S, A.Sources, C, A.Context);
+            if (Proof && Proof->Operation == UtilityDequeOperation::At) {
+              A.ContainerExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
+              A.HasThrow = true;
+            }
+            break;
+          }
           case UtilityOperation::VectorAt:
-            A.VectorExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
+            A.ContainerExceptionSources.try_emplace(C, Adapter::VectorOutOfRangeTag);
             A.HasThrow = true;
             break;
           case UtilityOperation::VectorReserve:
@@ -32111,15 +32119,21 @@ public:
             const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
+            if (Vector &&
+                ((*Operation == UtilityOperation::VectorReserve &&
+                  approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
+                 ((*Operation == UtilityOperation::VectorResize ||
+                   *Operation == UtilityOperation::VectorResizeFill) &&
+                  approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
+                 (*Operation == UtilityOperation::VectorPushBack &&
+                  approvedUtilityVectorPushBackLengthError(A.S, A.Sources, *Vector, C, A.Context)))) {
+              if (Vector->Allocator)
+                A.ContainerExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
+              else
+                A.LocalVectorLengthSources.insert(C);
+              A.HasThrow = true;
+            }
             if (Vector && Vector->Allocator) {
-              if ((*Operation == UtilityOperation::VectorReserve &&
-                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||
-                  ((*Operation == UtilityOperation::VectorResize ||
-                    *Operation == UtilityOperation::VectorResizeFill) &&
-                   approvedUtilityVectorResizeLengthError(A.S, A.Sources, *Vector, C, A.Context))) {
-                A.VectorExceptionSources.try_emplace(C, Adapter::VectorLengthErrorTag);
-                A.HasThrow = true;
-              }
               if (Vector->Allocator->MaximumMethod)
                 RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
               if (Vector->Allocator->allocationMayThrow())
@@ -32946,22 +32960,31 @@ static bool qualifyExceptionCalls(Adapter &A) {
   std::deque<Update> PendingUpdates;
   std::vector<const FunctionDecl *> Escaping;
 
+  auto FindHandler = [&](const ProtectedRegion *Region, unsigned Tag, SourceLocation L)
+      -> const CXXCatchStmt * {
+    for (; Region; Region = Region->Outer)
+      for (unsigned I = 0; I < Region->Try->getNumHandlers(); ++I) {
+        A.chargeExpansion(1, L);
+        const auto *Handler = Region->Try->getHandler(I);
+        const auto *Variable = Handler->getExceptionDecl();
+        if (!Variable || llvm::is_contained(A.exceptionHandlerTags(Variable->getType()), Tag))
+          return Handler;
+      }
+    return nullptr;
+  };
+  auto Receive = [&](const CXXCatchStmt *Handler, unsigned Tag) {
+    if (Incoming[Handler].insert(Tag).second)
+      PendingUpdates.push_back({nullptr, Handler, Tag});
+  };
   auto Deliver = [&](Destination To, unsigned Tag, SourceLocation L) {
     if (!Tag) {
       A.reject(L, "exception type", "The exact exception object type must be checked before propagation.");
       return;
     }
-    for (const auto *Region = To.Region; Region; Region = Region->Outer)
-      for (unsigned I = 0; I < Region->Try->getNumHandlers(); ++I) {
-        A.chargeExpansion(1, L);
-        const auto *Handler = Region->Try->getHandler(I);
-        const auto *Variable = Handler->getExceptionDecl();
-        if (Variable && !llvm::is_contained(A.exceptionHandlerTags(Variable->getType()), Tag))
-          continue;
-        if (Incoming[Handler].insert(Tag).second)
-          PendingUpdates.push_back({nullptr, Handler, Tag});
-        return;
-      }
+    if (const auto *Handler = FindHandler(To.Region, Tag, L)) {
+      Receive(Handler, Tag);
+      return;
+    }
     if (!To.Function) {
       A.reject(L, "exception call", "An exception cannot escape static initialization.");
       return;
@@ -32992,12 +33015,19 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
-        if (const auto Tag = A.VectorExceptionSources.lookup(Call)) {
-          // Vector at lowers as an lvalue, including in assignment and
+        const auto *LengthHandler = Region && CheckedContext &&
+            A.LocalVectorLengthSources.count(Call) && A.S.owns(A.Sources, Call->getExprLoc())
+                ? FindHandler(Region, Adapter::VectorLengthErrorTag, Call->getExprLoc())
+                : nullptr;
+        if (LengthHandler) {
+          A.ContainerExceptionSources.try_emplace(Call, Adapter::VectorLengthErrorTag);
+          Receive(LengthHandler, Adapter::VectorLengthErrorTag);
+        } else if (const auto Tag = A.ContainerExceptionSources.lookup(Call)) {
+          // Checked at() lowers as an lvalue, including in assignment and
           // reference initialization. Its bounds check uses the active
           // full-expression cleanup and the exception target directly.
-          const bool CheckedVectorAccess = Tag == Adapter::VectorOutOfRangeTag;
-          if ((!CheckedContext && !CheckedVectorAccess) || !A.S.owns(A.Sources, Call->getExprLoc()))
+          const bool CheckedElementAccess = Tag == Adapter::VectorOutOfRangeTag;
+          if ((!CheckedContext && !CheckedElementAccess) || !A.S.owns(A.Sources, Call->getExprLoc()))
             A.reject(Call->getExprLoc(), "vector exception",
                      "A checked direct vector call is required to propagate an exception.");
           else

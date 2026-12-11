@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.deque_at_bounds_exception_registered = cls.registered
+        cls.deque_at_bounds_exception_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_at_bounds_exception_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_at_bounds_exception_suffix)
+        cls.deque_at_bounds_exception_predecessor = cls.adapter.restore_deque_at_bounds_exception_history(
+            cls.registered, cls.deque_at_bounds_exception_suffix)
+        cls.registered = cls.deque_at_bounds_exception_predecessor
         cls.vector_source_allocator_owning_pair_unwind_registered = cls.registered
         cls.vector_source_allocator_owning_pair_unwind_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_source_allocator_owning_pair_unwind_maintained = cls.adapter.restore_original_gtests(
@@ -6944,6 +6951,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_source_allocator_owning_pair_unwind_maintained, selected)
         self.assertEqual(report['selected_count'], 26)
         self.assertEqual(report['original_test_names'], 11048)
+
+
+    def test_deque_at_bounds_exception_preserves_previous_source(self):
+        self.assertEqual(self.deque_at_bounds_exception_maintained + self.deque_at_bounds_exception_suffix,
+                         self.deque_at_bounds_exception_registered)
+        self.assertEqual(self.adapter.restore_deque_at_bounds_exception_history(
+            self.deque_at_bounds_exception_registered, self.deque_at_bounds_exception_suffix),
+            self.deque_at_bounds_exception_predecessor)
+
+    def test_deque_at_bounds_exception_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2PairOwningDirectConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2PairCustomOwnerDirectConstructionRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDefaultReserveLengthErrorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDefaultResizeLengthErrorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOwningTupleRunAtBothOptimizations', 'TranslateTest.CoreV2VectorCustomDeleterOwningTupleRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDefaultFillLengthErrorAllocationOrderRunAtBothOptimizations', 'TranslateTest.CoreV2VectorNestedFillLengthErrorAllocationOrderRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorAppendLengthErrorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorOwningAppendLengthErrorRunAtBothOptimizations', 'TranslateTest.CoreV2DequeAtBoundsExceptionRunAtBothOptimizations', 'TranslateTest.CoreV2DequeVectorSharedRangeExceptionRunAtBothOptimizations']
+        extractor = module('extract_deque_at_bounds_exception_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_at_bounds_exception_maintained, selected)
+        self.assertEqual(report['selected_count'], 12)
+        self.assertEqual(report['original_test_names'], 11060)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
