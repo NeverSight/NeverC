@@ -50271,6 +50271,13 @@ UtilityVectorException approvedUtilityVectorException(const State &S, const Sour
   if (pinnedVectorExceptionRecord(S, SM, Record, "exception", "__exception/exception.h"))
     return UtilityVectorException::Exception;
   const auto Name = Record->getName();
+  if (Name == "bad_alloc") {
+    return pinnedVectorExceptionRecord(S, SM, Record, Name, "__new/exceptions.h") &&
+                   pinnedVectorExceptionRecord(S, SM, vectorExceptionBase(Record),
+                                               "exception", "__exception/exception.h")
+               ? UtilityVectorException::BadAlloc
+               : UtilityVectorException::None;
+  }
   const bool Logic = Name == "logic_error";
   if (!Logic && Name != "length_error" && Name != "out_of_range")
     return UtilityVectorException::None;
@@ -50283,6 +50290,27 @@ UtilityVectorException approvedUtilityVectorException(const State &S, const Sour
   if (Logic)
     return UtilityVectorException::LogicError;
   return Name == "length_error" ? UtilityVectorException::LengthError : UtilityVectorException::OutOfRange;
+}
+
+bool approvedUtilityBadAllocThrow(const State &S, const SourceManager &SM,
+                                  const CXXThrowExpr *Throw) {
+  if (!S.owns(SM, Throw->getThrowLoc()))
+    return false;
+  const auto *Operand = functionalInvokeStrippedExpression(Throw->getSubExpr());
+  const auto *Cast = dyn_cast_or_null<CXXFunctionalCastExpr>(Operand);
+  if (Cast && Cast->getCastKind() == CK_ConstructorConversion)
+    Operand = Cast->getSubExpr();
+  const auto *Construction = variantConstruct(Operand);
+  const auto *Ctor = Construction ? Construction->getConstructor() : nullptr;
+  if (!Ctor || !Ctor->isDefaultConstructor() || Ctor->getNumParams() ||
+      Construction->getNumArgs() || Construction->getConstructionKind() != CXXConstructionKind::Complete ||
+      !Ctor->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+      approvedUtilityVectorException(S, SM, Ctor->getParent()) != UtilityVectorException::BadAlloc)
+    return false;
+  return llvm::all_of(Ctor->redecls(), [&](const FunctionDecl *Declaration) {
+    return approvedStandardSDKDeclaration(S, SM, Declaration) &&
+           cstddefOrigin(S, SM, Declaration->getLocation(), "libcxx", "__new/exceptions.h");
+  });
 }
 
 const VarDecl *approvedUtilityVectorExceptionObserver(const State &S, const SourceManager &SM,

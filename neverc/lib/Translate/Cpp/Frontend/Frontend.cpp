@@ -934,15 +934,20 @@ unsigned Adapter::exceptionTag(QualType Type) const {
   return Found == AdditionalExceptionTags.end() ? 0 : Found->second;
 }
 
-llvm::SmallVector<unsigned, 2> Adapter::exceptionHandlerTags(QualType Type) const {
+llvm::SmallVector<unsigned, 3> Adapter::exceptionHandlerTags(QualType Type) const {
   switch (vectorExceptionType(Type)) {
   case UtilityVectorException::LengthError:
     return {VectorLengthErrorTag};
   case UtilityVectorException::OutOfRange:
     return {VectorOutOfRangeTag};
   case UtilityVectorException::LogicError:
-  case UtilityVectorException::Exception:
     return {VectorLengthErrorTag, VectorOutOfRangeTag};
+  case UtilityVectorException::BadAlloc:
+    return {BadAllocExceptionTag};
+  case UtilityVectorException::Exception:
+    if (BadAllocThrows.empty())
+      return {VectorLengthErrorTag, VectorOutOfRangeTag};
+    return {VectorLengthErrorTag, VectorOutOfRangeTag, BadAllocExceptionTag};
   case UtilityVectorException::None:
     if (const auto Tag = exceptionTag(Type))
       return {Tag};
@@ -29086,6 +29091,14 @@ public:
       if (!TraverseStmt(const_cast<Expr *>(Argument))) return false;
     return true;
   }
+  bool TraverseCXXThrowExpr(CXXThrowExpr *Throw, DataRecursionQueue *Queue = nullptr) {
+    if (A.S.coreV2() && approvedUtilityBadAllocThrow(A.S, A.Sources, Throw)) {
+      A.BadAllocThrows.insert(Throw);
+      return WalkUpFromCXXThrowExpr(Throw);
+    }
+    return RecursiveASTVisitor<Allowlist>::TraverseCXXThrowExpr(Throw, Queue);
+  }
+
   bool TraverseCXXConstructExpr(CXXConstructExpr *Construction, DataRecursionQueue *Queue = nullptr) {
     if (auto Bind = traverseBindCopy(Construction)) return *Bind;
     if (auto Slice = traverseValarraySelectionConstruction(Construction, [&] {
@@ -30898,7 +30911,8 @@ public:
         A.HasThrow = true;
         const auto *Value = Throw->getSubExpr();
         if (!ExceptionThrowStatements.count(Throw) ||
-            (Value && !A.checkExceptionType(Value->getType(), true)))
+            (Value && !A.checkExceptionType(Value->getType(), true) &&
+             !A.BadAllocThrows.count(Throw)))
           A.reject(L, "throw",
                    "The exception path requires a standalone throw of an admitted exception type or a rethrow.");
       }
@@ -33009,7 +33023,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
       A.chargeExpansion(1, Node->getBeginLoc());
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(Node)) {
         if (const auto *Value = Throw->getSubExpr())
-          Deliver({F, Region}, A.exceptionTag(Value->getType()), Throw->getThrowLoc());
+          Deliver({F, Region}, A.BadAllocThrows.count(Throw)
+                                   ? Adapter::BadAllocExceptionTag : A.exceptionTag(Value->getType()),
+                  Throw->getThrowLoc());
         else if (ActiveHandler)
           Rethrows[ActiveHandler].push_back({F, Region});
         else
@@ -33131,6 +33147,17 @@ static bool qualifyExceptionCalls(Adapter &A) {
   }
   if (!A.S.Diagnostics.empty())
     return false;
+  llvm::SmallPtrSet<const VarDecl *, 8> AllocationFailureHandlers;
+  for (const auto &[Handler, Tags] : Incoming)
+    if (const auto *Variable = Handler->getExceptionDecl();
+        Variable && Tags.count(Adapter::BadAllocExceptionTag))
+      AllocationFailureHandlers.insert(Variable->getCanonicalDecl());
+  for (const auto &[Observer, Variable] : A.VectorExceptionObservers)
+    if (AllocationFailureHandlers.count(Variable)) {
+      A.reject(Observer->getExprLoc(), "exception observer",
+               "The selected std::bad_alloc message requires a checked implementation of what().");
+      return false;
+    }
   for (const auto *F : Escaping) {
     const auto *Prototype = F->getType()->getAs<FunctionProtoType>();
     const auto *Method = dyn_cast<CXXMethodDecl>(F);

@@ -43323,12 +43323,16 @@ class FunctionLowering {
     Expression Object;
     if (const auto *Operand = Throw->getSubExpr()) {
       const auto Type = Operand->getType().getUnqualifiedType();
-      Object = createException(Type, L);
-      auto Place = exceptionValue(Object, Type, L);
-      if (Type->isRecordType())
-        initialize(std::move(Place), Operand, L);
-      else
-        assign(std::move(Place), expression(Operand), L);
+      if (A.BadAllocThrows.count(Throw)) {
+        Object = createContainerException(Adapter::BadAllocExceptionTag, "", L);
+      } else {
+        Object = createException(Type, L);
+        auto Place = exceptionValue(Object, Type, L);
+        if (Type->isRecordType())
+          initialize(std::move(Place), Operand, L);
+        else
+          assign(std::move(Place), expression(Operand), L);
+      }
     } else {
       if (CaughtExceptionObjects.empty())
         reject(L, "rethrow", "A rethrow requires an active local handler.");
