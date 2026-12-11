@@ -31162,13 +31162,14 @@ class FunctionLowering {
     auto Position = snapshot(dequeOwnerMember(Place, "nct_deque_start", L), L);
     if (End) Position = snapshot(binary("+", Position, dequeOwnerMember(Place, "nct_deque_size", L), Size, L), L);
     auto Begin = snapshot(dequeOwnerMember(Place, "nct_deque_begin", L), L);
-    auto Map = snapshot(dequeMapOffset(Begin,
-        cast(binary("/", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), L), L);
+    auto Map = snapshot(Begin, L);
     auto Pointer = temporary("ptr:void", L);
     initializeZero(Pointer, A.Context.VoidPtrTy, L);
     const auto Stored = labelName(), Done = labelName();
     branch(binary("!=", Begin, dequeOwnerMember(Place, "nct_deque_end", L), "bool", L), Stored, Done, L);
     label(Stored, L);
+    assign(Map, dequeMapOffset(Begin,
+        cast(binary("/", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), L), L);
     assign(Pointer, dequePointerOffset(dequeMapValue(Map, L),
         cast(binary("%", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), Element, L), L);
     jump(Done, L); label(Done, L);
@@ -31180,10 +31181,15 @@ class FunctionLowering {
     const auto Diff = type(A.Context.getPointerDiffType(), L);
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Pointer = type(A.Context.getPointerType(A.Context.VoidPtrTy), L);
-    return cast(binary("-", cast(dequeOwnerMember(Place,
-        Capacity ? "nct_deque_cap" : "nct_deque_end", L), Pointer, L),
-        cast(dequeOwnerMember(Place, Capacity ? "nct_deque_first" : "nct_deque_begin", L), Pointer, L),
-        Diff, L), Size, L);
+    auto First = snapshot(dequeOwnerMember(Place, Capacity ? "nct_deque_first" : "nct_deque_begin", L), L);
+    auto End = snapshot(dequeOwnerMember(Place, Capacity ? "nct_deque_cap" : "nct_deque_end", L), L);
+    auto Count = snapshot(quantity(0, Size, L), L);
+    const auto Measure = labelName(), Done = labelName();
+    branch(binary("!=", First, End, "bool", L), Measure, Done, L);
+    label(Measure, L);
+    assign(Count, cast(binary("-", cast(End, Pointer, L), cast(First, Pointer, L), Diff, L), Size, L), L);
+    jump(Done, L); label(Done, L);
+    return Count;
   }
   Expression dequeBackSpare(Expression Place, QualType Element, SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);

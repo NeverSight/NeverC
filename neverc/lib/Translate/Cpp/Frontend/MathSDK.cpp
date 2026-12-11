@@ -66552,9 +66552,16 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
     const CXXConstructorDecl *C, const ASTContext &Context) {
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
-    if (!Context.hasSameType(Owner->ElementType, Context.IntTy))
-      return !C->getNumParams() && !C->getPrimaryTemplate()
-          ? std::optional{UtilityDequeConstruction::Default} : std::nullopt;
+    if (!Context.hasSameType(Owner->ElementType, Context.IntTy)) {
+      if (C->getPrimaryTemplate()) return std::nullopt;
+      if (!C->getNumParams()) return UtilityDequeConstruction::Default;
+      if (C->isMoveConstructor() && C->getNumParams() == 1 &&
+          !C->getParamDecl(0)->hasDefaultArg() && C->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+          Context.hasSameType(C->getParamDecl(0)->getType(),
+                              Context.getRValueReferenceType(Context.getRecordType(Owner->Record))))
+        return UtilityDequeConstruction::Move;
+      return std::nullopt;
+    }
     if (const auto Allocator = dequeExplicitAllocatorConstructorSignature(S, SM, C, Context)) return Allocator;
     if (dequePointerRangeTemplate(S, SM, C, Context)) return UtilityDequeConstruction::PointerRange;
     if (C->getPrimaryTemplate()) return std::nullopt;
@@ -66716,7 +66723,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
           : M->getIdentifier() && llvm::StringSwitch<bool>(M->getName())
               .Cases("empty", "size", "at", "front", "back", true)
               .Cases("push_front", "push_back", "pop_front", "pop_back", "clear", true)
-              .Cases("begin", "end", "cbegin", "cend", true)
+              .Cases("begin", "end", "cbegin", "cend", "swap", true)
               .Default(false);
       if (!Endpoint || M->getPrimaryTemplate()) return std::nullopt;
     }
@@ -66930,8 +66937,7 @@ std::optional<UtilityDequeOperation> dequeFreeSignature(const State &S, const So
     const auto First = F->getParamDecl(0)->getType();
     const auto Owner = First->isLValueReferenceType()
         ? approvedUtilityDequeRecord(S, SM, dequeRecordType(First->getPointeeType()), Context) : std::nullopt;
-    if (Owner && Context.hasSameType(Owner->ElementType, Context.IntTy) &&
-        !First->getPointeeType().isConstQualified() &&
+    if (Owner && !First->getPointeeType().isConstQualified() &&
         !First->getPointeeType().isVolatileQualified() &&
         !F->getParamDecl(0)->hasDefaultArg() && !F->getParamDecl(1)->hasDefaultArg() &&
         Context.hasSameType(First, F->getParamDecl(1)->getType()) &&
