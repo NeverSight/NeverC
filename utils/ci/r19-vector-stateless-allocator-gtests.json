@@ -1,0 +1,97 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-source-allocator-owning-tuple-allocation-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorOwningTupleAllocationUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fd47f6f9dc9216c36488e8f04d6d4d31f3c73889dc09bae77a7d89670141676f",
+      "original_case_source_sha256": "fd47f6f9dc9216c36488e8f04d6d4d31f3c73889dc09bae77a7d89670141676f",
+      "gtest_body_sha256": "d4e311133fa2249cab9564a3af31cda41b8c8d9bba6dbe4670f0695f7d589338"
+    },
+    {
+      "name": "vector-source-allocator-owning-tuple-reserve",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorOwningTupleReserveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "01ac5875dbf5fd427715569158739af029451a44e179d392bf4e1e0ab6ee47ee",
+      "original_case_source_sha256": "01ac5875dbf5fd427715569158739af029451a44e179d392bf4e1e0ab6ee47ee",
+      "gtest_body_sha256": "3a4128a7016e3cd853c2b7587761bd1d0da0a345aa7ca1f2b66660931c976b6b"
+    },
+    {
+      "name": "vector-stateless-allocator-owning-tuple",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatelessAllocatorOwningTupleRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7b9bb2c20a098117c4b11ed9ae6f6b0868384f42c2e217971b714cd1c4fe36c0",
+      "original_case_source_sha256": "7b9bb2c20a098117c4b11ed9ae6f6b0868384f42c2e217971b714cd1c4fe36c0",
+      "gtest_body_sha256": "b6ea85740d096fdda7f90d0e6e5faf1140b1bf6e57447a46af55e4ddcbc38d4f"
+    },
+    {
+      "name": "vector-stateless-allocator-throwing-append",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatelessAllocatorThrowingAppendRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a7465fc2cf297460e4729ddc9e8b84b238cece4c865b2afda57dab4c7c93c330",
+      "original_case_source_sha256": "a7465fc2cf297460e4729ddc9e8b84b238cece4c865b2afda57dab4c7c93c330",
+      "gtest_body_sha256": "637df54226c5790e29308b80f574947534eab6dbe4c785cfdba6a01b7bec51eb"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-source-allocator-owning-tuple-allocation-unwind",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct State {\n  bool fail;\n  int attempts;\n  int allocations;\n  int releases;\n};\n\ntemplate<class T> struct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(Size count) {\n    ++state->attempts;\n    if (state->fail) throw 73;\n    ++state->allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* storage, Size) noexcept {\n    ++state->releases;\n    std::free(storage);\n  }\n};\n\nint drops = 0;\nstruct Drop {\n  void operator()(int* value) const noexcept {\n    drops = drops * 10 + *value;\n    delete value;\n  }\n};\n\nint main() {\n  State state{};\n  using Owner = std::unique_ptr<int, Drop>;\n  using Item = std::tuple<int, Owner>;\n  try {\n    Owner one(new int(1));\n    Owner two(new int(2));\n    Item saved(11, std::move(one));\n    Item waiting(22, std::move(two));\n    auto* pending = std::get<1>(waiting).get();\n    std::vector<Item, Arena<Item>> values(Arena<Item>{&state});\n    values.reserve(1);\n    values.push_back(std::move(saved));\n    const auto* storage = values.data();\n    state.fail = true;\n    try {\n      values.push_back(std::move(waiting));\n      return 1;\n    } catch (int error) {\n      if (error != 73 || values.data() != storage || values.size() != 1 ||\n          std::get<0>(values.front()) != 11 || *std::get<1>(values.front()) != 1 ||\n          std::get<0>(waiting) != 22 || std::get<1>(waiting).get() != pending ||\n          state.attempts != 2 || state.allocations != 1 || state.releases || drops)\n        return 2;\n    }\n    state.fail = false;\n    values.push_back(std::move(waiting));\n    if (values.size() != 2 || std::get<0>(waiting) != 22 || std::get<1>(waiting) ||\n        std::get<1>(values.back()).get() != pending ||\n        state.attempts != 3 || state.allocations != 2 || state.releases != 1 || drops)\n      return 3;\n  } catch (...) {\n    return 4;\n  }\n  return drops != 21 || state.releases != 2;\n}\n",
+      "source_sha256": "fd47f6f9dc9216c36488e8f04d6d4d31f3c73889dc09bae77a7d89670141676f",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-owning-tuple-reserve",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <string>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Counts { int allocations; int releases; };\n\ntemplate<class T> struct Storage {\n  using value_type = T;\n  Counts* counts;\n  T* allocate(Size count) noexcept {\n    ++counts->allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* buffer, Size) noexcept {\n    ++counts->releases;\n    std::free(buffer);\n  }\n};\n\nint main() {\n  Counts counts{};\n  {\n    using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;\n    std::string message(\"long payload preserved during allocator relocation\");\n    auto owner = std::make_unique<int>(19);\n    Item item(37U, std::move(message), std::move(owner));\n    std::vector<Item, Storage<Item>> values(Storage<Item>{&counts});\n    values.push_back(std::move(item));\n    auto* original = std::get<2>(values.front()).get();\n    const auto* characters = std::get<1>(values.front()).data();\n    values.reserve(9);\n    if (std::get<0>(item) != 37U || std::get<2>(item) || !std::get<1>(item).empty() ||\n        values.capacity() != 9 || values.size() != 1 || std::get<0>(values[0]) != 37U ||\n        std::get<2>(values[0]).get() != original || *original != 19 ||\n        std::get<1>(values[0]).data() != characters ||\n        std::get<1>(values[0]).back() != 'n' || counts.allocations != 2 || counts.releases != 1)\n      return 1;\n    values.clear();\n    if (!values.empty() || counts.releases != 1) return 2;\n  }\n  return counts.releases != 2;\n}\n",
+      "source_sha256": "01ac5875dbf5fd427715569158739af029451a44e179d392bf4e1e0ab6ee47ee",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-stateless-allocator-owning-tuple",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <string>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nint allocations = 0;\nint releases = 0;\n\ntemplate<class T> struct Storage {\n  using value_type = T;\n  T* allocate(Size count) noexcept {\n    ++allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* buffer, Size) noexcept {\n    ++releases;\n    std::free(buffer);\n  }\n};\n\nint main() {\n  {\n    using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;\n    std::string message(\"long payload preserved during allocator relocation\");\n    auto owner = std::make_unique<int>(19);\n    Item item(37U, std::move(message), std::move(owner));\n    std::vector<Item, Storage<Item>> values;\n    static_assert(sizeof(values) == 3 * sizeof(void*));\n    values.push_back(std::move(item));\n    auto* original = std::get<2>(values.front()).get();\n    const auto* characters = std::get<1>(values.front()).data();\n    values.reserve(9);\n    if (std::get<0>(item) != 37U || std::get<2>(item) || !std::get<1>(item).empty() ||\n        values.capacity() != 9 || values.size() != 1 || std::get<0>(values[0]) != 37U ||\n        std::get<2>(values[0]).get() != original || *original != 19 ||\n        std::get<1>(values[0]).data() != characters ||\n        std::get<1>(values[0]).back() != 'n' || allocations != 2 || releases != 1)\n      return 1;\n    values.clear();\n    if (!values.empty() || releases != 1) return 2;\n  }\n  return releases != 2;\n}\n",
+      "source_sha256": "7b9bb2c20a098117c4b11ed9ae6f6b0868384f42c2e217971b714cd1c4fe36c0",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-stateless-allocator-throwing-append",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nbool fail = false;\nint attempts = 0;\nint releases = 0;\n\ntemplate<class T> struct Storage {\n  using value_type = T;\n  T* allocate(Size count) {\n    ++attempts;\n    if (fail) throw 29;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* storage, Size) noexcept {\n    ++releases;\n    std::free(storage);\n  }\n};\n\nint main() {\n  try {\n    using Value = std::unique_ptr<int>;\n    Storage<Value> initial{};\n    std::vector<Value, Storage<Value>> values(initial);\n    auto allocator = values.get_allocator();\n    static_assert(sizeof(allocator) == 1);\n    static_assert(sizeof(values) == 3 * sizeof(void*));\n    auto first = std::make_unique<int>(11);\n    values.push_back(std::move(first));\n    auto second = std::make_unique<int>(12);\n    auto* address = second.get();\n    fail = true;\n    try {\n      values.push_back(std::move(second));\n      return 1;\n    } catch (int tag) {\n      if (tag != 29 || values.size() != 1 || *values[0] != 11 ||\n          second.get() != address || attempts != 2 || releases != 0)\n        return 2;\n    }\n    fail = false;\n    values.push_back(std::move(second));\n    if (values.size() != 2 || *values[0] != 11 ||\n        values[1].get() != address || second || attempts != 3 || releases != 1)\n      return 3;\n  } catch (int) {\n    return 4;\n  }\n  return releases != 2;\n}\n",
+      "source_sha256": "a7465fc2cf297460e4729ddc9e8b84b238cece4c865b2afda57dab4c7c93c330",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorSourceAllocatorOwningTupleAllocationUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorOwningTupleReserveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorStatelessAllocatorOwningTupleRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorStatelessAllocatorThrowingAppendRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11064,
+  "current_python_registry_tests": 580,
+  "registered_source_sha256": "db9c7c4710dcb91a08936a898c954412e8b0deb3da33bf5b2968a5d9915cea9c",
+  "maintained_original_sha256": "dba0e5edcb5f67e855d2f802e3bd835744a08fe15288d7720ae69645dbdf02d6",
+  "previous_registered_source_sha256": "7f374541ec24c284dbb2ca79e8e791a11bd0f5d30be5c4fd79b104a1b592eaf0",
+  "restorer_sha256": "b4effecb0d1aae6100372aed812d6fefa019f3e08156a842b51dbabb4d97a1db",
+  "extractor_sha256": "a978d459c81fd7bb6af437f9f1cee7e0db612704ac54ff71405e1e4b420936d6",
+  "source_proof_sha256": "15a8962fa80f0f1c69617cee9c10f05d4df942e970cbcec811942a41494ecd01",
+  "original750_proof_sha256": "050e4ada98bb688a0bdc40759e5929a85ca79993b4695da1cf3f5f1d354bc350",
+  "native_reference_proofs": {
+    "vector-stateless-allocator": "ad88e0d8df2b673d620dfac651f25a5d3145abf89643c8f0fb78dfa7c7c7349d"
+  },
+  "native_reference_sources": {
+    "vector-source-allocator-owning-tuple-allocation-unwind": "fd47f6f9dc9216c36488e8f04d6d4d31f3c73889dc09bae77a7d89670141676f",
+    "vector-source-allocator-owning-tuple-reserve": "01ac5875dbf5fd427715569158739af029451a44e179d392bf4e1e0ab6ee47ee",
+    "vector-stateless-allocator-owning-tuple": "7b9bb2c20a098117c4b11ed9ae6f6b0868384f42c2e217971b714cd1c4fe36c0",
+    "vector-stateless-allocator-throwing-append": "a7465fc2cf297460e4729ddc9e8b84b238cece4c865b2afda57dab4c7c93c330"
+  },
+  "native_reference_authentication_sha256": "1338207b7486e736ddf4c4f60848581533f612a74918bc7ec67016f77e5f61b5"
+}

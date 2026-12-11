@@ -19085,3 +19085,11 @@ Selected pair forwarding constructors accept operands from the checked std::make
 Checked local handlers receive std::length_error from default allocator vector reserve and resize. Oversized fill requests fail before allocation or copying. Successful growth preserves aliases until the new tail is constructed. The checked custom allocator push_back path queries the dynamic maximum once on growth and preserves any unconsumed owner.
 
 Mutable and const integer deque at() return element references for valid indices and propagate the pinned std::out_of_range on a bounds failure. Vector and deque each preserve their exception message.
+
+## Allocation failure with fancy vector allocator pointers
+
+Checked owning tuples can use a source allocator that throws before producing its single-pointer carrier. Failed reserve and append keep the existing buffer, element ownership and the append argument intact. The generated C23 follows the selected cleanup before entering the handler.
+
+## Allocators, owning vector elements and iterator endpoints
+
+Checked stateful and empty allocators support owning tuples, selected scalar and owning pairs, and forward iterator endpoints. Empty allocator capacity and lifetime callbacks preserve their selected source effects. Checked fancy pointer carriers support owning tuples and retain their source allocation and release callbacks.

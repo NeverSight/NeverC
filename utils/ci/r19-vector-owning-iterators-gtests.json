@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-owning-pair-iterators",
+      "formal_test_name": "TranslateTest.CoreV2VectorOwningPairIteratorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7ec4851c9c1e9d8c3032ecd9ece880af98153e63c006497569dabbd0619a83bb",
+      "original_case_source_sha256": "7ec4851c9c1e9d8c3032ecd9ece880af98153e63c006497569dabbd0619a83bb",
+      "gtest_body_sha256": "f358c752f17b6d1a55115113e18aad63d67111a0783827686b611ef760740edc"
+    },
+    {
+      "name": "vector-owning-tuple-allocator-iterators",
+      "formal_test_name": "TranslateTest.CoreV2VectorOwningTupleAllocatorIteratorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dbbc70af2c3c73f7dc3988393e2ea6d729604777e67d92fd1066af72274bd83b",
+      "original_case_source_sha256": "dbbc70af2c3c73f7dc3988393e2ea6d729604777e67d92fd1066af72274bd83b",
+      "gtest_body_sha256": "f3522657effcb510b182468af7183a6ddbcd36a90c72722f9e5e51b74ba05509"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-owning-pair-iterators",
+      "source": "#include <string>\n#include <utility>\n#include <vector>\n\nusing Item = std::pair<unsigned, std::string>;\nusing Vector = std::vector<Item>;\nint reads = 0;\n\nVector& observe(Vector& items) {\n  ++reads;\n  return items;\n}\n\nint main() {\n  Vector items;\n  if (items.begin() != items.end() || items.cbegin() != items.cend()) return 1;\n  std::string left(\"first owning pair iterator preserves this heap string\");\n  std::string right(\"second owning pair iterator preserves a different string\");\n  auto* saved = left.data();\n  Item first(14U, std::move(left));\n  Item second(27U, std::move(right));\n  items.push_back(std::move(first));\n  items.push_back(std::move(second));\n  auto start = observe(items).begin();\n  auto finish = observe(items).end();\n  if (reads != 2 || finish - start != 2 || (*start).second.data() != saved) return 2;\n  (*start).first = 35U;\n  ++start;\n  if ((*start).first != 27U || (*start).second[0] != 's') return 3;\n  const Vector& read = items;\n  auto pos = read.cbegin();\n  if (pos != read.begin() || read.cend() != read.end() ||\n      read.cend() - pos != 2 || (*pos).first != 35U) return 4;\n  return &(*pos) != &read[0];\n}\n",
+      "source_sha256": "7ec4851c9c1e9d8c3032ecd9ece880af98153e63c006497569dabbd0619a83bb",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-owning-tuple-allocator-iterators",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Counts { int allocations; int releases; };\ntemplate<class T> struct Arena {\n  using value_type = T;\n  Counts* counts;\n  T* allocate(Size size) noexcept {\n    ++counts->allocations;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n  void deallocate(T* data, Size) noexcept {\n    ++counts->releases;\n    std::free(data);\n  }\n};\n\nusing Inner = std::tuple<unsigned, std::unique_ptr<int>>;\nusing Item = std::tuple<unsigned, Inner>;\n\nint main() {\n  Counts counts{};\n  {\n    std::vector<Item, Arena<Item>> items(Arena<Item>{&counts});\n    auto owner = std::make_unique<int>(63);\n    auto* saved = owner.get();\n    Inner leaf(7U, std::move(owner));\n    Item root(11U, std::move(leaf));\n    items.push_back(std::move(root));\n    items.reserve(9);\n    auto start = items.begin();\n    auto finish = items.end();\n    if (counts.allocations != 2 || counts.releases != 1 ||\n        finish - start != 1 || std::get<0>(*start) != 11U) return 1;\n    std::get<0>(*start) = 19U;\n    const auto& read = items;\n    auto stop = read.cend();\n    --stop;\n    if (stop != read.cbegin() || std::get<0>(*stop) != 19U ||\n        std::get<1>(std::get<1>(*stop)).get() != saved || *saved != 63) return 2;\n  }\n  return counts.allocations != 2 || counts.releases != 2;\n}\n",
+      "source_sha256": "dbbc70af2c3c73f7dc3988393e2ea6d729604777e67d92fd1066af72274bd83b",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorOwningPairIteratorsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOwningTupleAllocatorIteratorsRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11074,
+  "current_python_registry_tests": 588,
+  "registered_source_sha256": "79fed6f6b0bd0db83a2fb0d1607c9edd870c2436e0fb89ab7765d31e5e8cb2af",
+  "maintained_original_sha256": "a3da3eefdf076975296d9f62bb0f2ecdfbe81ade907f04ca870633141fd506da",
+  "previous_registered_source_sha256": "7e65efe9db25bc8486785b127abdb216786cdef4b738cf3033ed01333d7ffe25",
+  "restorer_sha256": "ac2ac712ae8e41ad888d229521806461b6d4458174027f62fb461fb4ca459687",
+  "extractor_sha256": "0dd3292f70b4f0c38f27f23471779fe00809b5732e8a6016059d5441489982be",
+  "source_proof_sha256": "63611f2c60007c676b63847abfc13342f0ad73880289ab5ad85d1df961f81983",
+  "original750_proof_sha256": "75d295f1a6f32f9363ca47c970441f77d124e3732ebea68b801873855c6fd3b5",
+  "native_reference_proofs": {
+    "vector-owning-iterators": "9775bc5fe1fe001edaeeed28b34cea34f18de6e97fd739eebcad50a60dda922f"
+  },
+  "native_reference_sources": {
+    "vector-owning-pair-iterators": "7ec4851c9c1e9d8c3032ecd9ece880af98153e63c006497569dabbd0619a83bb",
+    "vector-owning-tuple-allocator-iterators": "dbbc70af2c3c73f7dc3988393e2ea6d729604777e67d92fd1066af72274bd83b"
+  },
+  "native_reference_authentication_sha256": "bb47ead6f00ad7ca4afeae2c979ca7f3c6b2278e10a2456f2295a51ae08f7e8f"
+}

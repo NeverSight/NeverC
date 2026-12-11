@@ -1,0 +1,97 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-nested-owning-tuple-reserve",
+      "formal_test_name": "TranslateTest.CoreV2VectorNestedOwningTupleReserveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "222aa57eb71dfcac58fe1858a9cbf74c38d702f3105921a38cb26ae75f36d761",
+      "original_case_source_sha256": "222aa57eb71dfcac58fe1858a9cbf74c38d702f3105921a38cb26ae75f36d761",
+      "gtest_body_sha256": "e4d53eff1591c37a0dcf5cf7fa4dc01ff0d0bfc800b205b46085bf099fd07ec9"
+    },
+    {
+      "name": "vector-nested-owning-tuple-allocator-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorNestedOwningTupleAllocatorUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "570c778593d03fe6c15c34c090ccf679c7c91e632eb3cad912febdb601f2473c",
+      "original_case_source_sha256": "570c778593d03fe6c15c34c090ccf679c7c91e632eb3cad912febdb601f2473c",
+      "gtest_body_sha256": "301741a9096ac719931782c5e94acdeba57a5338edc3f04a6272025912613e1d"
+    },
+    {
+      "name": "vector-owning-allocator-observer-state",
+      "formal_test_name": "TranslateTest.CoreV2VectorOwningAllocatorObserverStateRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "23efa072023c1c9388fcc640e29b3551371bb5d315d7e7cba23b61a76de6c76b",
+      "original_case_source_sha256": "23efa072023c1c9388fcc640e29b3551371bb5d315d7e7cba23b61a76de6c76b",
+      "gtest_body_sha256": "e3fc7c08f6da9cb75e52f0f3531dd9fbb25297b97ff81619b52a1aecfa1589ce"
+    },
+    {
+      "name": "vector-owning-allocator-observer-default",
+      "formal_test_name": "TranslateTest.CoreV2VectorOwningAllocatorObserverDefaultRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f9218eb681aa6a18cb1ee22fec108844157ea2f70e8089d43113e3db6e5c3c06",
+      "original_case_source_sha256": "f9218eb681aa6a18cb1ee22fec108844157ea2f70e8089d43113e3db6e5c3c06",
+      "gtest_body_sha256": "c5277ecc2e0451355e9cd98c33c96be5d9d33c9c1330e6f93b335451721da538"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-nested-owning-tuple-reserve",
+      "source": "#include <memory>\n#include <string>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nint drops = 0;\nstruct Drop {\n  void operator()(int* value) const noexcept {\n    drops = drops * 10 + *value;\n    delete value;\n  }\n};\n\nint main() {\n  {\n    using Owner = std::unique_ptr<int, Drop>;\n    using Leaf = std::tuple<unsigned, std::string, Owner>;\n    using Branch = std::tuple<unsigned, Leaf>;\n    using Value = std::tuple<Branch, unsigned>;\n    std::string label(\"nested owner text survives vector relocation\");\n    Owner owner(new int(8));\n    const auto* labelBytes = label.data();\n    auto* object = owner.get();\n    Leaf leaf(17U, std::move(label), std::move(owner));\n    Branch branch(23U, std::move(leaf));\n    Value value(std::move(branch), 31U);\n    std::vector<Value> values;\n    values.push_back(std::move(value));\n    values.reserve(10);\n    auto& branchAtFront = std::get<0>(values.front());\n    auto& leafAtFront = std::get<1>(branchAtFront);\n    if (values.size() != 1 || values.capacity() != 10 || drops != 0 ||\n        std::get<1>(values.front()) != 31U || std::get<0>(branchAtFront) != 23U ||\n        std::get<0>(leafAtFront) != 17U || std::get<1>(leafAtFront).data() != labelBytes ||\n        std::get<2>(leafAtFront).get() != object || *object != 8)\n      return 1;\n    auto& movedLeaf = std::get<1>(std::get<0>(value));\n    if (std::get<0>(movedLeaf) != 17U || !std::get<1>(movedLeaf).empty() || std::get<2>(movedLeaf))\n      return 2;\n    values.pop_back();\n    if (!values.empty() || drops != 8)\n      return 3;\n  }\n  return drops != 8;\n}\n",
+      "source_sha256": "222aa57eb71dfcac58fe1858a9cbf74c38d702f3105921a38cb26ae75f36d761",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-nested-owning-tuple-allocator-unwind",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nbool fail = false;\nint attempts = 0;\nint frees = 0;\n\ntemplate<class T> struct Heap {\n  using value_type = T;\n  T* allocate(Size count) {\n    ++attempts;\n    if (fail) throw 47;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    ++frees;\n    std::free(pointer);\n  }\n};\n\nint main() {\n  using Node = std::tuple<unsigned, std::unique_ptr<int>>;\n  using Value = std::tuple<unsigned, Node>;\n  try {\n    std::vector<Value, Heap<Value>> values;\n    auto first = std::make_unique<int>(3);\n    Node firstNode(53U, std::move(first));\n    Value firstValue(7U, std::move(firstNode));\n    values.push_back(std::move(firstValue));\n    auto second = std::make_unique<int>(4);\n    auto* address = second.get();\n    Node secondNode(67U, std::move(second));\n    Value secondValue(11U, std::move(secondNode));\n    fail = true;\n    try {\n      values.push_back(std::move(secondValue));\n      return 1;\n    } catch (int marker) {\n      if (marker != 47 || attempts != 2 || frees != 0 || values.size() != 1 ||\n          *std::get<1>(std::get<1>(values.front())) != 3 ||\n          std::get<1>(std::get<1>(secondValue)).get() != address)\n        return 2;\n    }\n    fail = false;\n    values.push_back(std::move(secondValue));\n    if (values.size() != 2 || attempts != 3 || frees != 1 ||\n        std::get<0>(values[1]) != 11U || std::get<0>(std::get<1>(values[1])) != 67U ||\n        std::get<1>(std::get<1>(values[1])).get() != address ||\n        std::get<1>(std::get<1>(secondValue)))\n      return 3;\n  } catch (int) {\n    return 4;\n  }\n  return frees != 2;\n}\n",
+      "source_sha256": "570c778593d03fe6c15c34c090ccf679c7c91e632eb3cad912febdb601f2473c",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-owning-allocator-observer-state",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <string>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nstruct Counts {\n  int requests;\n  int releases;\n};\n\ntemplate<class T> struct Arena {\n  using value_type = T;\n  Counts* counts;\n  T* allocate(Size size) noexcept {\n    ++counts->requests;\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n  void deallocate(T* data, Size) noexcept {\n    ++counts->releases;\n    std::free(data);\n  }\n};\n\nusing Inner = std::tuple<unsigned, std::string, std::unique_ptr<int>>;\nusing Value = std::tuple<unsigned, Inner>;\nusing Vector = std::vector<Value, Arena<Value>>;\nint observations = 0;\n\nconst Vector& observe(const Vector& values) {\n  ++observations;\n  return values;\n}\n\nint main() {\n  Counts first{};\n  Counts other{};\n  {\n    Vector values(Arena<Value>{&first});\n    auto copy = observe(values).get_allocator();\n    if (observations != 1 || copy.counts != &first) return 1;\n    copy.counts = &other;\n    std::string text(\"allocator observer retains independent state\");\n    auto owner = std::make_unique<int>(71);\n    Inner inner(11U, std::move(text), std::move(owner));\n    Value item(29U, std::move(inner));\n    values.push_back(std::move(item));\n    values.reserve(8);\n    if (first.requests != 2 || first.releases != 1 || other.requests != 0 ||\n        observations != 1 || values.get_allocator().counts != &first ||\n        *std::get<2>(std::get<1>(values.front())) != 71)\n      return 2;\n  }\n  return first.releases != 2 || other.releases != 0;\n}\n",
+      "source_sha256": "23efa072023c1c9388fcc640e29b3551371bb5d315d7e7cba23b61a76de6c76b",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-owning-allocator-observer-default",
+      "source": "#include <memory>\n#include <string>\n#include <utility>\n#include <vector>\n\nint reads = 0;\nusing Item = std::pair<std::string, std::unique_ptr<int>>;\nusing Vector = std::vector<Item>;\n\nconst Vector& checked(const Vector& value) {\n  ++reads;\n  return value;\n}\n\nint main() {\n  Vector values;\n  auto allocator = checked(values).get_allocator();\n  static_assert(sizeof(allocator) == 1);\n  if (reads != 1 || !values.empty()) return 1;\n  std::string label(\"independent default allocator observer\");\n  auto owner = std::make_unique<int>(42);\n  Item item(std::move(label), std::move(owner));\n  values.push_back(std::move(item));\n  auto copy = checked(values).get_allocator();\n  static_assert(sizeof(copy) == 1);\n  if (reads != 2 || values.size() != 1 || *values.front().second != 42)\n    return 2;\n  return 0;\n}\n",
+      "source_sha256": "f9218eb681aa6a18cb1ee22fec108844157ea2f70e8089d43113e3db6e5c3c06",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorNestedOwningTupleReserveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorNestedOwningTupleAllocatorUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOwningAllocatorObserverStateRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOwningAllocatorObserverDefaultRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11068,
+  "current_python_registry_tests": 582,
+  "registered_source_sha256": "e4775b17fddfe557c32a1cf0f4b73282178af12fee420b3f74bf1d6560f51200",
+  "maintained_original_sha256": "3ef07587b12894491c39ceeadd5115cf9030a97d981faa3092d6b35515288686",
+  "previous_registered_source_sha256": "db9c7c4710dcb91a08936a898c954412e8b0deb3da33bf5b2968a5d9915cea9c",
+  "restorer_sha256": "e93958ce714e78df38d2db7faa35bae4dfd325c1df03f60744429ed5e25f7b9c",
+  "extractor_sha256": "725da61259780ea4a9e76e7b8fac9be52809ffb6a09e4079a7ed7e5388432359",
+  "source_proof_sha256": "ce8c8d4163b7000b82175e064aaae7000e176954db9e2422a3f350bddc823279",
+  "original750_proof_sha256": "ee29657770ad8e1138703c0511d37af357baa0357bd902fdd6bbc941b0b94ed4",
+  "native_reference_proofs": {
+    "vector-owning-allocator-observer": "3fd8ce4cb2b91304f29ed6faa43c08a759560c2e0423287f44efe832fba63a72"
+  },
+  "native_reference_sources": {
+    "vector-nested-owning-tuple-reserve": "222aa57eb71dfcac58fe1858a9cbf74c38d702f3105921a38cb26ae75f36d761",
+    "vector-nested-owning-tuple-allocator-unwind": "570c778593d03fe6c15c34c090ccf679c7c91e632eb3cad912febdb601f2473c",
+    "vector-owning-allocator-observer-state": "23efa072023c1c9388fcc640e29b3551371bb5d315d7e7cba23b61a76de6c76b",
+    "vector-owning-allocator-observer-default": "f9218eb681aa6a18cb1ee22fec108844157ea2f70e8089d43113e3db6e5c3c06"
+  },
+  "native_reference_authentication_sha256": "a6375d4356cf7529c2372bb729cf069ac9e95cc2b3f952bc16744e15f2b78d73"
+}

@@ -463670,6 +463670,1451 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorOwningTupleAllocationUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-owning-tuple-allocation-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct State {
+  bool fail;
+  int attempts;
+  int allocations;
+  int releases;
+};
+
+template<class T> struct Arena {
+  using value_type = T;
+  State* state;
+  T* allocate(Size count) {
+    ++state->attempts;
+    if (state->fail) throw 73;
+    ++state->allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* storage, Size) noexcept {
+    ++state->releases;
+    std::free(storage);
+  }
+};
+
+int drops = 0;
+struct Drop {
+  void operator()(int* value) const noexcept {
+    drops = drops * 10 + *value;
+    delete value;
+  }
+};
+
+int main() {
+  State state{};
+  using Owner = std::unique_ptr<int, Drop>;
+  using Item = std::tuple<int, Owner>;
+  try {
+    Owner one(new int(1));
+    Owner two(new int(2));
+    Item saved(11, std::move(one));
+    Item waiting(22, std::move(two));
+    auto* pending = std::get<1>(waiting).get();
+    std::vector<Item, Arena<Item>> values(Arena<Item>{&state});
+    values.reserve(1);
+    values.push_back(std::move(saved));
+    const auto* storage = values.data();
+    state.fail = true;
+    try {
+      values.push_back(std::move(waiting));
+      return 1;
+    } catch (int error) {
+      if (error != 73 || values.data() != storage || values.size() != 1 ||
+          std::get<0>(values.front()) != 11 || *std::get<1>(values.front()) != 1 ||
+          std::get<0>(waiting) != 22 || std::get<1>(waiting).get() != pending ||
+          state.attempts != 2 || state.allocations != 1 || state.releases || drops)
+        return 2;
+    }
+    state.fail = false;
+    values.push_back(std::move(waiting));
+    if (values.size() != 2 || std::get<0>(waiting) != 22 || std::get<1>(waiting) ||
+        std::get<1>(values.back()).get() != pending ||
+        state.attempts != 3 || state.allocations != 2 || state.releases != 1 || drops)
+      return 3;
+  } catch (...) {
+    return 4;
+  }
+  return drops != 21 || state.releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-owning-tuple-allocation-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-owning-tuple-allocation-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorOwningTupleReserveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-owning-tuple-reserve.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Counts { int allocations; int releases; };
+
+template<class T> struct Storage {
+  using value_type = T;
+  Counts* counts;
+  T* allocate(Size count) noexcept {
+    ++counts->allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* buffer, Size) noexcept {
+    ++counts->releases;
+    std::free(buffer);
+  }
+};
+
+int main() {
+  Counts counts{};
+  {
+    using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;
+    std::string message("long payload preserved during allocator relocation");
+    auto owner = std::make_unique<int>(19);
+    Item item(37U, std::move(message), std::move(owner));
+    std::vector<Item, Storage<Item>> values(Storage<Item>{&counts});
+    values.push_back(std::move(item));
+    auto* original = std::get<2>(values.front()).get();
+    const auto* characters = std::get<1>(values.front()).data();
+    values.reserve(9);
+    if (std::get<0>(item) != 37U || std::get<2>(item) || !std::get<1>(item).empty() ||
+        values.capacity() != 9 || values.size() != 1 || std::get<0>(values[0]) != 37U ||
+        std::get<2>(values[0]).get() != original || *original != 19 ||
+        std::get<1>(values[0]).data() != characters ||
+        std::get<1>(values[0]).back() != 'n' || counts.allocations != 2 || counts.releases != 1)
+      return 1;
+    values.clear();
+    if (!values.empty() || counts.releases != 1) return 2;
+  }
+  return counts.releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-owning-tuple-reserve.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-owning-tuple-reserve" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorStatelessAllocatorOwningTupleRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-stateless-allocator-owning-tuple.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+int allocations = 0;
+int releases = 0;
+
+template<class T> struct Storage {
+  using value_type = T;
+  T* allocate(Size count) noexcept {
+    ++allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* buffer, Size) noexcept {
+    ++releases;
+    std::free(buffer);
+  }
+};
+
+int main() {
+  {
+    using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;
+    std::string message("long payload preserved during allocator relocation");
+    auto owner = std::make_unique<int>(19);
+    Item item(37U, std::move(message), std::move(owner));
+    std::vector<Item, Storage<Item>> values;
+    static_assert(sizeof(values) == 3 * sizeof(void*));
+    values.push_back(std::move(item));
+    auto* original = std::get<2>(values.front()).get();
+    const auto* characters = std::get<1>(values.front()).data();
+    values.reserve(9);
+    if (std::get<0>(item) != 37U || std::get<2>(item) || !std::get<1>(item).empty() ||
+        values.capacity() != 9 || values.size() != 1 || std::get<0>(values[0]) != 37U ||
+        std::get<2>(values[0]).get() != original || *original != 19 ||
+        std::get<1>(values[0]).data() != characters ||
+        std::get<1>(values[0]).back() != 'n' || allocations != 2 || releases != 1)
+      return 1;
+    values.clear();
+    if (!values.empty() || releases != 1) return 2;
+  }
+  return releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-stateless-allocator-owning-tuple.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-stateless-allocator-owning-tuple" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorStatelessAllocatorThrowingAppendRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-stateless-allocator-throwing-append.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+bool fail = false;
+int attempts = 0;
+int releases = 0;
+
+template<class T> struct Storage {
+  using value_type = T;
+  T* allocate(Size count) {
+    ++attempts;
+    if (fail) throw 29;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* storage, Size) noexcept {
+    ++releases;
+    std::free(storage);
+  }
+};
+
+int main() {
+  try {
+    using Value = std::unique_ptr<int>;
+    Storage<Value> initial{};
+    std::vector<Value, Storage<Value>> values(initial);
+    auto allocator = values.get_allocator();
+    static_assert(sizeof(allocator) == 1);
+    static_assert(sizeof(values) == 3 * sizeof(void*));
+    auto first = std::make_unique<int>(11);
+    values.push_back(std::move(first));
+    auto second = std::make_unique<int>(12);
+    auto* address = second.get();
+    fail = true;
+    try {
+      values.push_back(std::move(second));
+      return 1;
+    } catch (int tag) {
+      if (tag != 29 || values.size() != 1 || *values[0] != 11 ||
+          second.get() != address || attempts != 2 || releases != 0)
+        return 2;
+    }
+    fail = false;
+    values.push_back(std::move(second));
+    if (values.size() != 2 || *values[0] != 11 ||
+        values[1].get() != address || second || attempts != 3 || releases != 1)
+      return 3;
+  } catch (int) {
+    return 4;
+  }
+  return releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-stateless-allocator-throwing-append.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-stateless-allocator-throwing-append" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorNestedOwningTupleReserveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-nested-owning-tuple-reserve.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+int drops = 0;
+struct Drop {
+  void operator()(int* value) const noexcept {
+    drops = drops * 10 + *value;
+    delete value;
+  }
+};
+
+int main() {
+  {
+    using Owner = std::unique_ptr<int, Drop>;
+    using Leaf = std::tuple<unsigned, std::string, Owner>;
+    using Branch = std::tuple<unsigned, Leaf>;
+    using Value = std::tuple<Branch, unsigned>;
+    std::string label("nested owner text survives vector relocation");
+    Owner owner(new int(8));
+    const auto* labelBytes = label.data();
+    auto* object = owner.get();
+    Leaf leaf(17U, std::move(label), std::move(owner));
+    Branch branch(23U, std::move(leaf));
+    Value value(std::move(branch), 31U);
+    std::vector<Value> values;
+    values.push_back(std::move(value));
+    values.reserve(10);
+    auto& branchAtFront = std::get<0>(values.front());
+    auto& leafAtFront = std::get<1>(branchAtFront);
+    if (values.size() != 1 || values.capacity() != 10 || drops != 0 ||
+        std::get<1>(values.front()) != 31U || std::get<0>(branchAtFront) != 23U ||
+        std::get<0>(leafAtFront) != 17U || std::get<1>(leafAtFront).data() != labelBytes ||
+        std::get<2>(leafAtFront).get() != object || *object != 8)
+      return 1;
+    auto& movedLeaf = std::get<1>(std::get<0>(value));
+    if (std::get<0>(movedLeaf) != 17U || !std::get<1>(movedLeaf).empty() || std::get<2>(movedLeaf))
+      return 2;
+    values.pop_back();
+    if (!values.empty() || drops != 8)
+      return 3;
+  }
+  return drops != 8;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-nested-owning-tuple-reserve.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-nested-owning-tuple-reserve" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorNestedOwningTupleAllocatorUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-nested-owning-tuple-allocator-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+bool fail = false;
+int attempts = 0;
+int frees = 0;
+
+template<class T> struct Heap {
+  using value_type = T;
+  T* allocate(Size count) {
+    ++attempts;
+    if (fail) throw 47;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++frees;
+    std::free(pointer);
+  }
+};
+
+int main() {
+  using Node = std::tuple<unsigned, std::unique_ptr<int>>;
+  using Value = std::tuple<unsigned, Node>;
+  try {
+    std::vector<Value, Heap<Value>> values;
+    auto first = std::make_unique<int>(3);
+    Node firstNode(53U, std::move(first));
+    Value firstValue(7U, std::move(firstNode));
+    values.push_back(std::move(firstValue));
+    auto second = std::make_unique<int>(4);
+    auto* address = second.get();
+    Node secondNode(67U, std::move(second));
+    Value secondValue(11U, std::move(secondNode));
+    fail = true;
+    try {
+      values.push_back(std::move(secondValue));
+      return 1;
+    } catch (int marker) {
+      if (marker != 47 || attempts != 2 || frees != 0 || values.size() != 1 ||
+          *std::get<1>(std::get<1>(values.front())) != 3 ||
+          std::get<1>(std::get<1>(secondValue)).get() != address)
+        return 2;
+    }
+    fail = false;
+    values.push_back(std::move(secondValue));
+    if (values.size() != 2 || attempts != 3 || frees != 1 ||
+        std::get<0>(values[1]) != 11U || std::get<0>(std::get<1>(values[1])) != 67U ||
+        std::get<1>(std::get<1>(values[1])).get() != address ||
+        std::get<1>(std::get<1>(secondValue)))
+      return 3;
+  } catch (int) {
+    return 4;
+  }
+  return frees != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-nested-owning-tuple-allocator-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-nested-owning-tuple-allocator-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorOwningAllocatorObserverStateRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-owning-allocator-observer-state.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+struct Counts {
+  int requests;
+  int releases;
+};
+
+template<class T> struct Arena {
+  using value_type = T;
+  Counts* counts;
+  T* allocate(Size size) noexcept {
+    ++counts->requests;
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+  void deallocate(T* data, Size) noexcept {
+    ++counts->releases;
+    std::free(data);
+  }
+};
+
+using Inner = std::tuple<unsigned, std::string, std::unique_ptr<int>>;
+using Value = std::tuple<unsigned, Inner>;
+using Vector = std::vector<Value, Arena<Value>>;
+int observations = 0;
+
+const Vector& observe(const Vector& values) {
+  ++observations;
+  return values;
+}
+
+int main() {
+  Counts first{};
+  Counts other{};
+  {
+    Vector values(Arena<Value>{&first});
+    auto copy = observe(values).get_allocator();
+    if (observations != 1 || copy.counts != &first) return 1;
+    copy.counts = &other;
+    std::string text("allocator observer retains independent state");
+    auto owner = std::make_unique<int>(71);
+    Inner inner(11U, std::move(text), std::move(owner));
+    Value item(29U, std::move(inner));
+    values.push_back(std::move(item));
+    values.reserve(8);
+    if (first.requests != 2 || first.releases != 1 || other.requests != 0 ||
+        observations != 1 || values.get_allocator().counts != &first ||
+        *std::get<2>(std::get<1>(values.front())) != 71)
+      return 2;
+  }
+  return first.releases != 2 || other.releases != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-owning-allocator-observer-state.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-owning-allocator-observer-state" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorOwningAllocatorObserverDefaultRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-owning-allocator-observer-default.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+int reads = 0;
+using Item = std::pair<std::string, std::unique_ptr<int>>;
+using Vector = std::vector<Item>;
+
+const Vector& checked(const Vector& value) {
+  ++reads;
+  return value;
+}
+
+int main() {
+  Vector values;
+  auto allocator = checked(values).get_allocator();
+  static_assert(sizeof(allocator) == 1);
+  if (reads != 1 || !values.empty()) return 1;
+  std::string label("independent default allocator observer");
+  auto owner = std::make_unique<int>(42);
+  Item item(std::move(label), std::move(owner));
+  values.push_back(std::move(item));
+  auto copy = checked(values).get_allocator();
+  static_assert(sizeof(copy) == 1);
+  if (reads != 2 || values.size() != 1 || *values.front().second != 42)
+    return 2;
+  return 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-owning-allocator-observer-default.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-owning-allocator-observer-default" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorPairScalarStringRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-pair-scalar-string.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <utility>
+#include <vector>
+
+int main() {
+  using Item = std::pair<std::string, unsigned>;
+  std::vector<Item> rows;
+  std::string text("pair member owns the same long allocation");
+  const auto* data = text.data();
+  Item row(std::move(text), 47U);
+  rows.push_back(std::move(row));
+  rows.reserve(12);
+  if (!row.first.empty() || row.second != 47U ||
+      rows.size() != 1 || rows.capacity() != 12 ||
+      rows.front().first.data() != data || rows.front().second != 47U)
+    return 1;
+  rows.push_back(std::move(rows.front()));
+  if (rows.size() != 2 || !rows.front().first.empty() || rows.front().second != 47U ||
+      rows.back().first.data() != data || rows.back().second != 47U)
+    return 2;
+  return rows.back().first.back() != 'n';
+}
+)r19containers");
+  const auto Output = tmpFile("vector-pair-scalar-string.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-pair-scalar-string" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorPairScalarOwnerUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-pair-scalar-owner-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+bool fail = false;
+int requests = 0;
+int releases = 0;
+int drops = 0;
+
+template<class T> struct Block {
+  using value_type = T;
+  T* allocate(Size count) {
+    ++requests;
+    if (fail) throw 62;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* memory, Size) noexcept {
+    ++releases;
+    std::free(memory);
+  }
+};
+
+struct Drop {
+  void operator()(int* p) const noexcept {
+    drops = drops * 10 + *p;
+    delete p;
+  }
+};
+
+int main() {
+  try {
+    using Owner = std::unique_ptr<int, Drop>;
+    using Item = std::pair<unsigned, Owner>;
+    std::vector<Item, Block<Item>> rows;
+    Owner left(new int(4));
+    Item first(12U, std::move(left));
+    rows.push_back(std::move(first));
+    Owner right(new int(9));
+    auto* original = right.get();
+    Item second(74U, std::move(right));
+    fail = true;
+    try {
+      rows.push_back(std::move(second));
+      return 1;
+    } catch (int marker) {
+      if (marker != 62 || requests != 2 || releases || drops ||
+          first.first != 12U || first.second || rows.size() != 1 ||
+          rows.front().first != 12U || *rows.front().second != 4 ||
+          second.first != 74U || second.second.get() != original)
+        return 2;
+    }
+    fail = false;
+    rows.push_back(std::move(second));
+    if (requests != 3 || releases != 1 || drops || rows.size() != 2 ||
+        second.first != 74U || second.second || rows.front().first != 12U ||
+        rows.back().first != 74U || rows.back().second.get() != original)
+      return 3;
+  } catch (int) {
+    return 4;
+  }
+  return releases != 2 || drops != 94;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-pair-scalar-owner-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-pair-scalar-owner-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorStatelessAllocatorLengthErrorRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-stateless-allocator-length-error.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct State { bool limited; int queries; int allocations; int frees; };
+State state{};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+
+  Size max_size() const noexcept {
+    return (++state.queries, state.limited ? Size{2} : Size{12});
+  }
+  T* allocate(Size count) noexcept {
+    ++state.allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* block, Size) noexcept {
+    ++state.frees;
+    std::free(block);
+  }
+};
+
+int evaluate(int value, int& count) noexcept {
+  ++count;
+  return value;
+}
+
+int main() {
+  int evaluations = 0;
+  try {
+    std::vector<int, Arena<int>> values;
+    static_assert(sizeof(values) == 3 * sizeof(void*));
+    values.reserve(3);
+    int first = 7;
+    values.push_back(first);
+    values.push_back(evaluate(11, evaluations));
+    values.push_back(13);
+    if (state.queries != 1 || state.allocations != 1 || evaluations != 1) return 1;
+    const auto* original = values.data();
+    state.limited = true;
+    try {
+      values.push_back(evaluate(19, evaluations));
+      return 2;
+    } catch (const std::out_of_range&) {
+      return 3;
+    } catch (const std::length_error& reason) {
+      if (reason.what()[0] != 'v' || values.data() != original || values.capacity() != 3 ||
+          values.size() != 3 || values[2] != 13 || state.queries != 2 ||
+          state.allocations != 1 || state.frees || evaluations != 2)
+        return 4;
+    }
+    state.limited = false;
+    values.push_back(values.front());
+    if (values.size() != 4 || values.capacity() != 6 || values.back() != 7 ||
+        state.queries != 3 || state.allocations != 2 || state.frees != 1)
+      return 5;
+    state.limited = true;
+    values.push_back(23);
+    if (values.size() != 5 || values.back() != 23 || state.queries != 3) return 6;
+  } catch (...) {
+    return 7;
+  }
+  return state.frees != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-stateless-allocator-length-error.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-stateless-allocator-length-error" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorStatelessAllocatorLifetimeCallbacksRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-stateless-allocator-lifetime-callbacks.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Counts {
+  int copies;
+  int moves;
+  int defaults;
+  int destroyed;
+  Size allocated;
+  Size released;
+};
+Counts counts{};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  T* allocate(Size count) noexcept {
+    counts.allocated += count;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* pointer, Size count) noexcept {
+    counts.released += count;
+    std::free(pointer);
+  }
+  void construct(T* pointer) noexcept {
+    ++counts.defaults;
+    ::new (static_cast<void*>(pointer)) T(17);
+  }
+  void construct(T* pointer, const T& source) noexcept {
+    ++counts.copies;
+    ::new (static_cast<void*>(pointer)) T(source);
+  }
+  void construct(T* pointer, T&& source) noexcept {
+    ++counts.moves;
+    ::new (static_cast<void*>(pointer)) T(source);
+    source = T(-1);
+  }
+  void destroy(T* pointer) noexcept {
+    ++counts.destroyed;
+    pointer->~T();
+  }
+};
+
+int main() {
+  {
+    std::vector<int, Arena<int>> values;
+    static_assert(sizeof(values) == 3 * sizeof(void*));
+    values.reserve(2);
+    const int first = 5;
+    int second = 9;
+    values.push_back(first);
+    values.push_back(static_cast<int&&>(second));
+    if (counts.copies != 1 || counts.moves != 1 || second != -1 ||
+        values[0] != 5 || values[1] != 9)
+      return 1;
+    values.reserve(5);
+    if (counts.copies != 1 || counts.moves != 3 || values[0] != 5 || values[1] != 9)
+      return 2;
+    values.resize(7, values.front());
+    if (counts.copies != 6 || counts.moves != 5 || values.size() != 7 ||
+        values[0] != 5 || values[1] != 9 || values.back() != 5 ||
+        values.capacity() != 10 || counts.released != 7)
+      return 3;
+    values.resize(8);
+    if (counts.defaults != 1 || counts.copies != 6 || counts.moves != 5 || values.back() != 17)
+      return 4;
+  }
+  return counts.allocated != 17 || counts.released != 17 || counts.destroyed != 12;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-stateless-allocator-lifetime-callbacks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-stateless-allocator-lifetime-callbacks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorOwningPairIteratorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-owning-pair-iterators.cpp");
+  writeFile(Source, R"r19containers(#include <string>
+#include <utility>
+#include <vector>
+
+using Item = std::pair<unsigned, std::string>;
+using Vector = std::vector<Item>;
+int reads = 0;
+
+Vector& observe(Vector& items) {
+  ++reads;
+  return items;
+}
+
+int main() {
+  Vector items;
+  if (items.begin() != items.end() || items.cbegin() != items.cend()) return 1;
+  std::string left("first owning pair iterator preserves this heap string");
+  std::string right("second owning pair iterator preserves a different string");
+  auto* saved = left.data();
+  Item first(14U, std::move(left));
+  Item second(27U, std::move(right));
+  items.push_back(std::move(first));
+  items.push_back(std::move(second));
+  auto start = observe(items).begin();
+  auto finish = observe(items).end();
+  if (reads != 2 || finish - start != 2 || (*start).second.data() != saved) return 2;
+  (*start).first = 35U;
+  ++start;
+  if ((*start).first != 27U || (*start).second[0] != 's') return 3;
+  const Vector& read = items;
+  auto pos = read.cbegin();
+  if (pos != read.begin() || read.cend() != read.end() ||
+      read.cend() - pos != 2 || (*pos).first != 35U) return 4;
+  return &(*pos) != &read[0];
+}
+)r19containers");
+  const auto Output = tmpFile("vector-owning-pair-iterators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-owning-pair-iterators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorOwningTupleAllocatorIteratorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-owning-tuple-allocator-iterators.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Counts { int allocations; int releases; };
+template<class T> struct Arena {
+  using value_type = T;
+  Counts* counts;
+  T* allocate(Size size) noexcept {
+    ++counts->allocations;
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+  void deallocate(T* data, Size) noexcept {
+    ++counts->releases;
+    std::free(data);
+  }
+};
+
+using Inner = std::tuple<unsigned, std::unique_ptr<int>>;
+using Item = std::tuple<unsigned, Inner>;
+
+int main() {
+  Counts counts{};
+  {
+    std::vector<Item, Arena<Item>> items(Arena<Item>{&counts});
+    auto owner = std::make_unique<int>(63);
+    auto* saved = owner.get();
+    Inner leaf(7U, std::move(owner));
+    Item root(11U, std::move(leaf));
+    items.push_back(std::move(root));
+    items.reserve(9);
+    auto start = items.begin();
+    auto finish = items.end();
+    if (counts.allocations != 2 || counts.releases != 1 ||
+        finish - start != 1 || std::get<0>(*start) != 11U) return 1;
+    std::get<0>(*start) = 19U;
+    const auto& read = items;
+    auto stop = read.cend();
+    --stop;
+    if (stop != read.cbegin() || std::get<0>(*stop) != 19U ||
+        std::get<1>(std::get<1>(*stop)).get() != saved || *saved != 63) return 2;
+  }
+  return counts.allocations != 2 || counts.releases != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-owning-tuple-allocator-iterators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-owning-tuple-allocator-iterators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyStorageOwningTupleRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-storage-owning-tuple.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) noexcept {
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;
+using Vector = std::vector<Item, Arena<Item>>;
+
+int main() {
+  State state{};
+  {
+    Vector values(Arena<Item>{&state});
+    values.reserve(1);
+    std::string text("checked fancy storage pointer preserves the tuple string allocation");
+    auto owner = std::make_unique<int>(67);
+    auto* saved = owner.get();
+    auto* saved_text = text.data();
+    Item row(59U, std::move(text), std::move(owner));
+    values.push_back(std::move(row));
+    values.reserve(9);
+    const Vector& read = values;
+    if (read.size() != 1 || read.capacity() != 9 || state.allocated != 10 ||
+        state.released != 1 || &read[0] != read.data() ||
+        std::get<0>(read.front()) != 59U || std::get<1>(read.front()).data() != saved_text ||
+        std::get<2>(read.front()).get() != saved || *saved != 67 || std::get<2>(row))
+      return 1;
+    values.clear();
+    if (!values.empty() || state.released != 1) return 2;
+  }
+  return state.released != 10;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-storage-owning-tuple.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-storage-owning-tuple" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyStorageOwningTupleUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-storage-owning-tuple-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) noexcept {
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+int drops = 0;
+struct Drop {
+  void operator()(int* value) const noexcept {
+    drops = drops * 10 + *value;
+    delete value;
+  }
+};
+using Inner = std::tuple<unsigned, std::unique_ptr<int, Drop>>;
+using Item = std::tuple<unsigned, Inner>;
+
+int main() {
+  State state{};
+  {
+    std::vector<Item, Arena<Item>> values(Arena<Item>{&state});
+    std::unique_ptr<int, Drop> owner(new int(6));
+    auto* saved = owner.get();
+    Inner child(3U, std::move(owner));
+    Item row(4U, std::move(child));
+    values.push_back(std::move(row));
+    values.reserve(7);
+    try {
+      std::unique_ptr<int, Drop> scratch(new int(3));
+      values.at(1);
+      return 1;
+    } catch (const std::out_of_range&) {
+      const auto& element = values.front();
+      if (drops != 3 || state.allocated != 8 || state.released != 1 ||
+          std::get<0>(element) != 4U || std::get<0>(std::get<1>(element)) != 3U ||
+          std::get<1>(std::get<1>(element)).get() != saved) return 2;
+    }
+    values.pop_back();
+    if (drops != 36 || state.released != 1) return 3;
+  }
+  return state.released != 8 || drops != 36;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-storage-owning-tuple-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-storage-owning-tuple-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorThrowingFancyTupleReserveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-throwing-fancy-tuple-reserve.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) {
+    ++state->attempts;
+    if (state->fail) throw 47;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;
+using Vector = std::vector<Item, Arena<Item>>;
+
+int main() {
+  try {
+    State state{};
+    {
+      Vector values(Arena<Item>{&state});
+      values.reserve(1);
+      std::string text("allocation failure must preserve this long string");
+      auto owner = std::make_unique<int>(61);
+      auto* saved = owner.get();
+      auto* saved_text = text.data();
+      Item row(29U, std::move(text), std::move(owner));
+      values.push_back(std::move(row));
+      const auto* buffer = values.data();
+      state.fail = true;
+      try {
+        values.reserve(8);
+        return 1;
+      } catch (int marker) {
+        if (marker != 47 || state.attempts != 2 || state.allocated != 1 ||
+            state.released || values.size() != 1 || values.capacity() != 1 ||
+            values.data() != buffer || std::get<0>(values.front()) != 29U ||
+            std::get<1>(values.front()).data() != saved_text ||
+            std::get<2>(values.front()).get() != saved) return 2;
+      }
+      state.fail = false;
+      values.reserve(8);
+      if (state.attempts != 3 || state.allocated != 9 || state.released != 1 ||
+          values.capacity() != 8 || std::get<2>(values.front()).get() != saved)
+        return 3;
+    }
+    return state.released != 9;
+  } catch (int) {
+    return 4;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-throwing-fancy-tuple-reserve.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-throwing-fancy-tuple-reserve" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorThrowingFancyTupleAppendRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-throwing-fancy-tuple-append.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) {
+    ++state->attempts;
+    if (state->fail) throw 47;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+int drops = 0;
+struct Drop {
+  void operator()(int* p) const noexcept {
+    drops = drops * 10 + *p;
+    delete p;
+  }
+};
+using Owner = std::unique_ptr<int, Drop>;
+using Entry = std::tuple<unsigned, Owner>;
+
+int main() {
+  try {
+    State state{};
+    {
+      std::vector<Entry, Arena<Entry>> items(Arena<Entry>{&state});
+      Owner owner(new int(4));
+      Entry first(43U, std::move(owner));
+      items.push_back(std::move(first));
+      Owner other(new int(9));
+      auto* original = other.get();
+      Entry second(91U, std::move(other));
+      auto* buffer = items.data();
+      state.fail = true;
+      try {
+        Owner scratch(new int(2));
+        items.push_back(std::move(second));
+        return 1;
+      } catch (int marker) {
+        if (marker != 47 || state.attempts != 2 || state.allocated != 1 ||
+            state.released || drops != 2 || items.data() != buffer ||
+            items.size() != 1 || std::get<0>(items.front()) != 43U ||
+            *std::get<1>(items.front()) != 4 || std::get<0>(second) != 91U ||
+            std::get<1>(second).get() != original) return 2;
+      }
+      state.fail = false;
+      items.push_back(std::move(second));
+      if (state.attempts != 3 || state.allocated != 3 || state.released != 1 ||
+          items.size() != 2 || drops != 2 || std::get<1>(second) ||
+          std::get<1>(items.back()).get() != original) return 3;
+    }
+    return state.released != 3 || drops != 294;
+  } catch (int) {
+    return 4;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-throwing-fancy-tuple-append.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-throwing-fancy-tuple-append" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

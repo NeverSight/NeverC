@@ -1542,3 +1542,7 @@ The cumulative and original regressions passed 19,008 and 750 source requests ac
 ## R19 Checked STL lifetimes and bounds
 
 The cumulative and original regressions passed 19,080 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,272 tests with 2,382 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Allocation failure with fancy vector allocator pointers
+
+The cumulative and original regressions passed 19,188 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,290 tests with 2,400 generated C23 programs matching native C++ at each of O0 and O2.

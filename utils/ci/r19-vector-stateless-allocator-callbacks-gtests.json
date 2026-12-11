@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-stateless-allocator-length-error",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatelessAllocatorLengthErrorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "70958110b001b7f28dc0f2fcd1743852dc22c07867e52074bd065d0ea5505d22",
+      "original_case_source_sha256": "70958110b001b7f28dc0f2fcd1743852dc22c07867e52074bd065d0ea5505d22",
+      "gtest_body_sha256": "2fb164718d49cf554c18bf60fe7c1cdd5839a002160d489b0b431cc410c9a171"
+    },
+    {
+      "name": "vector-stateless-allocator-lifetime-callbacks",
+      "formal_test_name": "TranslateTest.CoreV2VectorStatelessAllocatorLifetimeCallbacksRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d9ac96acf025613a8ab73fc60ceb3aa2716b437539c5faab4b69116f3a9465bb",
+      "original_case_source_sha256": "d9ac96acf025613a8ab73fc60ceb3aa2716b437539c5faab4b69116f3a9465bb",
+      "gtest_body_sha256": "a128cf7444965c9e92c8a113c50c60c3966a77e069d39b045c0b9dc244971c87"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-stateless-allocator-length-error",
+      "source": "#include <cstdlib>\n#include <stdexcept>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct State { bool limited; int queries; int allocations; int frees; };\nState state{};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n\n  Size max_size() const noexcept {\n    return (++state.queries, state.limited ? Size{2} : Size{12});\n  }\n  T* allocate(Size count) noexcept {\n    ++state.allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* block, Size) noexcept {\n    ++state.frees;\n    std::free(block);\n  }\n};\n\nint evaluate(int value, int& count) noexcept {\n  ++count;\n  return value;\n}\n\nint main() {\n  int evaluations = 0;\n  try {\n    std::vector<int, Arena<int>> values;\n    static_assert(sizeof(values) == 3 * sizeof(void*));\n    values.reserve(3);\n    int first = 7;\n    values.push_back(first);\n    values.push_back(evaluate(11, evaluations));\n    values.push_back(13);\n    if (state.queries != 1 || state.allocations != 1 || evaluations != 1) return 1;\n    const auto* original = values.data();\n    state.limited = true;\n    try {\n      values.push_back(evaluate(19, evaluations));\n      return 2;\n    } catch (const std::out_of_range&) {\n      return 3;\n    } catch (const std::length_error& reason) {\n      if (reason.what()[0] != 'v' || values.data() != original || values.capacity() != 3 ||\n          values.size() != 3 || values[2] != 13 || state.queries != 2 ||\n          state.allocations != 1 || state.frees || evaluations != 2)\n        return 4;\n    }\n    state.limited = false;\n    values.push_back(values.front());\n    if (values.size() != 4 || values.capacity() != 6 || values.back() != 7 ||\n        state.queries != 3 || state.allocations != 2 || state.frees != 1)\n      return 5;\n    state.limited = true;\n    values.push_back(23);\n    if (values.size() != 5 || values.back() != 23 || state.queries != 3) return 6;\n  } catch (...) {\n    return 7;\n  }\n  return state.frees != 2;\n}\n",
+      "source_sha256": "70958110b001b7f28dc0f2fcd1743852dc22c07867e52074bd065d0ea5505d22",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-stateless-allocator-lifetime-callbacks",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Counts {\n  int copies;\n  int moves;\n  int defaults;\n  int destroyed;\n  Size allocated;\n  Size released;\n};\nCounts counts{};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  T* allocate(Size count) noexcept {\n    counts.allocated += count;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* pointer, Size count) noexcept {\n    counts.released += count;\n    std::free(pointer);\n  }\n  void construct(T* pointer) noexcept {\n    ++counts.defaults;\n    ::new (static_cast<void*>(pointer)) T(17);\n  }\n  void construct(T* pointer, const T& source) noexcept {\n    ++counts.copies;\n    ::new (static_cast<void*>(pointer)) T(source);\n  }\n  void construct(T* pointer, T&& source) noexcept {\n    ++counts.moves;\n    ::new (static_cast<void*>(pointer)) T(source);\n    source = T(-1);\n  }\n  void destroy(T* pointer) noexcept {\n    ++counts.destroyed;\n    pointer->~T();\n  }\n};\n\nint main() {\n  {\n    std::vector<int, Arena<int>> values;\n    static_assert(sizeof(values) == 3 * sizeof(void*));\n    values.reserve(2);\n    const int first = 5;\n    int second = 9;\n    values.push_back(first);\n    values.push_back(static_cast<int&&>(second));\n    if (counts.copies != 1 || counts.moves != 1 || second != -1 ||\n        values[0] != 5 || values[1] != 9)\n      return 1;\n    values.reserve(5);\n    if (counts.copies != 1 || counts.moves != 3 || values[0] != 5 || values[1] != 9)\n      return 2;\n    values.resize(7, values.front());\n    if (counts.copies != 6 || counts.moves != 5 || values.size() != 7 ||\n        values[0] != 5 || values[1] != 9 || values.back() != 5 ||\n        values.capacity() != 10 || counts.released != 7)\n      return 3;\n    values.resize(8);\n    if (counts.defaults != 1 || counts.copies != 6 || counts.moves != 5 || values.back() != 17)\n      return 4;\n  }\n  return counts.allocated != 17 || counts.released != 17 || counts.destroyed != 12;\n}\n",
+      "source_sha256": "d9ac96acf025613a8ab73fc60ceb3aa2716b437539c5faab4b69116f3a9465bb",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorStatelessAllocatorLengthErrorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorStatelessAllocatorLifetimeCallbacksRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11072,
+  "current_python_registry_tests": 586,
+  "registered_source_sha256": "7e65efe9db25bc8486785b127abdb216786cdef4b738cf3033ed01333d7ffe25",
+  "maintained_original_sha256": "d6fd73bcd4a6ce0db1714dbedbb4b68a046cc0785b41c4cb115a94bcb5ec2c27",
+  "previous_registered_source_sha256": "3fcd800383ead5d7bbbe8f93b03747e7cdf02b070543de3e4405c11eda22fc9c",
+  "restorer_sha256": "5953d0bde2caa0498a3545181351420f68d51e50cbd71f65e5f32d41555a24f7",
+  "extractor_sha256": "3490614fdab0610b8a7e1c94f0a50817545b8f59ddab5829adc1f3834ea8d15e",
+  "source_proof_sha256": "f2b9cf694141eb766fe51f0b5bc2fcbdeb55e576870d779a6919cfa9383c523d",
+  "original750_proof_sha256": "48c172b956fb535dbbbc9c2e9c12d02f045ffdb0605cf094697af8b3fa7f2fe3",
+  "native_reference_proofs": {
+    "vector-stateless-allocator-callbacks": "a4c715e6b7e92c53ab698a445ec4d4cb0a40bfb96caec4bad5670b9466ed4ac9"
+  },
+  "native_reference_sources": {
+    "vector-stateless-allocator-length-error": "70958110b001b7f28dc0f2fcd1743852dc22c07867e52074bd065d0ea5505d22",
+    "vector-stateless-allocator-lifetime-callbacks": "d9ac96acf025613a8ab73fc60ceb3aa2716b437539c5faab4b69116f3a9465bb"
+  },
+  "native_reference_authentication_sha256": "80a186c475c7c117a9c34facb510ba2d5da90f32daff61183738a0d79e797601"
+}
