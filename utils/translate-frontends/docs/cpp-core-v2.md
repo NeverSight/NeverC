@@ -19109,3 +19109,7 @@ Checked source allocators with a single-pointer carrier can construct a vector f
 ## Vector fill construction with fancy allocator pointers
 
 Checked source allocators with a single-pointer carrier can fill a vector with copies of an admitted value. Zero count evaluates the value and skips allocation. String elements own separate storage. A throwing allocation in a checked automatic initializer runs active source cleanup before entering the matching handler.
+
+## Vector range and initializer list construction with fancy allocator pointers
+
+Checked source allocators with a single-pointer carrier can construct vectors from admitted pointer ranges and initializer lists. An empty input skips allocation. String copies own their storage. A throwing allocation runs active source cleanup before entering the matching handler.

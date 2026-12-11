@@ -49316,13 +49316,13 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     const bool RuntimeMaximum = Vector->Allocator->MaximumMethod != nullptr;
     const bool Copyable = !RuntimeMaximum && !CustomConstruction &&
         utilityVectorCopyableElements(S, SM, *Vector, Context);
-    const bool ThrowingAllocation = Vector->Allocator->allocationMayThrow();
+    const bool CheckAllocationSource = FancyStorage || Vector->Allocator->allocationMayThrow();
     auto SizedAllocation = [&] {
-      return !ThrowingAllocation ||
+      return !CheckAllocationSource ||
              vectorAllocatorSizedRangeAllocation(S, SM, Constructor, *Vector, Context);
     };
-    if (!FancyStorage && Copyable) {
-      if (Count == 2 &&
+    if (Copyable) {
+      if (!FancyStorage && Count == 2 &&
           Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
           AllocatorCopy(Constructor->getParamDecl(1)) && SizedAllocation())
         return UtilityVectorConstruction::CopyWithAllocator;
@@ -49345,7 +49345,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
           (CountValue && !Copyable && !CustomConstruction) ||
           (!Explicit && !UseDefaultAllocator()))
         return std::nullopt;
-      if ((FancyStorage || ThrowingAllocation) &&
+      if (CheckAllocationSource &&
           !vectorAllocatorCountAllocation(S, SM, Constructor, 0, *Vector, Context))
         return std::nullopt;
       if (CustomConstruction) {
