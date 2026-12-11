@@ -49322,7 +49322,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              vectorAllocatorSizedRangeAllocation(S, SM, Constructor, *Vector, Context);
     };
     if (Copyable) {
-      if (!FancyStorage && Count == 2 &&
+      if (Count == 2 &&
           Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstVector) &&
           AllocatorCopy(Constructor->getParamDecl(1)) && SizedAllocation())
         return UtilityVectorConstruction::CopyWithAllocator;
@@ -49369,7 +49369,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              Member->getMemberDecl() == Vector->Allocator->Storage &&
              Reference && Reference->getDecl() == Parameter;
     };
-    if (!FancyStorage && Copyable && Constructor->isCopyConstructor() &&
+    if (Copyable && Constructor->isCopyConstructor() &&
         Vector->Allocator->CopySelectionSupported &&
         Context.hasSameType(Parameter->getType(), ConstVector) && SizedAllocation()) {
       const auto *Select = variantVisitCall(Initializer);
