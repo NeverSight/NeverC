@@ -14692,14 +14692,15 @@ bool Adapter::requireUtilityDeque(const CXXRecordDecl *Record,
   const auto Iterator = approvedUtilityDequeIteratorRecord(S, Sources, Record, Context);
   const auto *R = Owner ? Owner->Record : Iterator ? Iterator->Record : nullptr;
   if (!R || Depth > 64) {
-    reject(L, "deque layout", "The pinned integer owner or iterator pointer carrier is required.", "TR0203");
+    reject(L, "deque layout", "The pinned deque owner or iterator pointer carrier is required.", "TR0203");
     return false;
   }
   if (!RequiredUtilityDeques.insert(R->getCanonicalDecl()).second) return true;
+  const auto Element = Owner ? Owner->ElementType : Context.IntTy;
   if (type(Context.VoidPtrTy, L, false, Depth + 1).empty() ||
       type(Context.getSizeType(), L, false, Depth + 1).empty() ||
       type(Context.getPointerDiffType(), L, false, Depth + 1).empty() ||
-      type(Context.getPointerType(Context.IntTy), L, false, Depth + 1).empty() ||
+      type(Context.getPointerType(Element), L, false, Depth + 1).empty() ||
       type(Context.getPointerType(Context.VoidPtrTy), L, false, Depth + 1).empty()) return false;
   Records.push_back(const_cast<CXXRecordDecl *>(R));
   return true;

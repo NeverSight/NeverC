@@ -466606,6 +466606,484 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2DequeUnsignedBlockBoundariesRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-unsigned-block-boundaries.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <stdexcept>
+
+int main() {
+  std::deque<unsigned> values;
+  if (!values.empty()) return 1;
+  for (unsigned i = 0; i != 1031; ++i)
+    values.push_back(0x80000000u + i);
+  values.push_front(0xffffffffu);
+  if (values.size() != 1032 || values.front() != 0xffffffffu ||
+      values[1024] != 0x800003ffu || values[1025] != 0x80000400u ||
+      values.back() != 0x80000406u)
+    return 2;
+  values.pop_front();
+  values.pop_back();
+  if (values.size() != 1030) return 3;
+  bool checked = false;
+  try {
+    if (values.at(1024) != 0x80000400u) return 3;
+    checked = true;
+    (void)values.at(1030);
+    return 4;
+  } catch (const std::out_of_range&) {
+    return !checked || values.back() != 0x80000405u;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-unsigned-block-boundaries.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-unsigned-block-boundaries" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeUnsignedReferenceAndUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-unsigned-reference-and-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <stdexcept>
+#include <cstdlib>
+#include <new>
+
+using Size = decltype(sizeof(0));
+static void* tracked[8];
+static int blocks;
+
+void* operator new(Size bytes) {
+  void* memory = std::malloc(bytes);
+  if (bytes == 4096) {
+    for (int i = 0; i != 8; ++i) {
+      if (!tracked[i]) {
+        tracked[i] = memory;
+        ++blocks;
+        break;
+      }
+    }
+  }
+  return memory;
+}
+void operator delete(void* memory) noexcept {
+  for (int i = 0; i != 8; ++i) {
+    if (tracked[i] == memory && memory) {
+      tracked[i] = nullptr;
+      --blocks;
+      break;
+    }
+  }
+  std::free(memory);
+}
+void operator delete(void* memory, Size) noexcept {
+  ::operator delete(memory);
+}
+
+int main() {
+  try {
+    std::deque<unsigned> values;
+    for (unsigned i = 0; i != 3241; ++i) values.push_front(0x90000000u + i);
+    const unsigned high = 0xf000010au;
+    values.push_back(high);
+    unsigned& at = values.at(1024);
+    at = high;
+    const std::deque<unsigned>& view = values;
+    if (view.at(1024) != high || view[1024] != high ||
+        view.front() != 0x90000ca8u || view.back() != high)
+      return 1;
+    values.clear();
+    if (!values.empty() || blocks != 2) return 2;
+    values.push_back(high);
+    if (values.front() != high) return 3;
+    (void)view.at(view.size());
+    return 4;
+  } catch (const std::out_of_range&) {
+    return blocks != 0;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-unsigned-reference-and-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-unsigned-reference-and-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeByteAndBoolEndpointsRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-byte-and-bool-endpoints.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <stdexcept>
+
+int main() {
+  std::deque<unsigned char> bytes;
+  std::deque<bool> flags;
+  std::deque<short> words;
+  for (int i = 0; i != 2053; ++i) words.push_back(static_cast<short>(-10000 + i));
+  if (words[2047] != -7953 || words[2048] != -7952) return 8;
+  words.pop_front();
+  if (words.front() != -9999 || words.back() != -7948) return 9;
+  for (unsigned i = 0; i != 4101; ++i) {
+    bytes.push_back(static_cast<unsigned char>(i * 9));
+    flags.push_front(i % 2 != 0);
+  }
+  bytes.push_front(0xfd);
+  if (bytes.size() != 4102 || bytes.front() != 0xfdu ||
+      bytes[4096] != 247u || bytes[4097] != 0u || bytes.back() != 36u)
+    return 1;
+  if (flags.size() != 4101 || flags.front() || !flags[1] || flags.back())
+    return 2;
+  flags[1024] = true;
+  const std::deque<bool>& view = flags;
+  if (!view[1024]) return 3;
+  flags.pop_front();
+  bytes.pop_back();
+  if (!flags.front() || bytes.back() != 27u) return 4;
+  try {
+    bool& bit = flags.at(1023);
+    if (!bit) return 5;
+    bit = false;
+    if (view[1023]) return 6;
+    (void)view.at(view.size());
+    return 7;
+  } catch (const std::out_of_range&) {
+    flags.clear();
+    bytes.clear();
+    return !(flags.empty() && bytes.empty());
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-byte-and-bool-endpoints.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-byte-and-bool-endpoints" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeWideAndFloatingEndpointsRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-wide-and-floating-endpoints.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <stdexcept>
+
+int main() {
+  std::deque<unsigned long long> wide;
+  std::deque<double> fractions;
+  std::deque<float> single;
+  for (unsigned i = 0; i != 537; ++i) {
+    wide.push_back(0x8000000000000000ULL + i);
+    fractions.push_front(0.5 + static_cast<double>(i));
+  }
+  wide.push_front(0xf000000000000010ULL);
+  const std::deque<double>& values = fractions;
+  single.push_back(2.75f);
+  single.push_front(-4.5f);
+  if (wide.size() != 538 || wide[512] != 0x80000000000001ffULL ||
+      wide[513] != 0x8000000000000200ULL ||
+      wide.front() != 0xf000000000000010ULL || values[511] != 25.5 ||
+      values[512] != 24.5 || single.front() != -4.5f || single.back() != 2.75f)
+    return 1;
+  fractions.pop_back();
+  wide.pop_front();
+  single.clear();
+  if (fractions.back() != 1.5 || wide.front() != 0x8000000000000000ULL || !single.empty())
+    return 2;
+  try {
+    fractions.at(512) = 91.5;
+    if (values[512] != 91.5) return 3;
+    (void)wide.at(wide.size());
+    return 4;
+  } catch (const std::out_of_range&) {
+    wide.clear();
+    return wide.empty() ? 0 : 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-wide-and-floating-endpoints.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-wide-and-floating-endpoints" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyCopySelectsBufferOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-copy-selects-buffer-owner.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) noexcept {
+    ++state->attempts;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+using Vector = std::vector<int, Arena<int>>;
+
+int main() {
+  State sourceState{};
+  State destinationState{};
+  {
+    Vector source(3, 11, Arena<int>{&sourceState});
+    const auto* owned = source.data();
+    {
+      Vector copied(source);
+      Vector explicitAllocator(source, Arena<int>{&destinationState});
+      if (sourceState.attempts != 2 || sourceState.allocated != 6 ||
+          destinationState.attempts != 1 || destinationState.allocated != 3)
+        return 1;
+      if (copied.size() != 3 || explicitAllocator.size() != 3 ||
+          copied.data() == owned || explicitAllocator.data() == owned ||
+          copied.data() == explicitAllocator.data())
+        return 2;
+      copied[0] = 37;
+      explicitAllocator[2] = 91;
+      if (source[0] != 11 || source[2] != 11 || copied[2] != 11 || explicitAllocator[0] != 11)
+        return 3;
+    }
+    if (source.data() != owned || sourceState.released != 3 || destinationState.released != 3)
+      return 4;
+    Vector empty(Arena<int>{&sourceState});
+    Vector emptyCopy(empty, Arena<int>{&destinationState});
+    if (!emptyCopy.empty() || emptyCopy.capacity() != 0 || destinationState.attempts != 1)
+      return 5;
+  }
+  return sourceState.released != 6 || destinationState.released != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-copy-selects-buffer-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-copy-selects-buffer-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorThrowingFancyCopyOwnsStringsRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-throwing-fancy-copy-owns-strings.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  State* state;
+
+  pointer allocate(Size count) {
+    ++state->attempts;
+    if (state->fail) throw 47;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+using Item = std::string;
+using Vector = std::vector<Item, Arena<Item>>;
+
+int drops = 0;
+struct Drop {
+  void operator()(int* value) const noexcept {
+    drops = drops * 10 + *value;
+    delete value;
+  }
+};
+
+int main() {
+  try {
+    State sourceState{};
+    State destinationState{};
+    Item seed("the source and the copy must own independent string buffers");
+    Vector source(2, seed, Arena<Item>{&sourceState});
+    const auto* original = source[0].data();
+    sourceState.fail = true;
+    try {
+      std::unique_ptr<int, Drop> local(new int(2));
+      Vector failing(source);
+      return 1;
+    } catch (int marker) {
+      if (marker != 47 || sourceState.attempts != 2 || sourceState.allocated != 2 ||
+          sourceState.released || drops != 2 || source[0].data() != original)
+        return 2;
+    }
+    sourceState.fail = false;
+    {
+      Vector copied(source, Arena<Item>{&destinationState});
+      if (copied.size() != 2 || destinationState.attempts != 1 ||
+          destinationState.allocated != 2 || copied[0].size() != source[0].size() ||
+          copied[0].data() == original || copied[0].data() == copied[1].data())
+        return 3;
+      copied[0][0] = 'T';
+      if (source[0][0] != 't' || copied[1][0] != 't' || copied[0][0] != 'T')
+        return 4;
+    }
+    return destinationState.released != 2 || sourceState.released ||
+        source[0].data() != original || drops != 2;
+  } catch (int) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-throwing-fancy-copy-owns-strings.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-throwing-fancy-copy-owns-strings" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

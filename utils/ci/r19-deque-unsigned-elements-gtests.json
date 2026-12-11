@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-unsigned-block-boundaries",
+      "formal_test_name": "TranslateTest.CoreV2DequeUnsignedBlockBoundariesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "50268bd29716fd2948530f2ea59bafd7ad4f903fd94eb0fd6b0da4c6614a5def",
+      "original_case_source_sha256": "50268bd29716fd2948530f2ea59bafd7ad4f903fd94eb0fd6b0da4c6614a5def",
+      "gtest_body_sha256": "32d728f6331783305771e38634fe8487a0042ddecd9974ae513511056ede9202"
+    },
+    {
+      "name": "deque-unsigned-reference-and-unwind",
+      "formal_test_name": "TranslateTest.CoreV2DequeUnsignedReferenceAndUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "65011fdfebd266eb56218e136828a200a75a61ba6b7941f88d650b9a95bd3f45",
+      "original_case_source_sha256": "65011fdfebd266eb56218e136828a200a75a61ba6b7941f88d650b9a95bd3f45",
+      "gtest_body_sha256": "686fe8843df24262802fe345ef2f62619be07eeff6c610048cadc51ae1f593cc"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-unsigned-block-boundaries",
+      "source": "#include <deque>\n#include <stdexcept>\n\nint main() {\n  std::deque<unsigned> values;\n  if (!values.empty()) return 1;\n  for (unsigned i = 0; i != 1031; ++i)\n    values.push_back(0x80000000u + i);\n  values.push_front(0xffffffffu);\n  if (values.size() != 1032 || values.front() != 0xffffffffu ||\n      values[1024] != 0x800003ffu || values[1025] != 0x80000400u ||\n      values.back() != 0x80000406u)\n    return 2;\n  values.pop_front();\n  values.pop_back();\n  if (values.size() != 1030) return 3;\n  bool checked = false;\n  try {\n    if (values.at(1024) != 0x80000400u) return 3;\n    checked = true;\n    (void)values.at(1030);\n    return 4;\n  } catch (const std::out_of_range&) {\n    return !checked || values.back() != 0x80000405u;\n  }\n}\n",
+      "source_sha256": "50268bd29716fd2948530f2ea59bafd7ad4f903fd94eb0fd6b0da4c6614a5def",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-unsigned-reference-and-unwind",
+      "source": "#include <deque>\n#include <stdexcept>\n#include <cstdlib>\n#include <new>\n\nusing Size = decltype(sizeof(0));\nstatic void* tracked[8];\nstatic int blocks;\n\nvoid* operator new(Size bytes) {\n  void* memory = std::malloc(bytes);\n  if (bytes == 4096) {\n    for (int i = 0; i != 8; ++i) {\n      if (!tracked[i]) {\n        tracked[i] = memory;\n        ++blocks;\n        break;\n      }\n    }\n  }\n  return memory;\n}\nvoid operator delete(void* memory) noexcept {\n  for (int i = 0; i != 8; ++i) {\n    if (tracked[i] == memory && memory) {\n      tracked[i] = nullptr;\n      --blocks;\n      break;\n    }\n  }\n  std::free(memory);\n}\nvoid operator delete(void* memory, Size) noexcept {\n  ::operator delete(memory);\n}\n\nint main() {\n  try {\n    std::deque<unsigned> values;\n    for (unsigned i = 0; i != 3241; ++i) values.push_front(0x90000000u + i);\n    const unsigned high = 0xf000010au;\n    values.push_back(high);\n    unsigned& at = values.at(1024);\n    at = high;\n    const std::deque<unsigned>& view = values;\n    if (view.at(1024) != high || view[1024] != high ||\n        view.front() != 0x90000ca8u || view.back() != high)\n      return 1;\n    values.clear();\n    if (!values.empty() || blocks != 2) return 2;\n    values.push_back(high);\n    if (values.front() != high) return 3;\n    (void)view.at(view.size());\n    return 4;\n  } catch (const std::out_of_range&) {\n    return blocks != 0;\n  }\n}\n",
+      "source_sha256": "65011fdfebd266eb56218e136828a200a75a61ba6b7941f88d650b9a95bd3f45",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeUnsignedBlockBoundariesRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeUnsignedReferenceAndUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11092,
+  "current_python_registry_tests": 606,
+  "registered_source_sha256": "fa59788982691151bd20cbfd2c0b7fd123333e3f0f791eff4f0c5cc2c6066bcb",
+  "maintained_original_sha256": "ad162a1cffd86bbb5c3e5584ae739f2a31c92ac4ae508ab19f0d99acdb770f1c",
+  "previous_registered_source_sha256": "2443b1e247201454c1a14bcf55760d6b15dc6160c5cae6049b33a0ea1c85cc23",
+  "restorer_sha256": "24bd78cfc1859deb238664187fba86ec1045c9f96ea86d75f2ed396c44abeb67",
+  "extractor_sha256": "c530d8780131b38d93b34a6f8f0eeb9e2796a870a71240b06f12cfb8a0bfa936",
+  "source_proof_sha256": "a1627a37ee4a42ae4e1bc11fcd820798fd26569f323c8714cd7ce6c778e60691",
+  "original750_proof_sha256": "e592c6d37dd2fab85248b670ac2d9c805e0b914404560a4ffb2970bc93c4965b",
+  "native_reference_proofs": {
+    "deque-unsigned-elements": "ff9dc9948b055ddb2c845969124ec4d2e1a549f938ed2f4b688291b6bcec5520"
+  },
+  "native_reference_sources": {
+    "deque-unsigned-block-boundaries": "50268bd29716fd2948530f2ea59bafd7ad4f903fd94eb0fd6b0da4c6614a5def",
+    "deque-unsigned-reference-and-unwind": "65011fdfebd266eb56218e136828a200a75a61ba6b7941f88d650b9a95bd3f45"
+  },
+  "native_reference_authentication_sha256": "1475b6bde2be6e30644d00e852ad5553807c84986dc93de39f87f29a9614abf7"
+}
