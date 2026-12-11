@@ -462951,6 +462951,725 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2PairOwningDirectConstructionRunAtBothOptimizations) {
+  const auto Source = tmpFile("pair-owning-direct-construction.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+#include <string>
+#include <utility>
+
+int main() {
+  using Pair = std::pair<std::string, std::unique_ptr<int>>;
+  Pair first(std::string(66, 'z'), std::make_unique<int>(11));
+  std::string label(72, 'd');
+  auto pointer = std::make_unique<int>(18);
+  auto* original = pointer.get();
+  Pair second(std::move(label), std::move(pointer));
+  if (first.first.size() != 66 || first.first[65] != 'z' || *first.second != 11)
+    return 1;
+  return second.first.size() != 72 || second.first[71] != 'd' ||
+         second.second.get() != original || *second.second != 18 || pointer;
+}
+)r19containers");
+  const auto Output = tmpFile("pair-owning-direct-construction.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("pair-owning-direct-construction" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2PairCustomOwnerDirectConstructionRunAtBothOptimizations) {
+  const auto Source = tmpFile("pair-custom-owner-direct-construction.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+#include <string>
+#include <utility>
+
+int destroyed;
+struct Delete {
+  void operator()(int* value) const noexcept {
+    destroyed += *value;
+    delete value;
+  }
+};
+using Owner = std::unique_ptr<int, Delete>;
+using Pair = std::pair<Owner, std::string>;
+
+int main() {
+  Owner owner(new int(23));
+  const auto* original = owner.get();
+  {
+    Pair pair(std::move(owner), std::string(80, 'q'));
+    if (owner || pair.first.get() != original || *pair.first != 23 ||
+        pair.second.size() != 80 || pair.second.back() != 'q' || destroyed)
+      return 1;
+  }
+  return destroyed != 23;
+}
+)r19containers");
+  const auto Output = tmpFile("pair-custom-owner-direct-construction.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("pair-custom-owner-direct-construction" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorDefaultReserveLengthErrorRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-default-reserve-length-error.cpp");
+  writeFile(Source, R"r19containers(#include <stdexcept>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+Size requested(Size count, int& calls) noexcept {
+  ++calls;
+  return count;
+}
+
+int main() {
+  std::vector<char> values{'a', 'b'};
+  const auto* original = values.data();
+  const Size capacity = values.capacity();
+  int evaluations = 0;
+  try {
+    values.reserve(requested(values.max_size() + 1, evaluations));
+    return 1;
+  } catch (const std::out_of_range&) {
+    return 2;
+  } catch (const std::length_error& e) {
+    const char* message = e.what();
+    if (!message || message[0] != 'v' || evaluations != 1 ||
+        values.data() != original || values.capacity() != capacity ||
+        values.size() != 2 || values[0] != 'a' || values[1] != 'b')
+      return 3;
+  }
+  try {
+    values.reserve(requested(8, evaluations));
+  } catch (...) {
+    return 4;
+  }
+  return evaluations != 2 || values.size() != 2 || values.capacity() != 8 || values[1] != 'b';
+}
+)r19containers");
+  const auto Output = tmpFile("vector-default-reserve-length-error.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-default-reserve-length-error" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorDefaultResizeLengthErrorRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-default-resize-length-error.cpp");
+  writeFile(Source, R"r19containers(#include <stdexcept>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+struct Guard {
+  int* order;
+  int digit;
+  ~Guard() noexcept { *order = *order * 10 + digit; }
+};
+
+int main() {
+  std::vector<int> values{11, 19};
+  const auto* original = values.data();
+  const Size capacity = values.capacity();
+  const Size excessive = static_cast<Size>(-1);
+  try {
+    values.resize(excessive);
+    return 1;
+  } catch (const std::logic_error& reason) {
+    if (reason.what()[0] != 'v' || values.data() != original ||
+        values.capacity() != capacity || values.size() != 2 || values.back() != 19)
+      return 2;
+  }
+  int filler = 31;
+  int order = 0;
+  try {
+    Guard outer{&order, 2};
+    Guard inner{&order, 1};
+    values.resize(excessive, filler);
+    return 3;
+  } catch (const std::exception& reason) {
+    if (reason.what()[0] != 'v' || values.data() != original ||
+        values.capacity() != capacity || values.size() != 2 || filler != 31 || order != 12)
+      return 4;
+  }
+  values.resize(4, filler);
+  return values.size() != 4 || values[0] != 11 || values[1] != 19 ||
+         values[2] != 31 || values[3] != 31;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-default-resize-length-error.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-default-resize-length-error" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorOwningTupleRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-owning-tuple.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+int move_pointer_tuple() {
+  using Item = std::tuple<int, std::unique_ptr<int>>;
+  auto owner = std::make_unique<int>(13);
+  Item item(7, std::move(owner));
+  std::vector<Item> values;
+  values.push_back(std::move(item));
+  if (owner || std::get<0>(item) != 7 || std::get<1>(item)) return 1;
+  int* original = std::get<1>(values.front()).get();
+  values.reserve(9);
+  if (values.size() != 1 || values.capacity() != 9 ||
+      std::get<0>(values[0]) != 7 || std::get<1>(values[0]).get() != original ||
+      !original || *original != 13) return 2;
+  std::vector<Item> moved(std::move(values));
+  return !values.empty() || moved.size() != 1 || *std::get<1>(moved.back()) != 13;
+}
+
+int main() {
+  if (move_pointer_tuple()) return 1;
+  using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;
+  std::string message("an owning tuple string that exceeds the short buffer");
+  auto owner = std::make_unique<int>(13);
+  Item item(17U, std::move(message), std::move(owner));
+  std::vector<Item> values;
+  values.push_back(std::move(item));
+  values.reserve(7);
+  const auto& content = std::get<1>(values[0]);
+  return owner || std::get<2>(item) || !std::get<1>(item).empty() ||
+         std::get<0>(item) != 17U || std::get<0>(values[0]) != 17U ||
+         content.size() != 52 || content[0] != 'a' || content.back() != 'r' ||
+         *std::get<2>(values[0]) != 13;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-owning-tuple.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-owning-tuple" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorCustomDeleterOwningTupleRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-custom-deleter-owning-tuple.cpp");
+  writeFile(Source, R"r19containers(#include <memory>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+int order = 0;
+struct Drop {
+  void operator()(int* pointer) const noexcept {
+    order = order * 10 + *pointer;
+    delete pointer;
+  }
+};
+
+int main() {
+  using Owner = std::unique_ptr<int, Drop>;
+  using Item = std::tuple<Owner, int>;
+  Owner one(new int(1));
+  Owner two(new int(2));
+  Item first(std::move(one), 11);
+  Item second(std::move(two), 22);
+  std::vector<Item> values;
+  values.push_back(std::move(first));
+  values.push_back(std::move(second));
+  if (one || two || std::get<0>(first) || std::get<0>(second) ||
+      std::get<1>(first) != 11 || std::get<1>(second) != 22 || order != 0)
+    return 1;
+  values.pop_back();
+  if (order != 2 || std::get<1>(values.back()) != 11) return 2;
+  values.clear();
+  return !values.empty() || order != 21;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-custom-deleter-owning-tuple.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-custom-deleter-owning-tuple" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorDefaultFillLengthErrorAllocationOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-default-fill-length-error-allocation-order.cpp");
+  writeFile(Source, R"r19containers(#include <new>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+struct Arena {
+  unsigned long long alignment;
+  unsigned char bytes[8192];
+};
+
+Arena arena{};
+Size offset = 0;
+unsigned allocations = 0;
+
+void* operator new(Size bytes) {
+  if (!bytes) bytes = 1;
+  if (bytes > sizeof(arena.bytes) || offset > sizeof(arena.bytes) - bytes)
+    for (;;) {}
+  auto* result = arena.bytes + offset;
+  offset += (bytes + 7) / 8 * 8;
+  ++allocations;
+  return result;
+}
+
+void operator delete(void*) noexcept {}
+void operator delete(void*, Size) noexcept {}
+
+Size next_count(int& calls) noexcept {
+  ++calls;
+  return 3;
+}
+
+int main() {
+  std::vector<std::string> values;
+  values.push_back(std::string("a long source string that requires an allocation"));
+  const auto* original = values.data();
+  const Size capacity = values.capacity();
+  const Size excessive = values.max_size() + 1;
+  auto before = allocations;
+  unsigned errorAllocations = 0;
+  try {
+    values.reserve(excessive);
+    return 1;
+  } catch (const std::length_error&) {
+    errorAllocations = allocations - before;
+  }
+
+  before = allocations;
+  try {
+    values.resize(excessive, values.front());
+    return 2;
+  } catch (const std::length_error&) {
+    if (allocations - before != errorAllocations || values.data() != original ||
+        values.capacity() != capacity || values.size() != 1 || values[0][0] != 'a')
+      return 3;
+  }
+
+  int evaluations = 0;
+  before = allocations;
+  try {
+    values.resize(next_count(evaluations), values.front());
+  } catch (...) {
+    return 4;
+  }
+  return evaluations != 1 || allocations - before != 3 || values.size() != 3 ||
+         values[2].size() != values[0].size() || values[1][0] != 'a';
+}
+)r19containers");
+  const auto Output = tmpFile("vector-default-fill-length-error-allocation-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-default-fill-length-error-allocation-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorNestedFillLengthErrorAllocationOrderRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-nested-fill-length-error-allocation-order.cpp");
+  writeFile(Source, R"r19containers(#include <new>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+struct Arena {
+  unsigned long long alignment;
+  unsigned char bytes[8192];
+};
+
+Arena arena{};
+Size offset = 0;
+unsigned allocations = 0;
+
+void* operator new(Size bytes) {
+  if (!bytes) bytes = 1;
+  if (bytes > sizeof(arena.bytes) || offset > sizeof(arena.bytes) - bytes)
+    for (;;) {}
+  auto* result = arena.bytes + offset;
+  offset += (bytes + 7) / 8 * 8;
+  ++allocations;
+  return result;
+}
+
+void operator delete(void*) noexcept {}
+void operator delete(void*, Size) noexcept {}
+
+Size next_count(int& calls) noexcept {
+  ++calls;
+  return 3;
+}
+
+int main() {
+  std::vector<int> original{4, 7};
+  std::vector<std::vector<int>> values;
+  values.push_back(std::move(original));
+  const auto* storage = values.data();
+  const Size capacity = values.capacity();
+  const Size excessive = values.max_size() + 1;
+  auto before = allocations;
+  unsigned errorAllocations = 0;
+  try {
+    values.reserve(excessive);
+    return 1;
+  } catch (const std::length_error&) {
+    errorAllocations = allocations - before;
+  }
+  before = allocations;
+  try {
+    values.resize(excessive, values.back());
+    return 2;
+  } catch (const std::length_error&) {
+    if (allocations - before != errorAllocations || values.data() != storage ||
+        values.capacity() != capacity || values.size() != 1 || values[0][1] != 7)
+      return 3;
+  }
+  int evaluations = 0;
+  before = allocations;
+  try {
+    values.resize(next_count(evaluations), values.back());
+  } catch (...) {
+    return 4;
+  }
+  if (evaluations != 1 || allocations - before != 3 || values.size() != 3 ||
+      values[0].data() == values[1].data() || values[1].data() == values[2].data())
+    return 5;
+  values[0][1] = 99;
+  return values[1][1] != 7 || values[2][0] != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-nested-fill-length-error-allocation-order.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-nested-fill-length-error-allocation-order" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorAppendLengthErrorRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-append-length-error.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <stdexcept>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct State { bool limited; int queries; int allocations; int frees; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  State* state;
+
+  Size max_size() const noexcept {
+    return (++state->queries, state->limited ? Size{2} : Size{12});
+  }
+  T* allocate(Size count) noexcept {
+    ++state->allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* block, Size) noexcept {
+    ++state->frees;
+    std::free(block);
+  }
+};
+
+int evaluate(int value, int& count) noexcept {
+  ++count;
+  return value;
+}
+
+int main() {
+  State state{};
+  int evaluations = 0;
+  try {
+    std::vector<int, Arena<int>> values(Arena<int>{&state});
+    values.reserve(3);
+    int first = 7;
+    values.push_back(first);
+    values.push_back(evaluate(11, evaluations));
+    values.push_back(13);
+    if (state.queries != 1 || state.allocations != 1 || evaluations != 1) return 1;
+    const auto* original = values.data();
+    state.limited = true;
+    try {
+      values.push_back(evaluate(19, evaluations));
+      return 2;
+    } catch (const std::out_of_range&) {
+      return 3;
+    } catch (const std::length_error& reason) {
+      if (reason.what()[0] != 'v' || values.data() != original || values.capacity() != 3 ||
+          values.size() != 3 || values[2] != 13 || state.queries != 2 ||
+          state.allocations != 1 || state.frees || evaluations != 2)
+        return 4;
+    }
+    state.limited = false;
+    values.push_back(values.front());
+    if (values.size() != 4 || values.capacity() != 6 || values.back() != 7 ||
+        state.queries != 3 || state.allocations != 2 || state.frees != 1)
+      return 5;
+    state.limited = true;
+    values.push_back(23);
+    if (values.size() != 5 || values.back() != 23 || state.queries != 3) return 6;
+  } catch (...) {
+    return 7;
+  }
+  return state.frees != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-append-length-error.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-append-length-error" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorOwningAppendLengthErrorRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-owning-append-length-error.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <utility>
+#include <stdexcept>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct State { bool limited; int queries; int allocations; int frees; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  State* state;
+
+  Size max_size() const noexcept {
+    return (++state->queries, state->limited ? Size{2} : Size{12});
+  }
+  T* allocate(Size count) noexcept {
+    ++state->allocations;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* block, Size) noexcept {
+    ++state->frees;
+    std::free(block);
+  }
+};
+
+int drop_order = 0;
+struct Drop {
+  void operator()(int* pointer) const noexcept {
+    drop_order = drop_order * 10 + *pointer;
+    delete pointer;
+  }
+};
+
+int main() {
+  using Owner = std::unique_ptr<int, Drop>;
+  State state{};
+  try {
+    Owner first(new int(1));
+    Owner second(new int(2));
+    Owner third(new int(3));
+    int* keep = third.get();
+    std::vector<Owner, Arena<Owner>> values(Arena<Owner>{&state});
+    values.reserve(2);
+    values.push_back(std::move(first));
+    values.push_back(std::move(second));
+    if (first || second || state.queries != 1 || drop_order) return 1;
+    state.limited = true;
+    try {
+      values.push_back(std::move(third));
+      return 2;
+    } catch (const std::length_error&) {
+      if (third.get() != keep || values.size() != 2 || values.capacity() != 2 ||
+          *values.front() != 1 || *values.back() != 2 || drop_order ||
+          state.queries != 2 || state.allocations != 1 || state.frees)
+        return 3;
+    }
+    state.limited = false;
+    values.push_back(std::move(third));
+    if (third || values.size() != 3 || values.capacity() != 4 ||
+        *values.front() != 1 || *values[1] != 2 || values.back().get() != keep ||
+        drop_order || state.queries != 3 || state.allocations != 2 || state.frees != 1)
+      return 4;
+  } catch (...) {
+    return 5;
+  }
+  return drop_order != 321 || state.frees != 2;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-owning-append-length-error.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-owning-append-length-error" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeAtBoundsExceptionRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-at-bounds-exception.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <stdexcept>
+
+using Size = decltype(sizeof(0));
+
+Size position(Size value, int& evaluations) noexcept {
+  ++evaluations;
+  return value;
+}
+
+int main() {
+  std::deque<int> values{10, 20, 30};
+  const std::deque<int>& read = values;
+  int evaluations = 0;
+  try {
+    values.at(position(1, evaluations)) = 42;
+    const int& same = read.at(position(1, evaluations));
+    if (&same != &values[1] || same != 42) return 1;
+    (void)read.at(position(read.size(), evaluations));
+    return 2;
+  } catch (const std::length_error&) {
+    return 3;
+  } catch (const std::out_of_range& message) {
+    const char* text = message.what();
+    if (!text || text[0] != 'd' || text[4] != 'e' || text[5] ||
+        evaluations != 3 || values.size() != 3 || values[1] != 42)
+      return 4;
+  }
+  values.clear();
+  try {
+    values.at(position(0, evaluations)) = 7;
+    return 5;
+  } catch (const std::exception& message) {
+    return evaluations != 4 || message.what()[0] != 'd' || !values.empty();
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-at-bounds-exception.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-at-bounds-exception" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeVectorSharedRangeExceptionRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-vector-shared-range-exception.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <stdexcept>
+#include <vector>
+
+struct Guard {
+  int* code;
+  int digit;
+  ~Guard() noexcept { *code = *code * 10 + digit; }
+};
+
+int main() {
+  std::deque<int> deque{17};
+  std::vector<int> vector{9};
+  int phase = 0;
+  int cleanup = 0;
+  for (int i = 0; i < 2; ++i) {
+    try {
+      Guard outer{&cleanup, 2};
+      Guard inner{&cleanup, 1};
+      if (i) {
+        (void)vector.at(1);
+      } else {
+        (void)deque.at(1);
+      }
+      return 1;
+    } catch (const std::out_of_range& error) {
+      if (error.what()[0] != (i ? 'v' : 'd')) return 2;
+      ++phase;
+    }
+  }
+  return phase != 2 || cleanup != 1212 || deque[0] != 17 || vector[0] != 9;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-vector-shared-range-exception.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-vector-shared-range-exception" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

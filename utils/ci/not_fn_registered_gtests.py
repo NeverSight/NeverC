@@ -6208,6 +6208,26 @@ def restore_vector_source_allocator_owning_pair_unwind_history(source, additions
     return restored
 
 
+R19_DEQUE_AT_BOUNDS_EXCEPTION_REGISTERED_SHA256 = '7f374541ec24c284dbb2ca79e8e791a11bd0f5d30be5c4fd79b104a1b592eaf0'
+R19_DEQUE_AT_BOUNDS_EXCEPTION_MAINTAINED_SHA256 = 'd2cec86ec9af50e05023ac1662352eb79e05b1c976b04897d4339845ebe4e87f'
+
+
+def restore_deque_at_bounds_exception_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_AT_BOUNDS_EXCEPTION_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 25273
+    assert sha(source[start:stop]) == 'a3fdf63fe01652fe86ef147b040fb8ead59d15aac1c4fbe230498233b044a66a'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '5ae480c6d8a1f313db7a515596dc33c3016f24d36c454063f8657d119cd6c686'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6250,6 +6270,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_DEQUE_AT_BOUNDS_EXCEPTION_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_AT_BOUNDS_EXCEPTION_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_AT_BOUNDS_EXCEPTION_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_SOURCE_ALLOCATOR_OWNING_PAIR_UNWIND_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_SOURCE_ALLOCATOR_OWNING_PAIR_UNWIND_REGISTERED_SHA256:

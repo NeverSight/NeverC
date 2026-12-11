@@ -1,0 +1,241 @@
+{
+  "positive_cases": [
+    {
+      "name": "pair-owning-direct-construction",
+      "formal_test_name": "TranslateTest.CoreV2PairOwningDirectConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5f44dd3593053b13e2e20cf585b09307fe43bb3e1bfa3a775eaee6211d3d08b4",
+      "original_case_source_sha256": "5f44dd3593053b13e2e20cf585b09307fe43bb3e1bfa3a775eaee6211d3d08b4",
+      "gtest_body_sha256": "171a3e3901ccaefd1dbc83919a3c4e3c6509830368ae9a62e325f24d906ed7e8"
+    },
+    {
+      "name": "pair-custom-owner-direct-construction",
+      "formal_test_name": "TranslateTest.CoreV2PairCustomOwnerDirectConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "72c0ed032a5b803a7f6ef675e36cb1486d8702712c045f17785da9bf0b70136b",
+      "original_case_source_sha256": "72c0ed032a5b803a7f6ef675e36cb1486d8702712c045f17785da9bf0b70136b",
+      "gtest_body_sha256": "9cc011de08e885629b188ab8bbbcbda76cd9cc6f808a09989848c82d8c8bf114"
+    },
+    {
+      "name": "vector-default-reserve-length-error",
+      "formal_test_name": "TranslateTest.CoreV2VectorDefaultReserveLengthErrorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1e7aa2b1fd6124161fe71b287465565dbd51ab4ae2dcf7a06c2ae1b31a4c30b8",
+      "original_case_source_sha256": "1e7aa2b1fd6124161fe71b287465565dbd51ab4ae2dcf7a06c2ae1b31a4c30b8",
+      "gtest_body_sha256": "78ec619b1d2e5b3b21c7f21e310cadd6e309d0edfeb9bbaca749462303afb286"
+    },
+    {
+      "name": "vector-default-resize-length-error",
+      "formal_test_name": "TranslateTest.CoreV2VectorDefaultResizeLengthErrorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a168679c70a27c8cc71675f17fb4d15fec5aa4c57ca0043100e052f359e93877",
+      "original_case_source_sha256": "a168679c70a27c8cc71675f17fb4d15fec5aa4c57ca0043100e052f359e93877",
+      "gtest_body_sha256": "b6a9afa186084eb3f777060b4aac7ebd266b30e1cc5617daa6f718e6d3e4a150"
+    },
+    {
+      "name": "vector-owning-tuple",
+      "formal_test_name": "TranslateTest.CoreV2VectorOwningTupleRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "703a1ef2e0dc78f97c4a29f8f54b25bd04c99707a451770d79897793d95f46dd",
+      "original_case_source_sha256": "703a1ef2e0dc78f97c4a29f8f54b25bd04c99707a451770d79897793d95f46dd",
+      "gtest_body_sha256": "e9b67cff57c20884dcdecc5f6d76e842905614034b0a09030cd9fc54306975cf"
+    },
+    {
+      "name": "vector-custom-deleter-owning-tuple",
+      "formal_test_name": "TranslateTest.CoreV2VectorCustomDeleterOwningTupleRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7c9296dd906ba841fe82b4e1a23ebfc3cd0fe51b236c95f8277bb7c74274e232",
+      "original_case_source_sha256": "7c9296dd906ba841fe82b4e1a23ebfc3cd0fe51b236c95f8277bb7c74274e232",
+      "gtest_body_sha256": "7c55f61f0f5407e82f38f90e89431306dad493703ba696250f392f6fac23c01b"
+    },
+    {
+      "name": "vector-default-fill-length-error-allocation-order",
+      "formal_test_name": "TranslateTest.CoreV2VectorDefaultFillLengthErrorAllocationOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ab1a4a26d5ef2c56480a4835dcaa84083bcdfae5b937ccb4a6c90edd01372a7d",
+      "original_case_source_sha256": "ab1a4a26d5ef2c56480a4835dcaa84083bcdfae5b937ccb4a6c90edd01372a7d",
+      "gtest_body_sha256": "757a9ce779b651cc33fc674bc69151c57a2bcc5931b6c26acf114afbce0f4055"
+    },
+    {
+      "name": "vector-nested-fill-length-error-allocation-order",
+      "formal_test_name": "TranslateTest.CoreV2VectorNestedFillLengthErrorAllocationOrderRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9a031b3efac01989a7047c031402df6913ecbb6f0a332853f852e8b95365dd95",
+      "original_case_source_sha256": "9a031b3efac01989a7047c031402df6913ecbb6f0a332853f852e8b95365dd95",
+      "gtest_body_sha256": "5304988788cce42b113e19cd744393be478824af6895a3dac0b2912743f63125"
+    },
+    {
+      "name": "vector-source-allocator-append-length-error",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorAppendLengthErrorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "5e43c487048a662f40241fe9989d971e6e6e9167479454cbd8b4c69da952ad17",
+      "original_case_source_sha256": "5e43c487048a662f40241fe9989d971e6e6e9167479454cbd8b4c69da952ad17",
+      "gtest_body_sha256": "b34b5fb618bf9f5c02f3b7aab769dbc14c9abfab0bc35c2db4ef26a37f612da1"
+    },
+    {
+      "name": "vector-source-allocator-owning-append-length-error",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorOwningAppendLengthErrorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c4c9847aebd9a8f5cd0322cca28b74142c40edc57e49fe3ea0a93b18750ff758",
+      "original_case_source_sha256": "c4c9847aebd9a8f5cd0322cca28b74142c40edc57e49fe3ea0a93b18750ff758",
+      "gtest_body_sha256": "905edd1f941acf858b3a97a8e2c5f80fb711b6f5c54277423d9ab4756fec962f"
+    },
+    {
+      "name": "deque-at-bounds-exception",
+      "formal_test_name": "TranslateTest.CoreV2DequeAtBoundsExceptionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "132acc4b6eb8ecd589acc5111069c0599defb792672128e658f1ada7edf0e94d",
+      "original_case_source_sha256": "132acc4b6eb8ecd589acc5111069c0599defb792672128e658f1ada7edf0e94d",
+      "gtest_body_sha256": "03b1b3eef365468be14906dd338860f216472a56dd1862488a36174650f0a4ad"
+    },
+    {
+      "name": "deque-vector-shared-range-exception",
+      "formal_test_name": "TranslateTest.CoreV2DequeVectorSharedRangeExceptionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c218148cfb788347864881cc933ada260d9c410159f09e2693d7120051bf6aa6",
+      "original_case_source_sha256": "c218148cfb788347864881cc933ada260d9c410159f09e2693d7120051bf6aa6",
+      "gtest_body_sha256": "0facaf9ffdf326eed726afb2842644a44e8c906f6d700c3a3f289d35d0c0ab56"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "pair-owning-direct-construction",
+      "source": "#include <memory>\n#include <string>\n#include <utility>\n\nint main() {\n  using Pair = std::pair<std::string, std::unique_ptr<int>>;\n  Pair first(std::string(66, 'z'), std::make_unique<int>(11));\n  std::string label(72, 'd');\n  auto pointer = std::make_unique<int>(18);\n  auto* original = pointer.get();\n  Pair second(std::move(label), std::move(pointer));\n  if (first.first.size() != 66 || first.first[65] != 'z' || *first.second != 11)\n    return 1;\n  return second.first.size() != 72 || second.first[71] != 'd' ||\n         second.second.get() != original || *second.second != 18 || pointer;\n}\n",
+      "source_sha256": "5f44dd3593053b13e2e20cf585b09307fe43bb3e1bfa3a775eaee6211d3d08b4",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "pair-custom-owner-direct-construction",
+      "source": "#include <memory>\n#include <string>\n#include <utility>\n\nint destroyed;\nstruct Delete {\n  void operator()(int* value) const noexcept {\n    destroyed += *value;\n    delete value;\n  }\n};\nusing Owner = std::unique_ptr<int, Delete>;\nusing Pair = std::pair<Owner, std::string>;\n\nint main() {\n  Owner owner(new int(23));\n  const auto* original = owner.get();\n  {\n    Pair pair(std::move(owner), std::string(80, 'q'));\n    if (owner || pair.first.get() != original || *pair.first != 23 ||\n        pair.second.size() != 80 || pair.second.back() != 'q' || destroyed)\n      return 1;\n  }\n  return destroyed != 23;\n}\n",
+      "source_sha256": "72c0ed032a5b803a7f6ef675e36cb1486d8702712c045f17785da9bf0b70136b",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-default-reserve-length-error",
+      "source": "#include <stdexcept>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nSize requested(Size count, int& calls) noexcept {\n  ++calls;\n  return count;\n}\n\nint main() {\n  std::vector<char> values{'a', 'b'};\n  const auto* original = values.data();\n  const Size capacity = values.capacity();\n  int evaluations = 0;\n  try {\n    values.reserve(requested(values.max_size() + 1, evaluations));\n    return 1;\n  } catch (const std::out_of_range&) {\n    return 2;\n  } catch (const std::length_error& e) {\n    const char* message = e.what();\n    if (!message || message[0] != 'v' || evaluations != 1 ||\n        values.data() != original || values.capacity() != capacity ||\n        values.size() != 2 || values[0] != 'a' || values[1] != 'b')\n      return 3;\n  }\n  try {\n    values.reserve(requested(8, evaluations));\n  } catch (...) {\n    return 4;\n  }\n  return evaluations != 2 || values.size() != 2 || values.capacity() != 8 || values[1] != 'b';\n}\n",
+      "source_sha256": "1e7aa2b1fd6124161fe71b287465565dbd51ab4ae2dcf7a06c2ae1b31a4c30b8",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-default-resize-length-error",
+      "source": "#include <stdexcept>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nstruct Guard {\n  int* order;\n  int digit;\n  ~Guard() noexcept { *order = *order * 10 + digit; }\n};\n\nint main() {\n  std::vector<int> values{11, 19};\n  const auto* original = values.data();\n  const Size capacity = values.capacity();\n  const Size excessive = static_cast<Size>(-1);\n  try {\n    values.resize(excessive);\n    return 1;\n  } catch (const std::logic_error& reason) {\n    if (reason.what()[0] != 'v' || values.data() != original ||\n        values.capacity() != capacity || values.size() != 2 || values.back() != 19)\n      return 2;\n  }\n  int filler = 31;\n  int order = 0;\n  try {\n    Guard outer{&order, 2};\n    Guard inner{&order, 1};\n    values.resize(excessive, filler);\n    return 3;\n  } catch (const std::exception& reason) {\n    if (reason.what()[0] != 'v' || values.data() != original ||\n        values.capacity() != capacity || values.size() != 2 || filler != 31 || order != 12)\n      return 4;\n  }\n  values.resize(4, filler);\n  return values.size() != 4 || values[0] != 11 || values[1] != 19 ||\n         values[2] != 31 || values[3] != 31;\n}\n",
+      "source_sha256": "a168679c70a27c8cc71675f17fb4d15fec5aa4c57ca0043100e052f359e93877",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-owning-tuple",
+      "source": "#include <memory>\n#include <string>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nint move_pointer_tuple() {\n  using Item = std::tuple<int, std::unique_ptr<int>>;\n  auto owner = std::make_unique<int>(13);\n  Item item(7, std::move(owner));\n  std::vector<Item> values;\n  values.push_back(std::move(item));\n  if (owner || std::get<0>(item) != 7 || std::get<1>(item)) return 1;\n  int* original = std::get<1>(values.front()).get();\n  values.reserve(9);\n  if (values.size() != 1 || values.capacity() != 9 ||\n      std::get<0>(values[0]) != 7 || std::get<1>(values[0]).get() != original ||\n      !original || *original != 13) return 2;\n  std::vector<Item> moved(std::move(values));\n  return !values.empty() || moved.size() != 1 || *std::get<1>(moved.back()) != 13;\n}\n\nint main() {\n  if (move_pointer_tuple()) return 1;\n  using Item = std::tuple<unsigned, std::string, std::unique_ptr<int>>;\n  std::string message(\"an owning tuple string that exceeds the short buffer\");\n  auto owner = std::make_unique<int>(13);\n  Item item(17U, std::move(message), std::move(owner));\n  std::vector<Item> values;\n  values.push_back(std::move(item));\n  values.reserve(7);\n  const auto& content = std::get<1>(values[0]);\n  return owner || std::get<2>(item) || !std::get<1>(item).empty() ||\n         std::get<0>(item) != 17U || std::get<0>(values[0]) != 17U ||\n         content.size() != 52 || content[0] != 'a' || content.back() != 'r' ||\n         *std::get<2>(values[0]) != 13;\n}\n",
+      "source_sha256": "703a1ef2e0dc78f97c4a29f8f54b25bd04c99707a451770d79897793d95f46dd",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-custom-deleter-owning-tuple",
+      "source": "#include <memory>\n#include <tuple>\n#include <utility>\n#include <vector>\n\nint order = 0;\nstruct Drop {\n  void operator()(int* pointer) const noexcept {\n    order = order * 10 + *pointer;\n    delete pointer;\n  }\n};\n\nint main() {\n  using Owner = std::unique_ptr<int, Drop>;\n  using Item = std::tuple<Owner, int>;\n  Owner one(new int(1));\n  Owner two(new int(2));\n  Item first(std::move(one), 11);\n  Item second(std::move(two), 22);\n  std::vector<Item> values;\n  values.push_back(std::move(first));\n  values.push_back(std::move(second));\n  if (one || two || std::get<0>(first) || std::get<0>(second) ||\n      std::get<1>(first) != 11 || std::get<1>(second) != 22 || order != 0)\n    return 1;\n  values.pop_back();\n  if (order != 2 || std::get<1>(values.back()) != 11) return 2;\n  values.clear();\n  return !values.empty() || order != 21;\n}\n",
+      "source_sha256": "7c9296dd906ba841fe82b4e1a23ebfc3cd0fe51b236c95f8277bb7c74274e232",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-default-fill-length-error-allocation-order",
+      "source": "#include <new>\n#include <stdexcept>\n#include <string>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nstruct Arena {\n  unsigned long long alignment;\n  unsigned char bytes[8192];\n};\n\nArena arena{};\nSize offset = 0;\nunsigned allocations = 0;\n\nvoid* operator new(Size bytes) {\n  if (!bytes) bytes = 1;\n  if (bytes > sizeof(arena.bytes) || offset > sizeof(arena.bytes) - bytes)\n    for (;;) {}\n  auto* result = arena.bytes + offset;\n  offset += (bytes + 7) / 8 * 8;\n  ++allocations;\n  return result;\n}\n\nvoid operator delete(void*) noexcept {}\nvoid operator delete(void*, Size) noexcept {}\n\nSize next_count(int& calls) noexcept {\n  ++calls;\n  return 3;\n}\n\nint main() {\n  std::vector<std::string> values;\n  values.push_back(std::string(\"a long source string that requires an allocation\"));\n  const auto* original = values.data();\n  const Size capacity = values.capacity();\n  const Size excessive = values.max_size() + 1;\n  auto before = allocations;\n  unsigned errorAllocations = 0;\n  try {\n    values.reserve(excessive);\n    return 1;\n  } catch (const std::length_error&) {\n    errorAllocations = allocations - before;\n  }\n\n  before = allocations;\n  try {\n    values.resize(excessive, values.front());\n    return 2;\n  } catch (const std::length_error&) {\n    if (allocations - before != errorAllocations || values.data() != original ||\n        values.capacity() != capacity || values.size() != 1 || values[0][0] != 'a')\n      return 3;\n  }\n\n  int evaluations = 0;\n  before = allocations;\n  try {\n    values.resize(next_count(evaluations), values.front());\n  } catch (...) {\n    return 4;\n  }\n  return evaluations != 1 || allocations - before != 3 || values.size() != 3 ||\n         values[2].size() != values[0].size() || values[1][0] != 'a';\n}\n",
+      "source_sha256": "ab1a4a26d5ef2c56480a4835dcaa84083bcdfae5b937ccb4a6c90edd01372a7d",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-nested-fill-length-error-allocation-order",
+      "source": "#include <new>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\n\nstruct Arena {\n  unsigned long long alignment;\n  unsigned char bytes[8192];\n};\n\nArena arena{};\nSize offset = 0;\nunsigned allocations = 0;\n\nvoid* operator new(Size bytes) {\n  if (!bytes) bytes = 1;\n  if (bytes > sizeof(arena.bytes) || offset > sizeof(arena.bytes) - bytes)\n    for (;;) {}\n  auto* result = arena.bytes + offset;\n  offset += (bytes + 7) / 8 * 8;\n  ++allocations;\n  return result;\n}\n\nvoid operator delete(void*) noexcept {}\nvoid operator delete(void*, Size) noexcept {}\n\nSize next_count(int& calls) noexcept {\n  ++calls;\n  return 3;\n}\n\nint main() {\n  std::vector<int> original{4, 7};\n  std::vector<std::vector<int>> values;\n  values.push_back(std::move(original));\n  const auto* storage = values.data();\n  const Size capacity = values.capacity();\n  const Size excessive = values.max_size() + 1;\n  auto before = allocations;\n  unsigned errorAllocations = 0;\n  try {\n    values.reserve(excessive);\n    return 1;\n  } catch (const std::length_error&) {\n    errorAllocations = allocations - before;\n  }\n  before = allocations;\n  try {\n    values.resize(excessive, values.back());\n    return 2;\n  } catch (const std::length_error&) {\n    if (allocations - before != errorAllocations || values.data() != storage ||\n        values.capacity() != capacity || values.size() != 1 || values[0][1] != 7)\n      return 3;\n  }\n  int evaluations = 0;\n  before = allocations;\n  try {\n    values.resize(next_count(evaluations), values.back());\n  } catch (...) {\n    return 4;\n  }\n  if (evaluations != 1 || allocations - before != 3 || values.size() != 3 ||\n      values[0].data() == values[1].data() || values[1].data() == values[2].data())\n    return 5;\n  values[0][1] = 99;\n  return values[1][1] != 7 || values[2][0] != 4;\n}\n",
+      "source_sha256": "9a031b3efac01989a7047c031402df6913ecbb6f0a332853f852e8b95365dd95",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-append-length-error",
+      "source": "#include <cstdlib>\n#include <stdexcept>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct State { bool limited; int queries; int allocations; int frees; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n\n  Size max_size() const noexcept {\n    return (++state->queries, state->limited ? Size{2} : Size{12});\n  }\n  T* allocate(Size count) noexcept {\n    ++state->allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* block, Size) noexcept {\n    ++state->frees;\n    std::free(block);\n  }\n};\n\nint evaluate(int value, int& count) noexcept {\n  ++count;\n  return value;\n}\n\nint main() {\n  State state{};\n  int evaluations = 0;\n  try {\n    std::vector<int, Arena<int>> values(Arena<int>{&state});\n    values.reserve(3);\n    int first = 7;\n    values.push_back(first);\n    values.push_back(evaluate(11, evaluations));\n    values.push_back(13);\n    if (state.queries != 1 || state.allocations != 1 || evaluations != 1) return 1;\n    const auto* original = values.data();\n    state.limited = true;\n    try {\n      values.push_back(evaluate(19, evaluations));\n      return 2;\n    } catch (const std::out_of_range&) {\n      return 3;\n    } catch (const std::length_error& reason) {\n      if (reason.what()[0] != 'v' || values.data() != original || values.capacity() != 3 ||\n          values.size() != 3 || values[2] != 13 || state.queries != 2 ||\n          state.allocations != 1 || state.frees || evaluations != 2)\n        return 4;\n    }\n    state.limited = false;\n    values.push_back(values.front());\n    if (values.size() != 4 || values.capacity() != 6 || values.back() != 7 ||\n        state.queries != 3 || state.allocations != 2 || state.frees != 1)\n      return 5;\n    state.limited = true;\n    values.push_back(23);\n    if (values.size() != 5 || values.back() != 23 || state.queries != 3) return 6;\n  } catch (...) {\n    return 7;\n  }\n  return state.frees != 2;\n}\n",
+      "source_sha256": "5e43c487048a662f40241fe9989d971e6e6e9167479454cbd8b4c69da952ad17",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-owning-append-length-error",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <utility>\n#include <stdexcept>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct State { bool limited; int queries; int allocations; int frees; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n\n  Size max_size() const noexcept {\n    return (++state->queries, state->limited ? Size{2} : Size{12});\n  }\n  T* allocate(Size count) noexcept {\n    ++state->allocations;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* block, Size) noexcept {\n    ++state->frees;\n    std::free(block);\n  }\n};\n\nint drop_order = 0;\nstruct Drop {\n  void operator()(int* pointer) const noexcept {\n    drop_order = drop_order * 10 + *pointer;\n    delete pointer;\n  }\n};\n\nint main() {\n  using Owner = std::unique_ptr<int, Drop>;\n  State state{};\n  try {\n    Owner first(new int(1));\n    Owner second(new int(2));\n    Owner third(new int(3));\n    int* keep = third.get();\n    std::vector<Owner, Arena<Owner>> values(Arena<Owner>{&state});\n    values.reserve(2);\n    values.push_back(std::move(first));\n    values.push_back(std::move(second));\n    if (first || second || state.queries != 1 || drop_order) return 1;\n    state.limited = true;\n    try {\n      values.push_back(std::move(third));\n      return 2;\n    } catch (const std::length_error&) {\n      if (third.get() != keep || values.size() != 2 || values.capacity() != 2 ||\n          *values.front() != 1 || *values.back() != 2 || drop_order ||\n          state.queries != 2 || state.allocations != 1 || state.frees)\n        return 3;\n    }\n    state.limited = false;\n    values.push_back(std::move(third));\n    if (third || values.size() != 3 || values.capacity() != 4 ||\n        *values.front() != 1 || *values[1] != 2 || values.back().get() != keep ||\n        drop_order || state.queries != 3 || state.allocations != 2 || state.frees != 1)\n      return 4;\n  } catch (...) {\n    return 5;\n  }\n  return drop_order != 321 || state.frees != 2;\n}\n",
+      "source_sha256": "c4c9847aebd9a8f5cd0322cca28b74142c40edc57e49fe3ea0a93b18750ff758",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-at-bounds-exception",
+      "source": "#include <deque>\n#include <stdexcept>\n\nusing Size = decltype(sizeof(0));\n\nSize position(Size value, int& evaluations) noexcept {\n  ++evaluations;\n  return value;\n}\n\nint main() {\n  std::deque<int> values{10, 20, 30};\n  const std::deque<int>& read = values;\n  int evaluations = 0;\n  try {\n    values.at(position(1, evaluations)) = 42;\n    const int& same = read.at(position(1, evaluations));\n    if (&same != &values[1] || same != 42) return 1;\n    (void)read.at(position(read.size(), evaluations));\n    return 2;\n  } catch (const std::length_error&) {\n    return 3;\n  } catch (const std::out_of_range& message) {\n    const char* text = message.what();\n    if (!text || text[0] != 'd' || text[4] != 'e' || text[5] ||\n        evaluations != 3 || values.size() != 3 || values[1] != 42)\n      return 4;\n  }\n  values.clear();\n  try {\n    values.at(position(0, evaluations)) = 7;\n    return 5;\n  } catch (const std::exception& message) {\n    return evaluations != 4 || message.what()[0] != 'd' || !values.empty();\n  }\n}\n",
+      "source_sha256": "132acc4b6eb8ecd589acc5111069c0599defb792672128e658f1ada7edf0e94d",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-vector-shared-range-exception",
+      "source": "#include <deque>\n#include <stdexcept>\n#include <vector>\n\nstruct Guard {\n  int* code;\n  int digit;\n  ~Guard() noexcept { *code = *code * 10 + digit; }\n};\n\nint main() {\n  std::deque<int> deque{17};\n  std::vector<int> vector{9};\n  int phase = 0;\n  int cleanup = 0;\n  for (int i = 0; i < 2; ++i) {\n    try {\n      Guard outer{&cleanup, 2};\n      Guard inner{&cleanup, 1};\n      if (i) {\n        (void)vector.at(1);\n      } else {\n        (void)deque.at(1);\n      }\n      return 1;\n    } catch (const std::out_of_range& error) {\n      if (error.what()[0] != (i ? 'v' : 'd')) return 2;\n      ++phase;\n    }\n  }\n  return phase != 2 || cleanup != 1212 || deque[0] != 17 || vector[0] != 9;\n}\n",
+      "source_sha256": "c218148cfb788347864881cc933ada260d9c410159f09e2693d7120051bf6aa6",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2PairOwningDirectConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2PairCustomOwnerDirectConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorDefaultReserveLengthErrorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorDefaultResizeLengthErrorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOwningTupleRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorCustomDeleterOwningTupleRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorDefaultFillLengthErrorAllocationOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorNestedFillLengthErrorAllocationOrderRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorAppendLengthErrorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorOwningAppendLengthErrorRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeAtBoundsExceptionRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeVectorSharedRangeExceptionRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11060,
+  "current_python_registry_tests": 578,
+  "registered_source_sha256": "7f374541ec24c284dbb2ca79e8e791a11bd0f5d30be5c4fd79b104a1b592eaf0",
+  "maintained_original_sha256": "d2cec86ec9af50e05023ac1662352eb79e05b1c976b04897d4339845ebe4e87f",
+  "previous_registered_source_sha256": "5ae480c6d8a1f313db7a515596dc33c3016f24d36c454063f8657d119cd6c686",
+  "restorer_sha256": "9486451b9c973a3f07336bf5a0b33655cd7b8a4019752f439e8bc92103bae968",
+  "extractor_sha256": "5790d3e26064080966df1a4c1b17584d18ed6380d8e75b7eec33bed5f6c24cab",
+  "source_proof_sha256": "fc97cf31066b3e7f7de089875da4086bca770bc3520825601020332ed12651ec",
+  "original750_proof_sha256": "9b94b890b168132ffc3c201eaa5a71b90624ec5ed24b9a02767c96b146f6405f",
+  "native_reference_proofs": {
+    "deque-at-bounds-exception": "7e158bca27764d6d3c7215b053d94e63ede3487f637236e6e2eb0c93a1f9945a"
+  },
+  "native_reference_sources": {
+    "pair-owning-direct-construction": "5f44dd3593053b13e2e20cf585b09307fe43bb3e1bfa3a775eaee6211d3d08b4",
+    "pair-custom-owner-direct-construction": "72c0ed032a5b803a7f6ef675e36cb1486d8702712c045f17785da9bf0b70136b",
+    "vector-default-reserve-length-error": "1e7aa2b1fd6124161fe71b287465565dbd51ab4ae2dcf7a06c2ae1b31a4c30b8",
+    "vector-default-resize-length-error": "a168679c70a27c8cc71675f17fb4d15fec5aa4c57ca0043100e052f359e93877",
+    "vector-owning-tuple": "703a1ef2e0dc78f97c4a29f8f54b25bd04c99707a451770d79897793d95f46dd",
+    "vector-custom-deleter-owning-tuple": "7c9296dd906ba841fe82b4e1a23ebfc3cd0fe51b236c95f8277bb7c74274e232",
+    "vector-default-fill-length-error-allocation-order": "ab1a4a26d5ef2c56480a4835dcaa84083bcdfae5b937ccb4a6c90edd01372a7d",
+    "vector-nested-fill-length-error-allocation-order": "9a031b3efac01989a7047c031402df6913ecbb6f0a332853f852e8b95365dd95",
+    "vector-source-allocator-append-length-error": "5e43c487048a662f40241fe9989d971e6e6e9167479454cbd8b4c69da952ad17",
+    "vector-source-allocator-owning-append-length-error": "c4c9847aebd9a8f5cd0322cca28b74142c40edc57e49fe3ea0a93b18750ff758",
+    "deque-at-bounds-exception": "132acc4b6eb8ecd589acc5111069c0599defb792672128e658f1ada7edf0e94d",
+    "deque-vector-shared-range-exception": "c218148cfb788347864881cc933ada260d9c410159f09e2693d7120051bf6aa6"
+  },
+  "native_reference_authentication_sha256": "3d729721c41cc3b840e1f632ba7d4f2042aa8450e5107e57d587093483411b01"
+}

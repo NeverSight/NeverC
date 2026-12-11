@@ -4184,7 +4184,7 @@ std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(con
 
 enum class UtilityDequeConstruction { Default, Allocator, InitializerList, Copy, Move, Count, CountFill, PointerRange, CountAllocator, CountFillAllocator, PointerRangeAllocator, CopyAllocator, MoveAllocator,
   IteratorDefault, IteratorCopy, IteratorConstConversion };
-enum class UtilityDequeOperation { Empty, Size, Begin, End, Front, Back, Index, CopyAssign, MoveAssign, Swap, Resize, ResizeFill, AssignCount, AssignPointerRange, AssignInitializerList, Erase, EraseRange, InsertCopy, InsertMove, EmplacePosition, InsertCount, InsertPointerRange, InsertInitializerList,
+enum class UtilityDequeOperation { Empty, Size, Begin, End, Front, Back, Index, At, CopyAssign, MoveAssign, Swap, Resize, ResizeFill, AssignCount, AssignPointerRange, AssignInitializerList, Erase, EraseRange, InsertCopy, InsertMove, EmplacePosition, InsertCount, InsertPointerRange, InsertInitializerList,
   PushFront, PushBack, EmplaceFront, EmplaceBack, PopFront, PopBack, Clear, IteratorDereference, IteratorArrow,
   IteratorPreIncrement, IteratorPostIncrement, IteratorPreDecrement, IteratorPostDecrement,
   IteratorAssign, IteratorAdvance, IteratorRetreat, IteratorAdd, IteratorSubtract,
@@ -4353,6 +4353,7 @@ struct UtilityVectorRecord {
   std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
   bool CopyOnRelocation = false;
   std::optional<UtilityPairRecord> OwningPair = std::nullopt;
+  std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
@@ -4363,6 +4364,11 @@ approvedUtilityVectorRuntimeRecord(const State &S,
                                    const clang::SourceManager &SM,
                                    const clang::CXXRecordDecl *Record,
                                    const clang::ASTContext &Context);
+
+std::optional<std::vector<const clang::CXXConstructExpr *>>
+approvedUtilityVectorOwningTupleMove(
+    const State &S, const clang::SourceManager &SM, const UtilityTupleRecord &Tuple,
+    const clang::ASTContext &Context);
 
 struct UtilityPriorityQueueRecord {
   const clang::CXXRecordDecl *Record;
@@ -4417,6 +4423,9 @@ const clang::VarDecl *approvedUtilityVectorExceptionObserver(
     const clang::ASTContext &Context);
 bool approvedUtilityVectorReserveLengthError(const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
+bool approvedUtilityVectorPushBackLengthError(
+    const State &S, const clang::SourceManager &SM, const UtilityVectorRecord &Vector,
+    const clang::CallExpr *Call, const clang::ASTContext &Context);
 bool approvedUtilityVectorResizeLengthError(const State &S, const clang::SourceManager &SM,
     const UtilityVectorRecord &Vector, const clang::CallExpr *Call, const clang::ASTContext &Context);
 std::optional<FunctionalReferenceRecord> approvedUtilityVectorReferenceEmplace(
@@ -5209,11 +5218,13 @@ public:
   static constexpr unsigned VectorLengthErrorTag = 1u << 31;
   static constexpr unsigned VectorOutOfRangeTag = VectorLengthErrorTag + 1;
   static constexpr llvm::StringLiteral VectorExceptionMessage = "vector";
+  static constexpr llvm::StringLiteral DequeExceptionMessage = "deque";
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
-  llvm::DenseMap<const clang::CallExpr *, unsigned> VectorExceptionSources;
+  llvm::DenseMap<const clang::CallExpr *, unsigned> ContainerExceptionSources;
+  std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
       VectorEmplacementConstructors;

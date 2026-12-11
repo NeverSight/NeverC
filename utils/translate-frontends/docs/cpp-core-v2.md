@@ -19077,3 +19077,11 @@ When a reserve count is proven to fit the allocator's minimum supported limit, t
 ## Vector allocator relocation and exception cleanup
 
 Checked vector relocation prefers a proved nonthrowing copy when the element move can throw. Checked source allocator construction and destruction hooks run on supported elements, including nested vectors and pairs of std::string and std::unique_ptr. Relocation failure destroys constructed replacement elements and releases the replacement buffer. Checked scalar vectors can use validated single-pointer storage types with a source allocator. The selected vector at, reserve and resize overloads raise the corresponding standard range or length exception in supported catch contexts.
+
+## Checked STL lifetimes and bounds
+
+Selected pair forwarding constructors accept operands from the checked std::make_unique factories. Default allocator vectors can move tuples of scalars, strings and checked unique owners while preserving source scalar values and the selected cleanup order.
+
+Checked local handlers receive std::length_error from default allocator vector reserve and resize. Oversized fill requests fail before allocation or copying. Successful growth preserves aliases until the new tail is constructed. The checked custom allocator push_back path queries the dynamic maximum once on growth and preserves any unconsumed owner.
+
+Mutable and const integer deque at() return element references for valid indices and propagate the pinned std::out_of_range on a bounds failure. Vector and deque each preserve their exception message.
