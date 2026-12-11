@@ -135044,6 +135044,127 @@ approvedUtilityPairPiecewiseConstruction(
 static std::optional<UtilityOperation> approvedUnorderedSetEndpoint(
     const State &S, const SourceManager &SM, const CallExpr *Call, const ASTContext &Context);
 
+static bool vectorIteratorAlignmentSource(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    const FieldDecl *Field, const UtilityVectorRecord &Vector,
+    const ASTContext &Context) {
+  constexpr llvm::StringLiteral Header = "__vector/vector.h";
+  const auto *Method = dyn_cast_or_null<CXXMethodDecl>(
+      Call ? Call->getDirectCallee() : nullptr);
+  if (!Method || !Method->getIdentifier() || Method->getName() != "__add_alignment_assumption" ||
+      Method->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      !Method->isStatic() || Method->getNumParams() != 1 || Call->getNumArgs() != 1 ||
+      !variantDeclaration(S, SM, Method, Header) ||
+      !scopedAllocatorFunction(S, SM, Method, false) ||
+      !variantThisField(Call->getArg(0), Field) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Vector.PointerType) ||
+      !Context.hasSameType(Method->getReturnType(), Vector.PointerType))
+    return false;
+
+  const auto *Definition = Method->getDefinition();
+  const auto *Body = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Guard = Body && Body->size() == 2 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
+  const auto *Runtime = Guard && !Guard->getInit() && !Guard->getConditionVariable() &&
+                              !Guard->getElse()
+                            ? dyn_cast<CompoundStmt>(Guard->getThen()) : nullptr;
+  const auto *AlignedReturn = Runtime && Runtime->size() == 1
+                                  ? dyn_cast<ReturnStmt>(Runtime->body_front()) : nullptr;
+  const auto *PlainReturn = Guard ? dyn_cast<ReturnStmt>(Body->body_back()) : nullptr;
+  if (!variantDeclaration(S, SM, Definition, Header) || !AlignedReturn ||
+      !PlainReturn || !variantParameter(PlainReturn->getRetValue(), Definition->getParamDecl(0)))
+    return false;
+
+  const auto *Not = dyn_cast_or_null<UnaryOperator>(
+      functionalInvokeStrippedExpression(Guard->getCond()));
+  const auto *Query = Not && Not->getOpcode() == UO_LNot ? variantVisitCall(Not->getSubExpr()) : nullptr;
+  const auto *ConstantEvaluation = Query ? Query->getDirectCallee() : nullptr;
+  const auto *BuiltinQuery = variantReturnCall(ConstantEvaluation);
+  if (!ConstantEvaluation || !ConstantEvaluation->getIdentifier() ||
+      ConstantEvaluation->getName() != "__libcpp_is_constant_evaluated" || Query->getNumArgs() ||
+      !variantDeclaration(S, SM, ConstantEvaluation, "__type_traits/is_constant_evaluated.h") ||
+      !scopedAllocatorFunction(S, SM, ConstantEvaluation, false) ||
+      !BuiltinQuery || BuiltinQuery->getNumArgs() ||
+      !bitsetConstantEvaluationBuiltin(S, SM, BuiltinQuery->getDirectCallee(), Context))
+    return false;
+
+  const auto *Cast = dyn_cast_or_null<CXXStaticCastExpr>(
+      functionalInvokeStrippedExpression(AlignedReturn->getRetValue()));
+  const auto *Assume = Cast ? variantVisitCall(Cast->getSubExpr()) : nullptr;
+  const auto *Builtin = Assume ? Assume->getDirectCallee() : nullptr;
+  const auto *Alignment = Assume && Assume->getNumArgs() == 2
+      ? dyn_cast_or_null<UnaryExprOrTypeTraitExpr>(
+            functionalInvokeStrippedExpression(Assume->getArg(1))) : nullptr;
+  if (!Builtin || Builtin->getBuiltinID() != Builtin::BI__builtin_assume_aligned ||
+      !Context.hasSameType(Cast->getType(), Vector.PointerType) ||
+      !variantParameter(Assume->getArg(0), Definition->getParamDecl(0)) ||
+      !Alignment || Alignment->getKind() != UETT_AlignOf || !Alignment->isArgumentType() ||
+      !Context.hasSameType(Alignment->getArgumentType().getNonReferenceType(), Vector.ElementType))
+    return false;
+  for (const auto *D : Builtin->redecls())
+    if (!D->isImplicit() || D->hasBody() || S.owns(SM, D->getLocation()))
+      return false;
+  return true;
+}
+
+static bool vectorOwningIteratorEndpointSource(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Method,
+    const UtilityVectorRecord &Vector, const UtilityWrapIteratorRecord &Iterator,
+    bool Begin, bool Forward, const ASTContext &Context) {
+  constexpr llvm::StringLiteral Header = "__vector/vector.h";
+  const auto *Field = *std::next(Vector.Record->field_begin(), Begin ? 0 : 1);
+  const auto ResultType = Method->getReturnType();
+  const bool Const = Method->isConst();
+  auto MethodDefinition = [&](const CXXMethodDecl *Candidate, llvm::StringRef Name,
+                              unsigned Arity) -> const CXXMethodDecl * {
+    const auto *Definition = Candidate ? Candidate->getDefinition() : nullptr;
+    if (!Candidate || !Candidate->getIdentifier() || Candidate->getName() != Name ||
+        Candidate->getNumParams() != Arity || Candidate->isStatic() ||
+        Candidate->isVolatile() || Candidate->isVariadic() || Candidate->isConst() != Const ||
+        Candidate->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+        !Candidate->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+        !Context.hasSameType(Candidate->getReturnType(), ResultType) ||
+        !variantDeclaration(S, SM, Definition, Header) ||
+        !scopedAllocatorFunction(S, SM, Candidate, false))
+      return nullptr;
+    return cast<CXXMethodDecl>(Definition);
+  };
+  auto ThisCall = [](const Expr *Expression, unsigned Arity) -> const CXXMemberCallExpr * {
+    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Expression));
+    return Call && Call->getNumArgs() == Arity &&
+                   isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts())
+               ? Call : nullptr;
+  };
+  const auto *Endpoint = MethodDefinition(
+      Method, Begin ? (Forward ? "cbegin" : "begin") : (Forward ? "cend" : "end"), 0);
+  if (Forward) {
+    const auto *Call = ThisCall(variantReturned(Endpoint), 0);
+    Endpoint = Const && Call ? MethodDefinition(Call->getMethodDecl(), Begin ? "begin" : "end", 0)
+                             : nullptr;
+  }
+  const auto *Create = ThisCall(variantReturned(Endpoint), 1);
+  const auto *Make = Create ? MethodDefinition(Create->getMethodDecl(), "__make_iter", 1) : nullptr;
+  if (!Make || Field->getName() != (Begin ? "__begin_" : "__end_") ||
+      !Context.hasSameType(Make->getParamDecl(0)->getType(), Iterator.IteratorType) ||
+      !vectorIteratorAlignmentSource(S, SM, variantVisitCall(Create->getArg(0)), Field,
+                                     Vector, Context))
+    return false;
+
+  const Expr *Result = functionalInvokeStrippedExpression(variantReturned(Make));
+  if (const auto *Cast = dyn_cast_or_null<CXXFunctionalCastExpr>(Result))
+    Result = functionalInvokeStrippedExpression(Cast->getSubExpr());
+  const auto *Construct = dyn_cast_or_null<CXXConstructExpr>(Result);
+  const auto *Constructor = Construct
+      ? dyn_cast_or_null<CXXConstructorDecl>(Construct->getConstructor()->getDefinition()) : nullptr;
+  return Constructor && Constructor->getNumParams() == 1 && Construct->getNumArgs() == 1 &&
+         Constructor->getParent()->getCanonicalDecl() == Iterator.Record->getCanonicalDecl() &&
+         Context.hasSameType(Constructor->getParamDecl(0)->getType(), Iterator.IteratorType) &&
+         Constructor->getNumCtorInitializers() == 1 && variantEmptyBody(Constructor) &&
+         variantDeclaration(S, SM, Constructor, "__iterator/wrap_iter.h") &&
+         scopedAllocatorFunction(S, SM, Constructor, false) &&
+         variantParameter(Construct->getArg(0), Make->getParamDecl(0)) &&
+         variantParameter(variantMemberInit(Constructor, Iterator.Current), Constructor->getParamDecl(0));
+}
+
 std::optional<UtilityOperation>
 approvedUtilityOperation(const State &S, const SourceManager &SM,
                          const CallExpr *Call, const ASTContext &Context) {
@@ -136709,6 +136830,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           !llvm::StringSwitch<bool>(Name)
                .Cases("size", "capacity", "empty", "data", "max_size", true)
                .Cases("front", "back", "at", "reserve", "push_back", "pop_back", "clear", true)
+               .Cases("begin", "end", "cbegin", "cend", true)
                .Case("get_allocator", true)
                .Default(false))
         return std::nullopt;
@@ -136811,14 +136933,16 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           S, SM, Method->getReturnType()->getAsCXXRecordDecl(), Context);
       const bool Const = Method->isConst() || Name == "cbegin" ||
                          Name == "cend";
+      const bool Begin = Name == "begin" || Name == "cbegin";
       if (Iterator &&
           Context.hasSameType(
               Iterator->IteratorType,
               Context.getPointerType(Const ? Vector->ElementType.withConst()
-                                           : Vector->ElementType)))
-        return Name == "begin" || Name == "cbegin"
-                   ? UtilityOperation::VectorBegin
-                   : UtilityOperation::VectorEnd;
+                                           : Vector->ElementType)) &&
+          (!(Vector->OwningPair || Vector->OwningTuple) ||
+           vectorOwningIteratorEndpointSource(S, SM, Method, *Vector, *Iterator, Begin,
+                                              Name == "cbegin" || Name == "cend", Context)))
+        return Begin ? UtilityOperation::VectorBegin : UtilityOperation::VectorEnd;
     }
     if (!Operator && !Method->getNumParams() && Call->isPRValue() &&
         (Name == "rbegin" || Name == "rend" || Name == "crbegin" ||
