@@ -49309,13 +49309,12 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     if (!Count && Constructor->isDefaultConstructor() && variantEmptyBody(Constructor) &&
         UseDefaultAllocator())
       return UtilityVectorConstruction::Default;
-    if (Vector->Allocator->PointerStorage)
-      return std::nullopt;
+    const bool FancyStorage = Vector->Allocator->PointerStorage != nullptr;
     const auto VectorType = Context.getRecordType(Vector->Record);
     const auto ConstVector = Context.getLValueReferenceType(VectorType.withConst());
     const bool CustomConstruction = Vector->Allocator->hasConstructionHook();
     const bool RuntimeMaximum = Vector->Allocator->MaximumMethod != nullptr;
-    const bool Copyable = !RuntimeMaximum && !CustomConstruction &&
+    const bool Copyable = !FancyStorage && !RuntimeMaximum && !CustomConstruction &&
         utilityVectorCopyableElements(S, SM, *Vector, Context);
     const bool ThrowingAllocation = Vector->Allocator->allocationMayThrow();
     auto SizedAllocation = [&] {
@@ -49344,7 +49343,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
           (CountValue && !Copyable && !CustomConstruction) ||
           (!Explicit && !UseDefaultAllocator()))
         return std::nullopt;
-      if (ThrowingAllocation &&
+      if ((FancyStorage || ThrowingAllocation) &&
           !vectorAllocatorCountAllocation(S, SM, Constructor, 0, *Vector, Context))
         return std::nullopt;
       if (CustomConstruction) {
@@ -49358,7 +49357,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       return CountValue ? UtilityVectorConstruction::CountValue
                         : UtilityVectorConstruction::Count;
     }
-    if (Count != 1)
+    if (FancyStorage || Count != 1)
       return std::nullopt;
     const auto *Parameter = Constructor->getParamDecl(0);
     auto SourceAllocator = [&](const Expr *E) {

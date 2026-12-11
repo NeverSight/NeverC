@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-fancy-count-scalar",
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyCountScalarRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "484b95b032839265c401274096e1fe88c039156f40aef1051a2aa19e18fce4b1",
+      "original_case_source_sha256": "484b95b032839265c401274096e1fe88c039156f40aef1051a2aa19e18fce4b1",
+      "gtest_body_sha256": "a53b71fadffb313309bca2bb7fd1809601a542db6a3e48b246c0235971f95b0d"
+    },
+    {
+      "name": "vector-throwing-fancy-count-owner",
+      "formal_test_name": "TranslateTest.CoreV2VectorThrowingFancyCountOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cb078ab260dc5cab4d673e8c5b6701f0cba5eebfaf467ef49121991d2883a4ed",
+      "original_case_source_sha256": "cb078ab260dc5cab4d673e8c5b6701f0cba5eebfaf467ef49121991d2883a4ed",
+      "gtest_body_sha256": "cd7af7a27497550ee884d80719ecbdf91eecf368c7d669067a0c2dbdcbdb7146"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-fancy-count-scalar",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <type_traits>\n#include <memory>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct State { Size allocated; Size released; unsigned attempts; bool fail; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  State* state;\n\n  pointer allocate(Size count) noexcept {\n    ++state->attempts;\n    state->allocated += count;\n    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));\n  }\n  void deallocate(pointer block, Size count) noexcept {\n    state->released += count;\n    std::free(block.raw);\n  }\n};\n\nusing Vector = std::vector<int, Arena<int>>;\n\nint main() {\n  State state{};\n  {\n    Vector empty(0, Arena<int>{&state});\n    if (!empty.empty() || state.attempts)\n      return 1;\n    Vector values(3, Arena<int>{&state});\n    if (values.size() != 3 || values.capacity() != 3 || values[0] ||\n        values[1] || values[2] || state.attempts != 1 || state.allocated != 3)\n      return 2;\n    values[1] = 7;\n    if (values[0] || values[1] != 7 || values[2] || state.released)\n      return 3;\n  }\n  return state.released != 3;\n}\n",
+      "source_sha256": "484b95b032839265c401274096e1fe88c039156f40aef1051a2aa19e18fce4b1",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-throwing-fancy-count-owner",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <type_traits>\n#include <memory>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct State { Size allocated; Size released; unsigned attempts; bool fail; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  State* state;\n\n  pointer allocate(Size count) {\n    ++state->attempts;\n    if (state->fail) throw 47;\n    state->allocated += count;\n    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));\n  }\n  void deallocate(pointer block, Size count) noexcept {\n    state->released += count;\n    std::free(block.raw);\n  }\n};\n\nint drops = 0;\nstruct Drop {\n  void operator()(int* p) const noexcept {\n    drops = drops * 10 + *p;\n    delete p;\n  }\n};\nusing Owner = std::unique_ptr<int, Drop>;\nusing Vector = std::vector<Owner, Arena<Owner>>;\n\nint main() {\n  try {\n    State state{};\n    state.fail = true;\n    try {\n      Owner local(new int(2));\n      Vector values(3, Arena<Owner>{&state});\n      return 1;\n    } catch (int marker) {\n      if (marker != 47 || state.attempts != 1 || state.allocated ||\n          state.released || drops != 2)\n        return 2;\n    }\n    {\n      Vector empty(0, Arena<Owner>{&state});\n      if (!empty.empty() || state.attempts != 1)\n        return 3;\n    }\n    state.fail = false;\n    {\n      Vector values(3, Arena<Owner>{&state});\n      if (values.size() != 3 || values.capacity() != 3 || values[0] ||\n          values[1] || values[2] || state.attempts != 2 || state.allocated != 3)\n        return 4;\n      values[1].reset(new int(7));\n      if (*values[1] != 7 || state.released || drops != 2)\n        return 5;\n    }\n    return state.released != 3 || drops != 27;\n  } catch (int) {\n    return 6;\n  }\n}\n",
+      "source_sha256": "cb078ab260dc5cab4d673e8c5b6701f0cba5eebfaf467ef49121991d2883a4ed",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorFancyCountScalarRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorThrowingFancyCountOwnerRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11084,
+  "current_python_registry_tests": 598,
+  "registered_source_sha256": "a099a05c03d3ac922b8c41b065f653858a99a8616f1c27719bccd8a807329dc3",
+  "maintained_original_sha256": "19ee3700b754ef1f59f30fffd445a31b8bbd4697c9a3e88dbd3384d471f13711",
+  "previous_registered_source_sha256": "fe4d0a82db5b3cd98ab2de789022a1c61f9536d83610c3f5c29e87bed822da44",
+  "restorer_sha256": "41558937c68a8e2e16aa7b353f19bbea948b32230cc053fcf13ad96805623e7c",
+  "extractor_sha256": "7a62a532a4be3eb942d6734e606f95753f8be095a8817835ca7d9152b0a4b1c9",
+  "source_proof_sha256": "ac64a9cb7c2b428857476490f38b7874accff0b113bd4cf974d82458beea1b8a",
+  "original750_proof_sha256": "cb5824ac11de22d47350b361e2691031276fae492e8bf2e36003fdb159f27ccc",
+  "native_reference_proofs": {
+    "vector-fancy-allocator-count": "1a904c5814734d171fec92129db5e4ae7dd63f6a8fb79c10107164c89978e217"
+  },
+  "native_reference_sources": {
+    "vector-fancy-count-scalar": "484b95b032839265c401274096e1fe88c039156f40aef1051a2aa19e18fce4b1",
+    "vector-throwing-fancy-count-owner": "cb078ab260dc5cab4d673e8c5b6701f0cba5eebfaf467ef49121991d2883a4ed"
+  },
+  "native_reference_authentication_sha256": "abb950965087c43884b082d068f93006c8c97a720776cce9a643cc10af8bfb7a"
+}

@@ -33143,15 +33143,26 @@ static bool qualifyExceptionCalls(Adapter &A) {
     // vector lowering. On failure that result is left uninitialized and unused.
     const bool AllocatorPointerResult = !VectorResult && Result->isRecordType() &&
         !Sites.empty() && llvm::all_of(Sites, [&](const auto &Site) {
-          const auto *Call = dyn_cast<CXXMemberCallExpr>(Site.Operation);
-          const auto *Method = Call ? Call->getMethodDecl() : nullptr;
-          if (!Method)
+          const CXXRecordDecl *Container = nullptr;
+          llvm::ArrayRef<const CXXMethodDecl *> Callbacks;
+          if (const auto *Call = dyn_cast<CXXMemberCallExpr>(Site.Operation)) {
+            if (const auto *Selected = Call->getMethodDecl())
+              Container = Selected->getParent();
+            Callbacks = A.allocatorCallbacks(Call);
+          } else if (const auto *Init = dyn_cast<CXXConstructExpr>(Site.Operation)) {
+            const auto Hooks = A.VectorConstructionHooks.find(Init);
+            if (Hooks != A.VectorConstructionHooks.end()) {
+              Container = Init->getConstructor()->getParent();
+              Callbacks = Hooks->second;
+            }
+          }
+          if (!Container || Callbacks.empty())
             return false;
           const auto Vector = approvedUtilityVectorRuntimeRecord(
-              A.S, A.Sources, Method->getParent(), A.Context);
+              A.S, A.Sources, Container, A.Context);
           return Vector && Vector->Allocator && Vector->Allocator->PointerStorage &&
                  Vector->Allocator->Allocate->getCanonicalDecl() == F->getCanonicalDecl() &&
-                 llvm::is_contained(A.allocatorCallbacks(Call), Vector->Allocator->Allocate);
+                 llvm::is_contained(Callbacks, Vector->Allocator->Allocate);
         });
     if (A.S.project() || (!F->getIdentifier() && !Constructor) || F->isMain() || F->isExternC() ||
         (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
