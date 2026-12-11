@@ -47467,7 +47467,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     Allocator.Stateless = true;
   }
   if (Allocator.PointerStorage &&
-      (Allocator.allocationMayThrow() || Allocator.hasLifetimeHook() || Allocator.SelectOnCopy ||
+      ((!OwningTupleElement && Allocator.allocationMayThrow()) ||
+       Allocator.hasLifetimeHook() || Allocator.SelectOnCopy ||
        Allocator.MaximumCount || Allocator.MaximumMethod))
     return std::nullopt;
   return Allocator;
@@ -49056,7 +49057,8 @@ static bool vectorAllocatorAllocationResult(
   const auto *Allocate = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Values->getInit(0)));
   const auto *Method = Allocate ? Allocate->getMethodDecl() : nullptr;
   return Method && Method->getCanonicalDecl() == Vector.Allocator->Allocate->getCanonicalDecl() &&
-         Context.hasSameType(Allocate->getType(), Vector.PointerType) && Allocate->getNumArgs() == 1 &&
+         Context.hasSameType(Allocate->getType(), Vector.Allocator->Allocate->getReturnType()) &&
+         Allocate->getNumArgs() == 1 &&
          variantParameter(Allocate->getImplicitObjectArgument(), Definition->getParamDecl(0)) &&
          variantParameter(Allocate->getArg(0), Definition->getParamDecl(1));
 }
@@ -50333,12 +50335,32 @@ static bool vectorAllocatorAppendRelocation(
                           ? dyn_cast<IfStmt>(EmplaceBody->body_begin()[1]) : nullptr;
   const auto *InPlace = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
   const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
-  const auto *Assignment = Grow && Grow->size() == 1
-                               ? dyn_cast<BinaryOperator>(Grow->body_front()) : nullptr;
-  if (!Assignment || Assignment->getOpcode() != BO_Assign)
+  const auto *Assign = Grow && Grow->size() == 1
+                           ? dyn_cast<Expr>(Grow->body_front()) : nullptr;
+  const Expr *Destination = nullptr;
+  const Expr *Replacement = nullptr;
+  if (const auto *Assignment = dyn_cast_or_null<BinaryOperator>(Assign);
+      Assignment && Assignment->getOpcode() == BO_Assign) {
+    Destination = Assignment->getLHS();
+    Replacement = Assignment->getRHS();
+  } else if (Vector.Allocator && Vector.Allocator->PointerStorage) {
+    const auto *Assignment = dyn_cast_or_null<CXXOperatorCallExpr>(
+        functionalInvokeStrippedExpression(Assign));
+    const auto *Selected = dyn_cast_or_null<CXXMethodDecl>(
+        Assignment ? Assignment->getDirectCallee() : nullptr);
+    const auto *Carrier = Vector.Allocator->PointerStorage->getParent();
+    if (Selected && Assignment->getOperator() == OO_Equal && Assignment->getNumArgs() == 2 &&
+        Selected->getParent()->getCanonicalDecl() == Carrier->getCanonicalDecl() &&
+        (Selected->isCopyAssignmentOperator() || Selected->isMoveAssignmentOperator()) &&
+        Selected->isTrivial()) {
+      Destination = Assignment->getArg(0);
+      Replacement = Assignment->getArg(1);
+    }
+  }
+  if (!Replacement)
     return false;
   const auto *Slow = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-      S, SM, Assignment->getRHS(), "__emplace_back_slow_path", "__vector/vector.h", 1));
+      S, SM, Replacement, "__emplace_back_slow_path", "__vector/vector.h", 1));
   if (!Slow || Slow->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
     return false;
   const auto *SlowBody = dyn_cast<CompoundStmt>(Slow->getBody());
@@ -50350,10 +50372,10 @@ static bool vectorAllocatorAppendRelocation(
     const auto *End = variantVisitVariable(EmplaceBody->body_front());
     const auto *HasRoom = dyn_cast<BinaryOperator>(Space->getCond()->IgnoreParenImpCasts());
     const auto *OldEnd = HasRoom ? variantReference(HasRoom->getLHS()) : nullptr;
-    const auto *AssignedEnd = variantReference(Assignment->getLHS());
+    const auto *AssignedEnd = variantReference(Destination);
     const auto *EndField = *std::next(Vector.Record->field_begin());
     const auto *Capacity = *std::next(Vector.Record->field_begin(), 2);
-    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Assignment->getRHS()));
+    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Replacement));
     if (!End || !variantThisField(End->getInit(), EndField) ||
         !OldEnd || OldEnd->getDecl() != End || HasRoom->getOpcode() != BO_LT ||
         !variantThisField(HasRoom->getRHS(), Capacity) ||

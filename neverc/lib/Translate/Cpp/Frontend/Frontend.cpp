@@ -33139,15 +33139,29 @@ static bool qualifyExceptionCalls(Adapter &A) {
     const bool VectorResult = Result->isRecordType() &&
         approvedUtilityVectorRuntimeRecord(A.S, A.Sources,
                                            Result->getAsCXXRecordDecl(), A.Context);
+    // A vector allocator can return its proved single-pointer carrier to the
+    // vector lowering. On failure that result is left uninitialized and unused.
+    const bool AllocatorPointerResult = !VectorResult && Result->isRecordType() &&
+        !Sites.empty() && llvm::all_of(Sites, [&](const auto &Site) {
+          const auto *Call = dyn_cast<CXXMemberCallExpr>(Site.Operation);
+          const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+          if (!Method)
+            return false;
+          const auto Vector = approvedUtilityVectorRuntimeRecord(
+              A.S, A.Sources, Method->getParent(), A.Context);
+          return Vector && Vector->Allocator && Vector->Allocator->PointerStorage &&
+                 Vector->Allocator->Allocate->getCanonicalDecl() == F->getCanonicalDecl() &&
+                 llvm::is_contained(A.allocatorCallbacks(Call), Vector->Allocator->Allocate);
+        });
     if (A.S.project() || (!F->getIdentifier() && !Constructor) || F->isMain() || F->isExternC() ||
         (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
         (Method && !Constructor && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
-        !(Result->isVoidType() || Result->isScalarType() || VectorResult) ||
+        !(Result->isVoidType() || Result->isScalarType() || VectorResult || AllocatorPointerResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
         })) {
       A.reject(F->getLocation(), "exception function",
-               "Propagation requires a checked C++ function with a scalar, void or supported vector result and without by-value record parameters.");
+               "Propagation requires a checked C++ function with a scalar, void, supported vector or checked allocator pointer result and without by-value record parameters.");
       return false;
     }
     std::set<const Expr *> Direct;
