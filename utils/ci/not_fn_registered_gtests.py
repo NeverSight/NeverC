@@ -6368,6 +6368,46 @@ def restore_vector_throwing_fancy_allocator_history(source, additions):
     return restored
 
 
+R19_VECTOR_FANCY_OWNING_PAIR_REGISTERED_SHA256 = 'c0728b50c427398ce9e0ef3b4a6406be2ac0e8e31a38b542f0549d9943939fca'
+R19_VECTOR_FANCY_OWNING_PAIR_MAINTAINED_SHA256 = '6cd6bca33cd7871d1b33eb4a0aa8381583d2626f5b602458a45b87b1aa1051e3'
+
+
+def restore_vector_fancy_owning_pair_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_FANCY_OWNING_PAIR_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 10484
+    assert sha(source[start:stop]) == '933959dabf1a2144d49417910bc0b3700262bc194d9fcda9b9c5c6cad7f46ef0'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '7a753addd66cc0b4d811d210863927b1f0da87ba4eb33f0cca8d44fbe7d64789'
+    return restored
+
+
+R19_VECTOR_FANCY_OWNING_ELEMENTS_REGISTERED_SHA256 = 'fe4d0a82db5b3cd98ab2de789022a1c61f9536d83610c3f5c29e87bed822da44'
+R19_VECTOR_FANCY_OWNING_ELEMENTS_MAINTAINED_SHA256 = 'bbc7db8f2131f72eef7821d85c9cecea5cb23b3cfe1d05b8964edf10dc28c276'
+
+
+def restore_vector_fancy_owning_elements_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_FANCY_OWNING_ELEMENTS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 10074
+    assert sha(source[start:stop]) == '58829b675783fa9f6786071f8ce9f0e40348aff73be39e1f7794ed13cc41fafd'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'c0728b50c427398ce9e0ef3b4a6406be2ac0e8e31a38b542f0549d9943939fca'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6410,6 +6450,20 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_FANCY_OWNING_ELEMENTS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_FANCY_OWNING_ELEMENTS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_FANCY_OWNING_ELEMENTS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_VECTOR_FANCY_OWNING_PAIR_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_FANCY_OWNING_PAIR_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_FANCY_OWNING_PAIR_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_THROWING_FANCY_ALLOCATOR_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_THROWING_FANCY_ALLOCATOR_REGISTERED_SHA256:
