@@ -19093,3 +19093,11 @@ Checked owning tuples can use a source allocator that throws before producing it
 ## Allocators, owning vector elements and iterator endpoints
 
 Checked stateful and empty allocators support owning tuples, selected scalar and owning pairs, and forward iterator endpoints. Empty allocator capacity and lifetime callbacks preserve their selected source effects. Checked fancy pointer carriers support owning tuples and retain their source allocation and release callbacks.
+
+## Fancy allocator pointers for vector strings and unique owners
+
+Checked vectors can store owning strings and unique pointers with the selected single-pointer allocator carrier. A failed reserve preserves the string's allocation and original vector buffer. A failed append leaves the input unique pointer intact and runs the active scope's deleter before its handler. A successful retry transfers the input once and preserves deleter order.
+
+## Fancy allocator pointers for owning vector pairs
+
+Checked pairs preserve their fields and the original buffer when reserve throws. Failed append keeps the source pair intact and runs active scope cleanup before entering the handler. A successful retry transfers ownership to the appended element.
