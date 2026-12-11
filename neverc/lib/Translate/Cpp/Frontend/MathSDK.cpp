@@ -66123,16 +66123,20 @@ bool dequeTarget(const ASTContext &Context) {
 std::optional<unsigned> dequeElementBlockSize(const State &S, const SourceManager &SM,
     QualType Element, const ASTContext &Context) {
   if (Element.hasQualifiers()) return std::nullopt;
-  const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
-      Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
-  if (!Arithmetic) {
+  const bool Scalar = (Element->isBuiltinType() && Element->isIntegerType()) ||
+      Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy) ||
+      fixedScalarEnumLayout(Element, Context) || utilityObjectPointer(Context, Element) ||
+      linkedListFunctionPointerElement(Element, Context) ||
+      Context.hasSameType(Element, Context.VoidPtrTy) ||
+      Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
+  if (!Scalar) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context))
       return std::nullopt;
   }
   const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
-  if (Arithmetic && Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8)
+  if (Scalar && Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8)
     return std::nullopt;
   return utilityDequeBlockElements(Bytes);
 }
