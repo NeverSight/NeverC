@@ -66021,8 +66021,12 @@ std::optional<unsigned> dequeElementBlockSize(const State &S, const SourceManage
   if (Element.hasQualifiers()) return std::nullopt;
   const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
       Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
-  if (!Arithmetic && !approvedUtilityStringRecord(S, SM, dequeRecordType(Element), Context))
-    return std::nullopt;
+  if (!Arithmetic) {
+    const auto *Record = dequeRecordType(Element);
+    if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
+        !approvedUtilityUniquePtrLayout(S, SM, Record, Context))
+      return std::nullopt;
+  }
   const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
   if (Arithmetic && Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8)
     return std::nullopt;
@@ -69644,13 +69648,23 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  std::optional<UtilityStringConstruction> ElementConstruction;
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove };
+  std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
+  const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
+      approvedUtilityStringRecord(S, SM, dequeRecordType(BlockElement), Context);
   if (Owner && Owner->ElementType->isRecordType()) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
-        CountOperation == UtilityDequeOperation::PushBack)
-      ElementConstruction = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType()
-          ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
+        CountOperation == UtilityDequeOperation::PushBack) {
+      const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
+      if (StringElement)
+        ElementConstruction = Move ? ElementConstructionKind::StringMove
+                                   : ElementConstructionKind::StringCopy;
+      else if (Move)
+        ElementConstruction = ElementConstructionKind::UniquePtrMove;
+      else
+        return false;
+    }
     NeedElementDestructor = isa<CXXDestructorDecl>(RootMethod) ||
         CountOperation == UtilityDequeOperation::PopFront ||
         CountOperation == UtilityDequeOperation::PopBack ||
@@ -69786,7 +69800,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     if (const auto *D = dyn_cast<CXXDestructorDecl>(F)) {
       const auto *Parent = D->getParent();
       if (NeedElementDestructor && Context.hasSameType(Context.getRecordType(Parent), BlockElement)) {
-        ProvedElementDestructor = approvedUtilityStringDestructor(S, SM, D, Context);
+        ProvedElementDestructor = StringElement
+            ? approvedUtilityStringDestructor(S, SM, D, Context)
+            : approvedUtilityUniquePtrDestructor(S, SM, D, Context);
         return ProvedElementDestructor;
       }
       for (const auto &Base : Parent->bases()) {
@@ -69889,10 +69905,15 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         // its complete construction proof is a separately authenticated leaf.
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
-          if (approvedUtilityStringConstruction(S, SM, C, Context) != ElementConstruction)
-            return false;
-          // Lower this already supported constructor at the selected deque slot.
-          ProvedElementConstruction = true;
+          if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
+            ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
+                UtilityUniquePtrConstruction::Move;
+          } else {
+            const auto Expected = ElementConstruction == ElementConstructionKind::StringMove
+                ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
+            ProvedElementConstruction = approvedUtilityStringConstruction(S, SM, C, Context) == Expected;
+          }
+          if (!ProvedElementConstruction) return false;
         } else if (!Function(C->getConstructor(), Depth + 1)) {
           return false;
         }
