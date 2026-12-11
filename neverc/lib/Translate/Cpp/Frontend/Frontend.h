@@ -4177,6 +4177,7 @@ struct UtilityDequeIteratorRecord {
   const clang::FieldDecl *MapPointer = nullptr;
   const clang::FieldDecl *Pointer = nullptr;
   bool Const = false;
+  clang::QualType ElementType;
 };
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);

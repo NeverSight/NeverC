@@ -467084,6 +467084,88 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2DequeUnsignedCrossBlockIteratorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-unsigned-cross-block-iterators.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+
+int main() {
+  std::deque<unsigned> values;
+  for (unsigned i = 0; i != 2071; ++i) values.push_back(0x80000000u + i);
+  auto first = values.begin();
+  auto crossed = first + 1024;
+  if (*crossed != 0x80000400u || crossed - first != 1024 || first - crossed != -1024)
+    return 1;
+  auto previous = crossed--;
+  if (*previous != 0x80000400u || *crossed != 0x800003ffu ||
+      !(crossed < previous) || !(previous > crossed))
+    return 2;
+  *++crossed = 0xf0000000u;
+  if (*(1024 + first) != 0xf0000000u || first[1024] != 0xf0000000u)
+    return 3;
+  std::deque<unsigned>::const_iterator converted = crossed;
+  const auto& read = values;
+  if (converted != read.cbegin() + 1024 || read.cend() - converted != 1047)
+    return 4;
+  std::deque<unsigned>::iterator copied{};
+  copied = values.end();
+  copied -= 2;
+  if (*copied != 0x80000815u || copied >= values.end()) return 5;
+  std::deque<unsigned> empty;
+  return empty.begin() != empty.end() || empty.end() - empty.begin() != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-unsigned-cross-block-iterators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-unsigned-cross-block-iterators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeDoubleAndByteIteratorBlockSizeRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-double-and-byte-iterator-block-size.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+
+int main() {
+  std::deque<double> numbers;
+  for (unsigned i = 0; i != 701; ++i)
+    numbers.push_back(static_cast<double>(i) + 0.25);
+  auto begin = numbers.begin();
+  auto pivot = numbers.end() - 189;
+  if (*pivot != 512.25 || pivot - begin != 512 || pivot[-1] != 511.25)
+    return 1;
+  *pivot++ = 777.25;
+  if (begin[512] != 777.25 || *pivot != 513.25) return 2;
+
+  std::deque<unsigned char> bytes;
+  for (unsigned i = 0; i != 4103; ++i)
+    bytes.push_back(static_cast<unsigned char>(i * 5));
+  const auto& read = bytes;
+  auto boundary = read.cbegin() + 4096;
+  if (*boundary != 0 || boundary[-1] != 251 || read.cend() - boundary != 7)
+    return 3;
+  boundary -= 4096;
+  return boundary != read.cbegin();
+}
+)r19containers");
+  const auto Output = tmpFile("deque-double-and-byte-iterator-block-size.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-double-and-byte-iterator-block-size" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
