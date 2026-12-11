@@ -1550,3 +1550,7 @@ The cumulative and original regressions passed 19,188 and 750 source requests ac
 ## R19 Fancy allocator pointers for vector strings and unique owners
 
 The cumulative and original regressions passed 19,212 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,294 tests with 2,404 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Vector count construction with fancy allocator pointers
+
+The cumulative and original regressions passed 19,224 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,296 tests with 2,406 generated C23 programs matching native C++ at each of O0 and O2.

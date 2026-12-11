@@ -19101,3 +19101,7 @@ Checked vectors can store owning strings and unique pointers with the selected s
 ## Fancy allocator pointers for owning vector pairs
 
 Checked pairs preserve their fields and the original buffer when reserve throws. Failed append keeps the source pair intact and runs active scope cleanup before entering the handler. A successful retry transfers ownership to the appended element.
+
+## Vector count construction with fancy allocator pointers
+
+Checked source allocators with a single-pointer carrier can construct a vector from a proved count. Zero count skips allocation. Nonzero count initializes the admitted elements in the acquired buffer. A throwing allocation in a checked automatic initializer runs source cleanup and enters the matching handler before any vector element is constructed.
