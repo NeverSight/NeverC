@@ -4170,6 +4170,7 @@ struct UtilityDequeRecord {
   const clang::FieldDecl *Cap = nullptr;
   const clang::FieldDecl *Start = nullptr;
   const clang::FieldDecl *Size = nullptr;
+  clang::QualType ElementType;
 };
 struct UtilityDequeIteratorRecord {
   const clang::CXXRecordDecl *Record = nullptr;

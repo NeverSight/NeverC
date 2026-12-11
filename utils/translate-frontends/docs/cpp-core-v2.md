@@ -19117,3 +19117,9 @@ Checked source allocators with a single-pointer carrier can construct vectors fr
 ## Vector move construction with fancy allocator pointers
 
 Checked vector move construction transfers the buffer and allocator state without moving individual elements. String and unique pointer owners retain their original storage. The moved-from vector is empty and can allocate again. A later failed reserve keeps the transferred buffer and its elements intact.
+
+## Scalar deque storage and vector copies with fancy allocator pointers
+
+Default-allocator deque endpoint operations use the SDK's 4096-byte blocks for checked integral, float, and double elements. The number of elements per block follows the target's element size.
+
+Checked vector copies allocate independent storage with the selected or explicitly supplied allocator. String elements keep independent buffers. If allocation throws, the source vector is preserved and active scope objects are destroyed in reverse order.

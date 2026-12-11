@@ -44,6 +44,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_fancy_allocator_vector_copy_registered = cls.registered
+        cls.vector_fancy_allocator_vector_copy_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_fancy_allocator_vector_copy_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_fancy_allocator_vector_copy_suffix)
+        cls.vector_fancy_allocator_vector_copy_predecessor = cls.adapter.restore_vector_fancy_allocator_vector_copy_history(
+            cls.registered, cls.vector_fancy_allocator_vector_copy_suffix)
+        cls.registered = cls.vector_fancy_allocator_vector_copy_predecessor
+        cls.deque_unsigned_elements_registered = cls.registered
+        cls.deque_unsigned_elements_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_unsigned_elements_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_unsigned_elements_suffix)
+        cls.deque_unsigned_elements_predecessor = cls.adapter.restore_deque_unsigned_elements_history(
+            cls.registered, cls.deque_unsigned_elements_suffix)
+        cls.registered = cls.deque_unsigned_elements_predecessor
         cls.vector_fancy_allocator_vector_move_registered = cls.registered
         cls.vector_fancy_allocator_vector_move_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_fancy_allocator_vector_move_maintained = cls.adapter.restore_original_gtests(
@@ -7252,6 +7266,36 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_fancy_allocator_vector_move_maintained, selected)
         self.assertEqual(report['selected_count'], 2)
         self.assertEqual(report['original_test_names'], 11090)
+
+
+    def test_deque_unsigned_elements_preserves_previous_source(self):
+        self.assertEqual(self.deque_unsigned_elements_maintained + self.deque_unsigned_elements_suffix,
+                         self.deque_unsigned_elements_registered)
+        self.assertEqual(self.adapter.restore_deque_unsigned_elements_history(
+            self.deque_unsigned_elements_registered, self.deque_unsigned_elements_suffix),
+            self.deque_unsigned_elements_predecessor)
+
+    def test_deque_unsigned_elements_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeUnsignedBlockBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeUnsignedReferenceAndUnwindRunAtBothOptimizations']
+        extractor = module('extract_deque_unsigned_elements_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_unsigned_elements_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11092)
+
+
+    def test_vector_fancy_allocator_vector_copy_preserves_previous_source(self):
+        self.assertEqual(self.vector_fancy_allocator_vector_copy_maintained + self.vector_fancy_allocator_vector_copy_suffix,
+                         self.vector_fancy_allocator_vector_copy_registered)
+        self.assertEqual(self.adapter.restore_vector_fancy_allocator_vector_copy_history(
+            self.vector_fancy_allocator_vector_copy_registered, self.vector_fancy_allocator_vector_copy_suffix),
+            self.vector_fancy_allocator_vector_copy_predecessor)
+
+    def test_vector_fancy_allocator_vector_copy_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeByteAndBoolEndpointsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeWideAndFloatingEndpointsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyCopySelectsBufferOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2VectorThrowingFancyCopyOwnsStringsRunAtBothOptimizations']
+        extractor = module('extract_vector_fancy_allocator_vector_copy_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_fancy_allocator_vector_copy_maintained, selected)
+        self.assertEqual(report['selected_count'], 4)
+        self.assertEqual(report['original_test_names'], 11096)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

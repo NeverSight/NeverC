@@ -1,0 +1,97 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-byte-and-bool-endpoints",
+      "formal_test_name": "TranslateTest.CoreV2DequeByteAndBoolEndpointsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "82579e66f4dd6eacf9217ebdcd5ba1f16efe2c3fe8c873f8ec067ce4390679be",
+      "original_case_source_sha256": "82579e66f4dd6eacf9217ebdcd5ba1f16efe2c3fe8c873f8ec067ce4390679be",
+      "gtest_body_sha256": "81264581790f82a3f16cc418682f9ab3977b11b0d2402b756565fb5986768b2a"
+    },
+    {
+      "name": "deque-wide-and-floating-endpoints",
+      "formal_test_name": "TranslateTest.CoreV2DequeWideAndFloatingEndpointsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bd25a6560b68fe21bc044ebd120fad8f5bd3a9d2dc928c447ed2e9cd2b4d43f0",
+      "original_case_source_sha256": "bd25a6560b68fe21bc044ebd120fad8f5bd3a9d2dc928c447ed2e9cd2b4d43f0",
+      "gtest_body_sha256": "6f9b800fc3e9e055f6262d2da16ac681695af9e457a8e00df52bd88596d51bb3"
+    },
+    {
+      "name": "vector-fancy-copy-selects-buffer-owner",
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyCopySelectsBufferOwnerRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "1c4eeed0540c678e110847d3d3b10a6b5d9659f150af990046d6cea7aeb2e5ab",
+      "original_case_source_sha256": "1c4eeed0540c678e110847d3d3b10a6b5d9659f150af990046d6cea7aeb2e5ab",
+      "gtest_body_sha256": "a350f15b2fc50fb0b4291baca5e31f1a31aee2fe552ddbda8c372854486d7547"
+    },
+    {
+      "name": "vector-throwing-fancy-copy-owns-strings",
+      "formal_test_name": "TranslateTest.CoreV2VectorThrowingFancyCopyOwnsStringsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0df1d009bf73d1132fb747f8e314e2585e61476867772eff6d835010e774e104",
+      "original_case_source_sha256": "0df1d009bf73d1132fb747f8e314e2585e61476867772eff6d835010e774e104",
+      "gtest_body_sha256": "93b815356b1c09430658ad08e309a9d677f3053f71b8a97990689bdcad4f1ec9"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-byte-and-bool-endpoints",
+      "source": "#include <deque>\n#include <stdexcept>\n\nint main() {\n  std::deque<unsigned char> bytes;\n  std::deque<bool> flags;\n  std::deque<short> words;\n  for (int i = 0; i != 2053; ++i) words.push_back(static_cast<short>(-10000 + i));\n  if (words[2047] != -7953 || words[2048] != -7952) return 8;\n  words.pop_front();\n  if (words.front() != -9999 || words.back() != -7948) return 9;\n  for (unsigned i = 0; i != 4101; ++i) {\n    bytes.push_back(static_cast<unsigned char>(i * 9));\n    flags.push_front(i % 2 != 0);\n  }\n  bytes.push_front(0xfd);\n  if (bytes.size() != 4102 || bytes.front() != 0xfdu ||\n      bytes[4096] != 247u || bytes[4097] != 0u || bytes.back() != 36u)\n    return 1;\n  if (flags.size() != 4101 || flags.front() || !flags[1] || flags.back())\n    return 2;\n  flags[1024] = true;\n  const std::deque<bool>& view = flags;\n  if (!view[1024]) return 3;\n  flags.pop_front();\n  bytes.pop_back();\n  if (!flags.front() || bytes.back() != 27u) return 4;\n  try {\n    bool& bit = flags.at(1023);\n    if (!bit) return 5;\n    bit = false;\n    if (view[1023]) return 6;\n    (void)view.at(view.size());\n    return 7;\n  } catch (const std::out_of_range&) {\n    flags.clear();\n    bytes.clear();\n    return !(flags.empty() && bytes.empty());\n  }\n}\n",
+      "source_sha256": "82579e66f4dd6eacf9217ebdcd5ba1f16efe2c3fe8c873f8ec067ce4390679be",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-wide-and-floating-endpoints",
+      "source": "#include <deque>\n#include <stdexcept>\n\nint main() {\n  std::deque<unsigned long long> wide;\n  std::deque<double> fractions;\n  std::deque<float> single;\n  for (unsigned i = 0; i != 537; ++i) {\n    wide.push_back(0x8000000000000000ULL + i);\n    fractions.push_front(0.5 + static_cast<double>(i));\n  }\n  wide.push_front(0xf000000000000010ULL);\n  const std::deque<double>& values = fractions;\n  single.push_back(2.75f);\n  single.push_front(-4.5f);\n  if (wide.size() != 538 || wide[512] != 0x80000000000001ffULL ||\n      wide[513] != 0x8000000000000200ULL ||\n      wide.front() != 0xf000000000000010ULL || values[511] != 25.5 ||\n      values[512] != 24.5 || single.front() != -4.5f || single.back() != 2.75f)\n    return 1;\n  fractions.pop_back();\n  wide.pop_front();\n  single.clear();\n  if (fractions.back() != 1.5 || wide.front() != 0x8000000000000000ULL || !single.empty())\n    return 2;\n  try {\n    fractions.at(512) = 91.5;\n    if (values[512] != 91.5) return 3;\n    (void)wide.at(wide.size());\n    return 4;\n  } catch (const std::out_of_range&) {\n    wide.clear();\n    return wide.empty() ? 0 : 5;\n  }\n}\n",
+      "source_sha256": "bd25a6560b68fe21bc044ebd120fad8f5bd3a9d2dc928c447ed2e9cd2b4d43f0",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-fancy-copy-selects-buffer-owner",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <type_traits>\n#include <memory>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct State { Size allocated; Size released; unsigned attempts; bool fail; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  State* state;\n\n  pointer allocate(Size count) noexcept {\n    ++state->attempts;\n    state->allocated += count;\n    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));\n  }\n  void deallocate(pointer block, Size count) noexcept {\n    state->released += count;\n    std::free(block.raw);\n  }\n};\n\nusing Vector = std::vector<int, Arena<int>>;\n\nint main() {\n  State sourceState{};\n  State destinationState{};\n  {\n    Vector source(3, 11, Arena<int>{&sourceState});\n    const auto* owned = source.data();\n    {\n      Vector copied(source);\n      Vector explicitAllocator(source, Arena<int>{&destinationState});\n      if (sourceState.attempts != 2 || sourceState.allocated != 6 ||\n          destinationState.attempts != 1 || destinationState.allocated != 3)\n        return 1;\n      if (copied.size() != 3 || explicitAllocator.size() != 3 ||\n          copied.data() == owned || explicitAllocator.data() == owned ||\n          copied.data() == explicitAllocator.data())\n        return 2;\n      copied[0] = 37;\n      explicitAllocator[2] = 91;\n      if (source[0] != 11 || source[2] != 11 || copied[2] != 11 || explicitAllocator[0] != 11)\n        return 3;\n    }\n    if (source.data() != owned || sourceState.released != 3 || destinationState.released != 3)\n      return 4;\n    Vector empty(Arena<int>{&sourceState});\n    Vector emptyCopy(empty, Arena<int>{&destinationState});\n    if (!emptyCopy.empty() || emptyCopy.capacity() != 0 || destinationState.attempts != 1)\n      return 5;\n  }\n  return sourceState.released != 6 || destinationState.released != 3;\n}\n",
+      "source_sha256": "1c4eeed0540c678e110847d3d3b10a6b5d9659f150af990046d6cea7aeb2e5ab",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-throwing-fancy-copy-owns-strings",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <type_traits>\n#include <memory>\n#include <stdexcept>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct State { Size allocated; Size released; unsigned attempts; bool fail; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  State* state;\n\n  pointer allocate(Size count) {\n    ++state->attempts;\n    if (state->fail) throw 47;\n    state->allocated += count;\n    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));\n  }\n  void deallocate(pointer block, Size count) noexcept {\n    state->released += count;\n    std::free(block.raw);\n  }\n};\n\nusing Item = std::string;\nusing Vector = std::vector<Item, Arena<Item>>;\n\nint drops = 0;\nstruct Drop {\n  void operator()(int* value) const noexcept {\n    drops = drops * 10 + *value;\n    delete value;\n  }\n};\n\nint main() {\n  try {\n    State sourceState{};\n    State destinationState{};\n    Item seed(\"the source and the copy must own independent string buffers\");\n    Vector source(2, seed, Arena<Item>{&sourceState});\n    const auto* original = source[0].data();\n    sourceState.fail = true;\n    try {\n      std::unique_ptr<int, Drop> local(new int(2));\n      Vector failing(source);\n      return 1;\n    } catch (int marker) {\n      if (marker != 47 || sourceState.attempts != 2 || sourceState.allocated != 2 ||\n          sourceState.released || drops != 2 || source[0].data() != original)\n        return 2;\n    }\n    sourceState.fail = false;\n    {\n      Vector copied(source, Arena<Item>{&destinationState});\n      if (copied.size() != 2 || destinationState.attempts != 1 ||\n          destinationState.allocated != 2 || copied[0].size() != source[0].size() ||\n          copied[0].data() == original || copied[0].data() == copied[1].data())\n        return 3;\n      copied[0][0] = 'T';\n      if (source[0][0] != 't' || copied[1][0] != 't' || copied[0][0] != 'T')\n        return 4;\n    }\n    return destinationState.released != 2 || sourceState.released ||\n        source[0].data() != original || drops != 2;\n  } catch (int) {\n    return 5;\n  }\n}\n",
+      "source_sha256": "0df1d009bf73d1132fb747f8e314e2585e61476867772eff6d835010e774e104",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeByteAndBoolEndpointsRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeWideAndFloatingEndpointsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFancyCopySelectsBufferOwnerRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorThrowingFancyCopyOwnsStringsRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11096,
+  "current_python_registry_tests": 610,
+  "registered_source_sha256": "7f426e9de31ec798da1bf457a91a7edf9404c2b36b32547ff252e9c3cfcb678f",
+  "maintained_original_sha256": "ffc7a5af04d1c2b69d205b978b694a67292985ae7d8928c3a09dbdbb2dd13590",
+  "previous_registered_source_sha256": "fa59788982691151bd20cbfd2c0b7fd123333e3f0f791eff4f0c5cc2c6066bcb",
+  "restorer_sha256": "724e51fc52c0683132313b22830b29e518982976c281b993fda809357ce74298",
+  "extractor_sha256": "9fe7d5d2eb2988186b08352920ea92ca962f4eacccdeb2190f81f4daadfac779",
+  "source_proof_sha256": "ab95a22c360d989a8055a00889b419da189f0519f9cfb38ccc88b521837cb015",
+  "original750_proof_sha256": "15ca15d3599c6f75054ac63361f14dd114d5b5fbc49d9687b13d573b0e4af892",
+  "native_reference_proofs": {
+    "vector-fancy-allocator-vector-copy": "7f4849470d254886d8505a3604e03ae66d40635d1a960812e9b2af66baec3329"
+  },
+  "native_reference_sources": {
+    "deque-byte-and-bool-endpoints": "82579e66f4dd6eacf9217ebdcd5ba1f16efe2c3fe8c873f8ec067ce4390679be",
+    "deque-wide-and-floating-endpoints": "bd25a6560b68fe21bc044ebd120fad8f5bd3a9d2dc928c447ed2e9cd2b4d43f0",
+    "vector-fancy-copy-selects-buffer-owner": "1c4eeed0540c678e110847d3d3b10a6b5d9659f150af990046d6cea7aeb2e5ab",
+    "vector-throwing-fancy-copy-owns-strings": "0df1d009bf73d1132fb747f8e314e2585e61476867772eff6d835010e774e104"
+  },
+  "native_reference_authentication_sha256": "25c09fd567590e0d4514d5d05b1b67bfd183b90172d169280ea922db888aaf48"
+}
