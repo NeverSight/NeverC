@@ -66179,7 +66179,13 @@ bool dequeTarget(const ASTContext &Context) {
          Context.getTypeSize(Context.getSizeType()) == 64;
 }
 
-std::optional<unsigned> dequeElementBlockSize(const State &S, const SourceManager &SM,
+struct DequeElementLayout {
+  unsigned BlockElements;
+  std::optional<UtilityPairRecord> OwningPair;
+  std::optional<UtilityTupleRecord> OwningTuple;
+};
+
+std::optional<DequeElementLayout> dequeElementLayout(const State &S, const SourceManager &SM,
     QualType Element, const ASTContext &Context) {
   if (Element.hasQualifiers()) return std::nullopt;
   const bool Scalar = (Element->isBuiltinType() && Element->isIntegerType()) ||
@@ -66188,16 +66194,22 @@ std::optional<unsigned> dequeElementBlockSize(const State &S, const SourceManage
       linkedListFunctionPointerElement(Element, Context) ||
       Context.hasSameType(Element, Context.VoidPtrTy) ||
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
+  DequeElementLayout Layout{};
   if (!Scalar) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
-        !approvedUtilityUniquePtrLayout(S, SM, Record, Context))
-      return std::nullopt;
+        !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
+      Layout.OwningPair = utilityOwningPair(S, SM, approvedUtilityPairRecord(S, SM, Record, Context), Context);
+      Layout.OwningTuple = vectorOwningTuple(S, SM, approvedUtilityTupleRecord(S, SM, Record, Context), Context);
+      if (!Layout.OwningPair && !Layout.OwningTuple)
+        return std::nullopt;
+    }
   }
   const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
   if (Scalar && Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8)
     return std::nullopt;
-  return utilityDequeBlockElements(Bytes);
+  Layout.BlockElements = utilityDequeBlockElements(Bytes);
+  return Layout;
 }
 
 struct DequeLeaf {
@@ -66379,7 +66391,8 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
   if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Type)
     return std::nullopt;
   const auto Element = Args[0].getAsType();
-  if (!dequeElementBlockSize(S, SM, Element, Context)) return std::nullopt;
+  auto ElementLayout = dequeElementLayout(S, SM, Element, Context);
+  if (!ElementLayout) return std::nullopt;
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, dequeRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
   const FieldDecl *MapField = nullptr;
@@ -66406,7 +66419,8 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
   if (Layout.getSize().getQuantity() != 48 || Layout.getAlignment().getQuantity() != 8)
     return std::nullopt;
   return UtilityDequeRecord{R, Map->Record, Map->First, Map->Begin, Map->End, Map->Cap,
-      Leaves[4].Field, Leaves[5].Field, Element};
+      Leaves[4].Field, Leaves[5].Field, Element, std::move(ElementLayout->OwningPair),
+      std::move(ElementLayout->OwningTuple)};
 }
 
 std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(const State &S,
@@ -66417,9 +66431,10 @@ std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(con
   const auto &Args = R->getTemplateArgs();
   for (unsigned I = 0; I != 5; ++I) if (Args[I].getKind() != TemplateArgument::Type) return std::nullopt;
   const auto Value = Args[0].getAsType();
-  const auto BlockElements = dequeElementBlockSize(S, SM, Value, Context);
-  if (!BlockElements || !Context.hasSameType(Args[4].getAsType(), Context.getPointerDiffType()) ||
-      Args[5].getKind() != TemplateArgument::Integral || Args[5].getAsIntegral() != *BlockElements)
+  const auto ElementLayout = dequeElementLayout(S, SM, Value, Context);
+  if (!ElementLayout || !Context.hasSameType(Args[4].getAsType(), Context.getPointerDiffType()) ||
+      Args[5].getKind() != TemplateArgument::Integral ||
+      Args[5].getAsIntegral() != ElementLayout->BlockElements)
     return std::nullopt;
   const bool Const = Context.hasSameType(Args[1].getAsType(), Context.getPointerType(Value.withConst()));
   const auto Element = Const ? Value.withConst() : Value;
@@ -69821,7 +69836,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove };
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairMove, TupleMove };
   std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
@@ -69833,10 +69848,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       if (StringElement)
         ElementConstruction = Move ? ElementConstructionKind::StringMove
                                    : ElementConstructionKind::StringCopy;
-      else if (Move)
-        ElementConstruction = ElementConstructionKind::UniquePtrMove;
-      else
+      else if (!Move)
         return false;
+      else if (Owner->OwningPair)
+        ElementConstruction = ElementConstructionKind::PairMove;
+      else if (Owner->OwningTuple)
+        ElementConstruction = ElementConstructionKind::TupleMove;
+      else
+        ElementConstruction = ElementConstructionKind::UniquePtrMove;
     }
     NeedElementDestructor = isa<CXXDestructorDecl>(RootMethod) ||
         CountOperation == UtilityDequeOperation::PopFront ||
@@ -69973,9 +69992,16 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     if (const auto *D = dyn_cast<CXXDestructorDecl>(F)) {
       const auto *Parent = D->getParent();
       if (NeedElementDestructor && Context.hasSameType(Context.getRecordType(Parent), BlockElement)) {
-        ProvedElementDestructor = StringElement
-            ? approvedUtilityStringDestructor(S, SM, D, Context)
-            : approvedUtilityUniquePtrDestructor(S, SM, D, Context);
+        if (StringElement)
+          ProvedElementDestructor = approvedUtilityStringDestructor(S, SM, D, Context);
+        else if (Owner->OwningPair)
+          ProvedElementDestructor = approvedUtilityOwningPairDestructor(S, SM, D, Context);
+        else if (Owner->OwningTuple)
+          ProvedElementDestructor = D->isImplicit() && D->isDefaulted() && !D->isDeleted() &&
+              !D->isVirtual() && D->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+              dequePinned(S, SM, D, "tuple");
+        else
+          ProvedElementDestructor = approvedUtilityUniquePtrDestructor(S, SM, D, Context);
         return ProvedElementDestructor;
       }
       for (const auto &Base : Parent->bases()) {
@@ -70081,6 +70107,18 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
           if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
                 UtilityUniquePtrConstruction::Move;
+          } else if (ElementConstruction == ElementConstructionKind::PairMove) {
+            const auto Selected = approvedUtilityVectorOwningPairMove(S, SM, *Owner->OwningPair, Context);
+            std::vector<const CXXConstructExpr *> Members;
+            ProvedElementConstruction = C->getConstructor()->isMoveConstructor() && Selected &&
+                approvedUtilityPairConstruction(S, SM, C, Context, &Members) ==
+                    UtilityPairConstruction::OwnedCopyOrMove && Members == *Selected;
+          } else if (ElementConstruction == ElementConstructionKind::TupleMove) {
+            const auto Selected = approvedUtilityVectorOwningTupleMove(S, SM, *Owner->OwningTuple, Context);
+            std::vector<const CXXConstructExpr *> Members;
+            ProvedElementConstruction = C->getConstructor()->isMoveConstructor() && Selected &&
+                approvedUtilityTupleConstruction(S, SM, C, Context, &Members) ==
+                    UtilityTupleConstruction::OwnedCopyOrMove && Members == *Selected;
           } else {
             const auto Expected = ElementConstruction == ElementConstructionKind::StringMove
                 ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
