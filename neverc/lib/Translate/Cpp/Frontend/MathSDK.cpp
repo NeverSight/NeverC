@@ -66194,8 +66194,12 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
   if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Type)
     return std::nullopt;
   const auto Element = Args[0].getAsType();
-  if (!Context.hasSameType(Element, Context.IntTy) &&
-      !Context.hasSameType(Element, Context.UnsignedIntTy)) return std::nullopt;
+  const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
+      Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
+  if (!Arithmetic || Element.hasQualifiers()) return std::nullopt;
+  const auto ElementBytes = Context.getTypeSizeInChars(Element).getQuantity();
+  if (ElementBytes != 1 && ElementBytes != 2 && ElementBytes != 4 && ElementBytes != 8)
+    return std::nullopt;
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, dequeRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
   const FieldDecl *MapField = nullptr;
@@ -66587,7 +66591,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       !dequeFunctionDeclarations(S, SM, M)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, M->getParent(), Context)) {
     if (!Context.hasSameType(Owner->ElementType, Context.IntTy)) {
-      // Only the fixed-size scalar block operations share the unsigned lowering.
+      // These operations use the deque's typed block storage directly.
       const bool Endpoint = M->isOverloadedOperator() ? M->getOverloadedOperator() == OO_Subscript
           : M->getIdentifier() && llvm::StringSwitch<bool>(M->getName())
               .Cases("empty", "size", "at", "front", "back", true)
