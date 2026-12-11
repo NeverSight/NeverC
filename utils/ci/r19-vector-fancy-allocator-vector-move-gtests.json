@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-fancy-scalar-move-construction",
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyScalarMoveConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "70bf2a48efb6696f534a2368caed155ac0a128602d2e5d14a51c99008256ee38",
+      "original_case_source_sha256": "70bf2a48efb6696f534a2368caed155ac0a128602d2e5d14a51c99008256ee38",
+      "gtest_body_sha256": "853a46552c028f93bed5484629ff0ccf56ed544c504e44e35d0e6ebba77c0959"
+    },
+    {
+      "name": "vector-fancy-owning-pair-move-construction",
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyOwningPairMoveConstructionRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3962151207eb70f138e41c751087ff423bac9a08ced2793fc095c9a27fc90f8c",
+      "original_case_source_sha256": "3962151207eb70f138e41c751087ff423bac9a08ced2793fc095c9a27fc90f8c",
+      "gtest_body_sha256": "2965dbf886e21157458b77ebc00c941c7401becfccf22ecf0a653e2223e2e335"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-fancy-scalar-move-construction",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <type_traits>\n#include <memory>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct State { Size allocated; Size released; unsigned attempts; bool fail; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  State* state;\n\n  pointer allocate(Size count) noexcept {\n    ++state->attempts;\n    state->allocated += count;\n    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));\n  }\n  void deallocate(pointer block, Size count) noexcept {\n    state->released += count;\n    std::free(block.raw);\n  }\n};\n\nusing Vector = std::vector<int, Arena<int>>;\n\nint main() {\n  State state{};\n  {\n    Vector source(3, 11, Arena<int>{&state});\n    const auto* buffer = source.data();\n    {\n      Vector destination(std::move(source));\n      if (!source.empty() || destination.data() != buffer ||\n          destination.size() != 3 || destination.capacity() != 3 ||\n          destination[0] != 11 || destination[1] != 11 || destination[2] != 11 ||\n          state.attempts != 1 || state.allocated != 3 || state.released)\n        return 1;\n      source.reserve(1);\n      source.push_back(17);\n      if (source.size() != 1 || source[0] != 17 || destination[0] != 11 ||\n          source.data() == destination.data() || state.attempts != 2 ||\n          state.allocated != 4 || state.released)\n        return 2;\n    }\n    if (state.released != 3 || source[0] != 17)\n      return 3;\n  }\n  return state.released != 4;\n}\n",
+      "source_sha256": "70bf2a48efb6696f534a2368caed155ac0a128602d2e5d14a51c99008256ee38",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-fancy-owning-pair-move-construction",
+      "source": "#include <cstdlib>\n#include <iterator>\n#include <type_traits>\n#include <memory>\n#include <stdexcept>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct State { Size allocated; Size released; unsigned attempts; bool fail; };\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  State* state;\n\n  pointer allocate(Size count) {\n    ++state->attempts;\n    if (state->fail) throw 47;\n    state->allocated += count;\n    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));\n  }\n  void deallocate(pointer block, Size count) noexcept {\n    state->released += count;\n    std::free(block.raw);\n  }\n};\n\nusing Item = std::pair<std::string, std::unique_ptr<int>>;\nusing Vector = std::vector<Item, Arena<Item>>;\n\nint main() {\n  try {\n    State state{};\n    {\n      Vector source(Arena<Item>{&state});\n      source.reserve(1);\n      std::string text(\"moving the checked outer container preserves this string buffer\");\n      auto owner = std::make_unique<int>(61);\n      auto* saved = owner.get();\n      const auto* saved_text = text.data();\n      Item row(std::move(text), std::move(owner));\n      source.push_back(std::move(row));\n      const auto* buffer = source.data();\n      Vector destination(std::move(source));\n      if (!source.empty() || destination.data() != buffer ||\n          destination.size() != 1 || destination.front().first.data() != saved_text ||\n          destination.front().second.get() != saved || *saved != 61 ||\n          state.attempts != 1 || state.allocated != 1 || state.released)\n        return 1;\n\n      state.fail = true;\n      try {\n        destination.reserve(4);\n        return 2;\n      } catch (int marker) {\n        if (marker != 47 || destination.data() != buffer ||\n            destination.front().first.data() != saved_text ||\n            destination.front().second.get() != saved || *saved != 61 ||\n            state.attempts != 2 || state.allocated != 1 || state.released)\n          return 3;\n      }\n    }\n    return state.released != 1;\n  } catch (int) {\n    return 4;\n  }\n}\n",
+      "source_sha256": "3962151207eb70f138e41c751087ff423bac9a08ced2793fc095c9a27fc90f8c",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorFancyScalarMoveConstructionRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFancyOwningPairMoveConstructionRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11090,
+  "current_python_registry_tests": 604,
+  "registered_source_sha256": "2443b1e247201454c1a14bcf55760d6b15dc6160c5cae6049b33a0ea1c85cc23",
+  "maintained_original_sha256": "92db7c7813bce1b55ebe00de118819dad219c5aeacbc07e55543691afd83624a",
+  "previous_registered_source_sha256": "439a19d130165f1840a97daf8d7dfe4fc7236e22ce7fbbe1ce0119ec386ca5ed",
+  "restorer_sha256": "ee3ee003dbcb1d43e6eb9a4a12c99d30ba841266fbe01573824a7026ef0c9abb",
+  "extractor_sha256": "cc60325d7d922f36a1c6237ab4b0c1c92f410c55aa402c6999cdb45e5b844b6d",
+  "source_proof_sha256": "57616438d15d5b64e5dc549b8cf14402032e9eb32f1f22f9043802fc3e8a4069",
+  "original750_proof_sha256": "e3edf42bbbc4edb3cbd471e111bb9516a2938acda33e06d783564fe1f20dec96",
+  "native_reference_proofs": {
+    "vector-fancy-allocator-vector-move": "ebe3d0702514a42747c84e67f6e65d0a07557a901dd9f94bbc1badad141730dd"
+  },
+  "native_reference_sources": {
+    "vector-fancy-scalar-move-construction": "70bf2a48efb6696f534a2368caed155ac0a128602d2e5d14a51c99008256ee38",
+    "vector-fancy-owning-pair-move-construction": "3962151207eb70f138e41c751087ff423bac9a08ced2793fc095c9a27fc90f8c"
+  },
+  "native_reference_authentication_sha256": "2ccbff464aaf7c8dc23cbeb2005cc6c1591851b8a1ab34519197e0018df0bf36"
+}

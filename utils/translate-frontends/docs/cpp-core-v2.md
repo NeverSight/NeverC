@@ -19113,3 +19113,7 @@ Checked source allocators with a single-pointer carrier can fill a vector with c
 ## Vector range and initializer list construction with fancy allocator pointers
 
 Checked source allocators with a single-pointer carrier can construct vectors from admitted pointer ranges and initializer lists. An empty input skips allocation. String copies own their storage. A throwing allocation runs active source cleanup before entering the matching handler.
+
+## Vector move construction with fancy allocator pointers
+
+Checked vector move construction transfers the buffer and allocator state without moving individual elements. String and unique pointer owners retain their original storage. The moved-from vector is empty and can allocate again. A later failed reserve keeps the transferred buffer and its elements intact.
