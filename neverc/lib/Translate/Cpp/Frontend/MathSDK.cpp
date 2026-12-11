@@ -49359,7 +49359,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       return CountValue ? UtilityVectorConstruction::CountValue
                         : UtilityVectorConstruction::Count;
     }
-    if (FancyStorage || Count != 1)
+    if (Count != 1)
       return std::nullopt;
     const auto *Parameter = Constructor->getParamDecl(0);
     auto SourceAllocator = [&](const Expr *E) {
@@ -49369,7 +49369,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
              Member->getMemberDecl() == Vector->Allocator->Storage &&
              Reference && Reference->getDecl() == Parameter;
     };
-    if (Copyable && Constructor->isCopyConstructor() &&
+    if (!FancyStorage && Copyable && Constructor->isCopyConstructor() &&
         Vector->Allocator->CopySelectionSupported &&
         Context.hasSameType(Parameter->getType(), ConstVector) && SizedAllocation()) {
       const auto *Select = variantVisitCall(Initializer);
@@ -49379,6 +49379,11 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
     }
     if (Constructor->isMoveConstructor() &&
         Context.hasSameType(Parameter->getType(), Context.getRValueReferenceType(VectorType))) {
+      if (FancyStorage &&
+          (!Constructor->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+           !scopedAllocatorFunction(S, SM, Constructor, false) ||
+           !scopedAllocatorMacroSource(S, SM, Constructor->getBody())))
+        return std::nullopt;
       const auto *Move = variantConstruct(Initializer);
       const auto *Forward = Move && Move->getNumArgs() == 1
           ? variantVisitCall(Move->getArg(0)) : nullptr;
