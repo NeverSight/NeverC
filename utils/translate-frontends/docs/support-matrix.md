@@ -1590,3 +1590,7 @@ The cumulative and original regressions passed 19,494 and 750 source requests ac
 ## R19 Allocator lifetime hooks during vector copy assignment
 
 The cumulative and original regressions passed 19,506 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,343 tests with 2,453 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Allocator hooks in nonpropagating vector copy assignment
+
+The cumulative and original regressions passed 19,518 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,345 tests with 2,455 generated C23 programs matching native C++ at each of O0 and O2.

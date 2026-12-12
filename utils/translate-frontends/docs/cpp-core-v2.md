@@ -19155,3 +19155,7 @@ A checked propagating raw-pointer allocator destroys the old destination element
 ## Allocator lifetime hooks during vector copy assignment
 
 Checked propagating raw-pointer allocators with nonthrowing scalar construction and destruction hooks preserve the copy-assignment lifetimes. Existing elements are assigned in place, new elements use the construction hook, and discarded tails are destroyed in reverse order. Unequal allocators release old storage before propagation. Allocation failure preserves the source and leaves the destination empty with its propagated allocator.
+
+## Allocator hooks in nonpropagating vector copy assignment
+
+Checked vectors with a nonpropagating raw-pointer allocator keep the target allocator during scalar copy assignment. Reused live slots are assigned in place. New slots invoke the target construction hook, and discarded tails invoke its destruction hook in reverse order. If growing the buffer fails, the target is empty and retains its allocator. The source buffer and its elements are unchanged.
