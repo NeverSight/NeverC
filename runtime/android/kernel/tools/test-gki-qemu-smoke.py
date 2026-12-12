@@ -174,7 +174,7 @@ class WorkflowContractTests(unittest.TestCase):
         )[1].split("      - name: Verify complete release evidence", 1)[0]
         script = textwrap.dedent(step.split("        run: |\n", 1)[1])
         lock = json.loads((TOOLS.parent / "arm64/gki-release.json").read_text())
-        for profile in ("703", "618"):
+        for profile in ("703", "618", "731"):
             with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 lock_path = root / "runtime/android/kernel/arm64/gki-release.json"
@@ -216,7 +216,7 @@ class WorkflowContractTests(unittest.TestCase):
         lock = json.loads((TOOLS.parent / "arm64/gki-release.json").read_text())
         tags = sorted({entry.get("tag", lock["tag"])
                        for entry in lock["profiles"].values()})
-        self.assertEqual(len(tags), 2)
+        self.assertEqual(len(tags), 3)
         for bad_digest in (False, True):
             with self.subTest(bad_digest=bad_digest), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

@@ -12,7 +12,7 @@ from host_test_compiler import host_compiler_command
 
 TOOLS_ROOT = Path(__file__).resolve().parent
 RUNTIME_ROOT = TOOLS_ROOT.parent
-PROFILES = (510, 51013, 515, 51514, 601, 606, 612, 618, 703)
+PROFILES = (510, 51013, 515, 51514, 601, 606, 612, 618, 703, 731)
 
 
 def certificate_task_threads(certificate):
@@ -56,6 +56,7 @@ def check_profile_evidence():
         612: (5184, 1800, 1904, 2392, 1976, 1120, 16),
         618: (4736, 1816, 1920, 2400, 1992, 1176, 16),
         703: (4672, 1920, 2024, 2504, 2096, 1072, 16),
+        731: (4736, 1920, 2024, 2504, 2096, 1096, 16),
     }
     evidence = {
         510: (
@@ -93,6 +94,10 @@ def check_profile_evidence():
         703: (
             "91dd99ca444b58e723ca5b5172c410fa176b4ce86b624c2db16f4e1819f9702a",
             "33cd5f0660192947e636c53550317d4be4c57506",
+        ),
+        731: (
+            "656c24204249b051d04e92f9f19a80957736ed0c87506ff9c76ca12ad8cd9f90",
+            "cca7d5a25824e4a52ecfdbc72434348b084a73b4",
         ),
     }
     for profile in PROFILES:

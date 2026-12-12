@@ -12,7 +12,7 @@ on:
       variant:
         description: Measured configured kernel alternative
         type: choice
-        options: [all, 612-kmi7, 618-kmi6, 703-stable]
+        options: [all, 612-kmi7, 618-kmi6, 703-stable, 731-stable]
         default: all
 
 permissions:
@@ -107,6 +107,7 @@ jobs:
             612-kmi7) rust=1.82.0; bindgen=0.69.5 ;;
             618-kmi6) rust=1.91.1; bindgen=0.71.1 ;;
             703-stable) rust=1.97.1; bindgen=0.71.1 ;;
+            731-stable) rust=1.97.1; bindgen=0.71.1 ;;
             *) exit 2 ;;
           esac
           rustup toolchain install "$rust" --profile minimal --component rust-src --component rustfmt

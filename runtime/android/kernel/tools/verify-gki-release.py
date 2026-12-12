@@ -29,7 +29,7 @@ REQUIRED_PROFILES = (
     "612",
     "618",
 )
-OPTIONAL_PROFILES = ("703",)
+OPTIONAL_PROFILES = ("703", "731")
 ALLOWED_PROFILES = REQUIRED_PROFILES + OPTIONAL_PROFILES
 EXPECTED_PROFILES = ALLOWED_PROFILES
 MAX_ARCHIVE_MEMBERS = 10_000
@@ -765,6 +765,19 @@ def run_manifest_generator(
         "--output",
         str(output),
     ]
+    # Runtime-variant manifests carry the proc_maps/seq_file private-context
+    # layouts in addition to the common 60-structure contract.  Preserve that
+    # evidence when re-generating a pinned 731 archive instead of silently
+    # comparing a truncated manifest.
+    try:
+        base_value = json.loads(Path(base_manifest).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValidationError(f"cannot read base manifest {base_manifest}: {error}") from error
+    if any(
+        name in base_value.get("layouts", {})
+        for name in ("proc_maps_private", "proc_maps_locking_ctx", "seq_file")
+    ):
+        command.insert(command.index("--output"), "--runtime-variant")
     if config is not None:
         command.extend(("--config", str(config)))
     if symvers is not None:

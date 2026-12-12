@@ -32,7 +32,7 @@ printf '%s\n' "-android${identity[1]}-${identity[2]}-maybe-dirty" > "$OUTPUT/loc
 "$SOURCE/scripts/config" --file "$OUTPUT/.config" --disable LOCALVERSION_AUTO \
  --disable LTO_CLANG_FULL --disable LTO_CLANG_THIN --enable LTO_NONE \
  --disable DEBUG_INFO_COMPRESSED_ZSTD --enable DEBUG_INFO_COMPRESSED_NONE
-if [ "$KEY" = 703-stable ]; then
+if [ "$KEY" = 703-stable ] || [ "$KEY" = 731-stable ]; then
  "$SOURCE/scripts/kconfig/merge_config.sh" -m -O "$OUTPUT" "$OUTPUT/.config" \
   "$KERNEL/arm64/android18-7.3-stable-production.fragment"
 else

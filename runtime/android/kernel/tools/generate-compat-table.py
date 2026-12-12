@@ -325,8 +325,18 @@ LAYOUT_CERTIFICATE_MANIFEST_EVIDENCE_KEYS = frozenset({
 
 
 def dedicated_compile_family(profiles, identity):
-    """Return the catalog ID that owns this Android/KMI, if one exists."""
-    owner = None
+    """Return the catalog ID that owns this exact Android/KMI build.
+
+    A KMI generation normally has one compile family and later patch releases
+    can be represented by a measured layout certificate.  That is not safe
+    when a patch release changes the module-loader ABI, though: the patch then
+    needs its own profile while retaining the older profile for old modules.
+    Prefer an exact patch owner and reject an unqualified fallback when more
+    than one patch-specific family exists.  This keeps certificates fail
+    closed instead of silently attaching a later layout to the wrong loader
+    ABI.
+    """
+    candidates = []
     for profile in profiles:
         if (
             profile.get("linux_major") == identity.get("linux_major")
@@ -335,16 +345,30 @@ def dedicated_compile_family(profiles, identity):
             and profile.get("kmi_generation") == identity.get("kmi_generation")
             and profile.get("page_shift") == identity.get("page_shift")
         ):
-            legacy_id = profile.get("legacy_id")
-            if owner is not None and owner != legacy_id:
-                raise ValueError(
-                    "duplicate compile family for "
-                    f"{identity.get('linux_major')}.{identity.get('linux_minor')} "
-                    f"android{identity.get('android_release')}-"
-                    f"{identity.get('kmi_generation')}"
-                )
-            owner = legacy_id
-    return owner
+            candidates.append(profile)
+    if not candidates:
+        return None
+
+    exact = [
+        profile for profile in candidates
+        if profile.get("linux_patch") == identity.get("linux_patch")
+    ]
+    if len(exact) > 1:
+        raise ValueError(
+            "duplicate compile family for exact patch "
+            f"{identity.get('linux_major')}.{identity.get('linux_minor')}."
+            f"{identity.get('linux_patch')} android{identity.get('android_release')}"
+        )
+    if exact:
+        return exact[0].get("legacy_id")
+    if len(candidates) > 1:
+        raise ValueError(
+            "ambiguous compile family without an exact patch owner for "
+            f"{identity.get('linux_major')}.{identity.get('linux_minor')} "
+            f"android{identity.get('android_release')}-"
+            f"{identity.get('kmi_generation')}"
+        )
+    return candidates[0].get("legacy_id")
 DIR_CONTEXT_LAYOUT_KEYS = frozenset({"member_sizes", "members", "size"})
 DIR_CONTEXT_MEMBER_KEYS = frozenset({"actor", "pos"})
 INODE_TIMES_LAYOUT_KEYS = frozenset({"member_sizes", "members", "size"})
@@ -1255,7 +1279,10 @@ def validate_user_ptmap_layout(layout, context, expected_geometry=None):
             USER_PTMAP_MM_MEMBER_KEYS,
             {
                 "mm_count": 4,
-                "mmap_lock": (32, 64),
+                # Android 18 / Linux 7.3.1 adds vendor data to rwsem, so
+                # mmap_lock is 40 bytes in that exact configured GKI while
+                # older families use 32 (or 64-byte lock alignment).
+                "mmap_lock": (32, 40, 64),
                 "page_table_lock": 4,
                 "pgd": 8,
             },
@@ -1352,7 +1379,7 @@ def normalize_user_ptmap_layout(manifest, context):
     profile_id = manifest.get("profile")
     descriptor_address_mask = (
         0x0003FFFFFFFFF000
-        if profile_id in (612, 618, 703)
+        if profile_id in (612, 618, 703, 731)
         else 0x0000FFFFFFFFF000
     )
     try:
@@ -2927,8 +2954,13 @@ def load_variant_evidence(path, family_evidence):
                       "shadow_call_stack_mode", "kimage_vaddr"):
             if profile[field] != family[field]:
                 raise ValueError(f"{key}: {field} differs from compile family")
+        # Patch releases in one Android/KMI branch can carry different
+        # loader ABIs (7.3.0 vs 7.3.1 is the measured example), so the
+        # variant identity must retain the Linux patch instead of collapsing
+        # the two into one ambiguous family.
         identity = tuple(profile[f] for f in (
-            "linux_major", "linux_minor", "android_release", "kmi_generation", "page_shift"
+            "linux_major", "linux_minor", "linux_patch", "android_release",
+            "kmi_generation", "page_shift"
         ))
         if identity in identities:
             raise ValueError(f"{key}: ambiguous variant identity")

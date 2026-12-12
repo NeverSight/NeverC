@@ -24,6 +24,7 @@ on:
           - "612"
           - "618"
           - "703"
+          - "731"
         default: all
       release_tag:
         description: "Optional standalone GKI release tag (must start with gki-)"
@@ -57,7 +58,8 @@ jobs:
             {"key":"606","android":"android15","kernel":"6.6","branch":"common-android15-6.6","build_system":"bazel","verify_mode":"compare"},
             {"key":"612","android":"android16","kernel":"6.12","branch":"common-android16-6.12","build_system":"bazel","verify_mode":"compare"},
             {"key":"618","android":"android17","kernel":"6.18","branch":"common-android17-6.18","build_system":"bazel","verify_mode":"compare"},
-            {"key":"703","android":"android18","kernel":"7.3","branch":"common-android18-7.3","build_system":"bazel","verify_mode":"compare"}
+            {"key":"703","android":"android18","kernel":"7.3","branch":"common-android18-7.3","build_system":"bazel","verify_mode":"compare"},
+            {"key":"731","android":"android18","kernel":"7.3","branch":"common-android18-7.3","build_system":"bazel","verify_mode":"compare"}
           ]'
           sel='${{ inputs.kernel_version }}'
           if [ -z "$sel" ] || [ "$sel" = all ]; then
@@ -133,7 +135,7 @@ jobs:
       BRANCH: ${{ matrix.branch }}
       BUILD_SYSTEM: ${{ matrix.build_system }}
       VERIFY_MODE: ${{ matrix.verify_mode }}
-      TAG: gki-${{ matrix.android }}-${{ matrix.kernel }}
+      TAG: ${{ matrix.key == '731' && 'gki-android18-7.3-731' || format('gki-{0}-{1}', matrix.android, matrix.kernel) }}
     steps:
       - name: Free disk space
         run: |
@@ -245,6 +247,30 @@ jobs:
           path.write_text(text)
           PY
 
+      - name: Configure Android 18 7.3.1 production
+        if: matrix.key == '731'
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          # 7.3.1 is a separate compile family: its module-loader layout is
+          # not compatible with the 7.3.0/RC9 preview artifact.
+          commit=f737500ce56abe03552e81a470e40e78f905e98f
+          git -C common fetch --depth=1 origin "$commit"
+          git -C common checkout --detach "$commit"
+          cp "$GITHUB_WORKSPACE/neverc/runtime/android/kernel/arm64/android18-7.3-stable-production.fragment" \
+            common/arch/arm64/configs/neverc-production.fragment
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("common/BUILD.bazel")
+          text = path.read_text()
+          target = '    name = "kernel_aarch64",\n'
+          if text.count(target) != 1:
+              raise SystemExit("missing unique kernel_aarch64 target")
+          text = text.replace(target, target +
+              '    post_defconfig_fragments = ["arch/arm64/configs/neverc-production.fragment"],\n')
+          path.write_text(text)
+          PY
+
       - name: Build kernel
         working-directory: ${{ github.workspace }}/kernel
         run: |
@@ -267,7 +293,7 @@ jobs:
               # 5.15 GKI jobs. CONFIG_CFI_CLANG and struct layouts are unchanged.
               printf '\nKBUILD_LDFLAGS += --thinlto-jobs=1 --threads=1\n' >> common/Makefile
               tools/bazel run --lto=thin //common:kernel_aarch64_dist -- --destdir="$PWD/dist"
-            elif [ "$KEY" = "703" ]; then
+            elif [ "$KEY" = "703" ] || [ "$KEY" = "731" ]; then
               # A deterministic RC token, including the production marker.
               tools/bazel run --nostamp --lto=none //common:kernel_aarch64_dist -- --destdir="$PWD/dist"
             else
@@ -413,6 +439,59 @@ jobs:
           (root / "703.module-abi.json").write_text(json.dumps(abi, indent=2) + "\n")
           PY
 
+      - name: Verify Android 18 7.3.1 production evidence
+        if: matrix.key == '731'
+        working-directory: ${{ github.workspace }}/kernel
+        run: |
+          set -euo pipefail
+          common/scripts/extract-ikconfig dist/Image > "$GITHUB_WORKSPACE/config-731"
+          clang=prebuilts/clang/host/linux-x86/clang-r596125/bin/clang
+          test -x "$clang"
+          symvers=dist/vmlinux.symvers
+          [ -f "$symvers" ] || symvers=dist/Module.symvers
+          python3 "$GITHUB_WORKSPACE/neverc/runtime/android/kernel/tools/generate-gki-manifest.py" \
+            --profile 731 --kernel-name android18-7.3 --compiler "$clang" \
+            --config "$GITHUB_WORKSPACE/config-731" --vmlinux dist/vmlinux \
+            --symvers "$symvers" --output "$GITHUB_WORKSPACE/731.measured.json"
+          python3 - <<'PY'
+          import importlib.util
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+          root = Path(os.environ["GITHUB_WORKSPACE"])
+          measured = json.loads((root / "731.measured.json").read_text())
+          checked = json.loads((root / "neverc/runtime/android/kernel/arm64/gki-manifests/731.json").read_text())
+          for field in ("config", "layouts", "module_memory_layout", "sdk_exports"):
+              if measured[field] != checked[field]:
+                  raise SystemExit(f"731 production {field} changed; recertify before publishing")
+          tools = root / "neverc/runtime/android/kernel/tools"
+          def load_tool(name):
+              spec = importlib.util.spec_from_file_location(name, tools / (name + ".py"))
+              module = importlib.util.module_from_spec(spec)
+              spec.loader.exec_module(module)
+              return module
+          compat = load_tool("generate-compat-table")
+          verifier = load_tool("verify-gki-release")
+          contract = json.loads(subprocess.check_output([
+              sys.executable, str(tools / "generate-compat-table.py"), "--query-profile", "731"
+          ], text=True))
+          dist = root / "kernel/dist"
+          for image in ("Image", "vmlinux"):
+              verifier.verify_linux_banner_path(dist / image, contract["vermagic"])
+          abi = verifier.inspect_offset_module(
+              dist / "zsmalloc.ko", contract["vermagic"],
+              compat.EXPECTED_KCFI_TYPEIDS[contract["kcfi_mode"]],
+          )
+          for field, expected in (("size", "module_size"), ("init", "module_init_offset"),
+                                  ("exit", "module_exit_offset")):
+              if abi[field] != contract[expected]:
+                  raise SystemExit(f"731 module {field} changed; recertify before publishing")
+          abi["offset_module"] = "dist/zsmalloc.ko"
+          (root / "731.module-abi.json").write_text(json.dumps(abi, indent=2) + "\n")
+          PY
+
       - name: Collect artifacts
         if: ${{ always() }}
         working-directory: ${{ github.workspace }}/kernel
@@ -425,6 +504,12 @@ jobs:
             cp "$GITHUB_WORKSPACE/703.module-abi.json" "$stage/" 2>/dev/null || true
             cp "$GITHUB_WORKSPACE/config-703" "$stage/" 2>/dev/null || true
             cp "$GITHUB_WORKSPACE/neverc/runtime/android/kernel/arm64/android18-7.3-production.fragment" "$stage/"
+            git -C common rev-parse HEAD > "$stage/source-commit.txt"
+          elif [ "$KEY" = "731" ]; then
+            cp "$GITHUB_WORKSPACE/731.measured.json" "$stage/" 2>/dev/null || true
+            cp "$GITHUB_WORKSPACE/731.module-abi.json" "$stage/" 2>/dev/null || true
+            cp "$GITHUB_WORKSPACE/config-731" "$stage/" 2>/dev/null || true
+            cp "$GITHUB_WORKSPACE/neverc/runtime/android/kernel/arm64/android18-7.3-stable-production.fragment" "$stage/"
             git -C common rev-parse HEAD > "$stage/source-commit.txt"
           fi
 
@@ -598,6 +683,18 @@ jobs:
           - Configuration: GKI defconfig plus `android18-7.3-production.fragment`, with lockdep/debug locks disabled and CFI/Rust retained.
           - The archive contains Image, vmlinux, module artifacts, exact config, source commit, fragment and measured BTF/SDK export evidence. Module offsets and the measured manifest must match the checked 703 profile before publication.
           - This is an RC production preview. The stock debug configuration needs a separate profile; the existing C Binder transaction filter is unavailable with Rust Binder.
+
+          Verify the downloaded archive against `SHA256SUMS` before use.
+          NOTES
+          elif [ "$KERNEL_VERSION" = 731 ]; then
+            title="GKI android18-7.3.1 production (KMI0)"
+            cat > release-notes.md <<'NOTES'
+          Standalone Android 18 / Linux 7.3.1 GKI production build for NeverC `NVK_KERNEL=731`.
+
+          - AOSP common commit: `f737500ce56abe03552e81a470e40e78f905e98f`, KMI generation **0**.
+          - Configuration: GKI defconfig plus `android18-7.3-stable-production.fragment`, with lockdep/debug locks disabled.
+          - This is a dedicated 7.3.1 compile family. The older Android 18 7.3.0/RC9 preview (`NVK_KERNEL=703`) remains supported separately.
+          - The archive contains Image, vmlinux, module artifacts, exact config, source commit, fragment and measured BTF/SDK export evidence.
 
           Verify the downloaded archive against `SHA256SUMS` before use.
           NOTES

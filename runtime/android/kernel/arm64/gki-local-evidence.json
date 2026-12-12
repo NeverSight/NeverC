@@ -120,6 +120,17 @@
       "source_roots": [
         "GKI-android17-6.18-kit/common"
       ]
+    },
+    "731": {
+      "manifest_bound_artifacts": [],
+      "artifacts": {
+        "config": null,
+        "image": null,
+        "symvers": null,
+        "system_map": null,
+        "vmlinux": null
+      },
+      "source_roots": []
     }
   },
   "schema": 1

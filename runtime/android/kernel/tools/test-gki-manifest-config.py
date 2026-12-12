@@ -146,5 +146,27 @@ class PrereleaseProfileTests(unittest.TestCase):
                 load()
 
 
+class Stable731ManifestTests(unittest.TestCase):
+    def test_731_manifest_is_a_production_loader_family(self):
+        runtime = TOOLS_ROOT.parent
+        profile = next(
+            value for value in json.loads(
+                (runtime / "arm64/gki-profiles.json").read_text(encoding="utf-8")
+            )["profiles"] if value["legacy_id"] == 731
+        )
+        manifest = json.loads(
+            (runtime / "arm64/gki-manifests/731.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["profile"], 731)
+        self.assertEqual(manifest["kernel_name"], "android18-7.3")
+        self.assertFalse(manifest.get("discovery", False))
+        self.assertFalse(manifest["config"]["CONFIG_LOCKDEP"])
+        self.assertFalse(manifest["config"]["CONFIG_DEBUG_LOCK_ALLOC"])
+        self.assertEqual(manifest["layouts"]["module"]["size"], 1536)
+        self.assertEqual(manifest["layouts"]["module"]["members"]["exit"], 1464)
+        self.assertEqual(profile["linux_major"], 7)
+        self.assertEqual(profile["linux_minor"], 3)
+        self.assertEqual(profile["linux_patch"], 1)
+        self.assertEqual(profile["kmi_generation"], 0)
 if __name__ == "__main__":
     unittest.main()

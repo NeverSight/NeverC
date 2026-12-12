@@ -174,9 +174,9 @@ The two GKI workflows have deliberately different jobs:
   profile.
 - `.github/workflows/validate-gki-runtime.yml` is the lightweight consumer and
   compatibility gate. It downloads every archive pinned in
-  `arm64/gki-release.json` (eight stable families on `gki-build-20260701`,
-  plus the separately published 703 production preview). QEMU and smoke cover
-  all nine pinned profiles.
+  `arm64/gki-release.json` (the original stable families, the separately
+  published 703 preview, and the dedicated 731 production build). QEMU and
+  smoke cover every pinned profile.
 - `.github/workflows/watch-gki-updates.yml` polls AOSP `kernel/common` daily
   for a newer linux sublevel, a KMI generation bump, a `-kminext` preview, a
   NeverC-read struct-field shift, or a new `androidN-M.m` branch, and posts
@@ -190,15 +190,17 @@ but a KCOV-enabled build needs a separately certified profile. The catalog recor
 verified build artifacts, so a newer upstream branch tip alone is insufficient
 to advance its pinned patch or regenerate module offsets.
 
-### Measured KMI alternatives and stable 7.3
+### Measured KMI alternatives and Android 18 / Linux 7.3
 
-The original nine compile profiles, manifests, and release pins remain available.
+The original profiles, manifests, and release pins remain available.
 `arm64/gki-variants.json` adds measured runtime alternatives for `612` on
-Android 16 / KMI7, `618` on Android 17 / KMI6, and `703` on stable Linux 7.3.
-Their complete layout manifests live in `arm64/gki-variant-manifests/`.
-Continue compiling with `NVK_KERNEL=612`, `618`, or `703`; no new public profile
-number is required. The generator checks that each alternative retains the
-compile family's module-loader and module-memory ABI.
+Android 16 / KMI7, `618` on Android 17 / KMI6, the retained `703` 7.3.0
+preview, and `731` on official Linux 7.3.1. Their complete layout manifests
+live in `arm64/gki-variant-manifests/`. Compile 7.3.1 modules with the new
+`NVK_KERNEL=731`; the older preview remains `NVK_KERNEL=703`. The generator
+checks that every alternative retains its compile family's module-loader and
+module-memory ABI, and treats Linux patch as part of the identity so 7.3.0 and
+7.3.1 cannot silently share a loader layout.
 
 For 612/KMI7 and 618/KMI6, the observed Linux series, Android generation, KMI,
 and page size select the measured layout and capabilities. OEM suffixes and
@@ -229,12 +231,22 @@ the measured `7.3.0-android18-0-maybe-dirty-neverc-production-4k` token. The
 original 7.2 RC preview and its exact-token configuration remain supported;
 the stock lock-debug configuration still needs its own evidence.
 
+Stable 731 uses the same production policy on the official `android18-7.3`
+branch at Linux **7.3.1** (`f737500ce56abe03552e81a470e40e78f905e98f`). Its
+measured `struct module` is 1536 bytes with `init` at 336 and `exit` at 1464;
+7.3.0/RC9 is 1344 bytes with `exit` at 1264, so these are separate compile
+families. The 7.3.1 fragment keeps `CONFIG_SCHED_PROXY_EXEC` and Rust Binder,
+while disabling lockdep/debug-lock options. A 7.3.1 token mismatch stays on
+the 731 family `COMPAT` layout; it is never reinterpreted as the 703 preview.
+The measured 7.3.1 `rw_semaphore` is 40 bytes (the 7.3.0 preview is 32),
+so the public SDK header selects that width from the Linux patch contract.
+
 `tools/build-gki-variant.sh VARIANT SOURCE OUTPUT ARTIFACTS [JOBS]` builds the
 pinned complete kernel and modules, plus an independent native-header ABI
 probe. Put LLVM 20, the branch's Rust toolchain with `rust-src` and `rustfmt`,
 and bindgen on PATH. The validated native builds use Rust 1.82.0 and bindgen
 0.69.5 for 612; Rust 1.91.1 / bindgen 0.71.1 for 618; and Rust 1.97.1 /
-bindgen 0.71.1 for 703. Bindgen 0.69.4 is unsuitable with libclang 20.
+bindgen 0.71.1 for 703 and 731. Bindgen 0.69.4 is unsuitable with libclang 20.
 The script selects LTO=none and uncompressed debug information; it does not
 disable the GKI's CFI or Rust configuration.
 
@@ -255,7 +267,7 @@ The manual `validate-gki-variants` workflow repeats complete builds and QEMU
 checks using a compiler artifact from the exact same NeverC source SHA.
 The ordinary nine-family release consumer continues to use its existing pins.
 
-### Android 18 / Linux 7.3 production preview
+### Android 18 / Linux 7.3 production preview (703)
 
 `-DNVK_KERNEL=703` selects the **production preview** of official branch
 `android18-7.3`, KMI **0**, at common commit
@@ -412,7 +424,7 @@ Official pinned families are **verified** against stock GKI `gki_defconfig`
 evidence computed from each kernel's own prepared headers via
 `tools/gen_struct_module_offsets.c`. Local Android-generation families
 (`51013`, `51514`) are verified against the measured local `vmlinux`:
-`703` uses the local production preview configuration described above.
+`703` and `731` use their checked production configurations described above.
 
 | preset | release | NAME | INIT | EXIT | sizeof |
 |--------|---------|------|------|------|--------|
@@ -425,6 +437,7 @@ evidence computed from each kernel's own prepared headers via
 | `612` (android16-6.12) | 6.12.89 | 24 | 392 (0x188) | 1528 (0x5F8) | 1600 (0x640) |
 | `618` (android17-6.18) | 6.18.24 | 24 | 376 (0x178) | 1536 (0x600) | 1664 (0x680) |
 | `703` (android18-7.3 production preview) | 7.2.0-rc9 | 24 | 336 (0x150) | 1264 (0x4F0) | 1344 (0x540) |
+| `731` (android18-7.3.1 production) | 7.3.1 | 24 | 336 (0x150) | 1464 (0x5B8) | 1536 (0x600) |
 
 `name` (offset 24) is stable across current GKI builds; `init`/`exit`/sizeof
 depend on the target kernel's `CONFIG_*` (CFI_CLANG, MODULE_UNLOAD, TRACEPOINTS,

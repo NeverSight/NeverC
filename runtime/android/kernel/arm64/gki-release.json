@@ -96,6 +96,19 @@
       "size": 263726718,
       "tag": "gki-android18-7.3-preview-20261025",
       "vermagic": "7.2.0-rc9-android18-0-maybe-dirty-neverc-preview-4k SMP preempt mod_unload modversions aarch64"
+    },
+    "731": {
+      "asset": "gki-android18-7.3-731-build.tar.gz",
+      "kcfi_typeids": {
+        "cleanup_module": "0xe5c47d60",
+        "init_module": "0x6fbb3035"
+      },
+      "kernel_name": "android18-7.3",
+      "offset_module": "dist/zsmalloc.ko",
+      "sha256": "7dc569435d3426a80439ba4d054414fc3420cbfb0dc9eb134fb638266f5e2db1",
+      "size": 209444842,
+      "tag": "gki-android18-7.3-731-20261213",
+      "vermagic": "7.3.1-android18-0-maybe-dirty-neverc-production-4k SMP preempt mod_unload modversions aarch64"
     }
   },
   "repository": {

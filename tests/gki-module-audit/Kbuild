@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+obj-m := gki_audit_probe.o
+obj-y := native-types.o
+CFLAGS_native-types.o += -g -fstandalone-debug -gz=none

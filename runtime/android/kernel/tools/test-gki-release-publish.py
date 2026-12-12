@@ -81,6 +81,16 @@ class ReleasePublisherTests(unittest.TestCase):
         self.assertNotIn("--prerelease", calls[-1])
         self.assertIn("--latest=false", calls[-1])
 
+    def test_731_is_a_stable_dedicated_production_release(self):
+        result, calls, notes, _ = self.publish(profile="731", tag="gki-731-test")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[-1][:3], ["release", "create", "gki-731-test"])
+        self.assertNotIn("--prerelease", calls[-1])
+        self.assertIn("--latest=false", calls[-1])
+        self.assertIn("7.3.1", notes)
+        self.assertIn("NVK_KERNEL=731", notes)
+        self.assertIn("lockdep/debug locks disabled", notes)
+
     def test_non_gki_tag_is_rejected_before_contacting_github(self):
         result, calls, _, _ = self.publish(tag="v3389.1.5")
         self.assertNotEqual(result.returncode, 0)

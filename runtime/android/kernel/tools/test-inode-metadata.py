@@ -68,6 +68,7 @@ def check_profile_evidence():
         612: (704, 88, 8, 112, 4, 96, 8, 116, 4),
         618: (688, 88, 8, 112, 4, 96, 8, 116, 4),
         703: (560, 88, 8, 112, 4, 96, 8, 116, 4),
+        731: (584, 88, 8, 112, 4, 96, 8, 116, 4),
     }
     for profile, expected_scalars in expected.items():
         manifest = json.loads(
@@ -108,6 +109,10 @@ def check_profile_evidence():
                     "91dd99ca444b58e723ca5b5172c410fa176b4ce86b624c2db16f4e1819f9702a",
                     "33cd5f0660192947e636c53550317d4be4c57506",
                 ),
+                731: (
+                    "656c24204249b051d04e92f9f19a80957736ed0c87506ff9c76ca12ad8cd9f90",
+                    "cca7d5a25824e4a52ecfdbc72434348b084a73b4",
+                ),
             }
             if profile not in local_evidence:
                 raise RuntimeError(f"GKI {profile} lacks local layout evidence")
@@ -121,7 +126,7 @@ def check_profile_evidence():
                     f"GKI {profile} filename build-id mismatch"
                 )
         if layouts.get("filename") != {
-            "size": 192 if profile == 703 else 32,
+            "size": 192 if profile in (703, 731) else 32,
             "members": {"name": 0},
             "member_sizes": {"name": 8},
         }:
@@ -163,7 +168,7 @@ def check_profile_evidence():
             layouts["dentry"]["size"],
             layouts["dentry"]["members"]["d_inode"],
             layouts["dentry"]["member_sizes"]["d_inode"],
-        ) != (16, 8, 8, 192 if profile == 703 else 208, 48, 8):
+        ) != (16, 8, 8, 192 if profile in (703, 731) else 208, 48, 8):
             raise RuntimeError(f"GKI {profile} path_inode evidence mismatch")
 
     certificates = json.loads(

@@ -72,24 +72,43 @@ def load_catalog(path):
     profiles = raw.get("profiles")
     if not isinstance(profiles, list) or not profiles:
         raise WatchError(f"catalog {path} has no profiles")
-    families = []
+    # A branch can retain an older catalog profile while a later patch needs a
+    # dedicated compile family (for example 7.3.0 and 7.3.1 have different
+    # module-loader bytes).  The watcher probes the branch once and compares
+    # it with the newest catalog baseline for that branch; the full catalog is
+    # still consumed by the manifest/profile generators.
+    families = {}
+    order = []
     for profile in profiles:
         name = profile.get("kernel_name")
         if not isinstance(name, str) or not GKI_BRANCH_RE.match(name):
             raise WatchError(f"catalog profile has a bad kernel_name: {name!r}")
-        families.append(
-            {
-                "legacy_id": int(profile["legacy_id"]),
-                "kernel_name": name,
-                "android_release": int(profile["android_release"]),
-                "linux_major": int(profile["linux_major"]),
-                "linux_minor": int(profile["linux_minor"]),
-                "linux_patch": int(profile["linux_patch"]),
-                "linux_extraversion": profile.get("linux_extraversion", ""),
-                "kmi_generation": int(profile["kmi_generation"]),
-            }
+        candidate = {
+            "legacy_id": int(profile["legacy_id"]),
+            "kernel_name": name,
+            "android_release": int(profile["android_release"]),
+            "linux_major": int(profile["linux_major"]),
+            "linux_minor": int(profile["linux_minor"]),
+            "linux_patch": int(profile["linux_patch"]),
+            "linux_extraversion": profile.get("linux_extraversion", ""),
+            "kmi_generation": int(profile["kmi_generation"]),
+        }
+        if name not in families:
+            order.append(name)
+            families[name] = candidate
+            continue
+        previous = families[name]
+        previous_rank = (
+            previous["linux_major"], previous["linux_minor"],
+            previous["linux_patch"], not bool(previous["linux_extraversion"]),
         )
-    return families
+        candidate_rank = (
+            candidate["linux_major"], candidate["linux_minor"],
+            candidate["linux_patch"], not bool(candidate["linux_extraversion"]),
+        )
+        if candidate_rank > previous_rank:
+            families[name] = candidate
+    return [families[name] for name in order]
 
 
 def googlesource_text_url(branch, path):

@@ -49,8 +49,16 @@ class CurrentInitializationTests(unittest.TestCase):
                 # host pointer. Keep the actual KCFI prefix check executable.
                 body = re.sub(r'call ptr asm[^\n]*\(ptr @neverc_krt_prepare_current\)',
                               'freeze ptr @neverc_krt_prepare_current', body)
-                type_check = re.search(r'icmp eq i32 %nvk.current.type, (-?[0-9]+)', body)
-                prefix = type_check.group(1) if type_check else "0"
+                # LLVM may retain the descriptive IR name or renumber the
+                # temporary after the compiler's module-entry rewrite.  The
+                # first integer equality is the emitted KCFI prefix guard;
+                # do not make this semantic regression depend on a temporary
+                # SSA spelling.
+                type_checks = re.findall(
+                    r'icmp eq i32 %[\w.$]+, (-?[0-9]+)', body
+                )
+                self.assertTrue(type_checks, "entry must retain its KCFI guard")
+                prefix = type_checks[0]
                 # Execute the actual emitted entry CFG on the host, replacing
                 # only the sleepable kernel initializer with a controlled one.
                 # No target-specific instructions occur in this entry fixture.
@@ -131,7 +139,7 @@ define i32 @main() {
     def test_stable_register_families_do_not_require_kprobe_exports(self):
         source = ("#include <linux/sched.h>\n"
                   "int init_module(void) { return current ? 0 : -1; }\n")
-        for profile in (510, 51013, 515, 51514, 601, 606, 612, 703):
+        for profile in (510, 51013, 515, 51514, 601, 606, 612, 703, 731):
             with self.subTest(profile=profile):
                 ir = self.emit_ir(source, profile)
                 for symbol in ("neverc_krt_prepare_current", "neverc_krt_bootstrap",

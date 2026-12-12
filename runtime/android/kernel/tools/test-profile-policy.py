@@ -33,9 +33,9 @@ def main():
     )
     for field, value, expected_count in (
         ("filename_size", 32, 8),
-        ("filename_size", 192, 1),
-        ("filename_name", 0, 9),
-        ("filename_name_size", 8, 9),
+        ("filename_size", 192, 2),
+        ("filename_name", 0, 10),
+        ("filename_name_size", 8, 10),
     ):
         if rendered_profile_layouts.count(f".{field} = {value},") != expected_count:
             raise RuntimeError(
@@ -43,10 +43,10 @@ def main():
             )
     expected_module_memory_facts = (
         ("module_memory_count", 1, 5),
-        ("module_memory_count", 7, 4),
-        ("module_memory_base", 0, 9),
+        ("module_memory_count", 7, 5),
+        ("module_memory_base", 0, 10),
         ("module_memory_size", 8, 7),
-        ("module_memory_size", 12, 2),
+        ("module_memory_size", 12, 3),
     )
     for field, value, expected_count in expected_module_memory_facts:
         actual_count = rendered_profiles.count(f".{field} = {value},")
@@ -97,6 +97,29 @@ def main():
             + ["-std=c11", "-Wall", "-Wextra", "-U__weak"]
             + include_flags
             + ["-c", str(reentrant_source), "-o", str(tmp_root / "reentrant.o")],
+            check=True,
+        )
+
+        stable_731_source = tmp_root / "stable-731.c"
+        stable_731_source.write_text(
+            "#include <nvk_profile_config.h>\n"
+            "#define NVK_KERNEL 731\n"
+            "#include <nvkmod_version.h>\n"
+            "_Static_assert(NEVERC_KRT_PROFILE_ID == 731, \"731 profile\");\n"
+            "_Static_assert(NEVERC_KRT_PROFILE_ANDROID_RELEASE == 18, \"731 android\");\n"
+            "_Static_assert(NEVERC_KRT_PROFILE_LINUX_PATCH == 1, \"731 patch\");\n"
+            "_Static_assert(NEVERC_KRT_MODULE_SIZE == 1536, \"731 size\");\n"
+            "_Static_assert(NEVERC_KRT_OFF_EXIT == 1464, \"731 exit\");\n"
+            "#include <linux/rwsem.h>\n"
+            "_Static_assert(sizeof(struct rw_semaphore) == 40, \"731 rwsem\");\n"
+            "int stable_731_selects_new_loader_abi(void) { return 0; }\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            compiler
+            + ["-std=c11", "-Wall", "-Wextra", "-Werror", "-U__weak"]
+            + include_flags
+            + ["-c", str(stable_731_source), "-o", str(tmp_root / "stable-731.o")],
             check=True,
         )
 
@@ -297,6 +320,20 @@ def main():
             or local_51514_query["module_size"] != 1024
         ):
             raise RuntimeError("51514 profile query returned the wrong contract")
+        stable_731_query = json.loads(
+            subprocess.run(
+                [sys.executable, str(generator), "--query-profile", "731"],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        )
+        if (
+            stable_731_query["legacy_id"] != 731
+            or stable_731_query["module_exit_offset"] != 1464
+            or stable_731_query["module_size"] != 1536
+        ):
+            raise RuntimeError("731 profile query returned the wrong loader ABI")
         workflow = (
             RUNTIME_ROOT.parents[2] / ".github/workflows/build-gki-kernels.yml"
         ).read_text(encoding="utf-8")

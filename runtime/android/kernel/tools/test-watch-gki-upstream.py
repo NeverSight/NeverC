@@ -810,6 +810,38 @@ class CatalogLoadTests(unittest.TestCase):
             ],
         )
 
+    def test_same_branch_uses_newest_patch_profile_for_probe_baseline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profiles.json"
+            path.write_text(json.dumps({
+                "schema": 1,
+                "profiles": [
+                    {
+                        "legacy_id": 703,
+                        "kernel_name": "android18-7.3",
+                        "android_release": 18,
+                        "linux_major": 7,
+                        "linux_minor": 2,
+                        "linux_patch": 0,
+                        "linux_extraversion": "-rc9",
+                        "kmi_generation": 0,
+                    },
+                    {
+                        "legacy_id": 731,
+                        "kernel_name": "android18-7.3",
+                        "android_release": 18,
+                        "linux_major": 7,
+                        "linux_minor": 3,
+                        "linux_patch": 1,
+                        "kmi_generation": 0,
+                    },
+                ],
+            }))
+            families = watch.load_catalog(path)
+        self.assertEqual(len(families), 1)
+        self.assertEqual(families[0]["legacy_id"], 731)
+        self.assertEqual(families[0]["linux_patch"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

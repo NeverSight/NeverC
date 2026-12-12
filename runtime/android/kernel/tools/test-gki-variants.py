@@ -40,7 +40,7 @@ class VariantEvidenceTests(unittest.TestCase):
     def test_all_measured_variants_keep_the_compile_family(self):
         records = self.load(self.document)
         self.assertEqual({p["variant_key"] for p, _, _ in records},
-                         {"612-kmi7", "618-kmi6", "703-stable"})
+                         {"612-kmi7", "618-kmi6", "703-stable", "731-stable"})
         for profile, _, _ in records:
             self.assertNotEqual(profile["layout_id"], profile["legacy_id"])
 
