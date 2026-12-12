@@ -4188,6 +4188,9 @@ struct UtilityDequeIteratorRecord {
 };
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
+std::optional<std::vector<const clang::CXXConstructExpr *>>
+approvedUtilityDequeOwnerElementCopy(const State &S, const clang::SourceManager &SM,
+    const UtilityDequeRecord &Owner, const clang::ASTContext &Context);
 std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 

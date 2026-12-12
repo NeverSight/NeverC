@@ -32800,14 +32800,18 @@ class FunctionLowering {
                      A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
         moveUniquePtrAt(std::move(Slot), *Unique, Operands[0], L);
       } else if (const auto &Pair = Owner->OwningPair) {
-        const auto Selected = approvedUtilityVectorOwningPairMove(A.S, A.Sources, *Pair, A.Context);
+        const bool Move = Method->getParamDecl(0)->getType()->isRValueReferenceType();
+        const auto Selected = Move ? approvedUtilityVectorOwningPairMove(A.S, A.Sources, *Pair, A.Context)
+                                   : approvedUtilityDequeOwnerElementCopy(A.S, A.Sources, *Owner, A.Context);
         if (!Selected)
-          reject(L, "deque pair construction", "The selected pair move is required.");
+          reject(L, "deque pair construction", "The selected pair construction is required.");
         constructSelectedPairFields(std::move(Slot), dereference(Operands[0], L), *Pair, *Selected, L);
       } else if (const auto &Tuple = Owner->OwningTuple) {
-        const auto Selected = approvedUtilityVectorOwningTupleMove(A.S, A.Sources, *Tuple, A.Context);
+        const bool Move = Method->getParamDecl(0)->getType()->isRValueReferenceType();
+        const auto Selected = Move ? approvedUtilityVectorOwningTupleMove(A.S, A.Sources, *Tuple, A.Context)
+                                   : approvedUtilityDequeOwnerElementCopy(A.S, A.Sources, *Owner, A.Context);
         if (!Selected)
-          reject(L, "deque tuple construction", "The selected tuple move is required.");
+          reject(L, "deque tuple construction", "The selected tuple construction is required.");
         constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);

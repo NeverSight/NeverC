@@ -66514,6 +66514,43 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
       std::move(ElementLayout->OwningTuple)};
 }
 
+std::optional<std::vector<const CXXConstructExpr *>>
+approvedUtilityDequeOwnerElementCopy(const State &S, const SourceManager &SM,
+    const UtilityDequeRecord &Owner, const ASTContext &Context) {
+  if (!Owner.OwningPair && !Owner.OwningTuple)
+    return std::nullopt;
+  const auto *Record = Owner.OwningPair ? Owner.OwningPair->Record : Owner.OwningTuple->Record;
+  const auto ConstReference = Context.getLValueReferenceType(Owner.ElementType.withConst());
+  for (const auto *Constructor : Record->ctors()) {
+    if (!Constructor->isCopyConstructor() || Constructor->isDeleted() ||
+        Constructor->getNumParams() != 1 ||
+        !Context.hasSameType(Constructor->getParamDecl(0)->getType(), ConstReference))
+      continue;
+    auto Selected = Owner.OwningPair
+        ? approvedUtilityPairSelectedWholeCopies(S, SM, Constructor, *Owner.OwningPair, Context)
+        : approvedUtilityTupleSelectedWholeCopies(S, SM, Constructor, *Owner.OwningTuple, Context, 0);
+    const auto Count = Owner.OwningPair ? 2 : Owner.OwningTuple->Elements.size();
+    if (!Selected || Selected->size() != Count)
+      return std::nullopt;
+    for (unsigned I = 0; I != Count; ++I) {
+      const auto *Member = (*Selected)[I];
+      const auto Type = Owner.OwningPair
+          ? (I ? Owner.OwningPair->Second : Owner.OwningPair->First)->getType()
+          : Owner.OwningTuple->Elements[I].getType();
+      if (!Member) {
+        if (!utilityScalar(Context, Type))
+          return std::nullopt;
+      } else if (!Member->getConstructor()->isCopyConstructor() ||
+                 (approvedUtilityStringConstruction(S, SM, Member, Context) != UtilityStringConstruction::Copy &&
+                  approvedUtilityTupleConstruction(S, SM, Member, Context) != UtilityTupleConstruction::OwnedCopyOrMove)) {
+        return std::nullopt;
+      }
+    }
+    return Selected;
+  }
+  return std::nullopt;
+}
+
 std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(const State &S,
     const SourceManager &SM, const CXXRecordDecl *Input, const ASTContext &Context) {
   const auto *R = dequeSpecialization(S, SM, Input, "__deque_iterator", "deque");
@@ -69927,7 +69964,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairMove, TupleMove };
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove };
   std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
@@ -69939,14 +69976,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       if (StringElement)
         ElementConstruction = Move ? ElementConstructionKind::StringMove
                                    : ElementConstructionKind::StringCopy;
-      else if (!Move)
-        return false;
       else if (Owner->OwningPair)
-        ElementConstruction = ElementConstructionKind::PairMove;
+        ElementConstruction = Move ? ElementConstructionKind::PairMove : ElementConstructionKind::PairCopy;
       else if (Owner->OwningTuple)
-        ElementConstruction = ElementConstructionKind::TupleMove;
-      else
+        ElementConstruction = Move ? ElementConstructionKind::TupleMove : ElementConstructionKind::TupleCopy;
+      else if (Move)
         ElementConstruction = ElementConstructionKind::UniquePtrMove;
+      else
+        return false;
     }
     NeedElementDestructor = isa<CXXDestructorDecl>(RootMethod) ||
         CountOperation == UtilityDequeOperation::PopFront ||
@@ -70198,16 +70235,26 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
           if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
                 UtilityUniquePtrConstruction::Move;
-          } else if (ElementConstruction == ElementConstructionKind::PairMove) {
-            const auto Selected = approvedUtilityVectorOwningPairMove(S, SM, *Owner->OwningPair, Context);
+          } else if (ElementConstruction == ElementConstructionKind::PairMove ||
+                     ElementConstruction == ElementConstructionKind::PairCopy) {
+            const bool Move = ElementConstruction == ElementConstructionKind::PairMove;
+            const auto Selected = Move ? approvedUtilityVectorOwningPairMove(S, SM, *Owner->OwningPair, Context)
+                                       : approvedUtilityDequeOwnerElementCopy(S, SM, *Owner, Context);
             std::vector<const CXXConstructExpr *> Members;
-            ProvedElementConstruction = C->getConstructor()->isMoveConstructor() && Selected &&
+            const auto *Constructor = C->getConstructor();
+            ProvedElementConstruction = Selected &&
+                (Move ? Constructor->isMoveConstructor() : Constructor->isCopyConstructor()) &&
                 approvedUtilityPairConstruction(S, SM, C, Context, &Members) ==
                     UtilityPairConstruction::OwnedCopyOrMove && Members == *Selected;
-          } else if (ElementConstruction == ElementConstructionKind::TupleMove) {
-            const auto Selected = approvedUtilityVectorOwningTupleMove(S, SM, *Owner->OwningTuple, Context);
+          } else if (ElementConstruction == ElementConstructionKind::TupleMove ||
+                     ElementConstruction == ElementConstructionKind::TupleCopy) {
+            const bool Move = ElementConstruction == ElementConstructionKind::TupleMove;
+            const auto Selected = Move ? approvedUtilityVectorOwningTupleMove(S, SM, *Owner->OwningTuple, Context)
+                                       : approvedUtilityDequeOwnerElementCopy(S, SM, *Owner, Context);
             std::vector<const CXXConstructExpr *> Members;
-            ProvedElementConstruction = C->getConstructor()->isMoveConstructor() && Selected &&
+            const auto *Constructor = C->getConstructor();
+            ProvedElementConstruction = Selected &&
+                (Move ? Constructor->isMoveConstructor() : Constructor->isCopyConstructor()) &&
                 approvedUtilityTupleConstruction(S, SM, C, Context, &Members) ==
                     UtilityTupleConstruction::OwnedCopyOrMove && Members == *Selected;
           } else {
