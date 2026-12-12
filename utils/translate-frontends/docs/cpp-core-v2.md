@@ -19151,3 +19151,7 @@ For checked fancy-pointer allocators, equal allocators transfer storage. Unequal
 ## Allocator lifetime hooks during vector move assignment
 
 A checked propagating raw-pointer allocator destroys the old destination elements in reverse order and releases their buffer before allocator assignment. The destination then takes ownership of the source buffer without invoking a construction hook. Scope exit and supported unwinding destroy the transferred elements with the propagated allocator.
+
+## Allocator lifetime hooks during vector copy assignment
+
+Checked propagating raw-pointer allocators with nonthrowing scalar construction and destruction hooks preserve the copy-assignment lifetimes. Existing elements are assigned in place, new elements use the construction hook, and discarded tails are destroyed in reverse order. Unequal allocators release old storage before propagation. Allocation failure preserves the source and leaves the destination empty with its propagated allocator.

@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-source-allocator-copy-hooks-reuse-and-trim",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCopyHooksReuseAndTrimRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "53ba3724b0cbcf4496f4038d963506e069f86a8fa638ce8c8de0fe9ebd506bf4",
+      "original_case_source_sha256": "53ba3724b0cbcf4496f4038d963506e069f86a8fa638ce8c8de0fe9ebd506bf4",
+      "gtest_body_sha256": "bd45ba9f7d6e320b3410046db797475c631ef5c69e4cc78ff3fbe5d10d6b2073"
+    },
+    {
+      "name": "vector-source-allocator-copy-hooks-propagation-and-allocation-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorCopyHooksPropagationAndAllocationUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3839bbaa568e5be82b58d9a1075df0bc8b685f72f4ef68e72f4a81c132210cc2",
+      "original_case_source_sha256": "3839bbaa568e5be82b58d9a1075df0bc8b685f72f4ef68e72f4a81c132210cc2",
+      "gtest_body_sha256": "fc571173004726fc1553bb90c3cb520c6699300fd5002c9d1dc81dde13990cf0"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-source-allocator-copy-hooks-reuse-and-trim",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nstruct Ledger {\n  unsigned allocations;\n  unsigned releases;\n  unsigned attempts;\n  unsigned comparisons;\n  unsigned constructed;\n  unsigned destroyed;\n  unsigned trace;\n  bool fail;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::true_type;\n\n  Ledger* ledger;\n\n  bool operator!=(const Arena& other) const noexcept {\n    ++ledger->comparisons;\n    return ledger != other.ledger;\n  }\n\n  bool operator==(const Arena& other) const noexcept {\n    return ledger == other.ledger;\n  }\n\n  T* allocate(size_type count) {\n    ++ledger->attempts;\n    if (ledger->fail)\n      throw std::bad_alloc();\n    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!result)\n      throw std::bad_alloc();\n    ++ledger->allocations;\n    return result;\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    ++ledger->releases;\n    std::free(address);\n  }\n\n  void construct(T* address, const T& value) noexcept {\n    ++ledger->constructed;\n    ::new (static_cast<void*>(address)) T(value);\n  }\n\n  void destroy(T* address) noexcept {\n    ++ledger->destroyed;\n    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*address);\n  }\n};\n\nusing Values = std::vector<int, Arena<int>>;\n\nint reuse_and_trim() {\n  Ledger ledger{};\n  const Arena<int> allocator{&ledger};\n  {\n    Values target(3, 9, allocator);\n    Values one(1, 2, allocator);\n    Values two(2, 4, allocator);\n    int* storage = target.data();\n    target = one;\n    if (target.data() != storage || target.size() != 1 ||\n        target.capacity() != 3 || target[0] != 2 || ledger.trace != 99 ||\n        ledger.constructed != 6 || ledger.destroyed != 2)\n      return 1;\n    target = two;\n    if (target.data() != storage || target.size() != 2 || target[0] != 4 || target[1] != 4 ||\n        ledger.constructed != 7 || ledger.destroyed != 2 || ledger.allocations != 3)\n      return 2;\n    Values& self = target;\n    target = self;\n    if (target.data() != storage || ledger.comparisons != 2 || ledger.constructed != 7)\n      return 3;\n  }\n  return ledger.trace != 9944244 || ledger.destroyed != 7 || ledger.releases != 3 ? 4 : 0;\n}\n\nint main() {\n  try {\n    const int result = reuse_and_trim();\n    return result;\n  } catch (const std::bad_alloc&) {\n    return 9;\n  }\n}\n",
+      "source_sha256": "53ba3724b0cbcf4496f4038d963506e069f86a8fa638ce8c8de0fe9ebd506bf4"
+    },
+    {
+      "name": "vector-source-allocator-copy-hooks-propagation-and-allocation-unwind",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nstruct Ledger {\n  unsigned allocations;\n  unsigned releases;\n  unsigned attempts;\n  unsigned comparisons;\n  unsigned constructed;\n  unsigned destroyed;\n  unsigned trace;\n  bool fail;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::true_type;\n\n  Ledger* ledger;\n\n  bool operator!=(const Arena& other) const noexcept {\n    ++ledger->comparisons;\n    return ledger != other.ledger;\n  }\n\n  bool operator==(const Arena& other) const noexcept {\n    return ledger == other.ledger;\n  }\n\n  T* allocate(size_type count) {\n    ++ledger->attempts;\n    if (ledger->fail)\n      throw std::bad_alloc();\n    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!result)\n      throw std::bad_alloc();\n    ++ledger->allocations;\n    return result;\n  }\n\n  void deallocate(T* address, size_type) noexcept {\n    ++ledger->releases;\n    std::free(address);\n  }\n\n  void construct(T* address, const T& value) noexcept {\n    ++ledger->constructed;\n    ::new (static_cast<void*>(address)) T(value);\n  }\n\n  void destroy(T* address) noexcept {\n    ++ledger->destroyed;\n    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*address);\n  }\n};\n\nusing Values = std::vector<int, Arena<int>>;\n\nint grow_with_propagation() {\n  Ledger left{};\n  Ledger right{};\n  {\n    const Arena<int> old_allocator{&left};\n    const Arena<int> new_allocator{&right};\n    Values target(2, 1, old_allocator);\n    target[1] = 2;\n    Values source(3, 3, new_allocator);\n    source[1] = 4;\n    source[2] = 5;\n    const int* old_source = source.data();\n    right.fail = true;\n    try {\n      target = source;\n      return 5;\n    } catch (const std::bad_alloc&) {\n      if (!target.empty() || target.capacity() != 0 || target.get_allocator().ledger != &right ||\n          source.data() != old_source || source[2] != 5 || left.trace != 21 || left.releases != 1 ||\n          right.constructed != 3 || right.destroyed != 0 || right.attempts != 2)\n        return 6;\n    }\n    right.fail = false;\n    target = source;\n    if (target.data() == old_source || target[0] != 3 || target[1] != 4 || target[2] != 5 ||\n        right.constructed != 6 || right.destroyed != 0 || right.allocations != 2 ||\n        left.comparisons != 1 || right.comparisons != 1 || right.attempts != 3)\n      return 7;\n  }\n  return right.trace != 543543 || right.releases != 2 || right.destroyed != 6 ? 8 : 0;\n}\n\nint main() {\n  try {\n    const int result = grow_with_propagation();\n    return result;\n  } catch (const std::bad_alloc&) {\n    return 9;\n  }\n}\n",
+      "source_sha256": "3839bbaa568e5be82b58d9a1075df0bc8b685f72f4ef68e72f4a81c132210cc2"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorSourceAllocatorCopyHooksReuseAndTrimRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorCopyHooksPropagationAndAllocationUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11131,
+  "current_python_registry_tests": 638,
+  "registered_source_sha256": "af9026ccfedb1d8299606d54390845683d5958cd5d349dbd520b927b0ceb2baf",
+  "maintained_original_sha256": "951ea620b18606f18202d47d5d6bee814ceff873e239b98ee3b4f75bc72c3d4b",
+  "previous_registered_source_sha256": "366af7599b34ad316ada1e2b9641e1823fd55a7d10c6f21c8282481dfcb73f7b",
+  "restorer_sha256": "06450a61aced1a9df2617edc48600b3ae244b6be26cf184039e761f9501a14b1",
+  "extractor_sha256": "8d54827a3473a039512e65c9d75c95eb7b8c53bae72fff95f476072ebe43f3ad",
+  "source_proof_sha256": "14c21d5fae7e6e87d7f93aebb0ef46304b37ddf5b63317c35ee2b50c9c8c3a50",
+  "original750_proof_sha256": "72ab5eeb555853714ca7856b0ad73f9d42fc74af63374211b1926ff3e699f1dc",
+  "native_reference_proofs": {
+    "vector-allocator-propagating-copy-hooks": "6e08d2fa426ff5fdbd912fac3069efef9203467d6ecc35e6caac03601f6fc326"
+  },
+  "native_reference_sources": {
+    "vector-source-allocator-copy-hooks-reuse-and-trim": "53ba3724b0cbcf4496f4038d963506e069f86a8fa638ce8c8de0fe9ebd506bf4",
+    "vector-source-allocator-copy-hooks-propagation-and-allocation-unwind": "3839bbaa568e5be82b58d9a1075df0bc8b685f72f4ef68e72f4a81c132210cc2"
+  },
+  "native_reference_authentication_sha256": "f567cdc81e0f030701e944aae262c019f80ad3a3d396eb8c6b59066e13eb071a"
+}

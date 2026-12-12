@@ -49490,6 +49490,65 @@ static std::optional<bool> vectorAllocatorPropagation(
   return std::nullopt;
 }
 
+static bool vectorAllocatorDestroyPath(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Entry,
+    const UtilityVectorRecord &Vector, const ASTContext &Context);
+
+// Prove the selected range algorithm reaches the actual user construct hook,
+// not libc++'s trivial pointer-copy specialization.
+static bool vectorAllocatorCopyConstructPath(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Entry,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  auto PinnedFunction = [&](const Expr *E, llvm::StringRef Name,
+                            llvm::StringRef Path, unsigned Arguments) -> const FunctionDecl * {
+    const auto *Call = variantVisitCall(E);
+    const auto *Callee = Call ? Call->getDirectCallee() : nullptr;
+    const auto *Definition = Callee ? Callee->getDefinition() : nullptr;
+    return Definition && Definition->getIdentifier() &&
+                   Definition->getName() == Name && Call->getNumArgs() == Arguments &&
+                   scopedAllocatorFunction(S, SM, Definition, false) &&
+                   cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", Path)
+               ? Definition : nullptr;
+  };
+  const auto *Definition = Entry ? Entry->getDefinition() : nullptr;
+  const auto *Body = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Assign = Body && Body->size() == 2
+      ? dyn_cast<BinaryOperator>(Body->body_back()) : nullptr;
+  if (!Assign || Assign->getOpcode() != BO_Assign)
+    return false;
+  const auto *Copy = PinnedFunction(Assign->getRHS(), "__uninitialized_allocator_copy",
+                                     "__memory/uninitialized_algorithms.h", 4);
+  const auto *CopyBody = Copy ? dyn_cast<CompoundStmt>(Copy->getBody()) : nullptr;
+  const auto *Result = CopyBody && CopyBody->size() == 3
+      ? variantVisitVariable(CopyBody->body_begin()[1]) : nullptr;
+  const auto *Impl = Result ? PinnedFunction(Result->getInit(), "__uninitialized_allocator_copy_impl",
+                                           "__memory/uninitialized_algorithms.h", 4) : nullptr;
+  const auto *ImplBody = Impl ? dyn_cast<CompoundStmt>(Impl->getBody()) : nullptr;
+  const auto *Loop = ImplBody && ImplBody->size() == 5
+      ? dyn_cast<WhileStmt>(ImplBody->body_begin()[2]) : nullptr;
+  const auto *LoopBody = Loop ? dyn_cast<CompoundStmt>(Loop->getBody()) : nullptr;
+  const auto *Invoke = LoopBody && LoopBody->size() == 3
+      ? variantVisitCall(dyn_cast<Expr>(LoopBody->body_front())) : nullptr;
+  const auto *Traits = dyn_cast_or_null<CXXMethodDecl>(Invoke ? Invoke->getDirectCallee() : nullptr);
+  const auto &Allocator = *Vector.Allocator;
+  if (!Traits || !Traits->getIdentifier() || Traits->getName() != "construct" ||
+      Invoke->getNumArgs() != 3 ||
+      Traits->getParent()->getCanonicalDecl() != Allocator.Traits->getCanonicalDecl() ||
+      !scopedAllocatorFunction(S, SM, Traits, false) ||
+      !cstddefOrigin(S, SM, Traits->getLocation(), "libcxx", "__memory/allocator_traits.h") ||
+      !variantParameter(Invoke->getArg(0), Impl->getParamDecl(0)) ||
+      !Context.hasSameType(Invoke->getArg(1)->getType(), Vector.PointerType))
+    return false;
+  const auto *Argument = dyn_cast<UnaryOperator>(Invoke->getArg(2)->IgnoreParenImpCasts());
+  if (!Argument || Argument->getOpcode() != UO_Deref ||
+      !variantParameter(Argument->getSubExpr(), Impl->getParamDecl(1)))
+    return false;
+  const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
+      variantVisitCall(scopedAllocatorBody(S, SM, Traits->getDefinition())));
+  const auto *Hook = Call ? Call->getMethodDecl() : nullptr;
+  return Hook && Hook->getCanonicalDecl() == Allocator.ConstructFill->getCanonicalDecl();
+}
+
 static bool vectorAllocatorAssignmentAllocation(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CXXMethodDecl *Public, bool Copy, const ASTContext &Context) {
@@ -49651,7 +49710,31 @@ static bool vectorAllocatorAssignmentAllocation(
     return false;
   const auto *Recommend = MemberCall(Allocate->getArg(0), "__recommend", 1);
   const auto *Count = Recommend ? variantReference(Recommend->getArg(0)) : nullptr;
-  return Count && Count->getDecl() == NewSize;
+  if (!Count || Count->getDecl() != NewSize)
+    return false;
+  if (!Copy || !Vector.Allocator->hasLifetimeHook())
+    return true;
+  const auto *Run = MemberCall(dyn_cast<Expr>(Grow->body_back()), "__construct_at_end", 3);
+  const auto *Drop = MemberCall(dyn_cast<Expr>(Grow->body_front()), "__vdeallocate", 0);
+  const auto *DropBody = Drop ? dyn_cast<CompoundStmt>(Definition(Drop->getMethodDecl())->getBody()) : nullptr;
+  const auto *Nonempty = DropBody && DropBody->size() == 1 ? dyn_cast<IfStmt>(DropBody->body_front()) : nullptr;
+  const auto *Release = Nonempty && !Nonempty->getElse() ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
+  const auto *Clear = Release && !Release->body_empty()
+      ? MemberCall(dyn_cast<Expr>(Release->body_front()), "clear", 0) : nullptr;
+  const auto *ReuseBlock = dyn_cast<CompoundStmt>(Reuse->getThen());
+  const auto *IsLonger = ReuseBlock && ReuseBlock->size() == 1
+      ? dyn_cast<IfStmt>(ReuseBlock->body_front()) : nullptr;
+  const auto *Expand = IsLonger ? dyn_cast<CompoundStmt>(IsLonger->getThen()) : nullptr;
+  const auto *Shrink = IsLonger ? dyn_cast_or_null<CompoundStmt>(IsLonger->getElse()) : nullptr;
+  const auto *Append = Expand && Expand->size() == 3
+      ? MemberCall(dyn_cast<Expr>(Expand->body_back()), "__construct_at_end", 3) : nullptr;
+  const auto *Trim = Shrink && Shrink->size() == 2
+      ? MemberCall(dyn_cast<Expr>(Shrink->body_back()), "__destruct_at_end", 1) : nullptr;
+  return Run && Append && Clear && Trim &&
+         Run->getMethodDecl()->getCanonicalDecl() == Append->getMethodDecl()->getCanonicalDecl() &&
+         vectorAllocatorCopyConstructPath(S, SM, Run->getMethodDecl(), Vector, Context) &&
+         vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context) &&
+         vectorAllocatorDestroyPath(S, SM, Trim->getMethodDecl(), Vector, Context);
 }
 
 static const FunctionDecl *vectorAllocatorAssignmentComparison(
@@ -49799,9 +49882,6 @@ struct VectorAllocatorAssignmentSource {
   }
 };
 
-static bool vectorAllocatorDestroyPath(
-    const State &S, const SourceManager &SM, const CXXMethodDecl *Entry,
-    const UtilityVectorRecord &Vector, const ASTContext &Context);
 
 static bool vectorAllocatorMoveAssignmentSource(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
@@ -49914,6 +49994,11 @@ static bool vectorFancyCopyAssignmentSource(
   const auto *Release = Different && !Different->getElse() ? dyn_cast<CompoundStmt>(Different->getThen()) : nullptr;
   if (!SDK.deallocation(Release))
     return false;
+  if (Vector.Allocator->hasLifetimeHook()) {
+    const auto *Clear = SDK.forward(Release->body_front(), "clear", 0);
+    if (!Clear || !vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context))
+      return false;
+  }
   const auto *Storage = Vector.Allocator->Storage;
   const auto *Store = dyn_cast_or_null<CXXOperatorCallExpr>(
       variantVisitCall(dyn_cast<Expr>(Chosen->body_back())));
@@ -49985,9 +50070,15 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
-  // A propagating move releases the old buffer with its allocator and
-  // transfers storage without constructing elements.
-  if (LifetimeHooks && (Fancy || Copy || !*Propagate))
+  // Move can transfer ownership without constructing elements. Copy is
+  // restricted to checked raw scalar ranges with nonthrowing lifetime hooks.
+  if (LifetimeHooks && (Fancy || !*Propagate))
+    return std::nullopt;
+  const bool CopyHooks = Copy && LifetimeHooks;
+  if (CopyHooks &&
+      (!Vector->ElementType->isScalarType() || !Vector->Allocator->ConstructFill ||
+       !Vector->Allocator->ConstructFill->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+       !Vector->Allocator->Destroy))
     return std::nullopt;
   if (Fancy && (Copy || !*Propagate) &&
       !Vector->ElementType->isScalarType() &&
@@ -50024,7 +50115,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   }
   const bool Allocates = Copy || !*Propagate;
   const bool CanThrow = Vector->Allocator->allocationMayThrow();
-  if (Allocates && (Fancy || CanThrow) &&
+  if (Allocates && (Fancy || CanThrow || CopyHooks) &&
       (Vector->OwningElement || Vector->Allocator->MaximumCount ||
        (CanThrow && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
        !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy, Context)))

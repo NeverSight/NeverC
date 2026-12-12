@@ -1586,3 +1586,7 @@ The cumulative source proof checked 19,332 requests for deque owners and 19,344 
 ## R19 Allocator lifetime hooks during vector move assignment
 
 The cumulative and original regressions passed 19,494 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,341 tests with 2,451 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Allocator lifetime hooks during vector copy assignment
+
+The cumulative and original regressions passed 19,506 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,343 tests with 2,453 generated C23 programs matching native C++ at each of O0 and O2.
