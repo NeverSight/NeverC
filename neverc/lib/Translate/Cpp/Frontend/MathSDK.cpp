@@ -50070,9 +50070,9 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
-  // Move can transfer ownership without constructing elements. Copy is
-  // restricted to checked raw scalar ranges with nonthrowing lifetime hooks.
-  if (LifetimeHooks && (Fancy || !*Propagate))
+  // A checked raw scalar copy range uses the target allocator after the
+  // SDK's propagation decision. Move with hooks still requires storage transfer.
+  if (LifetimeHooks && (Fancy || (!Copy && !*Propagate)))
     return std::nullopt;
   const bool CopyHooks = Copy && LifetimeHooks;
   if (CopyHooks &&
