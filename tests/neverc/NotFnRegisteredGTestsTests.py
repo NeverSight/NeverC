@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.deque_string_endpoints_registered = cls.registered
+        cls.deque_string_endpoints_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_string_endpoints_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_string_endpoints_suffix)
+        cls.deque_string_endpoints_predecessor = cls.adapter.restore_deque_string_endpoints_history(
+            cls.registered, cls.deque_string_endpoints_suffix)
+        cls.registered = cls.deque_string_endpoints_predecessor
         cls.deque_scalar_iterators_registered = cls.registered
         cls.deque_scalar_iterators_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.deque_scalar_iterators_maintained = cls.adapter.restore_original_gtests(
@@ -7318,6 +7325,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.deque_scalar_iterators_maintained, selected)
         self.assertEqual(report['selected_count'], 2)
         self.assertEqual(report['original_test_names'], 11098)
+
+
+    def test_deque_string_endpoints_preserves_previous_source(self):
+        self.assertEqual(self.deque_string_endpoints_maintained + self.deque_string_endpoints_suffix,
+                         self.deque_string_endpoints_registered)
+        self.assertEqual(self.adapter.restore_deque_string_endpoints_history(
+            self.deque_string_endpoints_registered, self.deque_string_endpoints_suffix),
+            self.deque_string_endpoints_predecessor)
+
+    def test_deque_string_endpoints_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeStringCopyMoveAndIteratorsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeStringOrderedCleanupAndUnwindRunAtBothOptimizations']
+        extractor = module('extract_deque_string_endpoints_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_string_endpoints_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11100)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

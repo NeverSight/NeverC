@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-string-copy-move-and-iterators",
+      "formal_test_name": "TranslateTest.CoreV2DequeStringCopyMoveAndIteratorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "af1ca612e8fffb8282b40fb75f47eac83caa6b04f55e6123f82458978cd54530",
+      "original_case_source_sha256": "af1ca612e8fffb8282b40fb75f47eac83caa6b04f55e6123f82458978cd54530",
+      "gtest_body_sha256": "610c35dea85ac4fad402b148ad9b46c34a57ccbd9196ea2418a204ef1dee700a"
+    },
+    {
+      "name": "deque-string-ordered-cleanup-and-unwind",
+      "formal_test_name": "TranslateTest.CoreV2DequeStringOrderedCleanupAndUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6f2816674487c33ff00cdf265b651516b45e891104097959b81ad2da1129acdd",
+      "original_case_source_sha256": "6f2816674487c33ff00cdf265b651516b45e891104097959b81ad2da1129acdd",
+      "gtest_body_sha256": "3eb89b6b353277bf16f805f5961ba0d9c38c7c9874936afc7ddb51b0cab913c0"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-string-copy-move-and-iterators",
+      "source": "#include <deque>\n#include <string>\n#include <utility>\n\nint main() {\n  const std::string source(64, 'x');\n  std::deque<std::string> values;\n  values.push_back(source);\n  if (values.front().data() == source.data() || values.front().size() != 64)\n    return 1;\n\n  for (int i = 1; i != 342; ++i)\n    values.push_back(std::string(1, static_cast<char>('a' + i % 20)));\n  auto first = values.begin();\n  auto crossing = first + 170;\n  if (crossing - first != 170 || (crossing - 1)->data()[0] != 'j' ||\n      crossing->data()[0] != 'k' || crossing->size() != 1 || first[340].data()[0] != 'a')\n    return 2;\n  const auto& read = values;\n  std::deque<std::string>::const_iterator converted = crossing;\n  if (converted != read.cbegin() + 170 || read.cend() - converted != 172 || converted->c_str()[1] != '\\0')\n    return 3;\n\n  std::string incoming(80, 'm');\n  const char* moved_data = incoming.data();\n  values.push_front(std::move(incoming));\n  if (!incoming.empty() || values.front().data() != moved_data ||\n      read[1].data() == source.data() || read[1].data()[63] != 'x')\n    return 4;\n  values.pop_front();\n  values.pop_back();\n  if (values.size() != 341 || values.back().data()[0] != 'a') return 5;\n\n  values.push_front(values.front());\n  if (values.front().data() == values[1].data() || values.front().data()[63] != 'x')\n    return 6;\n  std::string shortened(64, 'q');\n  shortened.resize(2);\n  values.push_back(shortened);\n  if (values.back().size() != 2 || values.back().data()[1] != 'q' ||\n      values.back().capacity() >= shortened.capacity())\n    return 7;\n  values.clear();\n  values.push_back(std::string(\"reused\"));\n  return values.size() != 1 || values.front().data()[5] != 'd';\n}\n",
+      "source_sha256": "af1ca612e8fffb8282b40fb75f47eac83caa6b04f55e6123f82458978cd54530",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-string-ordered-cleanup-and-unwind",
+      "source": "#include <cstdlib>\n#include <deque>\n#include <new>\n#include <stdexcept>\n#include <string>\n#include <utility>\n\nusing Size = decltype(sizeof(0));\nstatic void* blocks[16];\nstatic int live_blocks;\nstatic const void* owners[5];\nstatic int freed[5];\nstatic int drops;\nstatic Size sizes[5];\nstatic const std::deque<std::string>* current;\n\nvoid* operator new(Size bytes) {\n  void* memory = std::malloc(bytes);\n  if (bytes == sizeof(std::string) * (4096 / sizeof(std::string))) {\n    for (int i = 0; i != 16; ++i) {\n      if (!blocks[i]) {\n        blocks[i] = memory;\n        ++live_blocks;\n        break;\n      }\n    }\n  }\n  return memory;\n}\nvoid operator delete(void* memory) noexcept {\n  if (memory) {\n    for (int i = 0; i != 16; ++i) {\n      if (blocks[i] == memory) {\n        blocks[i] = nullptr;\n        --live_blocks;\n        break;\n      }\n    }\n    for (int i = 0; i != 5; ++i) {\n      if (owners[i] == memory) {\n        owners[i] = nullptr;\n        freed[drops] = i;\n        sizes[drops] = current->size();\n        ++drops;\n        break;\n      }\n    }\n  }\n  std::free(memory);\n}\nvoid operator delete(void* memory, Size) noexcept {\n  ::operator delete(memory);\n}\n\nint main() {\n  try {\n    std::deque<std::string> values;\n    current = &values;\n    for (int i = 0; i != 342; ++i) {\n      if (i == 0 || i == 5 || i == 170 || i == 341)\n        values.push_back(std::string(64, 'x'));\n      else\n        values.push_back(std::string(\"short\"));\n    }\n    if (live_blocks != 3) return 1;\n    owners[0] = values.back().data();\n    owners[1] = values.front().data();\n    owners[2] = values[5].data();\n    owners[3] = values[170].data();\n    values.pop_back();\n    values.pop_front();\n    if (drops != 2 || freed[0] != 0 || freed[1] != 1 ||\n        sizes[0] != 342 || sizes[1] != 341)\n      return 2;\n    values.clear();\n    if (drops != 4 || freed[2] != 2 || freed[3] != 3 ||\n        sizes[2] != 340 || sizes[3] != 340 || live_blocks != 2 || !values.empty())\n      return 3;\n\n    values.push_front(std::string(80, 'z'));\n    owners[4] = values.front().data();\n    (void)values.at(1);\n    return 4;\n  } catch (const std::out_of_range&) {\n    current = nullptr;\n    return drops != 5 || freed[4] != 4 || sizes[4] != 1 || live_blocks != 0;\n  }\n}\n",
+      "source_sha256": "6f2816674487c33ff00cdf265b651516b45e891104097959b81ad2da1129acdd",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeStringCopyMoveAndIteratorsRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeStringOrderedCleanupAndUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11100,
+  "current_python_registry_tests": 612,
+  "registered_source_sha256": "079dafcd441645e69b1ec60c5d69bdd62496862458d8d94b03848c59929db29f",
+  "maintained_original_sha256": "7bdeed389371312e28ebbfe72ae84c8ba6c08ecab8840286eb0b9e3f24b5066d",
+  "previous_registered_source_sha256": "eb59c9905ac0ee753f872d1a8fe38a94999af8bd54cbbd9b16963386ff3dd263",
+  "restorer_sha256": "da0a2283ac3c0bd91a13a55a77ac2411f634e2abe2e6e8a6999863bc6193df1e",
+  "extractor_sha256": "7c2b6f0c518a92dc1d7b046ce80ad5af1ae498efa9093e18276e9383969b8c74",
+  "source_proof_sha256": "258f5432bdee42f5538dbe03e917f5d5d3e5eca1c9d358b7a69efda7289716a0",
+  "original750_proof_sha256": "9133862fabc1c1008eaa3b72f51c3f031f9df20a40885d1b466c34609af26b1b",
+  "native_reference_proofs": {
+    "deque-string-endpoints": "5fe9c141ebfd9e5406a7f2a29026f9bdc863bdda7b716638bd638584d2d0d062"
+  },
+  "native_reference_sources": {
+    "deque-string-copy-move-and-iterators": "af1ca612e8fffb8282b40fb75f47eac83caa6b04f55e6123f82458978cd54530",
+    "deque-string-ordered-cleanup-and-unwind": "6f2816674487c33ff00cdf265b651516b45e891104097959b81ad2da1129acdd"
+  },
+  "native_reference_authentication_sha256": "576b2e3d74ac1e1e4edd3cee93a1a8d0657fff5debe31bb5c05055e36ea39d69"
+}

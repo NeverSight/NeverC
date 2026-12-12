@@ -6548,6 +6548,26 @@ def restore_deque_scalar_iterators_history(source, additions):
     return restored
 
 
+R19_DEQUE_STRING_ENDPOINTS_REGISTERED_SHA256 = '079dafcd441645e69b1ec60c5d69bdd62496862458d8d94b03848c59929db29f'
+R19_DEQUE_STRING_ENDPOINTS_MAINTAINED_SHA256 = '7bdeed389371312e28ebbfe72ae84c8ba6c08ecab8840286eb0b9e3f24b5066d'
+
+
+def restore_deque_string_endpoints_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_STRING_ENDPOINTS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5679
+    assert sha(source[start:stop]) == 'ce870bf497d47fbe4ebf2e8038ad45c47ffee5d8c6b5d0a368e172fd2978674f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'eb59c9905ac0ee753f872d1a8fe38a94999af8bd54cbbd9b16963386ff3dd263'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6590,6 +6610,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_DEQUE_STRING_ENDPOINTS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_STRING_ENDPOINTS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_STRING_ENDPOINTS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_DEQUE_SCALAR_ITERATORS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_DEQUE_SCALAR_ITERATORS_REGISTERED_SHA256:
