@@ -47275,7 +47275,7 @@ static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
                       QualType Element, QualType StoragePointer, bool CheckedRecordElement,
-                      bool CheckedFancyPointerOwner, const ASTContext &Context) {
+                      bool CheckedFancyPointerElement, const ASTContext &Context) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
   if (Value.isNull() || !Context.hasSameType(Value, Element) ||
@@ -47332,7 +47332,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     const auto ConstStorage = Alias("const_pointer");
     Allocator.PointerStorage = vectorFancyPointerStorage(S, SM, StoragePointer, Pointer, Context);
     Allocator.ConstPointerStorage = vectorFancyPointerStorage(S, SM, ConstStorage, ConstPointer, Context);
-    if ((!Element->isScalarType() && !CheckedFancyPointerOwner) ||
+    if ((!Element->isScalarType() && !CheckedFancyPointerElement) ||
         !Allocator.PointerStorage || ConstStorage.isNull() ||
         (!Context.hasSameType(ConstStorage, ConstPointer) && !Allocator.ConstPointerStorage))
       return std::nullopt;
@@ -47494,6 +47494,21 @@ static std::optional<UtilityTupleRecord> vectorOwningTuple(
   return Tuple;
 }
 
+static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
+                                             const CXXRecordDecl *Record) {
+  Record = Record ? Record->getDefinition() : nullptr;
+  return Record && !Record->isInvalidDecl() &&
+      !Record->isUnion() && !Record->isDependentContext() &&
+      S.owns(SM, Record->getLocation()) &&
+      Record->isStandardLayout() && Record->isTrivial() &&
+      Record->hasTrivialDefaultConstructor() &&
+      Record->hasTrivialCopyConstructor() &&
+      Record->hasTrivialMoveConstructor() &&
+      Record->hasTrivialCopyAssignment() &&
+      Record->hasTrivialMoveAssignment() &&
+      Record->hasTrivialDestructor();
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -47520,17 +47535,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto *ElementRecord =
       Element.isNull() ? nullptr : Element->getAsCXXRecordDecl();
   ElementRecord = ElementRecord ? ElementRecord->getDefinition() : nullptr;
-  const bool TrivialSourceRecord =
-      ElementRecord && !ElementRecord->isInvalidDecl() &&
-      !ElementRecord->isUnion() && !ElementRecord->isDependentContext() &&
-      S.owns(SM, ElementRecord->getLocation()) &&
-      ElementRecord->isStandardLayout() && ElementRecord->isTrivial() &&
-      ElementRecord->hasTrivialDefaultConstructor() &&
-      ElementRecord->hasTrivialCopyConstructor() &&
-      ElementRecord->hasTrivialMoveConstructor() &&
-      ElementRecord->hasTrivialCopyAssignment() &&
-      ElementRecord->hasTrivialMoveAssignment() &&
-      ElementRecord->hasTrivialDestructor();
+  const bool TrivialSourceRecord = utilityVectorTrivialSourceRecord(S, SM, ElementRecord);
   const bool FunctionTraitElement =
       !Element.isRestrictQualified() &&
       Element.getAddressSpace() == LangAS::Default &&
@@ -47798,7 +47803,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
-                              StringElement || UniqueElement || OwningPair || OwningTuple,
+                              TrivialSourceRecord || StringElement || UniqueElement ||
+                                  OwningPair || OwningTuple,
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
@@ -49972,7 +49978,9 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   if (Fancy) {
-    if ((Copy || !*Propagate) && !Vector->ElementType->isScalarType())
+    const bool ValueElement = Vector->ElementType->isScalarType() ||
+        (Copy && utilityVectorTrivialSourceRecord(S, SM, Element));
+    if ((Copy || !*Propagate) && !ValueElement)
       return std::nullopt;
     const bool Checked = Copy
         ? vectorFancyCopyAssignmentSource(S, SM, *Vector, Method, *Propagate, Context)
