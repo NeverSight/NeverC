@@ -43260,16 +43260,17 @@ class FunctionLowering {
 
   Expression createContainerException(unsigned Tag, llvm::StringRef Message,
                                       SourceLocation L) {
-    const auto CharType = type(A.Context.CharTy, L);
+    const auto Byte = A.Context.UnsignedCharTy;
+    const auto ByteType = type(Byte, L);
     const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
-    auto Object = createExceptionStorage(exceptionPayloadOffset(A.Context.CharTy) + Message.size() + 1,
+    auto Object = createExceptionStorage(exceptionPayloadOffset(Byte) + Message.size() + 1,
                                          Tag, L);
-    const auto Buffer = address(exceptionValue(Object, A.Context.CharTy, L), A.Context.CharTy, L);
+    const auto Buffer = address(exceptionValue(Object, Byte, L), Byte, L);
     for (size_t I = 0; I < Message.size(); ++I)
-      assign(index(Buffer, quantity(I, DifferenceType, L), CharType, L),
-             quantity(Message[I], CharType, L), L);
-    assign(index(Buffer, quantity(Message.size(), DifferenceType, L), CharType, L),
-           quantity(0, CharType, L), L);
+      assign(index(Buffer, quantity(I, DifferenceType, L), ByteType, L),
+             quantity(static_cast<unsigned char>(Message[I]), ByteType, L), L);
+    assign(index(Buffer, quantity(Message.size(), DifferenceType, L), ByteType, L),
+           quantity(0, ByteType, L), L);
     return Object;
   }
 
@@ -43337,8 +43338,9 @@ class FunctionLowering {
     Expression Object;
     if (const auto *Operand = Throw->getSubExpr()) {
       const auto Type = Operand->getType().getUnqualifiedType();
-      if (A.BadAllocThrows.count(Throw)) {
-        Object = createContainerException(Adapter::BadAllocExceptionTag, "", L);
+      if (const auto Known = A.StandardExceptionThrows.find(Throw);
+          Known != A.StandardExceptionThrows.end()) {
+        Object = createContainerException(Known->second.Tag, Known->second.Message, L);
       } else {
         Object = createException(Type, L);
         auto Place = exceptionValue(Object, Type, L);

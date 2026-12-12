@@ -4435,8 +4435,13 @@ const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
 enum class UtilityVectorException { None, LengthError, OutOfRange, LogicError, BadAlloc, Exception };
 UtilityVectorException approvedUtilityVectorException(const State &S, const clang::SourceManager &SM,
                                                        const clang::CXXRecordDecl *Record);
-bool approvedUtilityBadAllocThrow(const State &S, const clang::SourceManager &SM,
-                                  const clang::CXXThrowExpr *Throw);
+struct UtilityStandardExceptionThrow {
+  unsigned Tag;
+  llvm::StringRef Message;
+};
+std::optional<UtilityStandardExceptionThrow> approvedUtilityStandardExceptionThrow(
+    const State &S, const clang::SourceManager &SM, const clang::CXXThrowExpr *Throw,
+    const clang::ASTContext &Context);
 const clang::VarDecl *approvedUtilityVectorExceptionObserver(
     const State &S, const clang::SourceManager &SM, const clang::CXXMemberCallExpr *Call,
     const clang::ASTContext &Context);
@@ -5239,7 +5244,8 @@ public:
   static constexpr unsigned BadAllocExceptionTag = VectorOutOfRangeTag + 1;
   static constexpr llvm::StringLiteral VectorExceptionMessage = "vector";
   static constexpr llvm::StringLiteral DequeExceptionMessage = "deque";
-  std::set<const clang::CXXThrowExpr *> BadAllocThrows;
+  bool HasBadAllocThrow = false;
+  llvm::DenseMap<const clang::CXXThrowExpr *, UtilityStandardExceptionThrow> StandardExceptionThrows;
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;

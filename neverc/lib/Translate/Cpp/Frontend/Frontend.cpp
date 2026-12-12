@@ -945,7 +945,7 @@ llvm::SmallVector<unsigned, 3> Adapter::exceptionHandlerTags(QualType Type) cons
   case UtilityVectorException::BadAlloc:
     return {BadAllocExceptionTag};
   case UtilityVectorException::Exception:
-    if (BadAllocThrows.empty())
+    if (!HasBadAllocThrow)
       return {VectorLengthErrorTag, VectorOutOfRangeTag};
     return {VectorLengthErrorTag, VectorOutOfRangeTag, BadAllocExceptionTag};
   case UtilityVectorException::None:
@@ -29092,10 +29092,12 @@ public:
     return true;
   }
   bool TraverseCXXThrowExpr(CXXThrowExpr *Throw, DataRecursionQueue *Queue = nullptr) {
-    if (A.S.coreV2() && approvedUtilityBadAllocThrow(A.S, A.Sources, Throw)) {
-      A.BadAllocThrows.insert(Throw);
-      return WalkUpFromCXXThrowExpr(Throw);
-    }
+    if (A.S.coreV2())
+      if (const auto Proof = approvedUtilityStandardExceptionThrow(A.S, A.Sources, Throw, A.Context)) {
+        A.StandardExceptionThrows.try_emplace(Throw, *Proof);
+        A.HasBadAllocThrow |= Proof->Tag == Adapter::BadAllocExceptionTag;
+        return WalkUpFromCXXThrowExpr(Throw);
+      }
     return RecursiveASTVisitor<Allowlist>::TraverseCXXThrowExpr(Throw, Queue);
   }
 
@@ -30911,8 +30913,8 @@ public:
         A.HasThrow = true;
         const auto *Value = Throw->getSubExpr();
         if (!ExceptionThrowStatements.count(Throw) ||
-            (Value && !A.checkExceptionType(Value->getType(), true) &&
-             !A.BadAllocThrows.count(Throw)))
+            (Value && !A.StandardExceptionThrows.count(Throw) &&
+             !A.checkExceptionType(Value->getType(), true)))
           A.reject(L, "throw",
                    "The exception path requires a standalone throw of an admitted exception type or a rethrow.");
       }
@@ -33022,11 +33024,12 @@ static bool qualifyExceptionCalls(Adapter &A) {
         continue;
       A.chargeExpansion(1, Node->getBeginLoc());
       if (const auto *Throw = dyn_cast<CXXThrowExpr>(Node)) {
-        if (const auto *Value = Throw->getSubExpr())
-          Deliver({F, Region}, A.BadAllocThrows.count(Throw)
-                                   ? Adapter::BadAllocExceptionTag : A.exceptionTag(Value->getType()),
-                  Throw->getThrowLoc());
-        else if (ActiveHandler)
+        if (const auto *Value = Throw->getSubExpr()) {
+          const auto Known = A.StandardExceptionThrows.find(Throw);
+          const auto Tag = Known != A.StandardExceptionThrows.end()
+              ? Known->second.Tag : A.exceptionTag(Value->getType());
+          Deliver({F, Region}, Tag, Throw->getThrowLoc());
+        } else if (ActiveHandler)
           Rethrows[ActiveHandler].push_back({F, Region});
         else
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");

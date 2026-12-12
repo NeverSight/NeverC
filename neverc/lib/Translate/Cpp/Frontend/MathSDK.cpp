@@ -50383,25 +50383,76 @@ UtilityVectorException approvedUtilityVectorException(const State &S, const Sour
   return Name == "length_error" ? UtilityVectorException::LengthError : UtilityVectorException::OutOfRange;
 }
 
-bool approvedUtilityBadAllocThrow(const State &S, const SourceManager &SM,
-                                  const CXXThrowExpr *Throw) {
-  if (!S.owns(SM, Throw->getThrowLoc()))
-    return false;
+static const CXXConstructExpr *standardExceptionThrowConstruction(const CXXThrowExpr *Throw,
+                                                                 const ASTContext &Context) {
   const auto *Operand = functionalInvokeStrippedExpression(Throw->getSubExpr());
   const auto *Cast = dyn_cast_or_null<CXXFunctionalCastExpr>(Operand);
-  if (Cast && Cast->getCastKind() == CK_ConstructorConversion)
-    Operand = Cast->getSubExpr();
-  const auto *Construction = variantConstruct(Operand);
-  const auto *Ctor = Construction ? Construction->getConstructor() : nullptr;
-  if (!Ctor || !Ctor->isDefaultConstructor() || Ctor->getNumParams() ||
-      Construction->getNumArgs() || Construction->getConstructionKind() != CXXConstructionKind::Complete ||
-      !Ctor->getType()->castAs<FunctionProtoType>()->isNothrow() ||
-      approvedUtilityVectorException(S, SM, Ctor->getParent()) != UtilityVectorException::BadAlloc)
+  const auto *Construction = Cast && Cast->getCastKind() == CK_ConstructorConversion
+      ? variantConstruct(functionalInvokeStrippedExpression(Cast->getSubExpr()))
+      : variantConstruct(Operand);
+  return Construction && Construction->getConstructionKind() == CXXConstructionKind::Complete &&
+                 Context.hasSameType(Construction->getType(), Operand->getType())
+             ? Construction : nullptr;
+}
+
+static bool standardExceptionMessageConstructor(const State &S, const SourceManager &SM,
+                                                const CXXConstructorDecl *Selected,
+                                                const ASTContext &Context) {
+  const auto Pinned = [&](const CXXConstructorDecl *Constructor) {
+    return llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *Declaration) {
+      return approvedStandardSDKDeclaration(S, SM, Declaration) &&
+             cstddefOrigin(S, SM, Declaration->getLocation(), "libcxx", "stdexcept");
+    });
+  };
+  const auto *Ctor = dyn_cast_or_null<CXXConstructorDecl>(Selected->getDefinition());
+  const auto *Parent = vectorExceptionBase(Selected->getParent());
+  const auto MessageType = Context.getPointerType(Context.CharTy.withConst());
+  if (!Ctor || !Parent || Ctor->getNumParams() != 1 || Ctor->getNumCtorInitializers() != 1 ||
+      !Context.hasSameType(Ctor->getParamDecl(0)->getType(), MessageType) ||
+      !Pinned(Ctor) || !variantEmptyBody(Ctor))
     return false;
-  return llvm::all_of(Ctor->redecls(), [&](const FunctionDecl *Declaration) {
-    return approvedStandardSDKDeclaration(S, SM, Declaration) &&
-           cstddefOrigin(S, SM, Declaration->getLocation(), "libcxx", "__new/exceptions.h");
-  });
+  const auto *Base = *Ctor->init_begin();
+  const auto *Initialize = variantConstruct(Base->getInit());
+  if (!Base->isBaseInitializer() || !Initialize || Initialize->getNumArgs() != 1 ||
+      Initialize->getConstructionKind() != CXXConstructionKind::NonVirtualBase ||
+      !variantParameter(Initialize->getArg(0), Ctor->getParamDecl(0)))
+    return false;
+  const auto *BaseCtor = Initialize->getConstructor();
+  return BaseCtor->getParent()->getCanonicalDecl() == Parent->getCanonicalDecl() &&
+         BaseCtor->getNumParams() == 1 &&
+         Context.hasSameType(BaseCtor->getParamDecl(0)->getType(), MessageType) &&
+         Pinned(BaseCtor);
+}
+
+std::optional<UtilityStandardExceptionThrow> approvedUtilityStandardExceptionThrow(
+    const State &S, const SourceManager &SM, const CXXThrowExpr *Throw,
+    const ASTContext &Context) {
+  if (!S.owns(SM, Throw->getThrowLoc()))
+    return std::nullopt;
+  const auto *Construction = standardExceptionThrowConstruction(Throw, Context);
+  if (!Construction)
+    return std::nullopt;
+  const auto *Ctor = Construction->getConstructor();
+  const auto Kind = approvedUtilityVectorException(S, SM, Ctor->getParent());
+  if (Kind == UtilityVectorException::LengthError || Kind == UtilityVectorException::OutOfRange) {
+    const auto *Message = Construction->getNumArgs() == 1
+        ? dyn_cast<StringLiteral>(Construction->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+    if (!Message || !Message->isOrdinary() || !standardExceptionMessageConstructor(S, SM, Ctor, Context))
+      return std::nullopt;
+    const auto Tag = Kind == UtilityVectorException::LengthError
+        ? Adapter::VectorLengthErrorTag : Adapter::VectorOutOfRangeTag;
+    return UtilityStandardExceptionThrow{Tag, Message->getString().split('\0').first};
+  }
+  if (Kind != UtilityVectorException::BadAlloc || !Ctor->isDefaultConstructor() ||
+      Ctor->getNumParams() || Construction->getNumArgs() ||
+      !Ctor->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return std::nullopt;
+  if (!llvm::all_of(Ctor->redecls(), [&](const FunctionDecl *Declaration) {
+        return approvedStandardSDKDeclaration(S, SM, Declaration) &&
+               cstddefOrigin(S, SM, Declaration->getLocation(), "libcxx", "__new/exceptions.h");
+      }))
+    return std::nullopt;
+  return UtilityStandardExceptionThrow{Adapter::BadAllocExceptionTag, ""};
 }
 
 const VarDecl *approvedUtilityVectorExceptionObserver(const State &S, const SourceManager &SM,
@@ -50458,31 +50509,11 @@ static bool standardContainerExceptionSource(
   const auto *Throw = ThrowBody && ThrowBody->size() == 1
       ? dyn_cast_or_null<CXXThrowExpr>(functionalInvokeStrippedExpression(
             dyn_cast<Expr>(ThrowBody->body_front()))) : nullptr;
-  const auto *Value = Throw ? functionalInvokeStrippedExpression(Throw->getSubExpr()) : nullptr;
-  const auto *Conversion = dyn_cast_or_null<CXXFunctionalCastExpr>(Value);
-  const auto *Construct = Conversion && Conversion->getCastKind() == CK_ConstructorConversion
-      ? variantConstruct(functionalInvokeStrippedExpression(Conversion->getSubExpr()))
-      : variantConstruct(Value);
-  if (!Construct || Construct->getNumArgs() != 1 ||
-      !Context.hasSameType(Construct->getType(), Value->getType()) ||
-      Construct->getConstructionKind() != CXXConstructionKind::Complete ||
-      approvedUtilityVectorException(S, SM, Construct->getConstructor()->getParent()) != Kind ||
-      !variantParameter(Construct->getArg(0), Thrower->getParamDecl(0)))
-    return false;
-  const auto *Ctor = dyn_cast_or_null<CXXConstructorDecl>(Construct->getConstructor()->getDefinition());
-  if (!Ctor || Ctor->getNumParams() != 1 || Ctor->getNumCtorInitializers() != 1 ||
-      !approvedStandardSDKDeclaration(S, SM, Ctor) ||
-      !cstddefOrigin(S, SM, Ctor->getLocation(), "libcxx", "stdexcept"))
-    return false;
-  const auto *Base = *Ctor->init_begin();
-  const auto *Initialize = variantConstruct(Base->getInit());
-  return Base->isBaseInitializer() && Initialize && Initialize->getNumArgs() == 1 &&
-         Initialize->getConstructionKind() == CXXConstructionKind::NonVirtualBase &&
-         Initialize->getConstructor()->getParent()->getCanonicalDecl() ==
-             vectorExceptionBase(Ctor->getParent())->getCanonicalDecl() &&
-         approvedStandardSDKDeclaration(S, SM, Initialize->getConstructor()) &&
-         cstddefOrigin(S, SM, Initialize->getConstructor()->getLocation(), "libcxx", "stdexcept") &&
-         variantParameter(Initialize->getArg(0), Ctor->getParamDecl(0));
+  const auto *Construct = Throw ? standardExceptionThrowConstruction(Throw, Context) : nullptr;
+  return Construct && Construct->getNumArgs() == 1 &&
+         approvedUtilityVectorException(S, SM, Construct->getConstructor()->getParent()) == Kind &&
+         variantParameter(Construct->getArg(0), Thrower->getParamDecl(0)) &&
+         standardExceptionMessageConstructor(S, SM, Construct->getConstructor(), Context);
 }
 
 static bool vectorExceptionSource(
