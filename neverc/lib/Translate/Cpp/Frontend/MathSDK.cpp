@@ -49749,7 +49749,7 @@ static bool vectorAssignmentDispatchTag(
       Tag->getTemplateArgs()[1].getAsIntegral().getBoolValue() == Expected;
 }
 
-struct FancyVectorAssignmentSource {
+struct VectorAllocatorAssignmentSource {
   const State &S;
   const SourceManager &SM;
   const UtilityVectorRecord &Vector;
@@ -49799,10 +49799,14 @@ struct FancyVectorAssignmentSource {
   }
 };
 
-static bool vectorFancyMoveAssignmentSource(
+static bool vectorAllocatorDestroyPath(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Entry,
+    const UtilityVectorRecord &Vector, const ASTContext &Context);
+
+static bool vectorAllocatorMoveAssignmentSource(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CXXMethodDecl *Entry, bool Propagate, const ASTContext &Context) {
-  const FancyVectorAssignmentSource SDK{S, SM, Vector};
+  const VectorAllocatorAssignmentSource SDK{S, SM, Vector};
   const auto *Statements = SDK.body(Entry);
   if (!Statements || Statements->size() != 2 ||
       (Propagate && !Entry->getType()->castAs<FunctionProtoType>()->isNothrow()))
@@ -49862,13 +49866,18 @@ static bool vectorFancyMoveAssignmentSource(
   const auto *Dropping = SDK.body(Drop->getMethodDecl());
   const auto *Nonempty = Dropping->size() == 1 ? dyn_cast<IfStmt>(Dropping->body_front()) : nullptr;
   const auto *Release = Nonempty && !Nonempty->getElse() ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
-  return SDK.deallocation(Release);
+  if (!SDK.deallocation(Release))
+    return false;
+  if (!Vector.Allocator->hasLifetimeHook())
+    return true;
+  const auto *Clear = SDK.forward(Release->body_front(), "clear", 0);
+  return Clear && vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context);
 }
 
 static bool vectorFancyCopyAssignmentSource(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CXXMethodDecl *Entry, bool Propagate, const ASTContext &Context) {
-  const FancyVectorAssignmentSource SDK{S, SM, Vector};
+  const VectorAllocatorAssignmentSource SDK{S, SM, Vector};
   const auto *Statements = SDK.body(Entry);
   const auto *NotSelf = Statements && Statements->size() == 2
       ? dyn_cast<IfStmt>(Statements->body_front()) : nullptr;
@@ -49966,8 +49975,6 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto Kind = Copy ? UtilityVectorAssignmentKind::Copy : UtilityVectorAssignmentKind::Move;
   if (!Vector->Allocator)
     return UtilityVectorAssignment{Kind, false};
-  if (Vector->Allocator->hasLifetimeHook())
-    return std::nullopt;
   const auto Propagate = vectorAllocatorPropagation(S, SM, *Vector->Allocator,
       Copy ? "propagate_on_container_copy_assignment" : "propagate_on_container_move_assignment",
       Context);
@@ -49977,14 +49984,19 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
     return std::nullopt;
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
-  if (Fancy) {
-    const bool ValueElement = Vector->ElementType->isScalarType() ||
-        utilityVectorTrivialSourceRecord(S, SM, Element);
-    if ((Copy || !*Propagate) && !ValueElement)
-      return std::nullopt;
+  const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
+  // A propagating move releases the old buffer with its allocator and
+  // transfers storage without constructing elements.
+  if (LifetimeHooks && (Fancy || Copy || !*Propagate))
+    return std::nullopt;
+  if (Fancy && (Copy || !*Propagate) &&
+      !Vector->ElementType->isScalarType() &&
+      !utilityVectorTrivialSourceRecord(S, SM, Element))
+    return std::nullopt;
+  if (Fancy || LifetimeHooks) {
     const bool Checked = Copy
         ? vectorFancyCopyAssignmentSource(S, SM, *Vector, Method, *Propagate, Context)
-        : vectorFancyMoveAssignmentSource(S, SM, *Vector, Method, *Propagate, Context);
+        : vectorAllocatorMoveAssignmentSource(S, SM, *Vector, Method, *Propagate, Context);
     if (!Checked)
       return std::nullopt;
   }

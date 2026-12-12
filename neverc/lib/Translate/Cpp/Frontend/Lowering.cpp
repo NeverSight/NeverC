@@ -40003,7 +40003,7 @@ class FunctionLowering {
           auto Begin = snapshot(LeftMember("nct_vector_begin"), L);
           auto End = snapshot(LeftMember("nct_vector_end"), L);
           destroyVectorElements(json::Object(Begin), std::move(End), *Vector,
-                                L);
+                                L, &Left);
           if (Vector->Allocator)
             assign(LeftMember("nct_vector_end"), Begin, L);
           const auto Deallocate = labelName(), Done = labelName();
