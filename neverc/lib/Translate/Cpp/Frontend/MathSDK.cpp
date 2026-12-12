@@ -66307,6 +66307,14 @@ struct DequeElementLayout {
   std::optional<UtilityTupleRecord> OwningTuple;
 };
 
+bool dequeTrivialRecordElement(const State &S, const SourceManager &SM,
+                              QualType Element, const ASTContext &Context) {
+  const auto *Record = definedRecord(Element);
+  const LinkedListRecordSource Source{S, SM};
+  return Record && Record->isTrivial() &&
+         linkedListRecordElement(Element, Context, &Source) == Record;
+}
+
 std::optional<DequeElementLayout> dequeElementLayout(const State &S, const SourceManager &SM,
     QualType Element, const ASTContext &Context) {
   if (Element.hasQualifiers()) return std::nullopt;
@@ -66317,7 +66325,7 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Context.hasSameType(Element, Context.VoidPtrTy) ||
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
   DequeElementLayout Layout{};
-  if (!Scalar) {
+  if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context)) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
@@ -70000,7 +70008,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
       approvedUtilityStringRecord(S, SM, dequeRecordType(BlockElement), Context);
-  if (Owner && Owner->ElementType->isRecordType()) {
+  const auto *TrivialElement = Owner && dequeTrivialRecordElement(S, SM, BlockElement, Context)
+      ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
+  if (Owner && Owner->ElementType->isRecordType() && !TrivialElement) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
       const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
@@ -70079,6 +70089,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (dequeHeapBoundary(F, Context)) return true;
+    if (const auto *M = dyn_cast<CXXMethodDecl>(F);
+        TrivialElement && M && M->getParent()->getCanonicalDecl() == TrivialElement &&
+        M->isDefaulted() && M->isTrivial() && !M->isDeleted()) {
+      const auto *C = dyn_cast<CXXConstructorDecl>(M);
+      return (C && C->isCopyOrMoveConstructor() && C->getNumParams() == 1) ||
+             isa<CXXDestructorDecl>(M);
+    }
     if (dequeBuiltinLibraryCast(S, SM, F, Context, PriorityRoot)) {
       // This exact SDK builtin has a complete declaration/signature proof.
       // Recheck that proof on every reference, but include its canonical
