@@ -1574,3 +1574,7 @@ The cumulative and original regressions passed 19,296 and 750 source requests ac
 ## R19 Iterators for scalars in deque
 
 The cumulative and original regressions passed 19,308 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,310 tests with 2,420 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Strings in deque
+
+The cumulative and original regressions passed 19,320 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,312 tests with 2,422 generated C23 programs matching native C++ at each of O0 and O2.

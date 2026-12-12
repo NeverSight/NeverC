@@ -4161,6 +4161,11 @@ std::optional<UtilityListCall> approvedUtilityListCall(
     const clang::CallExpr *Call, const clang::ASTContext &Context);
 
 
+inline unsigned utilityDequeBlockElements(unsigned ElementBytes) {
+  // Keep the block geometry of the pinned libc++ deque.
+  return ElementBytes < 256 ? 4096 / ElementBytes : 16;
+}
+
 struct UtilityDequeRecord {
   const clang::CXXRecordDecl *Record = nullptr;
   const clang::CXXRecordDecl *Map = nullptr;

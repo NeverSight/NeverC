@@ -467166,6 +467166,172 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2DequeStringCopyMoveAndIteratorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-string-copy-move-and-iterators.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <string>
+#include <utility>
+
+int main() {
+  const std::string source(64, 'x');
+  std::deque<std::string> values;
+  values.push_back(source);
+  if (values.front().data() == source.data() || values.front().size() != 64)
+    return 1;
+
+  for (int i = 1; i != 342; ++i)
+    values.push_back(std::string(1, static_cast<char>('a' + i % 20)));
+  auto first = values.begin();
+  auto crossing = first + 170;
+  if (crossing - first != 170 || (crossing - 1)->data()[0] != 'j' ||
+      crossing->data()[0] != 'k' || crossing->size() != 1 || first[340].data()[0] != 'a')
+    return 2;
+  const auto& read = values;
+  std::deque<std::string>::const_iterator converted = crossing;
+  if (converted != read.cbegin() + 170 || read.cend() - converted != 172 || converted->c_str()[1] != '\0')
+    return 3;
+
+  std::string incoming(80, 'm');
+  const char* moved_data = incoming.data();
+  values.push_front(std::move(incoming));
+  if (!incoming.empty() || values.front().data() != moved_data ||
+      read[1].data() == source.data() || read[1].data()[63] != 'x')
+    return 4;
+  values.pop_front();
+  values.pop_back();
+  if (values.size() != 341 || values.back().data()[0] != 'a') return 5;
+
+  values.push_front(values.front());
+  if (values.front().data() == values[1].data() || values.front().data()[63] != 'x')
+    return 6;
+  std::string shortened(64, 'q');
+  shortened.resize(2);
+  values.push_back(shortened);
+  if (values.back().size() != 2 || values.back().data()[1] != 'q' ||
+      values.back().capacity() >= shortened.capacity())
+    return 7;
+  values.clear();
+  values.push_back(std::string("reused"));
+  return values.size() != 1 || values.front().data()[5] != 'd';
+}
+)r19containers");
+  const auto Output = tmpFile("deque-string-copy-move-and-iterators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-string-copy-move-and-iterators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeStringOrderedCleanupAndUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-string-ordered-cleanup-and-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <deque>
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+using Size = decltype(sizeof(0));
+static void* blocks[16];
+static int live_blocks;
+static const void* owners[5];
+static int freed[5];
+static int drops;
+static Size sizes[5];
+static const std::deque<std::string>* current;
+
+void* operator new(Size bytes) {
+  void* memory = std::malloc(bytes);
+  if (bytes == sizeof(std::string) * (4096 / sizeof(std::string))) {
+    for (int i = 0; i != 16; ++i) {
+      if (!blocks[i]) {
+        blocks[i] = memory;
+        ++live_blocks;
+        break;
+      }
+    }
+  }
+  return memory;
+}
+void operator delete(void* memory) noexcept {
+  if (memory) {
+    for (int i = 0; i != 16; ++i) {
+      if (blocks[i] == memory) {
+        blocks[i] = nullptr;
+        --live_blocks;
+        break;
+      }
+    }
+    for (int i = 0; i != 5; ++i) {
+      if (owners[i] == memory) {
+        owners[i] = nullptr;
+        freed[drops] = i;
+        sizes[drops] = current->size();
+        ++drops;
+        break;
+      }
+    }
+  }
+  std::free(memory);
+}
+void operator delete(void* memory, Size) noexcept {
+  ::operator delete(memory);
+}
+
+int main() {
+  try {
+    std::deque<std::string> values;
+    current = &values;
+    for (int i = 0; i != 342; ++i) {
+      if (i == 0 || i == 5 || i == 170 || i == 341)
+        values.push_back(std::string(64, 'x'));
+      else
+        values.push_back(std::string("short"));
+    }
+    if (live_blocks != 3) return 1;
+    owners[0] = values.back().data();
+    owners[1] = values.front().data();
+    owners[2] = values[5].data();
+    owners[3] = values[170].data();
+    values.pop_back();
+    values.pop_front();
+    if (drops != 2 || freed[0] != 0 || freed[1] != 1 ||
+        sizes[0] != 342 || sizes[1] != 341)
+      return 2;
+    values.clear();
+    if (drops != 4 || freed[2] != 2 || freed[3] != 3 ||
+        sizes[2] != 340 || sizes[3] != 340 || live_blocks != 2 || !values.empty())
+      return 3;
+
+    values.push_front(std::string(80, 'z'));
+    owners[4] = values.front().data();
+    (void)values.at(1);
+    return 4;
+  } catch (const std::out_of_range&) {
+    current = nullptr;
+    return drops != 5 || freed[4] != 4 || sizes[4] != 1 || live_blocks != 0;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-string-ordered-cleanup-and-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-string-ordered-cleanup-and-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

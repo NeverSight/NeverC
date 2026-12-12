@@ -66016,13 +66016,17 @@ bool dequeTarget(const ASTContext &Context) {
          Context.getTypeSize(Context.getSizeType()) == 64;
 }
 
-std::optional<unsigned> dequeScalarBlockElements(QualType Element, const ASTContext &Context) {
+std::optional<unsigned> dequeElementBlockSize(const State &S, const SourceManager &SM,
+    QualType Element, const ASTContext &Context) {
+  if (Element.hasQualifiers()) return std::nullopt;
   const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
       Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
-  if (!Arithmetic || Element.hasQualifiers()) return std::nullopt;
+  if (!Arithmetic && !approvedUtilityStringRecord(S, SM, dequeRecordType(Element), Context))
+    return std::nullopt;
   const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
-  if (Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8) return std::nullopt;
-  return 4096 / Bytes;
+  if (Arithmetic && Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8)
+    return std::nullopt;
+  return utilityDequeBlockElements(Bytes);
 }
 
 struct DequeLeaf {
@@ -66204,7 +66208,7 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
   if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Type)
     return std::nullopt;
   const auto Element = Args[0].getAsType();
-  if (!dequeScalarBlockElements(Element, Context)) return std::nullopt;
+  if (!dequeElementBlockSize(S, SM, Element, Context)) return std::nullopt;
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, dequeRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
   const FieldDecl *MapField = nullptr;
@@ -66242,7 +66246,7 @@ std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(con
   const auto &Args = R->getTemplateArgs();
   for (unsigned I = 0; I != 5; ++I) if (Args[I].getKind() != TemplateArgument::Type) return std::nullopt;
   const auto Value = Args[0].getAsType();
-  const auto BlockElements = dequeScalarBlockElements(Value, Context);
+  const auto BlockElements = dequeElementBlockSize(S, SM, Value, Context);
   if (!BlockElements || !Context.hasSameType(Args[4].getAsType(), Context.getPointerDiffType()) ||
       Args[5].getKind() != TemplateArgument::Integral || Args[5].getAsIntegral() != *BlockElements)
     return std::nullopt;
@@ -67021,8 +67025,8 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
       !Context.hasSameType(Owner->getReturnType(), ToParameter->getType())) return false;
   const auto Element = ToParameter->getType()->getPointeeType();
   const auto SourceElement = FromParameter->getType()->getPointeeType();
-  if (Element.isConstQualified() || Element.isVolatileQualified() || SourceElement.isVolatileQualified() ||
-      !dequeBlockValueType(Element, BlockElement, Context) ||
+  if (!Element->isScalarType() || Element.isConstQualified() || Element.isVolatileQualified() ||
+      SourceElement.isVolatileQualified() || !dequeBlockValueType(Element, BlockElement, Context) ||
       !Context.hasSameUnqualifiedType(Element, SourceElement)) return false;
   for (const auto *D : Owner->redecls())
     if (!dequePinned(S, SM, D, "__string/constexpr_c_functions.h")) return false;
@@ -69640,6 +69644,20 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
+  std::optional<UtilityStringConstruction> ElementConstruction;
+  bool NeedElementDestructor = false;
+  if (Owner && Owner->ElementType->isRecordType()) {
+    if (CountOperation == UtilityDequeOperation::PushFront ||
+        CountOperation == UtilityDequeOperation::PushBack)
+      ElementConstruction = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType()
+          ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
+    NeedElementDestructor = isa<CXXDestructorDecl>(RootMethod) ||
+        CountOperation == UtilityDequeOperation::PopFront ||
+        CountOperation == UtilityDequeOperation::PopBack ||
+        CountOperation == UtilityDequeOperation::Clear;
+  }
+  bool ProvedElementConstruction = false;
+  bool ProvedElementDestructor = false;
   const auto *BoundsFailure = CountOperation == UtilityDequeOperation::At
       ? dequeBoundsFailure(S, SM, RootMethod, Context) : nullptr;
   if (CountOperation == UtilityDequeOperation::At && !BoundsFailure)
@@ -69767,6 +69785,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         M && M->isImplicit() && M->isTrivial()) return true;
     if (const auto *D = dyn_cast<CXXDestructorDecl>(F)) {
       const auto *Parent = D->getParent();
+      if (NeedElementDestructor && Context.hasSameType(Context.getRecordType(Parent), BlockElement)) {
+        ProvedElementDestructor = approvedUtilityStringDestructor(S, SM, D, Context);
+        return ProvedElementDestructor;
+      }
       for (const auto &Base : Parent->bases()) {
         const auto *Record = dequeRecordType(Base.getType());
         if (!Record || Base.isVirtual()) return false;
@@ -69866,7 +69888,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         // This exact empty SDK functor has no arguments, initializers or state;
         // its complete construction proof is a separately authenticated leaf.
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
-        if (!Function(C->getConstructor(), Depth + 1)) return false;
+        if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
+          if (approvedUtilityStringConstruction(S, SM, C, Context) != ElementConstruction)
+            return false;
+          // Lower this already supported constructor at the selected deque slot.
+          ProvedElementConstruction = true;
+        } else if (!Function(C->getConstructor(), Depth + 1)) {
+          return false;
+        }
       }
       if (const auto *N = dyn_cast<CXXNewExpr>(Node)) {
         if (N->isArray() || !dequeBlockValueType(N->getAllocatedType(), BlockElement, Context) ||
@@ -69911,7 +69940,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       (PriorityRoot ? priorityIntCopySubgraph(S, SM, Root, Context)
                     : (dequeValueCopySubgraph(S, SM, Root, Context) || dequeMapAddressSubgraph(S, SM, Root, Context)))
                               : PriorityRoot ? priorityQueueFunctionDeclarations(S, SM, Root)
-                                             : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0);
+                                             : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
+      (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor);
 }
 }
 
@@ -135992,6 +136022,18 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                            Method->getOverloadedOperator() == OO_PlusEqual;
     const bool AssignmentOperator =
         (Operator || MemberCall) && Method->getOverloadedOperator() == OO_Equal;
+    auto ObjectType = Object ? Object->getType() : QualType{};
+    if (MemberCall && !ObjectType.isNull() && ObjectType->isPointerType()) {
+      const auto *Member = dyn_cast_or_null<MemberExpr>(Reference);
+      if (!Member || !Member->isArrow() ||
+          !llvm::StringSwitch<bool>(Name)
+               .Cases("data", "c_str", "size", "length", "empty", true)
+               .Cases("capacity", "max_size", "front", "back", true)
+               .Default(false))
+        return std::nullopt;
+      ObjectType = ObjectType->getPointeeType();
+      if (ObjectType.isVolatileQualified()) return std::nullopt;
+    }
     auto ListArgument = [&](unsigned ParameterIndex, unsigned ArgumentIndex) {
       const auto Parameter = Method->getParamDecl(ParameterIndex)->getType();
       const auto List = approvedUtilityInitializerListRecord(
@@ -136098,7 +136140,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         Method->getParent()->getCanonicalDecl() !=
             String->Record->getCanonicalDecl() ||
         !Context.hasSameUnqualifiedType(
-            Object->getType(), Context.getRecordType(String->Record)) ||
+            ObjectType, Context.getRecordType(String->Record)) ||
         Call->getNumArgs() != Method->getNumParams() + Offset ||
         !approvedStandardSDKDeclaration(S, SM, Method) ||
         !cstddefOrigin(S, SM, Method->getLocation(), "libcxx", "string") ||

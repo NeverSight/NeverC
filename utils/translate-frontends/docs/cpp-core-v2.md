@@ -19127,3 +19127,7 @@ Checked vector copies allocate independent storage with the selected or explicit
 ## Iterators for scalars in deque
 
 Checked default-allocator deques provide mutable and const iterators for integral, float, and double elements. Iterator indexing, arithmetic, and distance calculations follow the element count in each SDK block. Mutable iterators convert to the matching const iterator type.
+
+## Strings in deque
+
+Checked default-allocator deques of std::string support endpoint copies and moves, indexed and checked access, and mutable and const iterators. Pop, clear, and scope exit destroy the live strings before releasing their element blocks. Scope exit also covers supported exception unwinding.
