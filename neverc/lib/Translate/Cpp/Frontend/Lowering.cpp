@@ -40081,13 +40081,17 @@ class FunctionLowering {
         auto SourceSize = ElementCount(SourceBegin, SourceEnd);
         auto Capacity = ElementCount(TargetBegin, TargetCapacity);
         const auto &MoveOwner = Assignment->ElementMoveOwner;
-        auto OldEnd = MoveOwner ? temporary(PointerType, L) : Expression{};
+        const auto *CopyHooks = Assignment->Kind == UtilityVectorAssignmentKind::Copy &&
+                                        Vector->Allocator && Vector->Allocator->hasLifetimeHook()
+                                    ? &*Vector->Allocator : nullptr;
+        const bool TracksLiveEnd = MoveOwner.has_value() || CopyHooks;
+        auto OldEnd = TracksLiveEnd ? temporary(PointerType, L) : Expression{};
         const auto Reuse = labelName(), Grow = labelName(), Fill = labelName();
         branch(binary("<=", json::Object(SourceSize), json::Object(Capacity),
                       "bool", L), Reuse, Grow, L);
         auto NewBegin = temporary(PointerType, L);
         label(Reuse, L);
-        if (MoveOwner) {
+        if (TracksLiveEnd) {
           assign(OldEnd, LeftMember("nct_vector_end"), L);
         } else if (Vector->OwningElement) {
           auto TargetEnd = snapshot(LeftMember("nct_vector_end"), L);
@@ -40103,7 +40107,7 @@ class FunctionLowering {
         Release();
         assign(NewBegin, allocateVectorBuffer(Left, SourceSize, *Vector, L, Call), L);
         assign(LeftMember("nct_vector_begin"), json::Object(NewBegin), L);
-        if (MoveOwner) {
+        if (TracksLiveEnd) {
           assign(OldEnd, json::Object(NewBegin), L);
           assign(LeftMember("nct_vector_end"), json::Object(NewBegin), L);
         }
@@ -40123,16 +40127,32 @@ class FunctionLowering {
         branch(binary("!=", json::Object(SourceCurrent), json::Object(SourceEnd),
                       "bool", L), Advance, Finish, L);
         label(Advance, L);
-        if (MoveOwner) {
+        if (TracksLiveEnd) {
           const auto Overwrite = labelName(), Construct = labelName(), Next = labelName();
           branch(binary("<", json::Object(TargetCurrent), json::Object(OldEnd), "bool", L),
                  Overwrite, Construct, L);
           label(Overwrite, L);
-          moveAssignUniquePtr(TargetCurrent, *MoveOwner, SourceCurrent, *MoveOwner, L);
+          if (MoveOwner)
+            moveAssignUniquePtr(TargetCurrent, *MoveOwner, SourceCurrent, *MoveOwner, L);
+          else
+            assign(dereference(json::Object(TargetCurrent), L),
+                   dereference(json::Object(SourceCurrent), L), L);
           jump(Next, L);
           label(Construct, L);
-          transferVectorElement(dereference(json::Object(TargetCurrent), L),
-                                dereference(json::Object(SourceCurrent), L), *Vector, L);
+          if (MoveOwner) {
+            transferVectorElement(dereference(json::Object(TargetCurrent), L),
+                                  dereference(json::Object(SourceCurrent), L), *Vector, L);
+          } else {
+            const auto *Hook = CopyHooks->ConstructFill;
+            json::Array Args{
+                address(vectorAllocatorStorage(Left, *CopyHooks, L),
+                        CopyHooks->Storage->getType(), L),
+                json::Object(TargetCurrent),
+                cast(json::Object(SourceCurrent), type(Hook->getParamDecl(1)->getType(), L), L)};
+            chargeCall(Args, L);
+            Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Hook)},
+                                        {"args", std::move(Args)}, {"loc", A.loc(L)}});
+          }
           jump(Next, L);
           label(Next, L);
         } else if (Vector->OwningElement)
@@ -40150,7 +40170,7 @@ class FunctionLowering {
                       quantity(1, DifferenceType, L), PointerType, L), L);
         jump(Check, L);
         label(Finish, L);
-        if (MoveOwner) {
+        if (TracksLiveEnd) {
           const auto Trim = labelName(), UpdateEnd = labelName();
           // An empty, unallocated target has two null pointers here.
           branch(binary("!=", json::Object(NewBegin), json::Object(OldEnd), "bool", L),
@@ -40160,7 +40180,7 @@ class FunctionLowering {
           branch(binary("<", json::Object(TargetCurrent), json::Object(OldEnd), "bool", L),
                  Destroy, UpdateEnd, L);
           label(Destroy, L);
-          destroyVectorElements(json::Object(TargetCurrent), std::move(OldEnd), *Vector, L);
+          destroyVectorElements(json::Object(TargetCurrent), std::move(OldEnd), *Vector, L, &Left);
           jump(UpdateEnd, L);
           label(UpdateEnd, L);
         }
