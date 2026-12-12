@@ -49693,6 +49693,108 @@ static const FunctionDecl *vectorAllocatorAssignmentComparison(
   return Definition;
 }
 
+static bool vectorFancyMoveAssignmentSource(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CXXMethodDecl *Entry, const ASTContext &Context) {
+  auto Body = [&](const CXXMethodDecl *Method) -> const CompoundStmt * {
+    const auto *Definition = Method ? Method->getDefinition() : nullptr;
+    const auto *Statements = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+    return Statements && Method->getParent()->getCanonicalDecl() == Vector.Record->getCanonicalDecl() &&
+                   scopedAllocatorFunction(S, SM, Method, false) &&
+                   cstddefOrigin(S, SM, Definition->getLocation(), "libcxx", "__vector/vector.h") &&
+                   scopedAllocatorMacroSource(S, SM, Statements)
+               ? Statements : nullptr;
+  };
+  auto Forward = [&](const Stmt *Statement, llvm::StringRef Name, unsigned Arguments) {
+    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
+        variantVisitCall(dyn_cast_or_null<Expr>(Statement)));
+    const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+    return Method && Method->getIdentifier() && Method->getName() == Name &&
+                   Method->getNumParams() == Arguments && Call->getNumArgs() == Arguments &&
+                   isa<CXXThisExpr>(Call->getImplicitObjectArgument()->IgnoreParenImpCasts()) && Body(Method)
+               ? Call : nullptr;
+  };
+  auto TrueDispatch = [&](const CXXMemberCallExpr *Call, const ParmVarDecl *Source) {
+    if (!Call || !variantParameter(Call->getArg(0), Source) || Call->getArg(1)->HasSideEffects(Context))
+      return false;
+    const auto *Tag = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+        Call->getMethodDecl()->getParamDecl(1)->getType()->getAsCXXRecordDecl());
+    const auto *Template = Tag ? Tag->getSpecializedTemplate() : nullptr;
+    return Template && Template->getName() == "integral_constant" &&
+        scopedAllocatorPinned(S, SM, Tag, false) && scopedAllocatorPinned(S, SM, Template, false) &&
+        cstddefOrigin(S, SM, Template->getLocation(), "libcxx", "__type_traits/integral_constant.h") &&
+        Tag->getTemplateArgs().size() == 2 &&
+        Tag->getTemplateArgs()[0].getKind() == TemplateArgument::Type &&
+        Context.hasSameType(Tag->getTemplateArgs()[0].getAsType(), Context.BoolTy) &&
+        Tag->getTemplateArgs()[1].getKind() == TemplateArgument::Integral &&
+        Tag->getTemplateArgs()[1].getAsIntegral().isOne();
+  };
+
+  const auto *Statements = Body(Entry);
+  if (!Statements || Statements->size() != 2 ||
+      !Entry->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return false;
+  const auto *Dispatch = Forward(Statements->body_front(), "__move_assign", 2);
+  if (!TrueDispatch(Dispatch, Entry->getDefinition()->getParamDecl(0)))
+    return false;
+  const auto *Transfer = Dispatch->getMethodDecl();
+  const auto *Moving = Body(Transfer);
+  if (Moving->size() != 6)
+    return false;
+  const auto *Drop = Forward(Moving->body_front(), "__vdeallocate", 0);
+  const auto *Allocator = Forward(Moving->body_begin()[1], "__move_assign_alloc", 1);
+  if (!Drop || !Allocator ||
+      !variantParameter(Allocator->getArg(0), Transfer->getDefinition()->getParamDecl(0)))
+    return false;
+  const auto *AllocatorBody = Body(Allocator->getMethodDecl());
+  const auto *AllocatorDispatch = AllocatorBody->size() == 1
+      ? Forward(AllocatorBody->body_front(), "__move_assign_alloc", 2) : nullptr;
+  if (!TrueDispatch(AllocatorDispatch, Allocator->getMethodDecl()->getDefinition()->getParamDecl(0)))
+    return false;
+  const auto *AllocatorMove = Body(AllocatorDispatch->getMethodDecl());
+  const auto *Assignment = AllocatorMove->size() == 1
+      ? dyn_cast_or_null<CXXOperatorCallExpr>(variantVisitCall(dyn_cast<Expr>(AllocatorMove->body_front())))
+      : nullptr;
+  const auto *Selected = dyn_cast_or_null<CXXMethodDecl>(Assignment ? Assignment->getDirectCallee() : nullptr);
+  const auto *Storage = Vector.Allocator->Storage;
+  if (!Selected || !Selected->isTrivial() || Assignment->getOperator() != OO_Equal ||
+      Assignment->getNumArgs() != 2 || !variantThisField(Assignment->getArg(0), Storage) ||
+      Selected->getParent()->getCanonicalDecl() != Storage->getType()->getAsCXXRecordDecl()->getCanonicalDecl())
+    return false;
+  const auto *MovedAllocator = variantVisitCall(Assignment->getArg(1));
+  const auto *MoveFunction = MovedAllocator ? MovedAllocator->getDirectCallee() : nullptr;
+  const auto *SourceAllocator = MovedAllocator && MovedAllocator->getNumArgs() == 1
+      ? dyn_cast<MemberExpr>(MovedAllocator->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+  if (!MoveFunction || !MoveFunction->getIdentifier() || MoveFunction->getName() != "move" ||
+      !scopedAllocatorFunction(S, SM, MoveFunction, false) ||
+      !cstddefOrigin(S, SM, MoveFunction->getLocation(), "libcxx", "__utility/move.h") ||
+      !SourceAllocator || SourceAllocator->isArrow() || SourceAllocator->getMemberDecl() != Storage ||
+      !variantParameter(SourceAllocator->getBase(), AllocatorDispatch->getMethodDecl()->getDefinition()->getParamDecl(0)))
+    return false;
+
+  const auto *Dropping = Body(Drop->getMethodDecl());
+  const auto *Nonempty = Dropping->size() == 1 ? dyn_cast<IfStmt>(Dropping->body_front()) : nullptr;
+  const auto *Release = Nonempty && !Nonempty->getElse() ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
+  const auto *Free = Release && Release->size() == 4
+      ? variantVisitCall(dyn_cast<Expr>(Release->body_begin()[2])) : nullptr;
+  const auto *Traits = dyn_cast_or_null<CXXMethodDecl>(Free ? Free->getDirectCallee() : nullptr);
+  if (!Traits || !Traits->getIdentifier() || Traits->getName() != "deallocate" || Free->getNumArgs() != 3 ||
+      Traits->getParent()->getCanonicalDecl() != Vector.Allocator->Traits->getCanonicalDecl() ||
+      !scopedAllocatorFunction(S, SM, Traits, false) ||
+      !cstddefOrigin(S, SM, Traits->getLocation(), "libcxx", "__memory/allocator_traits.h") ||
+      !variantThisField(Free->getArg(0), Storage) ||
+      !Forward(Release->body_front(), "clear", 0) ||
+      !Forward(Release->body_begin()[1], "__annotate_delete", 0) ||
+      !Forward(Free->getArg(2), "capacity", 0))
+    return false;
+
+  // The traits body must select the allocator callback that lowering invokes.
+  const auto *Forwarded = dyn_cast_or_null<CXXMemberCallExpr>(
+      variantVisitCall(scopedAllocatorBody(S, SM, Traits->getDefinition())));
+  const auto *Deallocate = Forwarded ? Forwarded->getMethodDecl() : nullptr;
+  return Deallocate && Deallocate->getCanonicalDecl() == Vector.Allocator->Deallocate->getCanonicalDecl();
+}
+
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                 const CXXOperatorCallExpr *Assignment,
@@ -49708,8 +49810,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto Vector = approvedUtilityVectorRuntimeRecord(
       S, SM, Method ? Method->getParent() : nullptr, Context);
   const auto *Reference = directMethodReference(Assignment);
-  if (!Method || !Vector || (Vector->Allocator && Vector->Allocator->PointerStorage) ||
-      !Reference || Method->isStatic() ||
+  if (!Method || !Vector || !Reference || Method->isStatic() ||
       Method->isVariadic() || !Method->hasBody() ||
       Method->getNumParams() != 1 || Method->getRefQualifier() != RQ_None ||
       Method->getOverloadedOperator() != OO_Equal ||
@@ -49753,6 +49854,9 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool PinnedOwner = Vector->OwningElement && Element &&
                            !S.owns(SM, Element->getLocation());
   if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
+    return std::nullopt;
+  if (Vector->Allocator->PointerStorage &&
+      (Copy || !*Propagate || !vectorFancyMoveAssignmentSource(S, SM, *Vector, Method, Context)))
     return std::nullopt;
   std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
   if (PinnedOwner && (Copy || !*Propagate)) {
@@ -66021,8 +66125,12 @@ std::optional<unsigned> dequeElementBlockSize(const State &S, const SourceManage
   if (Element.hasQualifiers()) return std::nullopt;
   const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
       Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
-  if (!Arithmetic && !approvedUtilityStringRecord(S, SM, dequeRecordType(Element), Context))
-    return std::nullopt;
+  if (!Arithmetic) {
+    const auto *Record = dequeRecordType(Element);
+    if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
+        !approvedUtilityUniquePtrLayout(S, SM, Record, Context))
+      return std::nullopt;
+  }
   const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
   if (Arithmetic && Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8)
     return std::nullopt;
@@ -69644,13 +69752,23 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  std::optional<UtilityStringConstruction> ElementConstruction;
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove };
+  std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
+  const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
+      approvedUtilityStringRecord(S, SM, dequeRecordType(BlockElement), Context);
   if (Owner && Owner->ElementType->isRecordType()) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
-        CountOperation == UtilityDequeOperation::PushBack)
-      ElementConstruction = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType()
-          ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
+        CountOperation == UtilityDequeOperation::PushBack) {
+      const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
+      if (StringElement)
+        ElementConstruction = Move ? ElementConstructionKind::StringMove
+                                   : ElementConstructionKind::StringCopy;
+      else if (Move)
+        ElementConstruction = ElementConstructionKind::UniquePtrMove;
+      else
+        return false;
+    }
     NeedElementDestructor = isa<CXXDestructorDecl>(RootMethod) ||
         CountOperation == UtilityDequeOperation::PopFront ||
         CountOperation == UtilityDequeOperation::PopBack ||
@@ -69786,7 +69904,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     if (const auto *D = dyn_cast<CXXDestructorDecl>(F)) {
       const auto *Parent = D->getParent();
       if (NeedElementDestructor && Context.hasSameType(Context.getRecordType(Parent), BlockElement)) {
-        ProvedElementDestructor = approvedUtilityStringDestructor(S, SM, D, Context);
+        ProvedElementDestructor = StringElement
+            ? approvedUtilityStringDestructor(S, SM, D, Context)
+            : approvedUtilityUniquePtrDestructor(S, SM, D, Context);
         return ProvedElementDestructor;
       }
       for (const auto &Base : Parent->bases()) {
@@ -69889,10 +70009,15 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         // its complete construction proof is a separately authenticated leaf.
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
-          if (approvedUtilityStringConstruction(S, SM, C, Context) != ElementConstruction)
-            return false;
-          // Lower this already supported constructor at the selected deque slot.
-          ProvedElementConstruction = true;
+          if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
+            ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
+                UtilityUniquePtrConstruction::Move;
+          } else {
+            const auto Expected = ElementConstruction == ElementConstructionKind::StringMove
+                ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
+            ProvedElementConstruction = approvedUtilityStringConstruction(S, SM, C, Context) == Expected;
+          }
+          if (!ProvedElementConstruction) return false;
         } else if (!Function(C->getConstructor(), Depth + 1)) {
           return false;
         }
@@ -136932,7 +137057,12 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         !llvm::StringSwitch<bool>(Name)
              .Cases("size", "capacity", "empty", "max_size", "data", "at", true)
              .Cases("front", "back", "clear", "push_back", "pop_back", "reserve", "resize", true)
+             .Case("get_allocator", true)
              .Default(false))
+      return std::nullopt;
+    if (Name == "get_allocator" &&
+        (Vector->OwningPair || Vector->OwningTuple || (Vector->Allocator && Vector->Allocator->PointerStorage)) &&
+        !vectorAllocatorGetter(S, SM, Method, *Vector, Context))
       return std::nullopt;
     if (Vector->OwningPair || Vector->OwningTuple) {
       if (!(Operator && Method->getOverloadedOperator() == OO_Subscript) &&
@@ -136942,9 +137072,6 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                .Cases("begin", "end", "cbegin", "cend", true)
                .Case("get_allocator", true)
                .Default(false))
-        return std::nullopt;
-      if (Name == "get_allocator" &&
-          !vectorAllocatorGetter(S, SM, Method, *Vector, Context))
         return std::nullopt;
       if (Name == "reserve" || Name == "push_back") {
         const bool Checked = Vector->OwningPair

@@ -6568,6 +6568,46 @@ def restore_deque_string_endpoints_history(source, additions):
     return restored
 
 
+R19_DEQUE_UNIQUE_PTR_REGISTERED_SHA256 = '3482de0eb42af902177aae2f630858674d2cca06cff5cc957a2250897283658c'
+R19_DEQUE_UNIQUE_PTR_MAINTAINED_SHA256 = 'ab5086a962f7d20e716a29c8ad015346cfb50d09c54b2978cb35599fb23340b4'
+
+
+def restore_deque_unique_ptr_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_UNIQUE_PTR_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 4087
+    assert sha(source[start:stop]) == '5191f0680f029ffb7b73f16c1e31fbfa80e7a552c83463d74e8f14c46702bc89'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '079dafcd441645e69b1ec60c5d69bdd62496862458d8d94b03848c59929db29f'
+    return restored
+
+
+R19_FANCY_VECTOR_MOVE_ASSIGNMENT_REGISTERED_SHA256 = '44f0f2baf948fe2b43f4f0e2bf304ebecbdda5e82efcb42999d53b270ed175fe'
+R19_FANCY_VECTOR_MOVE_ASSIGNMENT_MAINTAINED_SHA256 = 'b5706cc52629562d674ab272b3a5776ccf3efc5b52ac79c7ea1c84308236843e'
+
+
+def restore_fancy_vector_move_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_FANCY_VECTOR_MOVE_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 10016
+    assert sha(source[start:stop]) == 'cb66dfb6bdc51a148d40e92260581a77f1170e1863b553d5d5c3e15d235bc841'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '3482de0eb42af902177aae2f630858674d2cca06cff5cc957a2250897283658c'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6610,6 +6650,20 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_FANCY_VECTOR_MOVE_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_FANCY_VECTOR_MOVE_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_FANCY_VECTOR_MOVE_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_DEQUE_UNIQUE_PTR_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_UNIQUE_PTR_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_UNIQUE_PTR_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_DEQUE_STRING_ENDPOINTS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_DEQUE_STRING_ENDPOINTS_REGISTERED_SHA256:

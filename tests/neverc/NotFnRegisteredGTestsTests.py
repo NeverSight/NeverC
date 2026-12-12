@@ -44,6 +44,20 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.fancy_vector_move_assignment_registered = cls.registered
+        cls.fancy_vector_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.fancy_vector_move_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.fancy_vector_move_assignment_suffix)
+        cls.fancy_vector_move_assignment_predecessor = cls.adapter.restore_fancy_vector_move_assignment_history(
+            cls.registered, cls.fancy_vector_move_assignment_suffix)
+        cls.registered = cls.fancy_vector_move_assignment_predecessor
+        cls.deque_unique_ptr_registered = cls.registered
+        cls.deque_unique_ptr_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_unique_ptr_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_unique_ptr_suffix)
+        cls.deque_unique_ptr_predecessor = cls.adapter.restore_deque_unique_ptr_history(
+            cls.registered, cls.deque_unique_ptr_suffix)
+        cls.registered = cls.deque_unique_ptr_predecessor
         cls.deque_string_endpoints_registered = cls.registered
         cls.deque_string_endpoints_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.deque_string_endpoints_maintained = cls.adapter.restore_original_gtests(
@@ -7340,6 +7354,36 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.deque_string_endpoints_maintained, selected)
         self.assertEqual(report['selected_count'], 2)
         self.assertEqual(report['original_test_names'], 11100)
+
+
+    def test_deque_unique_ptr_preserves_previous_source(self):
+        self.assertEqual(self.deque_unique_ptr_maintained + self.deque_unique_ptr_suffix,
+                         self.deque_unique_ptr_registered)
+        self.assertEqual(self.adapter.restore_deque_unique_ptr_history(
+            self.deque_unique_ptr_registered, self.deque_unique_ptr_suffix),
+            self.deque_unique_ptr_predecessor)
+
+    def test_deque_unique_ptr_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeUniquePtrMoveAndIteratorsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeUniquePtrDeleterAndUnwindRunAtBothOptimizations']
+        extractor = module('extract_deque_unique_ptr_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_unique_ptr_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11102)
+
+
+    def test_fancy_vector_move_assignment_preserves_previous_source(self):
+        self.assertEqual(self.fancy_vector_move_assignment_maintained + self.fancy_vector_move_assignment_suffix,
+                         self.fancy_vector_move_assignment_registered)
+        self.assertEqual(self.adapter.restore_fancy_vector_move_assignment_history(
+            self.fancy_vector_move_assignment_registered, self.fancy_vector_move_assignment_suffix),
+            self.fancy_vector_move_assignment_predecessor)
+
+    def test_fancy_vector_move_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorFancyPropagatingMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyPropagatingMoveAssignmentUnwindRunAtBothOptimizations']
+        extractor = module('extract_fancy_vector_move_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.fancy_vector_move_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11104)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

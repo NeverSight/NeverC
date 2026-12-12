@@ -467332,6 +467332,361 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2DequeUniquePtrMoveAndIteratorsRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-unique-ptr-move-and-iterators.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <utility>
+
+int main() {
+  std::deque<std::unique_ptr<int>> values;
+  auto first_owner = std::make_unique<int>(7);
+  const int* first_address = first_owner.get();
+  values.push_back(std::move(first_owner));
+  for (int i = 1; i != 1027; ++i)
+    values.push_back(std::make_unique<int>(i + 7));
+
+  if (first_owner || values.front().get() != first_address) return 1;
+  auto first = values.begin();
+  auto crossing = first + 512;
+  if (crossing - first != 512 || *(crossing->get()) != 519 || *first[1024] != 1031)
+    return 2;
+  std::deque<std::unique_ptr<int>>::const_iterator read = crossing;
+  if (*read->get() != 519 || values.cend() - read != 515) return 3;
+
+  values.push_front(std::move(values.back()));
+  if (values.back() || *values.front() != 1033) return 4;
+  values.pop_back();
+  values.pop_front();
+  if (values.size() != 1026 || values.front().get() != first_address)
+    return 5;
+  values.clear();
+  if (!values.empty()) return 6;
+
+  std::deque<std::unique_ptr<int[]>> arrays;
+  auto owned = std::make_unique<int[]>(4);
+  owned[2] = 29;
+  int* saved = owned.get();
+  arrays.push_front(std::move(owned));
+  return owned || arrays.front().get() != saved || arrays.front()[2] != 29;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-unique-ptr-move-and-iterators.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-unique-ptr-move-and-iterators" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeUniquePtrDeleterAndUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-unique-ptr-deleter-and-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+
+static int destroyed[5];
+static int drops;
+
+struct Delete {
+  void operator()(int* pointer) const noexcept {
+    destroyed[drops++] = *pointer;
+    delete pointer;
+  }
+};
+
+int main() {
+  using Owner = std::unique_ptr<int, Delete>;
+  try {
+    std::deque<Owner> values;
+    Owner a(new int(4), Delete{});
+    Owner b(new int(7), Delete{});
+    values.push_front(std::move(a));
+    values.push_back(std::move(b));
+    values.push_back(Owner{});
+    values.push_back(Owner(new int(11), Delete{}));
+    if (a || b || drops != 0 || *values[1] != 7)
+      return 1;
+    values.pop_back();
+    values.pop_front();
+    if (drops != 2 || destroyed[0] != 11 || destroyed[1] != 4)
+      return 2;
+    values.clear();
+    if (!values.empty() || drops != 3 || destroyed[2] != 7)
+      return 3;
+    values.push_back(Owner(new int(17), Delete{}));
+    values.push_front(Owner(new int(23), Delete{}));
+    (void)values.at(2);
+    return 4;
+  } catch (const std::out_of_range&) {
+    return drops != 5 || destroyed[3] != 23 || destroyed[4] != 17;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("deque-unique-ptr-deleter-and-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-unique-ptr-deleter-and-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyPropagatingMoveAssignmentRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-propagating-move-assignment.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_move_assignment = std::true_type;
+  State* state;
+
+  pointer allocate(Size count) noexcept {
+    ++state->attempts;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+
+using Vector = std::vector<int, Arena<int>>;
+
+int main() {
+  State left{}, right{};
+  {
+    Vector target(2, 4, Arena<int>{&left});
+    Vector source(3, 8, Arena<int>{&right});
+    const int* buffer = source.data();
+    Vector& result = (target = std::move(source));
+    if (&result != &target || !source.empty() || source.capacity() != 0 ||
+        target.data() != buffer || target[2] != 8 || target.capacity() != 3 ||
+        target.get_allocator().state != &right || left.released != 2 || right.released != 0)
+      return 1;
+
+    Vector& alias = target;
+    target = std::move(alias);
+    if (!target.empty() || target.capacity() != 0 || right.released != 3 ||
+        left.attempts != 1 || right.attempts != 1)
+      return 2;
+    target.reserve(1);
+    target.push_back(16);
+    if (target[0] != 16 || right.attempts != 2 || right.allocated != 4)
+      return 3;
+
+    Vector empty(Arena<int>{&left});
+    target = std::move(empty);
+    if (!empty.empty() || !target.empty() || right.released != 4 ||
+        target.get_allocator().state != &left)
+      return 4;
+  }
+  return left.released != 2 || right.released != 4;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-propagating-move-assignment.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-propagating-move-assignment" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyPropagatingMoveAssignmentUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-propagating-move-assignment-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct State { Size allocated; Size released; unsigned attempts; bool fail; };
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_move_assignment = std::true_type;
+  State* state;
+
+  pointer allocate(Size count) noexcept {
+    ++state->attempts;
+    state->allocated += count;
+    return pointer(static_cast<T*>(std::malloc(count * sizeof(T))));
+  }
+  void deallocate(pointer block, Size count) noexcept {
+    state->released += count;
+    std::free(block.raw);
+  }
+};
+
+
+struct Value {
+  int value;
+  int* order;
+  ~Value() { *order = *order * 10 + value; }
+};
+
+using Owner = std::unique_ptr<Value>;
+using Vector = std::vector<Owner, Arena<Owner>>;
+
+int main() {
+  int destroyed = 0;
+  State left{}, right{};
+  try {
+    Vector target(Arena<Owner>{&left});
+    Vector source(Arena<Owner>{&right});
+    target.reserve(2);
+    source.reserve(2);
+    target.push_back(Owner(new Value{2, &destroyed}));
+    target.push_back(Owner(new Value{4, &destroyed}));
+    source.push_back(Owner(new Value{3, &destroyed}));
+    source.push_back(Owner(new Value{5, &destroyed}));
+    auto* buffer = source.data();
+    auto* value = source[0].get();
+    target = std::move(source);
+    if (!source.empty() || target[0].get() != value || target.data() != buffer ||
+        target.get_allocator().state != &right || left.released != 2 ||
+        right.released || destroyed != 42)
+      return 1;
+    throw 17;
+  } catch (int marker) {
+    return marker != 17 || left.released != 2 || right.released != 2 || destroyed != 4253;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-propagating-move-assignment-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-propagating-move-assignment-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
