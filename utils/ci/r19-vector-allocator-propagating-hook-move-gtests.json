@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-source-allocator-propagating-hook-move",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorPropagatingHookMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "acbada1a7849abac07a2cc8baa189279a178586ac1e29192593e4a5a2e3dcddf",
+      "original_case_source_sha256": "acbada1a7849abac07a2cc8baa189279a178586ac1e29192593e4a5a2e3dcddf",
+      "gtest_body_sha256": "f14319811dcf8be687d62a26f1daaea59825721538f6098e19e6c897a89c0a5a"
+    },
+    {
+      "name": "vector-source-allocator-propagating-owner-hook-move",
+      "formal_test_name": "TranslateTest.CoreV2VectorSourceAllocatorPropagatingOwnerHookMoveRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c4f72b890cf668e9acb9738ae1949afbd18b3ffe058a8f0ef188e5fef412bfcd",
+      "original_case_source_sha256": "c4f72b890cf668e9acb9738ae1949afbd18b3ffe058a8f0ef188e5fef412bfcd",
+      "gtest_body_sha256": "8be56ba176d3e5ec90a3cceb695cb884b40cb9f5cf678e5be6629bb30cb3d0be"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-source-allocator-propagating-hook-move",
+      "source": "#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nstruct Ledger {\n  int constructed;\n  int trace;\n  int buffers;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_move_assignment = std::true_type;\n\n  Ledger* ledger;\n\n  T* allocate(size_type count) noexcept {\n    ++ledger->buffers;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    ledger->trace = 10 * ledger->trace + static_cast<int>(count);\n    --ledger->buffers;\n    std::free(address);\n  }\n\n  void construct(T* address, const T& value) noexcept {\n    ++ledger->constructed;\n    ::new (static_cast<void*>(address)) T(value);\n  }\n\n  void destroy(T* address) noexcept {\n    ledger->trace = 10 * ledger->trace + *address;\n  }\n};\n\nint main() {\n  Ledger former{0, 0, 0};\n  Ledger incoming{0, 0, 0};\n  const Arena<int> former_allocator{&former};\n  const Arena<int> incoming_allocator{&incoming};\n  using Values = std::vector<int, Arena<int>>;\n  try {\n    Values target(2, 1, former_allocator);\n    Values source(3, 3, incoming_allocator);\n    target[1] = 2;\n    source[1] = 4;\n    source[2] = 5;\n    int* storage = source.data();\n    Values& result = (target = std::move(source));\n    if (&result != &target || target.data() != storage || !source.empty() ||\n        target.size() != 3 || target[0] != 3 || target[1] != 4 || target[2] != 5)\n      return 1;\n    if (former.constructed != 2 || former.trace != 212 || former.buffers != 0 ||\n        incoming.constructed != 3 || incoming.trace != 0 || incoming.buffers != 1)\n      return 2;\n    throw std::bad_alloc();\n  } catch (const std::bad_alloc&) {\n    return former.trace != 212 || former.buffers != 0 ||\n           incoming.trace != 5433 || incoming.buffers != 0;\n  }\n}\n",
+      "source_sha256": "acbada1a7849abac07a2cc8baa189279a178586ac1e29192593e4a5a2e3dcddf",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "vector-source-allocator-propagating-owner-hook-move",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <string>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_move_assignment = std::true_type;\n\n  int* trace;\n  int* buffers;\n\n  T* allocate(size_type count) noexcept {\n    ++*buffers;\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n\n  void deallocate(T* address, size_type count) noexcept {\n    *trace = 10 * *trace + static_cast<int>(count);\n    --*buffers;\n    std::free(address);\n  }\n\n  void destroy(T* address) noexcept {\n    *trace = 10 * *trace + ((*address)[0] - '0');\n    std::destroy_at(address);\n  }\n};\n\nint main() {\n  using Text = std::string;\n  using Buffer = std::vector<Text, Arena<Text>>;\n  int former_trace = 0;\n  int former_buffers = 0;\n  int incoming_trace = 0;\n  int incoming_buffers = 0;\n  const Arena<Text> former{&former_trace, &former_buffers};\n  const Arena<Text> incoming{&incoming_trace, &incoming_buffers};\n  const Text fill(\"This fixture requires the stored strings to own their text.\");\n  {\n    Buffer target(2, fill, former);\n    Buffer source(2, fill, incoming);\n    target[0][0] = '1';\n    target[1][0] = '2';\n    source[0][0] = '3';\n    source[1][0] = '4';\n    const char* source_text = source[0].data();\n    target = std::move(source);\n    if (former_trace != 212 || former_buffers != 0 || incoming_trace != 0 ||\n        incoming_buffers != 1 || !source.empty() || target.size() != 2 ||\n        target[0].data() != source_text || target[0][0] != '3' || target[1][0] != '4')\n      return 1;\n  }\n  return former_trace != 212 || former_buffers != 0 || incoming_trace != 432 ||\n         incoming_buffers != 0 || fill[0] != 'T';\n}\n",
+      "source_sha256": "c4f72b890cf668e9acb9738ae1949afbd18b3ffe058a8f0ef188e5fef412bfcd",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorSourceAllocatorPropagatingHookMoveRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorSourceAllocatorPropagatingOwnerHookMoveRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11129,
+  "current_python_registry_tests": 636,
+  "registered_source_sha256": "366af7599b34ad316ada1e2b9641e1823fd55a7d10c6f21c8282481dfcb73f7b",
+  "maintained_original_sha256": "26aebe7ef5897825284724318c90d60ccdaf265756a4ab2ba03e6117b865b338",
+  "previous_registered_source_sha256": "c685ce4a74184bf56f5ab2611507a6add055a2bc48572acb9ee15e5dfa066199",
+  "restorer_sha256": "9864c9f1a33ef71e34e7ca0333fa4c4f18955b14086dba4465e83d957c7ced59",
+  "extractor_sha256": "1729f398340acd373265279b66aa1243a0ad2ef4d7eba603fd997a55a3ef01e6",
+  "source_proof_sha256": "b28c30fb990117787547653b2b70e2c795b5c8f947c3547b2fadeee58d78b85e",
+  "original750_proof_sha256": "00a0daf4996bf00803b68c01e0aecd1ff73ff2143024a1c51482f6fb8600ce68",
+  "native_reference_proofs": {
+    "vector-allocator-propagating-hook-move": "0bce0b21d44c2be51efcba003c0b13fd612a463900ba73425156ee45a5f3e9a1"
+  },
+  "native_reference_sources": {
+    "vector-source-allocator-propagating-hook-move": "acbada1a7849abac07a2cc8baa189279a178586ac1e29192593e4a5a2e3dcddf",
+    "vector-source-allocator-propagating-owner-hook-move": "c4f72b890cf668e9acb9738ae1949afbd18b3ffe058a8f0ef188e5fef412bfcd"
+  },
+  "native_reference_authentication_sha256": "0a6c6db973de8dd0f248d606263856a7122fbf9c4c30800be36906a111f5074e"
+}

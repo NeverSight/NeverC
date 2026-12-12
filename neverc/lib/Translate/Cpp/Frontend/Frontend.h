@@ -4176,6 +4176,8 @@ struct UtilityDequeRecord {
   const clang::FieldDecl *Start = nullptr;
   const clang::FieldDecl *Size = nullptr;
   clang::QualType ElementType;
+  std::optional<UtilityPairRecord> OwningPair = std::nullopt;
+  std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
 };
 struct UtilityDequeIteratorRecord {
   const clang::CXXRecordDecl *Record = nullptr;
@@ -4186,6 +4188,9 @@ struct UtilityDequeIteratorRecord {
 };
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
+std::optional<std::vector<const clang::CXXConstructExpr *>>
+approvedUtilityDequeOwnerElementCopy(const State &S, const clang::SourceManager &SM,
+    const UtilityDequeRecord &Owner, const clang::ASTContext &Context);
 std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 
@@ -4427,9 +4432,16 @@ const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
 const clang::CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
     const State &S, const clang::SourceManager &SM, const UtilityVectorRecord &Vector,
     const clang::CallExpr *Call, const clang::ASTContext &Context);
-enum class UtilityVectorException { None, LengthError, OutOfRange, LogicError, Exception };
+enum class UtilityVectorException { None, LengthError, OutOfRange, LogicError, BadAlloc, Exception };
 UtilityVectorException approvedUtilityVectorException(const State &S, const clang::SourceManager &SM,
                                                        const clang::CXXRecordDecl *Record);
+struct UtilityStandardExceptionThrow {
+  unsigned Tag;
+  llvm::StringRef Message;
+};
+std::optional<UtilityStandardExceptionThrow> approvedUtilityStandardExceptionThrow(
+    const State &S, const clang::SourceManager &SM, const clang::CXXThrowExpr *Throw,
+    const clang::ASTContext &Context);
 const clang::VarDecl *approvedUtilityVectorExceptionObserver(
     const State &S, const clang::SourceManager &SM, const clang::CXXMemberCallExpr *Call,
     const clang::ASTContext &Context);
@@ -5229,8 +5241,11 @@ public:
   bool HasThrow = false;
   static constexpr unsigned VectorLengthErrorTag = 1u << 31;
   static constexpr unsigned VectorOutOfRangeTag = VectorLengthErrorTag + 1;
+  static constexpr unsigned BadAllocExceptionTag = VectorOutOfRangeTag + 1;
   static constexpr llvm::StringLiteral VectorExceptionMessage = "vector";
   static constexpr llvm::StringLiteral DequeExceptionMessage = "deque";
+  bool HasBadAllocThrow = false;
+  llvm::DenseMap<const clang::CXXThrowExpr *, UtilityStandardExceptionThrow> StandardExceptionThrows;
   std::map<const clang::Type *, unsigned> AdditionalExceptionTags;
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
@@ -5257,7 +5272,7 @@ public:
   bool checkVectorFancyPointerSources();
   UtilityVectorException vectorExceptionType(clang::QualType Type) const;
   unsigned exceptionTag(clang::QualType Type) const;
-  llvm::SmallVector<unsigned, 2> exceptionHandlerTags(clang::QualType Type) const;
+  llvm::SmallVector<unsigned, 3> exceptionHandlerTags(clang::QualType Type) const;
   bool checkExceptionType(clang::QualType Type, bool Thrown);
   // Identity metadata only; authorization is repeated for every typed use.
   std::map<std::string, const clang::FunctionDecl *> DefaultHeapIdentities;

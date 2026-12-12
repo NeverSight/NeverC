@@ -6608,6 +6608,206 @@ def restore_fancy_vector_move_assignment_history(source, additions):
     return restored
 
 
+R19_DEQUE_OWNING_MOVE_SWAP_REGISTERED_SHA256 = '41760acb32e5928e6e12a230d19ac06a8c6068dab2c82c4895b6cb1080e40b15'
+R19_DEQUE_OWNING_MOVE_SWAP_MAINTAINED_SHA256 = 'c76559e670efcb9592222cffcdc46da8fc3fbc9f2ac0e3cb9a20ceeff07b9830'
+
+
+def restore_deque_owning_move_swap_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_OWNING_MOVE_SWAP_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 3799
+    assert sha(source[start:stop]) == '95623702f3f4db6beda7e2117a2d22adb3ae990b5ab8c8aafb96ab4bcc79f039'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '44f0f2baf948fe2b43f4f0e2bf304ebecbdda5e82efcb42999d53b270ed175fe'
+    return restored
+
+
+R19_DEQUE_SCALAR_POINTER_ENUM_REGISTERED_SHA256 = 'faa30cafbbc148b900750f5570f2942a205f2179aa033c7ca96071879c8ec00e'
+R19_DEQUE_SCALAR_POINTER_ENUM_MAINTAINED_SHA256 = 'a1a9b3887ff02e86a882948eabe32a4da8b58a91de4f71f95312d1ea8f9824d3'
+
+
+def restore_deque_scalar_pointer_enum_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_SCALAR_POINTER_ENUM_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 4268
+    assert sha(source[start:stop]) == 'adcd18102eddb422842b7a833f2f8f9bb9cb0344a7dd203b85c1461804452eab'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '41760acb32e5928e6e12a230d19ac06a8c6068dab2c82c4895b6cb1080e40b15'
+    return restored
+
+
+R19_FANCY_VECTOR_NONPROPAGATING_MOVE_ASSIGNMENT_REGISTERED_SHA256 = 'e2a4c7eef58ad5f759f37749279c3398d140dcccb6f1982ff06573cd349ef6f9'
+R19_FANCY_VECTOR_NONPROPAGATING_MOVE_ASSIGNMENT_MAINTAINED_SHA256 = '9d7ff16c670cf03e8182665e48fbd6d7eb1f22f40940873a532e26df0ed725e7'
+
+
+def restore_fancy_vector_nonpropagating_move_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_FANCY_VECTOR_NONPROPAGATING_MOVE_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 11165
+    assert sha(source[start:stop]) == 'e282c2c258576a55c461f0c28b0eca1398c5b1fcebae0bdc5c4217bc4d834548'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'faa30cafbbc148b900750f5570f2942a205f2179aa033c7ca96071879c8ec00e'
+    return restored
+
+
+R19_STANDARD_BAD_ALLOC_UNWIND_REGISTERED_SHA256 = 'dd767ad77939de76452c0628942ac4039ac13234b5886dc41bd128babac0c8f9'
+R19_STANDARD_BAD_ALLOC_UNWIND_MAINTAINED_SHA256 = 'b8338d798b5445401af9ffe90ccc18a7a27bfb4c1a8a4e4c17679fe25d1e9a16'
+
+
+def restore_standard_bad_alloc_unwind_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_STANDARD_BAD_ALLOC_UNWIND_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 6855
+    assert sha(source[start:stop]) == '152dce7be1d2a8ba1d80100e9496c545a27d1507100d48b26bcb25421fee69fc'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'e2a4c7eef58ad5f759f37749279c3398d140dcccb6f1982ff06573cd349ef6f9'
+    return restored
+
+
+R19_DEQUE_OWNING_PAIR_TUPLE_REGISTERED_SHA256 = '0ff5a7a87cbd9d7623ca363d00e9d2116f2f6735f793aba94b412fc9384f787b'
+R19_DEQUE_OWNING_PAIR_TUPLE_MAINTAINED_SHA256 = '0cc22d93e62c558e60e66342c0a43cbc6c4eacbd7a496208c61f60f944b06047'
+
+
+def restore_deque_owning_pair_tuple_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_OWNING_PAIR_TUPLE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 4051
+    assert sha(source[start:stop]) == 'ea0aa9dff40d1a742e23932f7aa1edbd4ccb92a6510163f01cda1bfd5e250afe'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'dd767ad77939de76452c0628942ac4039ac13234b5886dc41bd128babac0c8f9'
+    return restored
+
+
+R19_FANCY_VECTOR_COPY_ASSIGNMENT_REGISTERED_SHA256 = '08925b942313d171500ca7a7e1b97e58a98d57600b5c48ddc8a918a31883f7af'
+R19_FANCY_VECTOR_COPY_ASSIGNMENT_MAINTAINED_SHA256 = '362058854eb367ad07b5c7846d8a023c4a55de762cc4bd9feeb0712830eb96a0'
+
+
+def restore_fancy_vector_copy_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_FANCY_VECTOR_COPY_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 10565
+    assert sha(source[start:stop]) == '7586736f405a5676ea110fecd3daacf36b1e5be71cd1b1f6ca67e29e9e12b6a3'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '0ff5a7a87cbd9d7623ca363d00e9d2116f2f6735f793aba94b412fc9384f787b'
+    return restored
+
+
+R19_DEQUE_OWNING_PAIR_TUPLE_COPY_REGISTERED_SHA256 = '770b853ef5d56a96349a1674dfa608a8e29eb81b883ed9af55a48fc5507ec7e4'
+R19_DEQUE_OWNING_PAIR_TUPLE_COPY_MAINTAINED_SHA256 = 'daef2403de018b4d0cea1a437f7d0edd5dc534cb6da135dab1cba28ba2327bf3'
+
+
+def restore_deque_owning_pair_tuple_copy_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_DEQUE_OWNING_PAIR_TUPLE_COPY_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 3668
+    assert sha(source[start:stop]) == '2b298a2ee96b719dc195a742b717ab10f07283e63d938b83185b05ad71ad907c'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '08925b942313d171500ca7a7e1b97e58a98d57600b5c48ddc8a918a31883f7af'
+    return restored
+
+
+R19_EXPLICIT_EXCEPTIONS_AND_TYPED_CONTAINERS_REGISTERED_SHA256 = '800b1d0d020b7961e7f07802d20312b31671951c413012383531cbb54bcb4515'
+R19_EXPLICIT_EXCEPTIONS_AND_TYPED_CONTAINERS_MAINTAINED_SHA256 = '4bafdee7e7b2aff1e008b6acc4d7db6a9588d3e7eafd9fd1c4421a6c4c004a32'
+
+
+def restore_explicit_exceptions_and_typed_containers_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_EXPLICIT_EXCEPTIONS_AND_TYPED_CONTAINERS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 23711
+    assert sha(source[start:stop]) == '58dfc98c228afe5920a848f88b66c02c8cd157b9280f56bdc07e5a8dbb5aa92e'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '770b853ef5d56a96349a1674dfa608a8e29eb81b883ed9af55a48fc5507ec7e4'
+    return restored
+
+
+R19_FANCY_VECTOR_RECORD_MOVE_ASSIGNMENT_REGISTERED_SHA256 = 'c685ce4a74184bf56f5ab2611507a6add055a2bc48572acb9ee15e5dfa066199'
+R19_FANCY_VECTOR_RECORD_MOVE_ASSIGNMENT_MAINTAINED_SHA256 = 'f3a6ebe12a35d77e8c0f589df5c101598bc8296418f0d8d6f0157629ee041d4d'
+
+
+def restore_fancy_vector_record_move_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_FANCY_VECTOR_RECORD_MOVE_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 12083
+    assert sha(source[start:stop]) == 'f3ce1935baa7f496be27add61b25621aa4cd04b19186f35e66f201b44b84b045'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '800b1d0d020b7961e7f07802d20312b31671951c413012383531cbb54bcb4515'
+    return restored
+
+
+R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_REGISTERED_SHA256 = '366af7599b34ad316ada1e2b9641e1823fd55a7d10c6f21c8282481dfcb73f7b'
+R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_MAINTAINED_SHA256 = '26aebe7ef5897825284724318c90d60ccdaf265756a4ab2ba03e6117b865b338'
+
+
+def restore_vector_allocator_propagating_hook_move_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 5476
+    assert sha(source[start:stop]) == '4457d97cc1e2a0f2799ccf4e88d3f39e3810eade1be038f841560b07edf07f5f'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'c685ce4a74184bf56f5ab2611507a6add055a2bc48572acb9ee15e5dfa066199'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6650,6 +6850,76 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_FANCY_VECTOR_RECORD_MOVE_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_FANCY_VECTOR_RECORD_MOVE_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_FANCY_VECTOR_RECORD_MOVE_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_EXPLICIT_EXCEPTIONS_AND_TYPED_CONTAINERS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_EXPLICIT_EXCEPTIONS_AND_TYPED_CONTAINERS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_EXPLICIT_EXCEPTIONS_AND_TYPED_CONTAINERS_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_DEQUE_OWNING_PAIR_TUPLE_COPY_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_OWNING_PAIR_TUPLE_COPY_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_OWNING_PAIR_TUPLE_COPY_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_FANCY_VECTOR_COPY_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_FANCY_VECTOR_COPY_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_FANCY_VECTOR_COPY_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_DEQUE_OWNING_PAIR_TUPLE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_OWNING_PAIR_TUPLE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_OWNING_PAIR_TUPLE_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_STANDARD_BAD_ALLOC_UNWIND_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_STANDARD_BAD_ALLOC_UNWIND_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_STANDARD_BAD_ALLOC_UNWIND_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_FANCY_VECTOR_NONPROPAGATING_MOVE_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_FANCY_VECTOR_NONPROPAGATING_MOVE_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_FANCY_VECTOR_NONPROPAGATING_MOVE_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_DEQUE_SCALAR_POINTER_ENUM_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_SCALAR_POINTER_ENUM_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_SCALAR_POINTER_ENUM_MAINTAINED_SHA256
+        return maintained
+    if source_digest == R19_DEQUE_OWNING_MOVE_SWAP_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_DEQUE_OWNING_MOVE_SWAP_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_DEQUE_OWNING_MOVE_SWAP_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_FANCY_VECTOR_MOVE_ASSIGNMENT_MAINTAINED_SHA256:
         return source
     if source_digest == R19_FANCY_VECTOR_MOVE_ASSIGNMENT_REGISTERED_SHA256:

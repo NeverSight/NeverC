@@ -44,6 +44,76 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_allocator_propagating_hook_move_registered = cls.registered
+        cls.vector_allocator_propagating_hook_move_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_allocator_propagating_hook_move_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_allocator_propagating_hook_move_suffix)
+        cls.vector_allocator_propagating_hook_move_predecessor = cls.adapter.restore_vector_allocator_propagating_hook_move_history(
+            cls.registered, cls.vector_allocator_propagating_hook_move_suffix)
+        cls.registered = cls.vector_allocator_propagating_hook_move_predecessor
+        cls.fancy_vector_record_move_assignment_registered = cls.registered
+        cls.fancy_vector_record_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.fancy_vector_record_move_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.fancy_vector_record_move_assignment_suffix)
+        cls.fancy_vector_record_move_assignment_predecessor = cls.adapter.restore_fancy_vector_record_move_assignment_history(
+            cls.registered, cls.fancy_vector_record_move_assignment_suffix)
+        cls.registered = cls.fancy_vector_record_move_assignment_predecessor
+        cls.fancy_vector_record_copy_assignment_registered = cls.registered
+        cls.fancy_vector_record_copy_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.fancy_vector_record_copy_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.fancy_vector_record_copy_assignment_suffix)
+        cls.fancy_vector_record_copy_assignment_predecessor = cls.adapter.restore_explicit_exceptions_and_typed_containers_history(
+            cls.registered, cls.fancy_vector_record_copy_assignment_suffix)
+        cls.registered = cls.fancy_vector_record_copy_assignment_predecessor
+        cls.deque_owning_pair_tuple_copy_registered = cls.registered
+        cls.deque_owning_pair_tuple_copy_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_owning_pair_tuple_copy_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_owning_pair_tuple_copy_suffix)
+        cls.deque_owning_pair_tuple_copy_predecessor = cls.adapter.restore_deque_owning_pair_tuple_copy_history(
+            cls.registered, cls.deque_owning_pair_tuple_copy_suffix)
+        cls.registered = cls.deque_owning_pair_tuple_copy_predecessor
+        cls.fancy_vector_copy_assignment_registered = cls.registered
+        cls.fancy_vector_copy_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.fancy_vector_copy_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.fancy_vector_copy_assignment_suffix)
+        cls.fancy_vector_copy_assignment_predecessor = cls.adapter.restore_fancy_vector_copy_assignment_history(
+            cls.registered, cls.fancy_vector_copy_assignment_suffix)
+        cls.registered = cls.fancy_vector_copy_assignment_predecessor
+        cls.deque_owning_pair_tuple_registered = cls.registered
+        cls.deque_owning_pair_tuple_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_owning_pair_tuple_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_owning_pair_tuple_suffix)
+        cls.deque_owning_pair_tuple_predecessor = cls.adapter.restore_deque_owning_pair_tuple_history(
+            cls.registered, cls.deque_owning_pair_tuple_suffix)
+        cls.registered = cls.deque_owning_pair_tuple_predecessor
+        cls.standard_bad_alloc_unwind_registered = cls.registered
+        cls.standard_bad_alloc_unwind_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.standard_bad_alloc_unwind_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.standard_bad_alloc_unwind_suffix)
+        cls.standard_bad_alloc_unwind_predecessor = cls.adapter.restore_standard_bad_alloc_unwind_history(
+            cls.registered, cls.standard_bad_alloc_unwind_suffix)
+        cls.registered = cls.standard_bad_alloc_unwind_predecessor
+        cls.fancy_vector_nonpropagating_move_assignment_registered = cls.registered
+        cls.fancy_vector_nonpropagating_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.fancy_vector_nonpropagating_move_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.fancy_vector_nonpropagating_move_assignment_suffix)
+        cls.fancy_vector_nonpropagating_move_assignment_predecessor = cls.adapter.restore_fancy_vector_nonpropagating_move_assignment_history(
+            cls.registered, cls.fancy_vector_nonpropagating_move_assignment_suffix)
+        cls.registered = cls.fancy_vector_nonpropagating_move_assignment_predecessor
+        cls.deque_scalar_pointer_enum_registered = cls.registered
+        cls.deque_scalar_pointer_enum_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_scalar_pointer_enum_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_scalar_pointer_enum_suffix)
+        cls.deque_scalar_pointer_enum_predecessor = cls.adapter.restore_deque_scalar_pointer_enum_history(
+            cls.registered, cls.deque_scalar_pointer_enum_suffix)
+        cls.registered = cls.deque_scalar_pointer_enum_predecessor
+        cls.deque_owning_move_swap_registered = cls.registered
+        cls.deque_owning_move_swap_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.deque_owning_move_swap_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.deque_owning_move_swap_suffix)
+        cls.deque_owning_move_swap_predecessor = cls.adapter.restore_deque_owning_move_swap_history(
+            cls.registered, cls.deque_owning_move_swap_suffix)
+        cls.registered = cls.deque_owning_move_swap_predecessor
         cls.fancy_vector_move_assignment_registered = cls.registered
         cls.fancy_vector_move_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.fancy_vector_move_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -7384,6 +7454,156 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.fancy_vector_move_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 2)
         self.assertEqual(report['original_test_names'], 11104)
+
+
+    def test_deque_owning_move_swap_preserves_previous_source(self):
+        self.assertEqual(self.deque_owning_move_swap_maintained + self.deque_owning_move_swap_suffix,
+                         self.deque_owning_move_swap_registered)
+        self.assertEqual(self.adapter.restore_deque_owning_move_swap_history(
+            self.deque_owning_move_swap_registered, self.deque_owning_move_swap_suffix),
+            self.deque_owning_move_swap_predecessor)
+
+    def test_deque_owning_move_swap_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeStringOwnerMoveAndSwapRunAtBothOptimizations', 'TranslateTest.CoreV2DequeUniqueOwnerMoveSwapAndUnwindRunAtBothOptimizations']
+        extractor = module('extract_deque_owning_move_swap_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_owning_move_swap_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11106)
+
+
+    def test_deque_scalar_pointer_enum_preserves_previous_source(self):
+        self.assertEqual(self.deque_scalar_pointer_enum_maintained + self.deque_scalar_pointer_enum_suffix,
+                         self.deque_scalar_pointer_enum_registered)
+        self.assertEqual(self.adapter.restore_deque_scalar_pointer_enum_history(
+            self.deque_scalar_pointer_enum_registered, self.deque_scalar_pointer_enum_suffix),
+            self.deque_scalar_pointer_enum_predecessor)
+
+    def test_deque_scalar_pointer_enum_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeObjectAndFunctionPointersRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedEnumBlocksAndBoundsRunAtBothOptimizations']
+        extractor = module('extract_deque_scalar_pointer_enum_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_scalar_pointer_enum_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11108)
+
+
+    def test_fancy_vector_nonpropagating_move_assignment_preserves_previous_source(self):
+        self.assertEqual(self.fancy_vector_nonpropagating_move_assignment_maintained + self.fancy_vector_nonpropagating_move_assignment_suffix,
+                         self.fancy_vector_nonpropagating_move_assignment_registered)
+        self.assertEqual(self.adapter.restore_fancy_vector_nonpropagating_move_assignment_history(
+            self.fancy_vector_nonpropagating_move_assignment_registered, self.fancy_vector_nonpropagating_move_assignment_suffix),
+            self.fancy_vector_nonpropagating_move_assignment_predecessor)
+
+    def test_fancy_vector_nonpropagating_move_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorFancyNonpropagatingMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyNonpropagatingMoveAssignmentUnwindRunAtBothOptimizations']
+        extractor = module('extract_fancy_vector_nonpropagating_move_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.fancy_vector_nonpropagating_move_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11110)
+
+
+    def test_standard_bad_alloc_unwind_preserves_previous_source(self):
+        self.assertEqual(self.standard_bad_alloc_unwind_maintained + self.standard_bad_alloc_unwind_suffix,
+                         self.standard_bad_alloc_unwind_registered)
+        self.assertEqual(self.adapter.restore_standard_bad_alloc_unwind_history(
+            self.standard_bad_alloc_unwind_registered, self.standard_bad_alloc_unwind_suffix),
+            self.standard_bad_alloc_unwind_predecessor)
+
+    def test_standard_bad_alloc_unwind_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2StandardBadAllocRethrowAndCleanupRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorBadAllocUnwindRunAtBothOptimizations']
+        extractor = module('extract_standard_bad_alloc_unwind_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.standard_bad_alloc_unwind_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11112)
+
+
+    def test_deque_owning_pair_tuple_preserves_previous_source(self):
+        self.assertEqual(self.deque_owning_pair_tuple_maintained + self.deque_owning_pair_tuple_suffix,
+                         self.deque_owning_pair_tuple_registered)
+        self.assertEqual(self.adapter.restore_deque_owning_pair_tuple_history(
+            self.deque_owning_pair_tuple_registered, self.deque_owning_pair_tuple_suffix),
+            self.deque_owning_pair_tuple_predecessor)
+
+    def test_deque_owning_pair_tuple_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeOwningPairMovesAndBlocksRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOwningTupleOrderedUnwindRunAtBothOptimizations']
+        extractor = module('extract_deque_owning_pair_tuple_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_owning_pair_tuple_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11114)
+
+
+    def test_fancy_vector_copy_assignment_preserves_previous_source(self):
+        self.assertEqual(self.fancy_vector_copy_assignment_maintained + self.fancy_vector_copy_assignment_suffix,
+                         self.fancy_vector_copy_assignment_registered)
+        self.assertEqual(self.adapter.restore_fancy_vector_copy_assignment_history(
+            self.fancy_vector_copy_assignment_registered, self.fancy_vector_copy_assignment_suffix),
+            self.fancy_vector_copy_assignment_predecessor)
+
+    def test_fancy_vector_copy_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorFancyCopyAssignmentRetainsAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyCopyAssignmentPropagatesAndUnwindsRunAtBothOptimizations']
+        extractor = module('extract_fancy_vector_copy_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.fancy_vector_copy_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11116)
+
+
+    def test_deque_owning_pair_tuple_copy_preserves_previous_source(self):
+        self.assertEqual(self.deque_owning_pair_tuple_copy_maintained + self.deque_owning_pair_tuple_copy_suffix,
+                         self.deque_owning_pair_tuple_copy_registered)
+        self.assertEqual(self.adapter.restore_deque_owning_pair_tuple_copy_history(
+            self.deque_owning_pair_tuple_copy_registered, self.deque_owning_pair_tuple_copy_suffix),
+            self.deque_owning_pair_tuple_copy_predecessor)
+
+    def test_deque_owning_pair_tuple_copy_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeCopiesOwningPairsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeCopiesOwningTuplesAndUnwindsRunAtBothOptimizations']
+        extractor = module('extract_deque_owning_pair_tuple_copy_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.deque_owning_pair_tuple_copy_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11118)
+
+
+    def test_fancy_vector_record_copy_assignment_preserves_previous_source(self):
+        self.assertEqual(self.fancy_vector_record_copy_assignment_maintained + self.fancy_vector_record_copy_assignment_suffix,
+                         self.fancy_vector_record_copy_assignment_registered)
+        self.assertEqual(self.adapter.restore_explicit_exceptions_and_typed_containers_history(
+            self.fancy_vector_record_copy_assignment_registered, self.fancy_vector_record_copy_assignment_suffix),
+            self.fancy_vector_record_copy_assignment_predecessor)
+
+    def test_fancy_vector_record_copy_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2StandardLiteralExceptionsRethrowAndCleanupRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorLiteralLengthErrorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeTrivialRecordCrossBlockIteratorsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeWideTrivialRecordMoveAndSwapRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyRecordCopyAssignmentRetainsAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyRecordCopyAssignmentPropagatesAndUnwindsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAtExplicitStdOutOfRangeRunAtBothOptimizations']
+        extractor = module('extract_fancy_vector_record_copy_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.fancy_vector_record_copy_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 7)
+        self.assertEqual(report['original_test_names'], 11125)
+
+
+    def test_fancy_vector_record_move_assignment_preserves_previous_source(self):
+        self.assertEqual(self.fancy_vector_record_move_assignment_maintained + self.fancy_vector_record_move_assignment_suffix,
+                         self.fancy_vector_record_move_assignment_registered)
+        self.assertEqual(self.adapter.restore_fancy_vector_record_move_assignment_history(
+            self.fancy_vector_record_move_assignment_registered, self.fancy_vector_record_move_assignment_suffix),
+            self.fancy_vector_record_move_assignment_predecessor)
+
+    def test_fancy_vector_record_move_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorFancyRecordNonpropagatingMoveAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyRecordNonpropagatingMoveAssignmentUnwindRunAtBothOptimizations']
+        extractor = module('extract_fancy_vector_record_move_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.fancy_vector_record_move_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11127)
+
+
+    def test_vector_allocator_propagating_hook_move_preserves_previous_source(self):
+        self.assertEqual(self.vector_allocator_propagating_hook_move_maintained + self.vector_allocator_propagating_hook_move_suffix,
+                         self.vector_allocator_propagating_hook_move_registered)
+        self.assertEqual(self.adapter.restore_vector_allocator_propagating_hook_move_history(
+            self.vector_allocator_propagating_hook_move_registered, self.vector_allocator_propagating_hook_move_suffix),
+            self.vector_allocator_propagating_hook_move_predecessor)
+
+    def test_vector_allocator_propagating_hook_move_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorSourceAllocatorPropagatingHookMoveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceAllocatorPropagatingOwnerHookMoveRunAtBothOptimizations']
+        extractor = module('extract_vector_allocator_propagating_hook_move_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_allocator_propagating_hook_move_maintained, selected)
+        self.assertEqual(report['selected_count'], 2)
+        self.assertEqual(report['original_test_names'], 11129)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

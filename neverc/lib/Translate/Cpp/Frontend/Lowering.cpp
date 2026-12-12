@@ -31162,13 +31162,14 @@ class FunctionLowering {
     auto Position = snapshot(dequeOwnerMember(Place, "nct_deque_start", L), L);
     if (End) Position = snapshot(binary("+", Position, dequeOwnerMember(Place, "nct_deque_size", L), Size, L), L);
     auto Begin = snapshot(dequeOwnerMember(Place, "nct_deque_begin", L), L);
-    auto Map = snapshot(dequeMapOffset(Begin,
-        cast(binary("/", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), L), L);
+    auto Map = snapshot(Begin, L);
     auto Pointer = temporary("ptr:void", L);
     initializeZero(Pointer, A.Context.VoidPtrTy, L);
     const auto Stored = labelName(), Done = labelName();
     branch(binary("!=", Begin, dequeOwnerMember(Place, "nct_deque_end", L), "bool", L), Stored, Done, L);
     label(Stored, L);
+    assign(Map, dequeMapOffset(Begin,
+        cast(binary("/", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), L), L);
     assign(Pointer, dequePointerOffset(dequeMapValue(Map, L),
         cast(binary("%", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), Element, L), L);
     jump(Done, L); label(Done, L);
@@ -31180,10 +31181,15 @@ class FunctionLowering {
     const auto Diff = type(A.Context.getPointerDiffType(), L);
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Pointer = type(A.Context.getPointerType(A.Context.VoidPtrTy), L);
-    return cast(binary("-", cast(dequeOwnerMember(Place,
-        Capacity ? "nct_deque_cap" : "nct_deque_end", L), Pointer, L),
-        cast(dequeOwnerMember(Place, Capacity ? "nct_deque_first" : "nct_deque_begin", L), Pointer, L),
-        Diff, L), Size, L);
+    auto First = snapshot(dequeOwnerMember(Place, Capacity ? "nct_deque_first" : "nct_deque_begin", L), L);
+    auto End = snapshot(dequeOwnerMember(Place, Capacity ? "nct_deque_cap" : "nct_deque_end", L), L);
+    auto Count = snapshot(quantity(0, Size, L), L);
+    const auto Measure = labelName(), Done = labelName();
+    branch(binary("!=", First, End, "bool", L), Measure, Done, L);
+    label(Measure, L);
+    assign(Count, cast(binary("-", cast(End, Pointer, L), cast(First, Pointer, L), Diff, L), Size, L), L);
+    jump(Done, L); label(Done, L);
+    return Count;
   }
   Expression dequeBackSpare(Expression Place, QualType Element, SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);
@@ -32793,6 +32799,20 @@ class FunctionLowering {
       } else if (const auto Unique = approvedUtilityUniquePtrRecord(
                      A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
         moveUniquePtrAt(std::move(Slot), *Unique, Operands[0], L);
+      } else if (const auto &Pair = Owner->OwningPair) {
+        const bool Move = Method->getParamDecl(0)->getType()->isRValueReferenceType();
+        const auto Selected = Move ? approvedUtilityVectorOwningPairMove(A.S, A.Sources, *Pair, A.Context)
+                                   : approvedUtilityDequeOwnerElementCopy(A.S, A.Sources, *Owner, A.Context);
+        if (!Selected)
+          reject(L, "deque pair construction", "The selected pair construction is required.");
+        constructSelectedPairFields(std::move(Slot), dereference(Operands[0], L), *Pair, *Selected, L);
+      } else if (const auto &Tuple = Owner->OwningTuple) {
+        const bool Move = Method->getParamDecl(0)->getType()->isRValueReferenceType();
+        const auto Selected = Move ? approvedUtilityVectorOwningTupleMove(A.S, A.Sources, *Tuple, A.Context)
+                                   : approvedUtilityDequeOwnerElementCopy(A.S, A.Sources, *Owner, A.Context);
+        if (!Selected)
+          reject(L, "deque tuple construction", "The selected tuple construction is required.");
+        constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);
         assign(std::move(Slot), std::move(Value), L);
@@ -39983,7 +40003,7 @@ class FunctionLowering {
           auto Begin = snapshot(LeftMember("nct_vector_begin"), L);
           auto End = snapshot(LeftMember("nct_vector_end"), L);
           destroyVectorElements(json::Object(Begin), std::move(End), *Vector,
-                                L);
+                                L, &Left);
           if (Vector->Allocator)
             assign(LeftMember("nct_vector_end"), Begin, L);
           const auto Deallocate = labelName(), Done = labelName();
@@ -43240,16 +43260,17 @@ class FunctionLowering {
 
   Expression createContainerException(unsigned Tag, llvm::StringRef Message,
                                       SourceLocation L) {
-    const auto CharType = type(A.Context.CharTy, L);
+    const auto Byte = A.Context.UnsignedCharTy;
+    const auto ByteType = type(Byte, L);
     const auto DifferenceType = type(A.Context.getPointerDiffType(), L);
-    auto Object = createExceptionStorage(exceptionPayloadOffset(A.Context.CharTy) + Message.size() + 1,
+    auto Object = createExceptionStorage(exceptionPayloadOffset(Byte) + Message.size() + 1,
                                          Tag, L);
-    const auto Buffer = address(exceptionValue(Object, A.Context.CharTy, L), A.Context.CharTy, L);
+    const auto Buffer = address(exceptionValue(Object, Byte, L), Byte, L);
     for (size_t I = 0; I < Message.size(); ++I)
-      assign(index(Buffer, quantity(I, DifferenceType, L), CharType, L),
-             quantity(Message[I], CharType, L), L);
-    assign(index(Buffer, quantity(Message.size(), DifferenceType, L), CharType, L),
-           quantity(0, CharType, L), L);
+      assign(index(Buffer, quantity(I, DifferenceType, L), ByteType, L),
+             quantity(static_cast<unsigned char>(Message[I]), ByteType, L), L);
+    assign(index(Buffer, quantity(Message.size(), DifferenceType, L), ByteType, L),
+           quantity(0, ByteType, L), L);
     return Object;
   }
 
@@ -43317,12 +43338,17 @@ class FunctionLowering {
     Expression Object;
     if (const auto *Operand = Throw->getSubExpr()) {
       const auto Type = Operand->getType().getUnqualifiedType();
-      Object = createException(Type, L);
-      auto Place = exceptionValue(Object, Type, L);
-      if (Type->isRecordType())
-        initialize(std::move(Place), Operand, L);
-      else
-        assign(std::move(Place), expression(Operand), L);
+      if (const auto Known = A.StandardExceptionThrows.find(Throw);
+          Known != A.StandardExceptionThrows.end()) {
+        Object = createContainerException(Known->second.Tag, Known->second.Message, L);
+      } else {
+        Object = createException(Type, L);
+        auto Place = exceptionValue(Object, Type, L);
+        if (Type->isRecordType())
+          initialize(std::move(Place), Operand, L);
+        else
+          assign(std::move(Place), expression(Operand), L);
+      }
     } else {
       if (CaughtExceptionObjects.empty())
         reject(L, "rethrow", "A rethrow requires an active local handler.");
