@@ -49979,7 +49979,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   if (Fancy) {
     const bool ValueElement = Vector->ElementType->isScalarType() ||
-        (Copy && utilityVectorTrivialSourceRecord(S, SM, Element));
+        utilityVectorTrivialSourceRecord(S, SM, Element);
     if ((Copy || !*Propagate) && !ValueElement)
       return std::nullopt;
     const bool Checked = Copy
