@@ -469888,6 +469888,235 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorCopyHooksReuseAndTrimRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-copy-hooks-reuse-and-trim.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations;
+  unsigned releases;
+  unsigned attempts;
+  unsigned comparisons;
+  unsigned constructed;
+  unsigned destroyed;
+  unsigned trace;
+  bool fail;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::true_type;
+
+  Ledger* ledger;
+
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+
+  T* allocate(size_type count) {
+    ++ledger->attempts;
+    if (ledger->fail)
+      throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result)
+      throw std::bad_alloc();
+    ++ledger->allocations;
+    return result;
+  }
+
+  void deallocate(T* address, size_type) noexcept {
+    ++ledger->releases;
+    std::free(address);
+  }
+
+  void construct(T* address, const T& value) noexcept {
+    ++ledger->constructed;
+    ::new (static_cast<void*>(address)) T(value);
+  }
+
+  void destroy(T* address) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*address);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int reuse_and_trim() {
+  Ledger ledger{};
+  const Arena<int> allocator{&ledger};
+  {
+    Values target(3, 9, allocator);
+    Values one(1, 2, allocator);
+    Values two(2, 4, allocator);
+    int* storage = target.data();
+    target = one;
+    if (target.data() != storage || target.size() != 1 ||
+        target.capacity() != 3 || target[0] != 2 || ledger.trace != 99 ||
+        ledger.constructed != 6 || ledger.destroyed != 2)
+      return 1;
+    target = two;
+    if (target.data() != storage || target.size() != 2 || target[0] != 4 || target[1] != 4 ||
+        ledger.constructed != 7 || ledger.destroyed != 2 || ledger.allocations != 3)
+      return 2;
+    Values& self = target;
+    target = self;
+    if (target.data() != storage || ledger.comparisons != 2 || ledger.constructed != 7)
+      return 3;
+  }
+  return ledger.trace != 9944244 || ledger.destroyed != 7 || ledger.releases != 3 ? 4 : 0;
+}
+
+int main() {
+  try {
+    const int result = reuse_and_trim();
+    return result;
+  } catch (const std::bad_alloc&) {
+    return 9;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-copy-hooks-reuse-and-trim.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-copy-hooks-reuse-and-trim" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceAllocatorCopyHooksPropagationAndAllocationUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-allocator-copy-hooks-propagation-and-allocation-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations;
+  unsigned releases;
+  unsigned attempts;
+  unsigned comparisons;
+  unsigned constructed;
+  unsigned destroyed;
+  unsigned trace;
+  bool fail;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::true_type;
+
+  Ledger* ledger;
+
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+
+  T* allocate(size_type count) {
+    ++ledger->attempts;
+    if (ledger->fail)
+      throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result)
+      throw std::bad_alloc();
+    ++ledger->allocations;
+    return result;
+  }
+
+  void deallocate(T* address, size_type) noexcept {
+    ++ledger->releases;
+    std::free(address);
+  }
+
+  void construct(T* address, const T& value) noexcept {
+    ++ledger->constructed;
+    ::new (static_cast<void*>(address)) T(value);
+  }
+
+  void destroy(T* address) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*address);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int grow_with_propagation() {
+  Ledger left{};
+  Ledger right{};
+  {
+    const Arena<int> old_allocator{&left};
+    const Arena<int> new_allocator{&right};
+    Values target(2, 1, old_allocator);
+    target[1] = 2;
+    Values source(3, 3, new_allocator);
+    source[1] = 4;
+    source[2] = 5;
+    const int* old_source = source.data();
+    right.fail = true;
+    try {
+      target = source;
+      return 5;
+    } catch (const std::bad_alloc&) {
+      if (!target.empty() || target.capacity() != 0 || target.get_allocator().ledger != &right ||
+          source.data() != old_source || source[2] != 5 || left.trace != 21 || left.releases != 1 ||
+          right.constructed != 3 || right.destroyed != 0 || right.attempts != 2)
+        return 6;
+    }
+    right.fail = false;
+    target = source;
+    if (target.data() == old_source || target[0] != 3 || target[1] != 4 || target[2] != 5 ||
+        right.constructed != 6 || right.destroyed != 0 || right.allocations != 2 ||
+        left.comparisons != 1 || right.comparisons != 1 || right.attempts != 3)
+      return 7;
+  }
+  return right.trace != 543543 || right.releases != 2 || right.destroyed != 6 ? 8 : 0;
+}
+
+int main() {
+  try {
+    const int result = grow_with_propagation();
+    return result;
+  } catch (const std::bad_alloc&) {
+    return 9;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-allocator-copy-hooks-propagation-and-allocation-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-allocator-copy-hooks-propagation-and-allocation-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

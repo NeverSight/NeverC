@@ -6808,6 +6808,26 @@ def restore_vector_allocator_propagating_hook_move_history(source, additions):
     return restored
 
 
+R19_VECTOR_ALLOCATOR_PROPAGATING_COPY_HOOKS_REGISTERED_SHA256 = 'af9026ccfedb1d8299606d54390845683d5958cd5d349dbd520b927b0ceb2baf'
+R19_VECTOR_ALLOCATOR_PROPAGATING_COPY_HOOKS_MAINTAINED_SHA256 = '951ea620b18606f18202d47d5d6bee814ceff873e239b98ee3b4f75bc72c3d4b'
+
+
+def restore_vector_allocator_propagating_copy_hooks_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_ALLOCATOR_PROPAGATING_COPY_HOOKS_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 7012
+    assert sha(source[start:stop]) == '05e3f257eb3275a6ee580c8f6347ba1f97425416c2564ce37aad39244d1b5021'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '366af7599b34ad316ada1e2b9641e1823fd55a7d10c6f21c8282481dfcb73f7b'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6850,6 +6870,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_ALLOCATOR_PROPAGATING_COPY_HOOKS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_ALLOCATOR_PROPAGATING_COPY_HOOKS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_ALLOCATOR_PROPAGATING_COPY_HOOKS_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_ALLOCATOR_PROPAGATING_HOOK_MOVE_REGISTERED_SHA256:
