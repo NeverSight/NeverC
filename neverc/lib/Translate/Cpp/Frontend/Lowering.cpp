@@ -5876,6 +5876,14 @@ class FunctionLowering {
                       {"loc", A.loc(L)}};
   }
 
+  void moveUniquePtrAt(Expression Place, const UtilityUniquePtrRecord &Owner,
+                       Expression SourceAddress, SourceLocation L) {
+    auto Source = uniquePtrStoredPointer(dereference(std::move(SourceAddress), L), Owner, L);
+    auto Pointer = snapshot(Source, L);
+    initializeZero(std::move(Source), Owner.PointerType, L);
+    assign(uniquePtrStoredPointer(std::move(Place), Owner, L), std::move(Pointer), L);
+  }
+
   void swapSelectedStrings(Expression LeftAddress, Expression RightAddress,
                            const UtilityStringRecord &String, SourceLocation L) {
     auto Word = [&](Expression Address, const char *Name) {
@@ -32782,6 +32790,9 @@ class FunctionLowering {
           moveStringAt(std::move(Slot), Owner->ElementType, *String, Operands[0], L);
         else
           copyStringAt(std::move(Slot), Owner->ElementType, *String, Operands[0], L);
+      } else if (const auto Unique = approvedUtilityUniquePtrRecord(
+                     A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
+        moveUniquePtrAt(std::move(Slot), *Unique, Operands[0], L);
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);
         assign(std::move(Slot), std::move(Value), L);
@@ -43616,19 +43627,7 @@ class FunctionLowering {
                         Construction->getType(), T) ||
           Place.getString("type") != type(T, L))
         reject(L, "tuple owner move", "The selected owner layout changed.");
-      auto SourceAddress = snapshot(std::move(SourcePointer), L);
-      Expression SourceMember{{"kind", "member"},
-          {"type", type(Owner->PointerType, L)},
-          {"name", "nct_unique_ptr_pointer"},
-          {"args", json::Array{dereference(std::move(SourceAddress), L)}},
-          {"loc", A.loc(L)}};
-      auto Pointer = snapshot(SourceMember, L);
-      assign(std::move(SourceMember), A.zero(Owner->PointerType, L), L);
-      Expression DestinationMember{{"kind", "member"},
-          {"type", type(Owner->PointerType, L)},
-          {"name", "nct_unique_ptr_pointer"},
-          {"args", json::Array{std::move(Place)}}, {"loc", A.loc(L)}};
-      assign(std::move(DestinationMember), std::move(Pointer), L);
+      moveUniquePtrAt(std::move(Place), *Owner, snapshot(std::move(SourcePointer), L), L);
       return;
     }
     const auto StringKind = approvedUtilityStringConstruction(

@@ -19131,3 +19131,11 @@ Checked default-allocator deques provide mutable and const iterators for integra
 ## Strings in deque
 
 Checked default-allocator deques of std::string support endpoint copies and moves, indexed and checked access, and mutable and const iterators. Pop, clear, and scope exit destroy the live strings before releasing their element blocks. Scope exit also covers supported exception unwinding.
+
+## Unique pointers in deque
+
+Checked default-allocator deques accept supported unique_ptr element types, including array ownership and checked stateless deleters. Endpoint pushes move the owner, and pop, clear, and exception unwinding release live elements in the order used by the pinned SDK.
+
+## Propagating fancy allocator vector move assignment
+
+A verified fancy pointer allocator with move-assignment propagation can transfer vector storage. The destination destroys and releases its previous storage through the old allocator before taking the source allocator and buffer. The allocator observer returns a checked copy of the current allocator.
