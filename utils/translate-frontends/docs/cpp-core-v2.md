@@ -19139,3 +19139,15 @@ Checked default-allocator deques accept supported unique_ptr element types, incl
 ## Propagating fancy allocator vector move assignment
 
 A verified fancy pointer allocator with move-assignment propagation can transfer vector storage. The destination destroys and releases its previous storage through the old allocator before taking the source allocator and buffer. The allocator observer returns a checked copy of the current allocator.
+
+## Typed deque elements and checked standard exceptions
+
+Eligible deque operations preserve pointer, enum, trivial-record and owning pair and tuple element lifetimes. Checked standard allocation exceptions and literal-message length and out-of-range exceptions preserve their type during catches, rethrows and unwinding. Checked fancy-pointer allocators support scalar and trivial-record vector copy assignment according to allocator propagation.
+
+## Non-propagating vector move assignment for trivial records
+
+For checked fancy-pointer allocators, equal allocators transfer storage. Unequal allocators reuse capacity or allocate with the target allocator. Thrown allocation unwinds active scopes.
+
+## Allocator lifetime hooks during vector move assignment
+
+A checked propagating raw-pointer allocator destroys the old destination elements in reverse order and releases their buffer before allocator assignment. The destination then takes ownership of the source buffer without invoking a construction hook. Scope exit and supported unwinding destroy the transferred elements with the propagated allocator.

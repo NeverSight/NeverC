@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-owning-pair-moves-and-blocks",
+      "formal_test_name": "TranslateTest.CoreV2DequeOwningPairMovesAndBlocksRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bb5b84eab2a18c6aef4226d4ff64a311dcd711c1c6f221a24727ac4191e4b1a2",
+      "original_case_source_sha256": "bb5b84eab2a18c6aef4226d4ff64a311dcd711c1c6f221a24727ac4191e4b1a2",
+      "gtest_body_sha256": "a6058d8606ba304d7d615b44f2654a6c25cffd3169e579f9833d772a7385bf6c"
+    },
+    {
+      "name": "deque-owning-tuple-ordered-unwind",
+      "formal_test_name": "TranslateTest.CoreV2DequeOwningTupleOrderedUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e69ca6a4c8c05fc637f27c4a7160e9dbcc54eb2faaecf9ea7dae64812de43c99",
+      "original_case_source_sha256": "e69ca6a4c8c05fc637f27c4a7160e9dbcc54eb2faaecf9ea7dae64812de43c99",
+      "gtest_body_sha256": "24861a937c2df13b795072c70adb255f22083425cf5f233e2a50bd0585b2ea44"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-owning-pair-moves-and-blocks",
+      "source": "#include <deque>\n#include <stdexcept>\n#include <string>\n#include <utility>\n\nusing Pair = std::pair<std::string, int>;\n\nint main() {\n  std::deque<Pair> values;\n  Pair front(std::string(\"the first long string must retain its allocated data\"), -1);\n  const char* firstStorage = front.first.data();\n  values.push_front(std::move(front));\n  if (values.front().first.data() != firstStorage || values.front().second != -1 || !front.first.empty())\n    return 1;\n  for (int i = 0; i != 140; ++i) {\n    Pair source(std::string(\"this upstream string remains in its deque element\"), i);\n    const char* before = source.first.data();\n    values.push_back(std::move(source));\n    if (values.back().first.data() != before || !source.first.empty())\n      return 2;\n  }\n  auto last = values.begin() + 140;\n  if (last->second != 139 || last->first[0] != 't' || last - values.begin() != 140 ||\n      values.front().first.data() != firstStorage)\n    return 3;\n  values.pop_front();\n  values.pop_back();\n  if (values.front().second != 0 || values.back().second != 138)\n    return 4;\n  values.clear();\n  return values.empty() ? 0 : 5;\n}\n",
+      "source_sha256": "bb5b84eab2a18c6aef4226d4ff64a311dcd711c1c6f221a24727ac4191e4b1a2",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-owning-tuple-ordered-unwind",
+      "source": "#include <deque>\n#include <memory>\n#include <stdexcept>\n#include <tuple>\n#include <utility>\n\nint destroyed;\nint order;\n\nstruct Drop {\n  void operator()(int* value) const noexcept {\n    ++destroyed;\n    if (*value)\n      order = order * 10 + *value;\n    delete value;\n  }\n};\nusing Owner = std::unique_ptr<int, Drop>;\nusing Tuple = std::tuple<Owner, int>;\n\nstruct Mark {\n  ~Mark() { order = order * 10 + 9; }\n};\n\nint main() {\n  try {\n    std::deque<Tuple> values;\n    Tuple first(Owner(new int(1)), 11);\n    values.push_back(std::move(first));\n    auto* saved = std::get<0>(values.front()).get();\n    for (int i = 0; i != 270; ++i) {\n      Tuple middle(Owner(new int(0)), i);\n      values.push_back(std::move(middle));\n    }\n    Tuple last(Owner(new int(2)), 22);\n    values.push_back(std::move(last));\n    const std::deque<Tuple>& view = values;\n    auto end = view.end() - 1;\n    if (std::get<0>(first) || std::get<0>(last) || std::get<0>(view.front()).get() != saved ||\n        std::get<1>(*end) != 22 || end - view.begin() != 271 || destroyed)\n      return 1;\n    Mark marker;\n    values.at(500);\n    return 2;\n  } catch (const std::out_of_range&) {\n    return destroyed == 272 && order == 912 ? 0 : 3;\n  }\n}\n",
+      "source_sha256": "e69ca6a4c8c05fc637f27c4a7160e9dbcc54eb2faaecf9ea7dae64812de43c99",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeOwningPairMovesAndBlocksRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeOwningTupleOrderedUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11114,
+  "current_python_registry_tests": 626,
+  "registered_source_sha256": "0ff5a7a87cbd9d7623ca363d00e9d2116f2f6735f793aba94b412fc9384f787b",
+  "maintained_original_sha256": "0cc22d93e62c558e60e66342c0a43cbc6c4eacbd7a496208c61f60f944b06047",
+  "previous_registered_source_sha256": "dd767ad77939de76452c0628942ac4039ac13234b5886dc41bd128babac0c8f9",
+  "restorer_sha256": "bca03c15a7065d0741db027c7a30eb2d1b3e074059090f25050091fdc01b8f71",
+  "extractor_sha256": "64c98fca45b9f922a64fe11cd4f7425ca08d4db4bad1fed6c67f4a51ee73c9fc",
+  "source_proof_sha256": "34456a826f046a0f1eb5edab0044fb309a7e1d82a3d23104edd4f53c99e82c06",
+  "original750_proof_sha256": "0b9092015e7a1bffd3f9ef64b4faa1acec9ef6b46888b55f907c3615e54de773",
+  "native_reference_proofs": {
+    "deque-owning-pair-tuple": "f344f33114318efa63009ecc34a62b6bbb107f22cac682159624136d340a9424"
+  },
+  "native_reference_sources": {
+    "deque-owning-pair-moves-and-blocks": "bb5b84eab2a18c6aef4226d4ff64a311dcd711c1c6f221a24727ac4191e4b1a2",
+    "deque-owning-tuple-ordered-unwind": "e69ca6a4c8c05fc637f27c4a7160e9dbcc54eb2faaecf9ea7dae64812de43c99"
+  },
+  "native_reference_authentication_sha256": "b0d65cea997bc8af02f1dc85aed5eeb8017fc161be61d39e3f433f42677faf0e"
+}

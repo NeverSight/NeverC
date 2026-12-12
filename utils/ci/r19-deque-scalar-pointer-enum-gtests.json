@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-object-and-function-pointers",
+      "formal_test_name": "TranslateTest.CoreV2DequeObjectAndFunctionPointersRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7731a80c6bd98291dd1f4a90396c8d7a3b84fccd5fdd7654e0935ea3218493fd",
+      "original_case_source_sha256": "7731a80c6bd98291dd1f4a90396c8d7a3b84fccd5fdd7654e0935ea3218493fd",
+      "gtest_body_sha256": "b1117dc2a82622bbb190a5ebdda77c0811e0a0111407d052cd399228010b2733"
+    },
+    {
+      "name": "deque-fixed-enum-blocks-and-bounds",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedEnumBlocksAndBoundsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "211cab65dae7b54d98351e97cb5329fd7abab1d0038610960cfdf07b9e0782ea",
+      "original_case_source_sha256": "211cab65dae7b54d98351e97cb5329fd7abab1d0038610960cfdf07b9e0782ea",
+      "gtest_body_sha256": "299d5dd53e7912dcef09b57d34fb727065f8de2c661e3b20a37934bf3c09e36d"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-object-and-function-pointers",
+      "source": "#include <deque>\n\nint increment(int value) { return value + 1; }\nint triple(int value) { return value * 3; }\n\nint main() {\n  unsigned payload[1028]{};\n  std::deque<const unsigned*> values;\n  for (unsigned index = 0; index != 1028; ++index) {\n    payload[index] = index * 7;\n    values.push_back(payload + index);\n  }\n  auto first = values.begin();\n  auto boundary = first + 512;\n  const auto& read = values;\n  std::deque<const unsigned*>::const_iterator converted = boundary;\n  if (boundary - first != 512 || **boundary != 3584 ||\n      converted[512] != payload + 1024 || read.cend() - converted != 516)\n    return 1;\n  values.push_front(nullptr);\n  values.pop_back();\n  if (values.front() != nullptr || *values.back() != 7182 || read[1] != payload)\n    return 2;\n  values.clear();\n  values.push_back(payload + 1);\n  if (*values.front() != 7 || values.size() != 1) return 3;\n\n  std::deque<void*> opaque;\n  opaque.push_back(static_cast<void*>(payload));\n  std::deque<const void*> opaque_read;\n  opaque_read.push_front(static_cast<const void*>(payload + 1));\n  if (opaque.front() != static_cast<void*>(payload) ||\n      opaque_read.front() != static_cast<const void*>(payload + 1))\n    return 4;\n\n  using Callable = int (*)(int);\n  std::deque<Callable> handlers;\n  const Callable one = &increment;\n  handlers.push_back(one);\n  handlers.push_front(&triple);\n  auto action = handlers.begin();\n  if ((*action)(5) != 15 || handlers[1](5) != 6) return 5;\n  handlers.pop_front();\n  return handlers.front()(0) != 1;\n}\n",
+      "source_sha256": "7731a80c6bd98291dd1f4a90396c8d7a3b84fccd5fdd7654e0935ea3218493fd",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-fixed-enum-blocks-and-bounds",
+      "source": "#include <deque>\n#include <stdexcept>\n\nenum class Flag : unsigned short { Start = 0x0314, Middle = 0x8765, High = 0xf123 };\n\nint main() {\n  try {\n    std::deque<Flag> flags;\n    for (unsigned index = 0; index != 4100; ++index)\n      flags.push_back(index == 2048 ? Flag::Middle : Flag::High);\n    auto first = flags.begin();\n    auto boundary = first + 2048;\n    if (*boundary != Flag::Middle || first[2047] != Flag::High ||\n        boundary - first != 2048 || first - boundary != -2048)\n      return 1;\n    const auto& read = flags;\n    std::deque<Flag>::const_iterator converted = boundary;\n    if (read.cbegin() + 2048 != converted || read.at(2048) != Flag::Middle ||\n        read.cend() - converted != 2052)\n      return 2;\n    flags.push_front(Flag::Start);\n    flags.pop_back();\n    if (flags.front() != Flag::Start || flags[2049] != Flag::Middle)\n      return 3;\n    flags.clear();\n    flags.push_back(Flag::Middle);\n    (void)read.at(read.size());\n    return 4;\n  } catch (const std::out_of_range&) {\n    return 0;\n  }\n}\n",
+      "source_sha256": "211cab65dae7b54d98351e97cb5329fd7abab1d0038610960cfdf07b9e0782ea",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeObjectAndFunctionPointersRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedEnumBlocksAndBoundsRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11108,
+  "current_python_registry_tests": 620,
+  "registered_source_sha256": "faa30cafbbc148b900750f5570f2942a205f2179aa033c7ca96071879c8ec00e",
+  "maintained_original_sha256": "a1a9b3887ff02e86a882948eabe32a4da8b58a91de4f71f95312d1ea8f9824d3",
+  "previous_registered_source_sha256": "41760acb32e5928e6e12a230d19ac06a8c6068dab2c82c4895b6cb1080e40b15",
+  "restorer_sha256": "c2b1b44c85dc5384791b5e6959f70564e374f7e731a725ac2df045155ee61318",
+  "extractor_sha256": "3af7d09f409bea91385288f30031541239413f20d50ca840f7094843be4d3d58",
+  "source_proof_sha256": "c07d2a503ddf6cd80c5815943d8325ce53977696435e88b32c1106c3b3a84ec5",
+  "original750_proof_sha256": "32292b8425bba2b986ac8f8c47ab443e9bf92eadc86b30ba6c41e6d769d63cdb",
+  "native_reference_proofs": {
+    "deque-scalar-pointer-enum": "de96dc580745b1c8aa11765aebb6caa5de2586a4116aec1b6cbf823687a15a43"
+  },
+  "native_reference_sources": {
+    "deque-object-and-function-pointers": "7731a80c6bd98291dd1f4a90396c8d7a3b84fccd5fdd7654e0935ea3218493fd",
+    "deque-fixed-enum-blocks-and-bounds": "211cab65dae7b54d98351e97cb5329fd7abab1d0038610960cfdf07b9e0782ea"
+  },
+  "native_reference_authentication_sha256": "92d8029dd25b4d5d5c2f69141ad9316600eb15e56e85f30d8b3ac39c8c1a70b2"
+}

@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-copies-owning-pairs",
+      "formal_test_name": "TranslateTest.CoreV2DequeCopiesOwningPairsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e2bbc13eb3a9f7e78a31d9b4f22df54ca36e80eaeec302dd613988acf09b704e",
+      "original_case_source_sha256": "e2bbc13eb3a9f7e78a31d9b4f22df54ca36e80eaeec302dd613988acf09b704e",
+      "gtest_body_sha256": "b5fbc66355160e3d6964cd0034e8c83df629387424bea4e2d4990377aaba2060"
+    },
+    {
+      "name": "deque-copies-owning-tuples-and-unwinds",
+      "formal_test_name": "TranslateTest.CoreV2DequeCopiesOwningTuplesAndUnwindsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c11abe3f19d0c0a3467e78bc354b0db8a19bcc82a608c1cc97df7401bda10e6f",
+      "original_case_source_sha256": "c11abe3f19d0c0a3467e78bc354b0db8a19bcc82a608c1cc97df7401bda10e6f",
+      "gtest_body_sha256": "99aab49c089eaa812e87a1595879f7f9c3ce8060d5cd350bd656dfbbdf222042"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-copies-owning-pairs",
+      "source": "#include <deque>\n#include <string>\n#include <utility>\n\nusing Pair = std::pair<std::string, int>;\n\nint main() {\n  Pair source(std::string(\"the long source string retains its own storage\"), 7);\n  std::deque<Pair> values;\n  values.push_front(source);\n  values.push_back(source);\n  if (values.size() != 2 || values.front().second != 7 ||\n      values.front().first.data() == source.first.data() ||\n      values.back().first.data() == values.front().first.data())\n    return 1;\n  source.first[0] = 'T';\n  values[0].first[1] = 'H';\n  if (values.front().first[0] != 't' || values.front().first[1] != 'H' ||\n      values.back().first[0] != 't' || values.back().first[1] != 'h')\n    return 2;\n  values.pop_front();\n  values.clear();\n  values.push_back(source);\n  return values.front().first[0] == 'T' && source.first[1] == 'h' ? 0 : 3;\n}\n",
+      "source_sha256": "e2bbc13eb3a9f7e78a31d9b4f22df54ca36e80eaeec302dd613988acf09b704e",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-copies-owning-tuples-and-unwinds",
+      "source": "#include <deque>\n#include <stdexcept>\n#include <string>\n#include <tuple>\n\nstruct Scope {\n  int* events;\n  ~Scope() { *events = *events * 10 + 4; }\n};\n\nusing Tuple = std::tuple<int, std::string, std::string>;\n\nint main() {\n  Tuple source(19, std::string(\"the first tuple string owns this long string\"),\n                   std::string(\"the second tuple string also owns its buffer\"));\n  int events = 0;\n  try {\n    std::deque<Tuple> values;\n    for (int i = 0; i != 100; ++i)\n      values.push_back(source);\n    auto last = values.cend() - 1;\n    if (std::get<0>(*last) != 19 || last - values.cbegin() != 99 ||\n        std::get<1>(*last).data() == std::get<1>(source).data() ||\n        std::get<1>(*last).data() == std::get<1>(values.front()).data() ||\n        std::get<2>(*last).data() == std::get<2>(source).data())\n      return 1;\n    std::get<2>(values.back())[0] = 'T';\n    if (std::get<2>(source)[0] != 't')\n      return 2;\n    Scope cleanup{&events};\n    values.at(200);\n    return 3;\n  } catch (const std::out_of_range&) {\n    return events == 4 && std::get<2>(source)[0] == 't' && std::get<0>(source) == 19 ? 0 : 4;\n  }\n}\n",
+      "source_sha256": "c11abe3f19d0c0a3467e78bc354b0db8a19bcc82a608c1cc97df7401bda10e6f",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeCopiesOwningPairsRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeCopiesOwningTuplesAndUnwindsRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11118,
+  "current_python_registry_tests": 630,
+  "registered_source_sha256": "770b853ef5d56a96349a1674dfa608a8e29eb81b883ed9af55a48fc5507ec7e4",
+  "maintained_original_sha256": "daef2403de018b4d0cea1a437f7d0edd5dc534cb6da135dab1cba28ba2327bf3",
+  "previous_registered_source_sha256": "08925b942313d171500ca7a7e1b97e58a98d57600b5c48ddc8a918a31883f7af",
+  "restorer_sha256": "ee2bb662757ca092c15c9389b193cacdc84ee4f618f7a9a1545d1b95ed3d5e99",
+  "extractor_sha256": "7729efa84a5409588e8ffd88d771ccf82fdc0978319a0e040ac342c62d442c08",
+  "source_proof_sha256": "b1e8b01de449386985ad6b2c9e5041236550f58709d9079b1da7bf43324347c4",
+  "original750_proof_sha256": "6305dae56f8a49202f5f87292822b8408509affbc907afa97ae0e435a5daa3ea",
+  "native_reference_proofs": {
+    "deque-owning-pair-tuple-copy": "56a4ee4ae7e8d8d28f97c545cf26859f87dc020c540cb95f61fcf5401d936618"
+  },
+  "native_reference_sources": {
+    "deque-copies-owning-pairs": "e2bbc13eb3a9f7e78a31d9b4f22df54ca36e80eaeec302dd613988acf09b704e",
+    "deque-copies-owning-tuples-and-unwinds": "c11abe3f19d0c0a3467e78bc354b0db8a19bcc82a608c1cc97df7401bda10e6f"
+  },
+  "native_reference_authentication_sha256": "3c4a6b4263fde9ce3fea494f9c26bca624d0c7d16223d88abf6da34e773d506d"
+}

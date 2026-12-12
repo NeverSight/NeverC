@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-string-owner-move-and-swap",
+      "formal_test_name": "TranslateTest.CoreV2DequeStringOwnerMoveAndSwapRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e11cdcd45554cfe7cf5f60c952c519d6fcf773804ffd3d52307d7b178202ffcf",
+      "original_case_source_sha256": "e11cdcd45554cfe7cf5f60c952c519d6fcf773804ffd3d52307d7b178202ffcf",
+      "gtest_body_sha256": "e7755288719a7ebe41a3395fd888a0832dcdd551c96469e8c8ddd7231e6aa3e3"
+    },
+    {
+      "name": "deque-unique-owner-move-swap-and-unwind",
+      "formal_test_name": "TranslateTest.CoreV2DequeUniqueOwnerMoveSwapAndUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b212665f2c294cf5bdc63942fafb50b7f2e40c9963cbeb29b022e41b10cbf91e",
+      "original_case_source_sha256": "b212665f2c294cf5bdc63942fafb50b7f2e40c9963cbeb29b022e41b10cbf91e",
+      "gtest_body_sha256": "d3fe667ae248077e404ecd8046bada13ec2a48ddf642a0c87c9aab805874987b"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-string-owner-move-and-swap",
+      "source": "#include <deque>\n#include <string>\n#include <utility>\n\nint main() {\n  std::deque<std::string> source;\n  source.push_back(std::string(70, 'a'));\n  for (int index = 1; index != 179; ++index)\n    source.push_back(std::string(\"short\"));\n  const auto* first = &source.front();\n  const auto* buffer = first->data();\n  auto old = source.begin();\n\n  std::deque<std::string> transferred(std::move(source));\n  if (!source.empty() || transferred.size() != 179 ||\n      &transferred.front() != first || transferred.front().data() != buffer ||\n      &*old != first)\n    return 1;\n\n  std::deque<std::string> target;\n  target.push_front(std::string(48, 'z'));\n  const auto* other = &target.front();\n  transferred.swap(target);\n  if (&target.front() != first || &transferred.front() != other ||\n      target.size() != 179 || transferred.size() != 1)\n    return 2;\n\n  std::swap(source, target);\n  source.swap(source);\n  target.push_back(std::string(\"reused\"));\n  if (&source.front() != first || source.front().data() != buffer ||\n      &*old != first || source.size() != 179 || target.front().size() != 6 ||\n      transferred.front().data()[47] != 'z')\n    return 3;\n  return 0;\n}\n",
+      "source_sha256": "e11cdcd45554cfe7cf5f60c952c519d6fcf773804ffd3d52307d7b178202ffcf",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-unique-owner-move-swap-and-unwind",
+      "source": "#include <deque>\n#include <memory>\n#include <utility>\n\nstatic int destroyed;\n\nstruct Delete {\n  void operator()(int* pointer) const noexcept {\n    destroyed = destroyed * 10 + *pointer;\n    delete pointer;\n  }\n};\n\nint main() {\n  using Owner = std::unique_ptr<int, Delete>;\n  try {\n    std::deque<Owner> left;\n    std::deque<Owner> right;\n    left.push_back(Owner(new int(7), Delete{}));\n    left.push_back(Owner(new int(9), Delete{}));\n    right.push_back(Owner(new int(4), Delete{}));\n    auto* const owner = &left.front();\n    auto* const element = owner->get();\n    std::deque<Owner> moved(std::move(left));\n    moved.swap(right);\n    std::swap(moved, left);\n    if (destroyed || !moved.empty() || &right.front() != owner ||\n        right.front().get() != element || *left.front() != 4)\n      return 1;\n    throw 23;\n  } catch (int marker) {\n    return marker != 23 || destroyed != 794;\n  }\n}\n",
+      "source_sha256": "b212665f2c294cf5bdc63942fafb50b7f2e40c9963cbeb29b022e41b10cbf91e",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeStringOwnerMoveAndSwapRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeUniqueOwnerMoveSwapAndUnwindRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11106,
+  "current_python_registry_tests": 618,
+  "registered_source_sha256": "41760acb32e5928e6e12a230d19ac06a8c6068dab2c82c4895b6cb1080e40b15",
+  "maintained_original_sha256": "c76559e670efcb9592222cffcdc46da8fc3fbc9f2ac0e3cb9a20ceeff07b9830",
+  "previous_registered_source_sha256": "44f0f2baf948fe2b43f4f0e2bf304ebecbdda5e82efcb42999d53b270ed175fe",
+  "restorer_sha256": "2a4ea72b1087f8aa55ed135e2e44f33f87350639d7a73ec838d16da491d37a3a",
+  "extractor_sha256": "6425a69e1eaf8d4487613d753d2d184b13e38c8f285bb4d1f31f469b8778f6bf",
+  "source_proof_sha256": "8b570c3e19581af900072c5b347b38f767c884acbf647e3c25c360ddb5922c46",
+  "original750_proof_sha256": "ffe2d5de54e5dc9c6982f136aba4a591aa95619008f5e3409d72b2025b632cb7",
+  "native_reference_proofs": {
+    "deque-owning-move-swap": "c692a1b63b46940387774c96d6521478b0af98b7e1cf47d6f6316453184919bd"
+  },
+  "native_reference_sources": {
+    "deque-string-owner-move-and-swap": "e11cdcd45554cfe7cf5f60c952c519d6fcf773804ffd3d52307d7b178202ffcf",
+    "deque-unique-owner-move-swap-and-unwind": "b212665f2c294cf5bdc63942fafb50b7f2e40c9963cbeb29b022e41b10cbf91e"
+  },
+  "native_reference_authentication_sha256": "b8db6fdc8b8903cd1c850d37028ae30039a8dc485c65701870a38e804a840f10"
+}
