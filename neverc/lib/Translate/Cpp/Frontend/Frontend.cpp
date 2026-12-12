@@ -14696,7 +14696,7 @@ bool Adapter::requireUtilityDeque(const CXXRecordDecl *Record,
     return false;
   }
   if (!RequiredUtilityDeques.insert(R->getCanonicalDecl()).second) return true;
-  const auto Element = Owner ? Owner->ElementType : Context.IntTy;
+  const auto Element = Owner ? Owner->ElementType : Iterator->ElementType;
   if (type(Context.VoidPtrTy, L, false, Depth + 1).empty() ||
       type(Context.getSizeType(), L, false, Depth + 1).empty() ||
       type(Context.getPointerDiffType(), L, false, Depth + 1).empty() ||

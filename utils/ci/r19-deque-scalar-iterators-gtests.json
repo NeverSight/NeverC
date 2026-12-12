@@ -1,0 +1,61 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-unsigned-cross-block-iterators",
+      "formal_test_name": "TranslateTest.CoreV2DequeUnsignedCrossBlockIteratorsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "88dcedd4cba41b4ee10ade5793302494e7c2451d4413bf2c4465f06788c4d13d",
+      "original_case_source_sha256": "88dcedd4cba41b4ee10ade5793302494e7c2451d4413bf2c4465f06788c4d13d",
+      "gtest_body_sha256": "3349fe6ccae8e8eb105ec53308dfcb1e5f04c3593c37b3d3760bdbbc8e870b70"
+    },
+    {
+      "name": "deque-double-and-byte-iterator-block-size",
+      "formal_test_name": "TranslateTest.CoreV2DequeDoubleAndByteIteratorBlockSizeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8c0dac18386bc0ef4060f01bbec0c45555d23b44e81bf3833b12b4ae26ac1ddb",
+      "original_case_source_sha256": "8c0dac18386bc0ef4060f01bbec0c45555d23b44e81bf3833b12b4ae26ac1ddb",
+      "gtest_body_sha256": "2f0e2c265a6774138b57791bf67095397e7eb9fbf4a51855434e0cd21a31d367"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "deque-unsigned-cross-block-iterators",
+      "source": "#include <deque>\n\nint main() {\n  std::deque<unsigned> values;\n  for (unsigned i = 0; i != 2071; ++i) values.push_back(0x80000000u + i);\n  auto first = values.begin();\n  auto crossed = first + 1024;\n  if (*crossed != 0x80000400u || crossed - first != 1024 || first - crossed != -1024)\n    return 1;\n  auto previous = crossed--;\n  if (*previous != 0x80000400u || *crossed != 0x800003ffu ||\n      !(crossed < previous) || !(previous > crossed))\n    return 2;\n  *++crossed = 0xf0000000u;\n  if (*(1024 + first) != 0xf0000000u || first[1024] != 0xf0000000u)\n    return 3;\n  std::deque<unsigned>::const_iterator converted = crossed;\n  const auto& read = values;\n  if (converted != read.cbegin() + 1024 || read.cend() - converted != 1047)\n    return 4;\n  std::deque<unsigned>::iterator copied{};\n  copied = values.end();\n  copied -= 2;\n  if (*copied != 0x80000815u || copied >= values.end()) return 5;\n  std::deque<unsigned> empty;\n  return empty.begin() != empty.end() || empty.end() - empty.begin() != 0;\n}\n",
+      "source_sha256": "88dcedd4cba41b4ee10ade5793302494e7c2451d4413bf2c4465f06788c4d13d",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    },
+    {
+      "name": "deque-double-and-byte-iterator-block-size",
+      "source": "#include <deque>\n\nint main() {\n  std::deque<double> numbers;\n  for (unsigned i = 0; i != 701; ++i)\n    numbers.push_back(static_cast<double>(i) + 0.25);\n  auto begin = numbers.begin();\n  auto pivot = numbers.end() - 189;\n  if (*pivot != 512.25 || pivot - begin != 512 || pivot[-1] != 511.25)\n    return 1;\n  *pivot++ = 777.25;\n  if (begin[512] != 777.25 || *pivot != 513.25) return 2;\n\n  std::deque<unsigned char> bytes;\n  for (unsigned i = 0; i != 4103; ++i)\n    bytes.push_back(static_cast<unsigned char>(i * 5));\n  const auto& read = bytes;\n  auto boundary = read.cbegin() + 4096;\n  if (*boundary != 0 || boundary[-1] != 251 || read.cend() - boundary != 7)\n    return 3;\n  boundary -= 4096;\n  return boundary != read.cbegin();\n}\n",
+      "source_sha256": "8c0dac18386bc0ef4060f01bbec0c45555d23b44e81bf3833b12b4ae26ac1ddb",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeUnsignedCrossBlockIteratorsRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeDoubleAndByteIteratorBlockSizeRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11098,
+  "current_python_registry_tests": 610,
+  "registered_source_sha256": "eb59c9905ac0ee753f872d1a8fe38a94999af8bd54cbbd9b16963386ff3dd263",
+  "maintained_original_sha256": "5a62ed5cd4c1052a8d569aed8c54c215e61dd478cf09695de8e8880a25d81e17",
+  "previous_registered_source_sha256": "7f426e9de31ec798da1bf457a91a7edf9404c2b36b32547ff252e9c3cfcb678f",
+  "restorer_sha256": "c1c3d1b2d758e002250936e13ab146047eface6dd59f8a3d2337ee91393a9c80",
+  "extractor_sha256": "dabb4a5c810ab597ef2c3f313e634b19f4055675be991d817119e3639ea282a6",
+  "source_proof_sha256": "a88ecf44aa6febf23c432020b49b928df4f256655fce20427d65fec8a1eff3e5",
+  "original750_proof_sha256": "e83b0648749c3c0d0729a46a785821693fb9adace671f0fb611ab5689e6449dd",
+  "native_reference_proofs": {
+    "deque-scalar-iterators": "85c88329c188a01d36efa7762150dc3d2836cacbfe9670917f51a8c8795b1368"
+  },
+  "native_reference_sources": {
+    "deque-unsigned-cross-block-iterators": "88dcedd4cba41b4ee10ade5793302494e7c2451d4413bf2c4465f06788c4d13d",
+    "deque-double-and-byte-iterator-block-size": "8c0dac18386bc0ef4060f01bbec0c45555d23b44e81bf3833b12b4ae26ac1ddb"
+  },
+  "native_reference_authentication_sha256": "a0fc0ac6d409d5c48f6fc6d3d0c4b163d309d51b220def65d85162a44cb6955a"
+}

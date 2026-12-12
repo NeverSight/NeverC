@@ -66015,6 +66015,16 @@ bool dequeTarget(const ASTContext &Context) {
          Context.getTypeSize(Context.VoidPtrTy) == 64 &&
          Context.getTypeSize(Context.getSizeType()) == 64;
 }
+
+std::optional<unsigned> dequeScalarBlockElements(QualType Element, const ASTContext &Context) {
+  const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
+      Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
+  if (!Arithmetic || Element.hasQualifiers()) return std::nullopt;
+  const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
+  if (Bytes != 1 && Bytes != 2 && Bytes != 4 && Bytes != 8) return std::nullopt;
+  return 4096 / Bytes;
+}
+
 struct DequeLeaf {
   const FieldDecl *Field;
   uint64_t Offset;
@@ -66194,12 +66204,7 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
   if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Type)
     return std::nullopt;
   const auto Element = Args[0].getAsType();
-  const bool Arithmetic = (Element->isBuiltinType() && Element->isIntegerType()) ||
-      Context.hasSameType(Element, Context.FloatTy) || Context.hasSameType(Element, Context.DoubleTy);
-  if (!Arithmetic || Element.hasQualifiers()) return std::nullopt;
-  const auto ElementBytes = Context.getTypeSizeInChars(Element).getQuantity();
-  if (ElementBytes != 1 && ElementBytes != 2 && ElementBytes != 4 && ElementBytes != 8)
-    return std::nullopt;
+  if (!dequeScalarBlockElements(Element, Context)) return std::nullopt;
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, dequeRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
   const FieldDecl *MapField = nullptr;
@@ -66236,12 +66241,13 @@ std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(con
     return std::nullopt;
   const auto &Args = R->getTemplateArgs();
   for (unsigned I = 0; I != 5; ++I) if (Args[I].getKind() != TemplateArgument::Type) return std::nullopt;
-  if (!Context.hasSameType(Args[0].getAsType(), Context.IntTy) ||
-      !Context.hasSameType(Args[4].getAsType(), Context.getPointerDiffType()) ||
-      Args[5].getKind() != TemplateArgument::Integral || Args[5].getAsIntegral() != 1024)
+  const auto Value = Args[0].getAsType();
+  const auto BlockElements = dequeScalarBlockElements(Value, Context);
+  if (!BlockElements || !Context.hasSameType(Args[4].getAsType(), Context.getPointerDiffType()) ||
+      Args[5].getKind() != TemplateArgument::Integral || Args[5].getAsIntegral() != *BlockElements)
     return std::nullopt;
-  const bool Const = Context.hasSameType(Args[1].getAsType(), Context.getPointerType(Context.IntTy.withConst()));
-  const auto Element = Const ? Context.IntTy.withConst() : Context.IntTy;
+  const bool Const = Context.hasSameType(Args[1].getAsType(), Context.getPointerType(Value.withConst()));
+  const auto Element = Const ? Value.withConst() : Value;
   const auto Pointer = Context.getPointerType(Element);
   const auto MapPointer = Context.getPointerType(Const ? Pointer.withConst() : Pointer);
   if (!Context.hasSameType(Args[1].getAsType(), Pointer) ||
@@ -66257,7 +66263,7 @@ std::optional<UtilityDequeIteratorRecord> approvedUtilityDequeIteratorRecord(con
   const auto &Layout = Context.getASTRecordLayout(R);
   if (Layout.getSize().getQuantity() != 16 || Layout.getAlignment().getQuantity() != 8)
     return std::nullopt;
-  return UtilityDequeIteratorRecord{R, Leaves[0].Field, Leaves[1].Field, Const};
+  return UtilityDequeIteratorRecord{R, Leaves[0].Field, Leaves[1].Field, Const, Value};
 }
 
 namespace {
@@ -66292,10 +66298,12 @@ bool dequeAllocatorParameter(const State &S, const SourceManager &SM, QualType T
   const auto A = approvedUtilityAllocatorRecord(S, SM, dequeRecordType(T->getPointeeType()), Context);
   return A && Context.hasSameType(A->ElementType, Context.IntTy);
 }
-bool dequeIteratorType(const State &S, const SourceManager &SM, QualType T, bool Const, const ASTContext &Context) {
+bool dequeIteratorType(const State &S, const SourceManager &SM, QualType T, bool Const,
+    const ASTContext &Context, QualType Element = {}) {
   if (T.isNull() || T->isReferenceType() || T.isConstQualified() || T.isVolatileQualified()) return false;
   const auto I = approvedUtilityDequeIteratorRecord(S, SM, dequeRecordType(T), Context);
-  return I && I->Const == Const;
+  return I && I->Const == Const &&
+      Context.hasSameType(I->ElementType, Element.isNull() ? Context.IntTy : Element);
 }
 bool dequePointerRangeTemplate(const State &S, const SourceManager &SM,
     const CXXMethodDecl *Method, const ASTContext &Context) {
@@ -66484,7 +66492,7 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
        Context.hasSameType(T, Context.getRValueReferenceType(Record)))) return UtilityDequeConstruction::IteratorCopy;
   if (I->Const && T->isLValueReferenceType() && T->getPointeeType().isConstQualified() &&
       !T->getPointeeType().isVolatileQualified() &&
-      dequeIteratorType(S, SM, T->getPointeeType().getUnqualifiedType(), false, Context))
+      dequeIteratorType(S, SM, T->getPointeeType().getUnqualifiedType(), false, Context, I->ElementType))
     return UtilityDequeConstruction::IteratorConstConversion;
   return std::nullopt;
 }
@@ -66596,6 +66604,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
           : M->getIdentifier() && llvm::StringSwitch<bool>(M->getName())
               .Cases("empty", "size", "at", "front", "back", true)
               .Cases("push_front", "push_back", "pop_front", "pop_back", "clear", true)
+              .Cases("begin", "end", "cbegin", "cend", true)
               .Default(false);
       if (!Endpoint || M->getPrimaryTemplate()) return std::nullopt;
     }
@@ -66738,9 +66747,11 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
         return UtilityDequeOperation::Empty;
       if (Name == "size" && M->isConst() && Context.hasSameType(M->getReturnType(), Context.getSizeType()))
         return UtilityDequeOperation::Size;
-      if ((Name == "begin" || Name == "end") && dequeIteratorType(S, SM, M->getReturnType(), M->isConst(), Context))
+      if ((Name == "begin" || Name == "end") &&
+          dequeIteratorType(S, SM, M->getReturnType(), M->isConst(), Context, Owner->ElementType))
         return Name == "begin" ? UtilityDequeOperation::Begin : UtilityDequeOperation::End;
-      if ((Name == "cbegin" || Name == "cend") && M->isConst() && dequeIteratorType(S, SM, M->getReturnType(), true, Context))
+      if ((Name == "cbegin" || Name == "cend") && M->isConst() &&
+          dequeIteratorType(S, SM, M->getReturnType(), true, Context, Owner->ElementType))
         return Name == "cbegin" ? UtilityDequeOperation::Begin : UtilityDequeOperation::End;
       if ((Name == "front" || Name == "back" || (Stack && Name == "top")) &&
           Context.hasSameType(M->getReturnType(), Context.getLValueReferenceType(Element)))
@@ -66762,7 +66773,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
   if (!I || !M->isOverloadedOperator()) return std::nullopt;
   const auto Operation = M->getOverloadedOperator();
   const auto Record = Context.getRecordType(I->Record);
-  const auto Element = I->Const ? Context.IntTy.withConst() : Context.IntTy;
+  const auto Element = I->Const ? I->ElementType.withConst() : I->ElementType;
   const auto Reference = Context.getLValueReferenceType(Record);
   if (!M->isConst() && Operation == OO_Equal && M->getNumParams() == 1 &&
       Context.hasSameType(M->getReturnType(), Reference) &&
@@ -69614,7 +69625,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       ? dequeExplicitAllocatorConstructorSignature(S, SM, RootConstructor, Context) : std::nullopt;
   const auto Owner = !PriorityRoot && RootMethod
       ? approvedUtilityDequeRecord(S, SM, RootMethod->getParent(), Context) : std::nullopt;
-  const auto BlockElement = Owner ? Owner->ElementType : Context.IntTy;
+  const auto Iterator = !PriorityRoot && RootMethod && !Owner
+      ? approvedUtilityDequeIteratorRecord(S, SM, RootMethod->getParent(), Context) : std::nullopt;
+  const auto BlockElement = Owner ? Owner->ElementType : Iterator ? Iterator->ElementType : Context.IntTy;
   const bool DequeValueCopy = Owner &&
       ((RootConstructor && (RootConstructor->isCopyConstructor() ||
         dequeAdapterContainerConstruction(S, SM, RootConstructor, Context) ==

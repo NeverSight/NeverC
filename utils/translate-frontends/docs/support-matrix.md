@@ -1570,3 +1570,7 @@ The cumulative and original regressions passed 19,260 and 750 source requests ac
 ## R19 Scalar deque storage and fancy allocator vector copies
 
 The cumulative and original regressions passed 19,296 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,308 tests with 2,418 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Iterators for scalars in deque
+
+The cumulative and original regressions passed 19,308 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,310 tests with 2,420 generated C23 programs matching native C++ at each of O0 and O2.

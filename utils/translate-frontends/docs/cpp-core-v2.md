@@ -19123,3 +19123,7 @@ Checked vector move construction transfers the buffer and allocator state withou
 Default-allocator deque endpoint operations use the SDK's 4096-byte blocks for checked integral, float, and double elements. The number of elements per block follows the target's element size.
 
 Checked vector copies allocate independent storage with the selected or explicitly supplied allocator. String elements keep independent buffers. If allocation throws, the source vector is preserved and active scope objects are destroyed in reverse order.
+
+## Iterators for scalars in deque
+
+Checked default-allocator deques provide mutable and const iterators for integral, float, and double elements. Iterator indexing, arithmetic, and distance calculations follow the element count in each SDK block. Mutable iterators convert to the matching const iterator type.
