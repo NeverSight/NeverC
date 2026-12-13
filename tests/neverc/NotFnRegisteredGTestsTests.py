@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_allocator_construction_and_assignment_registered = cls.registered
+        cls.vector_allocator_construction_and_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_allocator_construction_and_assignment_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_allocator_construction_and_assignment_suffix)
+        cls.vector_allocator_construction_and_assignment_predecessor = cls.adapter.restore_vector_allocator_construction_and_assignment_history(
+            cls.registered, cls.vector_allocator_construction_and_assignment_suffix)
+        cls.registered = cls.vector_allocator_construction_and_assignment_predecessor
         cls.vector_record_and_implicit_destroy_copy_hooks_registered = cls.registered
         cls.vector_record_and_implicit_destroy_copy_hooks_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_record_and_implicit_destroy_copy_hooks_maintained = cls.adapter.restore_original_gtests(
@@ -7692,6 +7699,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_record_and_implicit_destroy_copy_hooks_maintained, selected)
         self.assertEqual(report['selected_count'], 4)
         self.assertEqual(report['original_test_names'], 11139)
+
+
+    def test_vector_allocator_construction_and_assignment_preserves_previous_source(self):
+        self.assertEqual(self.vector_allocator_construction_and_assignment_maintained + self.vector_allocator_construction_and_assignment_suffix,
+                         self.vector_allocator_construction_and_assignment_registered)
+        self.assertEqual(self.adapter.restore_vector_allocator_construction_and_assignment_history(
+            self.vector_allocator_construction_and_assignment_registered, self.vector_allocator_construction_and_assignment_suffix),
+            self.vector_allocator_construction_and_assignment_predecessor)
+
+    def test_vector_allocator_construction_and_assignment_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2VectorCopyImplicitConstructDefaultRecordRunAtBothOptimizations', 'TranslateTest.CoreV2VectorCopyImplicitConstructDestroyOnlyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDestroyCopyDefaultRecordRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDestroyCopyDestroyOnlyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDestroyHookClearRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDestroyHookPropagatingMoveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDestroyRecordPropagatingMoveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDestroyUnequalMoveDestroyOnlyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyImplicitCopyAndDefaultConstructRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyRecordCopyConstructHooksRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyRecordImplicitCopyAndDefaultConstructRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyThrowingCopyHooksReuseRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyThrowingCountFillHooksRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyThrowingMoveHooksGrowRunAtBothOptimizations', 'TranslateTest.CoreV2VectorUnequalMoveHooksFallbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorUnequalMoveHooksGrowRunAtBothOptimizations', 'TranslateTest.CoreV2VectorUnequalMoveHooksReuseRunAtBothOptimizations', 'TranslateTest.CoreV2VectorUnequalMoveImplicitConstructDefaultRecordRunAtBothOptimizations', 'TranslateTest.CoreV2VectorUnequalMoveImplicitConstructDestroyOnlyRunAtBothOptimizations', 'TranslateTest.CoreV2RejectFancyConstructEffectfulArrowRejected', 'TranslateTest.CoreV2RejectFancyRollbackAdlComparisonRejected', 'TranslateTest.CoreV2VectorFancyDestroyCopyRejectEffectfulDerefRejected', 'TranslateTest.CoreV2VectorFancyDestroyHookRejectEffectfulArrowRejected', 'TranslateTest.CoreV2VectorUnequalMoveHooksSourceIteratorOverloadRejected']
+        extractor = module('extract_vector_allocator_construction_and_assignment_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_allocator_construction_and_assignment_maintained, selected)
+        self.assertEqual(report['selected_count'], 24)
+        self.assertEqual(report['original_test_names'], 11163)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

@@ -19167,3 +19167,7 @@ For checked raw-pointer allocators, scalar vector copy assignment rolls back onl
 ## Allocator copy hooks for trivial vector elements
 
 The checked raw-pointer copy assignment also supports source-owned trivial record elements. Existing slots are assigned in place, while new slots call the selected allocator construct hook. When no custom destroy hook exists, the selected allocator_traits default destruction is proved to be trivial. A throwing copy hook follows the same checked tail rollback rules.
+
+## Checked vector allocator construction and assignment
+
+For checked scalars and trivial source records, vector assignment writes only the already-live prefix and constructs the remaining suffix through the exact allocator hook or the verified allocator-traits fallback. Both raw pointers and checked single-field fancy pointers are supported. A throwing construction rolls back only new elements in reverse order; ordinary destruction, clear, and allocator propagation keep using the selected callbacks. Fancy count/fill construction also preserves its chosen default or fill hook. Unproved pointer conversions and effectful iterator customizations remain rejected.

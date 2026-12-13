@@ -40081,17 +40081,16 @@ class FunctionLowering {
         auto SourceSize = ElementCount(SourceBegin, SourceEnd);
         auto Capacity = ElementCount(TargetBegin, TargetCapacity);
         const auto &MoveOwner = Assignment->ElementMoveOwner;
-        const auto *CopyHooks = Assignment->Kind == UtilityVectorAssignmentKind::Copy &&
-                                        Vector->Allocator && Vector->Allocator->hasLifetimeHook()
-                                    ? &*Vector->Allocator : nullptr;
-        const auto *CopyConstruction = Assignment->CopyConstructionCallback;
-        const bool CopyPropagates = CopyConstruction &&
-            A.ExceptionFunctions.count(CopyConstruction->getCanonicalDecl());
-        if (CopyPropagates && (!llvm::is_contained(A.allocatorCallbacks(Call), CopyConstruction) ||
-                               !A.DirectExceptionCalls.count(Call)))
-          reject(L, "vector copy assignment",
-                 "The selected allocator copy construction callback was not checked.");
-        const bool TracksLiveEnd = MoveOwner.has_value() || CopyHooks;
+        const auto *RangeConstruction = Assignment->RangeConstruction;
+        const bool ConstructionPropagates = RangeConstruction &&
+            A.ExceptionFunctions.count(RangeConstruction->getCanonicalDecl());
+        if (ConstructionPropagates &&
+            (!llvm::is_contained(A.allocatorCallbacks(Call), RangeConstruction) ||
+             !A.DirectExceptionCalls.count(Call)))
+          reject(L, "vector assignment",
+                 "The selected allocator range construction callback was not checked.");
+        const bool TracksLiveEnd = MoveOwner.has_value() ||
+            (Vector->Allocator && Vector->Allocator->hasLifetimeHook());
         auto OldEnd = TracksLiveEnd ? temporary(PointerType, L) : Expression{};
         const auto Reuse = labelName(), Grow = labelName(), Fill = labelName();
         branch(binary("<=", json::Object(SourceSize), json::Object(Capacity),
@@ -40149,19 +40148,25 @@ class FunctionLowering {
           if (MoveOwner) {
             transferVectorElement(dereference(json::Object(TargetCurrent), L),
                                   dereference(json::Object(SourceCurrent), L), *Vector, L);
+          } else if (!RangeConstruction) {
+            // The selected allocator_traits fallback constructs a scalar or
+            // calls a trivial special member, not a source allocator hook.
+            assign(dereference(json::Object(TargetCurrent), L),
+                   dereference(json::Object(SourceCurrent), L), L);
           } else {
-            const auto *Hook = CopyHooks->ConstructFill;
+            const auto *Hook = RangeConstruction;
+            const auto &AllocatorInfo = *Vector->Allocator;
             json::Array Args{
-                address(vectorAllocatorStorage(Left, *CopyHooks, L),
-                        CopyHooks->Storage->getType(), L),
+                address(vectorAllocatorStorage(Left, AllocatorInfo, L),
+                        AllocatorInfo.Storage->getType(), L),
                 json::Object(TargetCurrent),
                 cast(json::Object(SourceCurrent), type(Hook->getParamDecl(1)->getType(), L), L)};
-            auto Outcome = appendCallExceptionResult(Args, CopyPropagates, L);
+            auto Outcome = appendCallExceptionResult(Args, ConstructionPropagates, L);
             chargeCall(Args, L);
             Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Hook)},
                                         {"args", std::move(Args)}, {"loc", A.loc(L)}});
             checkCallExceptionResult(Outcome, L, [&] {
-              // The copy transaction has not published its new end. On reuse
+              // The range transaction has not published its new end. On reuse
               // keep the overwritten prefix; on growth keep the empty buffer.
               // Drop only the new elements whose construction completed.
               destroyVectorElements(OldEnd, TargetCurrent, *Vector, L, &Left);
