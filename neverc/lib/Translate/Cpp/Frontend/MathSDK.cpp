@@ -63013,12 +63013,20 @@ const CXXRecordDecl *linkedListRecordElement(
 
 const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const SourceManager &SM,
                                                      QualType Type, const ASTContext &Context) {
-  const auto *Record = linkedListRecordElement(Type, Context);
-  if (!Record || !Record->isTrivial())
+  if (Type.isNull() || Type.hasLocalQualifiers())
     return nullptr;
-  // The pinned array proof also verifies the storage of array<T, 0>.
+  const auto *Record = definedRecord(Type);
+  if (!Record || !Record->isTrivial() || !Record->isStandardLayout() ||
+      Context.getTypeAlignInChars(Type).getQuantity() > 8)
+    return nullptr;
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Record == Record && Array->Elements ? Record : nullptr;
+  if (!Array || Array->Record != Record || !Array->Elements)
+    return nullptr;
+  // Nonempty arrays still use the ordinary typed member layout proof.
+  // The empty specialization has a pinned aligned __empty storage field.
+  if (Array->Size && linkedListRecordElement(Type, Context) != Record)
+    return nullptr;
+  return Record;
 }
 
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
@@ -63283,7 +63291,8 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
   const auto &Args = R->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
-      !forwardListElementType(Args[0].getAsType(), Context) ||
+      !(forwardListElementType(Args[0].getAsType(), Context) ||
+        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) ||
       !Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy)) return std::nullopt;
   const auto Element = Args[0].getAsType();
   std::vector<ForwardListLeaf> Leaves;
@@ -63329,7 +63338,8 @@ std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
   const auto &Args = R->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
-      !forwardListElementType(Args[0].getAsType(), Context)) return std::nullopt;
+      !(forwardListElementType(Args[0].getAsType(), Context) ||
+        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM,
       forwardListRecordType(Args[1].getAsType()), Context);
@@ -65698,23 +65708,24 @@ bool listElementType(QualType Type, const ASTContext &Context) {
       Context.getTypeSize(Type) == 64;
 }
 
-bool listElementVoidArguments(const ClassTemplateSpecializationDecl *R,
-                               const ASTContext &Context) {
+bool listElementVoidArguments(const State &S, const SourceManager &SM,
+                               const ClassTemplateSpecializationDecl *R, const ASTContext &Context) {
   if (!R || R->getTemplateArgs().size() != 2) return false;
   const auto &Args = R->getTemplateArgs();
   return Args[0].getKind() == TemplateArgument::Type && Args[1].getKind() == TemplateArgument::Type &&
-      listElementType(Args[0].getAsType(), Context) &&
+      (listElementType(Args[0].getAsType(), Context) ||
+       linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) &&
       Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy);
 }
 std::optional<UtilityListNodeRecord> listNode(const State &S, const SourceManager &SM,
     const CXXRecordDecl *Input, const ASTContext &Context) {
   const auto *R = listSpecialization(S, SM, Input, "__list_node", "list");
-  if (!listTarget(Context) || !listElementVoidArguments(R, Context) || R->getNumBases() != 1)
+  if (!listTarget(Context) || !listElementVoidArguments(S, SM, R, Context) || R->getNumBases() != 1)
     return std::nullopt;
   const auto &B = *R->bases_begin();
   const auto *Base = listSpecialization(S, SM, listRecordType(B.getType()), "__list_node_base", "list");
   const auto Element = R->getTemplateArgs()[0].getAsType();
-  if (B.isVirtual() || !listElementVoidArguments(Base, Context) || Base->getNumBases() ||
+  if (B.isVirtual() || !listElementVoidArguments(S, SM, Base, Context) || Base->getNumBases() ||
       !Context.hasSameType(Base->getTemplateArgs()[0].getAsType(), Element)) return std::nullopt;
   const auto Pointer = Context.getPointerType(Context.getRecordType(Base));
   std::vector<ListLeaf> Leaves;
@@ -65746,7 +65757,8 @@ std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const
   const auto &Args = R->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
-      !listElementType(Args[0].getAsType(), Context)) return std::nullopt;
+      !(listElementType(Args[0].getAsType(), Context) ||
+        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, listRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
@@ -65786,7 +65798,7 @@ std::optional<UtilityListIteratorRecord> approvedUtilityListIteratorRecord(
     R = listSpecialization(S, SM, Input, "__list_const_iterator", "list");
     Const = true;
   }
-  if (!listTarget(Context) || !listElementVoidArguments(R, Context) || R->getNumBases()) return std::nullopt;
+  if (!listTarget(Context) || !listElementVoidArguments(S, SM, R, Context) || R->getNumBases()) return std::nullopt;
   std::vector<ListLeaf> Leaves;
   unsigned Budget = 0;
   if (!listLeaves(S, SM, Context, R, 0, 0, Budget, Leaves) || Leaves.size() != 1 ||
@@ -65795,7 +65807,7 @@ std::optional<UtilityListIteratorRecord> approvedUtilityListIteratorRecord(
   const auto *Base = listSpecialization(S, SM,
       listRecordType(Leaves[0].Field->getType()->getPointeeType()), "__list_node_base", "list");
   const auto Element = R->getTemplateArgs()[0].getAsType();
-  if (!listElementVoidArguments(Base, Context) ||
+  if (!listElementVoidArguments(S, SM, Base, Context) ||
       !Context.hasSameType(Base->getTemplateArgs()[0].getAsType(), Element)) return std::nullopt;
   const CXXRecordDecl *NodeType = nullptr;
   for (const auto *D : Base->methods()) {
