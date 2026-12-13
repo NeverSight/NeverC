@@ -49494,6 +49494,138 @@ static bool vectorAllocatorDestroyPath(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Entry,
     const UtilityVectorRecord &Vector, const ASTContext &Context);
 
+static const FunctionDecl *vectorAllocatorCallDefinition(
+    const State &S, const SourceManager &SM, const Expr *Expression,
+    llvm::StringRef Name, llvm::StringRef Header, unsigned Arguments);
+
+static bool vectorAllocatorCopyRollback(
+    const State &S, const SourceManager &SM, const FunctionDecl *Impl,
+    const CompoundStmt *Body, const CompoundStmt *Loop,
+    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+  constexpr llvm::StringLiteral Algorithms = "__memory/uninitialized_algorithms.h";
+  constexpr llvm::StringLiteral GuardHeader = "__utility/exception_guard.h";
+  auto DeclRef = [](const Expr *E, const ValueDecl *D) {
+    const auto *Ref = variantReference(E);
+    return Ref && Ref->getDecl() == D;
+  };
+  const auto *First = variantVisitVariable(Body->body_front());
+  const auto *Guard = variantVisitVariable(Body->body_begin()[1]);
+  const auto *Last = Impl->getParamDecl(3);
+  const auto *Init = Guard ? variantVisitCall(Guard->getInit()) : nullptr;
+  const auto *Rollback = Init && vectorAllocatorCallDefinition(
+      S, SM, Init, "__make_exception_guard", GuardHeader, 1)
+          ? variantConstruct(Init->getArg(0)) : nullptr;
+  const auto *Constructor = Rollback ? Rollback->getConstructor() : nullptr;
+  const auto *Range = Constructor ? scopedAllocatorSpecialization(
+      S, SM, Constructor->getParent(), "_AllocatorDestroyRangeReverse", false) : nullptr;
+  const auto *GuardRecord = Guard ? scopedAllocatorSpecialization(
+      S, SM, definedRecord(Guard->getType()), "__exception_guard_exceptions", false) : nullptr;
+  const auto *Advance = dyn_cast<UnaryOperator>(Loop->body_back());
+  if (!First || !DeclRef(First->getInit(), Last) ||
+      !Range || !scopedAllocatorFunction(S, SM, Constructor, false) ||
+      !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx", Algorithms) ||
+      Rollback->getNumArgs() != 3 || !DeclRef(Rollback->getArg(0), Impl->getParamDecl(0)) ||
+      !DeclRef(Rollback->getArg(1), First) || !DeclRef(Rollback->getArg(2), Last) ||
+      !GuardRecord || !Advance || Advance->getOpcode() != UO_PreInc ||
+      !DeclRef(Advance->getSubExpr(), Last))
+    return false;
+
+  const auto *Finish = dyn_cast<CXXMemberCallExpr>(Body->body_begin()[3]);
+  const auto *Complete = Finish ? Finish->getMethodDecl() : nullptr;
+  const auto *Destructor = GuardRecord->getDestructor();
+  const auto *GuardBody = Destructor ? dyn_cast_or_null<CompoundStmt>(Destructor->getBody()) : nullptr;
+  const auto *Pending = GuardBody && GuardBody->size() == 1
+      ? dyn_cast<IfStmt>(GuardBody->body_front()) : nullptr;
+  const auto *Invoke = Pending && !Pending->getElse()
+      ? dyn_cast<CXXOperatorCallExpr>(Pending->getThen()) : nullptr;
+  const auto *Action = Invoke && Invoke->getOperator() == OO_Call
+      ? dyn_cast_or_null<CXXMethodDecl>(Invoke->getDirectCallee()) : nullptr;
+  if (!Complete || !Complete->getIdentifier() || Complete->getName() != "__complete" ||
+      Complete->getParent()->getCanonicalDecl() != GuardRecord->getCanonicalDecl() ||
+      !DeclRef(Finish->getImplicitObjectArgument(), Guard) ||
+      !scopedAllocatorFunction(S, SM, Complete, false) ||
+      !cstddefOrigin(S, SM, Complete->getLocation(), "libcxx", GuardHeader) ||
+      !scopedAllocatorFunction(S, SM, Destructor, false) ||
+      !cstddefOrigin(S, SM, Destructor->getLocation(), "libcxx", GuardHeader) ||
+      !scopedAllocatorMacroSource(S, SM, GuardBody) ||
+      !Action || Action->getParent()->getCanonicalDecl() != Range->getCanonicalDecl() ||
+      !scopedAllocatorFunction(S, SM, Action, false) ||
+      !cstddefOrigin(S, SM, Action->getLocation(), "libcxx", Algorithms))
+    return false;
+
+  const auto *Reverse = variantVisitCall(scopedAllocatorBody(S, SM, Action));
+  const auto *Destroy = vectorAllocatorCallDefinition(S, SM, Reverse, "__allocator_destroy",
+                                                       Algorithms, 3);
+  if (!Destroy)
+    return false;
+  for (unsigned I = 1; I != 3; ++I) {
+    const auto *Cast = dyn_cast_or_null<CXXFunctionalCastExpr>(
+        functionalInvokeStrippedExpression(Reverse->getArg(I)));
+    const auto *Iterator = Cast ? variantConstruct(Cast->getSubExpr()) : nullptr;
+    const auto *Build = Iterator ? Iterator->getConstructor() : nullptr;
+    const auto *Type = Build ? scopedAllocatorSpecialization(
+        S, SM, Build->getParent(), "reverse_iterator", false) : nullptr;
+    const auto *Endpoint = Iterator && Iterator->getNumArgs() == 1
+        ? dyn_cast<MemberExpr>(Iterator->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+    if (!Type || !scopedAllocatorFunction(S, SM, Build, false) ||
+        !cstddefOrigin(S, SM, Build->getLocation(), "libcxx", "__iterator/reverse_iterator.h") ||
+        !Endpoint || Endpoint->getMemberDecl()->getName() != (I == 1 ? "__last_" : "__first_") ||
+        !isa<CXXThisExpr>(Endpoint->getBase()->IgnoreParenImpCasts()))
+      return false;
+  }
+
+  const auto *DestroyBody = dyn_cast_or_null<CompoundStmt>(Destroy->getBody());
+  const auto *RangeLoop = DestroyBody && DestroyBody->size() == 1
+      ? dyn_cast<ForStmt>(DestroyBody->body_front()) : nullptr;
+  const auto *Drop = RangeLoop ? variantVisitCall(dyn_cast<Expr>(RangeLoop->getBody())) : nullptr;
+  const auto Selected = sourceAllocatorTraitsCall(
+      S, SM, Drop, Context, SourceAllocatorCallSite::VectorLifetime);
+  return Selected && Selected->Member == Vector.Allocator->Destroy;
+}
+
+static bool vectorAllocatorCopyTransaction(
+    const State &S, const SourceManager &SM, const CompoundStmt *Body,
+    const Expr *Position, const CallExpr *Copy, const UtilityVectorRecord &Vector) {
+  constexpr llvm::StringLiteral Header = "__vector/vector.h";
+  const auto *Tx = variantVisitVariable(Body->body_front());
+  const auto *Init = Tx ? variantConstruct(Tx->getInit()) : nullptr;
+  const auto *Constructor = Init ? Init->getConstructor() : nullptr;
+  const auto *Record = Constructor ? Constructor->getParent() : nullptr;
+  const auto *Destructor = Record ? Record->getDestructor() : nullptr;
+  const auto *Restore = Destructor ? dyn_cast_or_null<CompoundStmt>(Destructor->getBody()) : nullptr;
+  const auto *Publish = Restore && Restore->size() == 1
+      ? dyn_cast<BinaryOperator>(Restore->body_front()) : nullptr;
+  const auto *Member = dyn_cast<MemberExpr>(Position->IgnoreParenImpCasts());
+  const auto *Saved = dyn_cast_or_null<FieldDecl>(Member ? Member->getMemberDecl() : nullptr);
+  const auto *Target = Member ? variantReference(Member->getBase()) : nullptr;
+  const auto *Input = Copy ? dyn_cast<MemberExpr>(Copy->getArg(3)->IgnoreParenImpCasts()) : nullptr;
+  const auto *Source = Input ? variantReference(Input->getBase()) : nullptr;
+  const auto *Receiver = Init && Init->getNumArgs() == 2
+      ? dyn_cast<UnaryOperator>(Init->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+  if (!Record || Record->getName() != "_ConstructTransaction" ||
+      Record->getDeclContext() != Vector.Record || !Receiver || Receiver->getOpcode() != UO_Deref ||
+      !isa<CXXThisExpr>(Receiver->getSubExpr()->IgnoreParenImpCasts()) ||
+      !scopedAllocatorFunction(S, SM, Constructor, false) ||
+      !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx", Header) ||
+      !scopedAllocatorFunction(S, SM, Destructor, false) ||
+      !cstddefOrigin(S, SM, Destructor->getLocation(), "libcxx", Header) ||
+      !Publish || Publish->getOpcode() != BO_Assign || !scopedAllocatorMacroSource(S, SM, Restore) ||
+      !Saved || !Target || Target->getDecl() != Tx ||
+      !Source || Source->getDecl() != Tx || Input->getMemberDecl() != Saved ||
+      !variantThisField(Publish->getRHS(), Saved))
+    return false;
+  const auto *End = dyn_cast<MemberExpr>(Publish->getLHS()->IgnoreParenImpCasts());
+  const auto *Owner = End ? dyn_cast<MemberExpr>(End->getBase()->IgnoreParenImpCasts()) : nullptr;
+  const auto *OwnerField = dyn_cast_or_null<FieldDecl>(Owner ? Owner->getMemberDecl() : nullptr);
+  const auto *OldEndInit = variantMemberInit(Constructor, Saved);
+  const auto *OldEnd = OldEndInit ? dyn_cast<MemberExpr>(OldEndInit->IgnoreParenImpCasts()) : nullptr;
+  return End && End->getMemberDecl()->getName() == "__end_" && OwnerField &&
+         variantThisField(Owner, OwnerField) &&
+         variantParameter(variantMemberInit(Constructor, OwnerField), Constructor->getParamDecl(0)) &&
+         OldEnd && OldEnd->getMemberDecl() == End->getMemberDecl() &&
+         variantParameter(OldEnd->getBase(), Constructor->getParamDecl(0));
+}
+
 // Prove the selected range algorithm reaches the actual user construct hook,
 // not libc++'s trivial pointer-copy specialization.
 static bool vectorAllocatorCopyConstructPath(
@@ -49546,7 +49678,13 @@ static bool vectorAllocatorCopyConstructPath(
   const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
       variantVisitCall(scopedAllocatorBody(S, SM, Traits->getDefinition())));
   const auto *Hook = Call ? Call->getMethodDecl() : nullptr;
-  return Hook && Hook->getCanonicalDecl() == Allocator.ConstructFill->getCanonicalDecl();
+  if (!Hook || Hook->getCanonicalDecl() != Allocator.ConstructFill->getCanonicalDecl())
+    return false;
+  if (Hook->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return true;
+  return vectorAllocatorCopyTransaction(S, SM, Body, Assign->getLHS(),
+                                        variantVisitCall(Assign->getRHS()), Vector) &&
+         vectorAllocatorCopyRollback(S, SM, Impl, ImplBody, LoopBody, Vector, Context);
 }
 
 static bool vectorAllocatorAssignmentAllocation(
@@ -50077,9 +50215,11 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CopyHooks = Copy && LifetimeHooks;
   if (CopyHooks &&
       (!Vector->ElementType->isScalarType() || !Vector->Allocator->ConstructFill ||
-       !Vector->Allocator->ConstructFill->getType()->castAs<FunctionProtoType>()->isNothrow() ||
        !Vector->Allocator->Destroy))
     return std::nullopt;
+  const auto *Construct = CopyHooks &&
+          !Vector->Allocator->ConstructFill->getType()->castAs<FunctionProtoType>()->isNothrow()
+      ? Vector->Allocator->ConstructFill : nullptr;
   if (Fancy && (Copy || !*Propagate) &&
       !Vector->ElementType->isScalarType() &&
       !utilityVectorTrivialSourceRecord(S, SM, Element))
@@ -50117,11 +50257,11 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CanThrow = Vector->Allocator->allocationMayThrow();
   if (Allocates && (Fancy || CanThrow || CopyHooks) &&
       (Vector->OwningElement || Vector->Allocator->MaximumCount ||
-       (CanThrow && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
+       ((CanThrow || Construct) && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
        !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy, Context)))
     return std::nullopt;
   const auto *Allocation = Allocates && CanThrow ? Vector->Allocator->Allocate : nullptr;
-  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner, Allocation};
+  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner, Allocation, Construct};
 }
 
 static bool vectorAllocatorDestroyPath(

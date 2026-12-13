@@ -19159,3 +19159,7 @@ Checked propagating raw-pointer allocators with nonthrowing scalar construction 
 ## Allocator hooks in nonpropagating vector copy assignment
 
 Checked vectors with a nonpropagating raw-pointer allocator keep the target allocator during scalar copy assignment. Reused live slots are assigned in place. New slots invoke the target construction hook, and discarded tails invoke its destruction hook in reverse order. If growing the buffer fails, the target is empty and retains its allocator. The source buffer and its elements are unchanged.
+
+## Unwinding a throwing allocator copy hook
+
+For checked raw-pointer allocators, scalar vector copy assignment rolls back only the elements whose construction finished, in reverse order. When assignment reuses storage, the assigned prefix stays in place and the old size is retained. When assignment allocated a replacement buffer before the throw, the buffer stays owned by the now-empty destination. The selected allocator and source remain valid. Rollback finishes before the exception is propagated to the enclosing scope.
