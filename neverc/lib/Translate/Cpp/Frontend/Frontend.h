@@ -4534,7 +4534,7 @@ struct UtilityVectorAssignment {
   const clang::FunctionDecl *AllocatorNotEqual = nullptr;
   std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
   const clang::CXXMethodDecl *AllocationCallback = nullptr;
-  const clang::CXXMethodDecl *CopyConstructionCallback = nullptr;
+  const clang::CXXMethodDecl *RangeConstruction = nullptr;
 };
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,

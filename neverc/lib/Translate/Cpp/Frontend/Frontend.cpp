@@ -32368,7 +32368,8 @@ public:
       if (UtilityVectorAssignment) {
         if (const auto *Allocator = UtilityVectorAssignment->AllocationCallback)
           RegisterAllocatorCallback(Allocator);
-        if (const auto *Construct = UtilityVectorAssignment->CopyConstructionCallback)
+        if (const auto *Construct = UtilityVectorAssignment->RangeConstruction;
+            Construct && !Construct->getType()->castAs<FunctionProtoType>()->isNothrow())
           RegisterAllocatorCallback(Construct);
         return true;
       }

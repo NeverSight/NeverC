@@ -470993,6 +470993,3065 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorCopyImplicitConstructDefaultRecordRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-copy-implicit-construct-default-record.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned marker; };
+struct Ledger { unsigned blocks, defaults, trace; };
+
+template<class T> struct Arena {
+  using value_type = T;
+  using propagate_on_container_copy_assignment = std::true_type;
+  Ledger* ledger;
+
+  T* allocate(Size count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->blocks;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    --ledger->blocks;
+    std::free(pointer);
+  }
+  void construct(T* pointer) noexcept {
+    ++ledger->defaults;
+    ::new (static_cast<void*>(pointer)) T{1, 7};
+  }
+  void destroy(T* pointer) noexcept {
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<Value, Arena<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(2, Arena<Value>{&left});
+    target[0].id = 8;
+    target[1].id = 9;
+    Values source(4, Arena<Value>{&right});
+    for (int i = 0; i < 4; ++i) {
+      source[i].id = i + 1;
+      source[i].marker += static_cast<unsigned>(i);
+    }
+    target = source;
+    if (target.size() != 4 || target.capacity() != 4 || target[0].id != 1 ||
+        target[3].id != 4 || target[3].marker != 10 || source.size() != 4 ||
+        source[3].id != 4 || source[3].marker != 10 || left.trace != 98 ||
+        left.defaults != 2 || right.defaults != 4 || left.blocks != 0 || right.blocks != 2 ||
+        target.get_allocator().ledger != &right)
+      return 1;
+    source.pop_back();
+    target = source;
+    if (source.size() != 3 || target.size() != 3 || target[2].marker != 9 ||
+        left.trace != 98 || right.trace != 44 || right.defaults != 4 || right.blocks != 2)
+      return 2;
+  }
+  return left.trace == 98 && right.trace == 44321321 &&
+         left.blocks == 0 && right.blocks == 0 ? 0 : 3;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 4;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-copy-implicit-construct-default-record.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-copy-implicit-construct-default-record" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorCopyImplicitConstructDestroyOnlyRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-copy-implicit-construct-destroy-only.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations, releases, destroyed, trace;
+  bool fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* ledger;
+
+  T* allocate(size_type count) {
+    if (ledger->fail) throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocations;
+    return result;
+  }
+  void deallocate(T* pointer, size_type) noexcept {
+    ++ledger->releases;
+    std::free(pointer);
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*pointer);
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(4, 9, Arena<int>{&left});
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(3, 3, Arena<int>{&right});
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = target.data();
+    left.trace = 0;
+    target = source;
+    if (target.size() != 3 || target.data() != buffer || target[2] != 5 ||
+        source.size() != 3 || source[2] != 5 || left.destroyed != 3 ||
+        left.allocations != 1 || left.trace != 0)
+      return 1;
+    source.pop_back();
+    target = source;
+    if (target.size() != 2 || target.data() != buffer || target[1] != 4 ||
+        left.destroyed != 4 || left.trace != 5)
+      return 2;
+    Values larger(5, 7, Arena<int>{&right});
+    left.fail = true;
+    try {
+      target = larger;
+      return 3;
+    } catch (const std::bad_alloc&) {
+      if (!target.empty() || target.capacity() != 0 || left.trace != 543 ||
+          left.destroyed != 6 || left.releases != 1 || left.allocations != 1 ||
+          larger.size() != 5 || larger[4] != 7 || target.get_allocator().ledger != &left)
+        return 4;
+    }
+    left.fail = false;
+    target = larger;
+    if (target.size() != 5 || target[4] != 7 || larger[0] != 7 ||
+        left.allocations != 2 || left.destroyed != 6)
+      return 5;
+  }
+  return left.releases == 2 && left.destroyed == 11 && left.trace == 54377777 &&
+         right.releases == 2 && right.destroyed == 8 && right.trace == 57777743 ? 0 : 6;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 7;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-copy-implicit-construct-destroy-only.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-copy-implicit-construct-destroy-only" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyCopyDefaultRecordRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-destroy-copy-default-record.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <iterator>
+#include <memory>
+#include <type_traits>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Value { int id; unsigned marker; };
+struct Ledger { unsigned blocks, trace; };
+
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_copy_assignment = std::true_type;
+  Ledger* ledger;
+
+  pointer allocate(Size count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->blocks;
+    return pointer(result);
+  }
+  void deallocate(pointer ptr, Size) noexcept {
+    --ledger->blocks;
+    std::free(ptr.raw);
+  }
+  void destroy(T* pointer) noexcept {
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<Value, Arena<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(2, Value{1, 7}, Arena<Value>{&left});
+    target[0].id = 8;
+    target[1].id = 9;
+    Values source(4, Value{1, 7}, Arena<Value>{&right});
+    for (int i = 0; i < 4; ++i) {
+      source[i].id = i + 1;
+      source[i].marker += static_cast<unsigned>(i);
+    }
+    target = source;
+    if (target.size() != 4 || target.capacity() != 4 || target[0].id != 1 ||
+        target[3].id != 4 || target[3].marker != 10 || source.size() != 4 ||
+        source[3].id != 4 || source[3].marker != 10 || left.trace != 98 ||
+        left.blocks != 0 || right.blocks != 2 ||
+        target.get_allocator().ledger != &right)
+      return 1;
+    source.pop_back();
+    target = source;
+    if (source.size() != 3 || target.size() != 3 || target[2].marker != 9 ||
+        left.trace != 98 || right.trace != 44 || right.blocks != 2)
+      return 2;
+  }
+  return left.trace == 98 && right.trace == 44321321 &&
+         left.blocks == 0 && right.blocks == 0 ? 0 : 3;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 4;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-destroy-copy-default-record.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-destroy-copy-default-record" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyCopyDestroyOnlyRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-destroy-copy-destroy-only.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <iterator>
+#include <memory>
+#include <type_traits>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned allocations, releases, destroyed, trace;
+  bool fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* ledger;
+
+  pointer allocate(size_type count) {
+    if (ledger->fail) throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocations;
+    return pointer(result);
+  }
+  void deallocate(pointer ptr, size_type) noexcept {
+    ++ledger->releases;
+    std::free(ptr.raw);
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*pointer);
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(4, 9, Arena<int>{&left});
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(3, 3, Arena<int>{&right});
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = target.data();
+    left.trace = 0;
+    target = source;
+    if (target.size() != 3 || target.data() != buffer || target[2] != 5 ||
+        source.size() != 3 || source[2] != 5 || left.destroyed != 3 ||
+        left.allocations != 1 || left.trace != 0)
+      return 1;
+    source.pop_back();
+    target = source;
+    if (target.size() != 2 || target.data() != buffer || target[1] != 4 ||
+        left.destroyed != 4 || left.trace != 5)
+      return 2;
+    Values larger(5, 7, Arena<int>{&right});
+    left.fail = true;
+    try {
+      target = larger;
+      return 3;
+    } catch (const std::bad_alloc&) {
+      if (!target.empty() || target.capacity() != 0 || left.trace != 543 ||
+          left.destroyed != 6 || left.releases != 1 || left.allocations != 1 ||
+          larger.size() != 5 || larger[4] != 7 || target.get_allocator().ledger != &left)
+        return 4;
+    }
+    left.fail = false;
+    target = larger;
+    if (target.size() != 5 || target[4] != 7 || larger[0] != 7 ||
+        left.allocations != 2 || left.destroyed != 6)
+      return 5;
+  }
+  return left.releases == 2 && left.destroyed == 11 && left.trace == 54377777 &&
+         right.releases == 2 && right.destroyed == 8 && right.trace == 57777743 ? 0 : 6;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 7;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-destroy-copy-destroy-only.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-destroy-copy-destroy-only" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyHookClearRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-destroy-hook-clear.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned releases;
+  unsigned buffers;
+  unsigned destroyed;
+  unsigned trace;
+};
+
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_move_assignment = std::true_type;
+  Ledger* ledger;
+
+  pointer allocate(Size count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++ledger->buffers;
+    return pointer(storage);
+  }
+  void deallocate(pointer storage, Size count) noexcept {
+    --ledger->buffers;
+    ++ledger->releases;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(count);
+    std::free(storage.raw);
+  }
+  void destroy(T* storage) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*storage);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger ledger{};
+  {
+    Values values(4, 1, Arena<int>{&ledger});
+    values[1] = 2;
+    values[2] = 3;
+    values[3] = 4;
+    auto* initial = values.data();
+    values.pop_back();
+    if (ledger.destroyed != 1 || ledger.trace != 4 || values.data() != initial || values.size() != 3)
+      return 1;
+    values.clear();
+    if (ledger.destroyed != 4 || ledger.trace != 4321 || values.capacity() != 4 || !values.empty())
+      return 2;
+    Values other(2, 7, Arena<int>{&ledger});
+    other[0] = 6;
+  }
+  return ledger.trace == 43217624 && ledger.releases == 2 &&
+         ledger.destroyed == 6 && ledger.buffers == 0 ? 0 : 3;
+}
+
+int main() {
+  try { return exercise(); }
+  catch (const std::bad_alloc&) { return 4; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-destroy-hook-clear.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-destroy-hook-clear" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyHookPropagatingMoveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-destroy-hook-propagating-move.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned releases;
+  unsigned buffers;
+  unsigned destroyed;
+  unsigned trace;
+};
+
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_move_assignment = std::true_type;
+  Ledger* ledger;
+
+  pointer allocate(Size count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++ledger->buffers;
+    return pointer(storage);
+  }
+  void deallocate(pointer storage, Size count) noexcept {
+    --ledger->buffers;
+    ++ledger->releases;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(count);
+    std::free(storage.raw);
+  }
+  void destroy(T* storage) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*storage);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int main() {
+  Ledger former{}, incoming{};
+  try {
+    Values target(2, 1, Arena<int>{&former});
+    Values source(3, 3, Arena<int>{&incoming});
+    target[1] = 2;
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = source.data();
+    Values& result = (target = std::move(source));
+    if (&result != &target || target.data() != buffer || !source.empty() ||
+        source.capacity() != 0 || target.size() != 3 || target[2] != 5 ||
+        target.get_allocator().ledger != &incoming)
+      return 1;
+    if (former.destroyed != 2 || former.trace != 212 || former.releases != 1 ||
+        former.buffers != 0 || incoming.destroyed != 0 || incoming.buffers != 1)
+      return 2;
+    throw std::bad_alloc();
+  } catch (const std::bad_alloc&) {
+    return former.trace == 212 && former.buffers == 0 && incoming.trace == 5433 &&
+           incoming.destroyed == 3 && incoming.releases == 1 && incoming.buffers == 0 ? 0 : 3;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-destroy-hook-propagating-move.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-destroy-hook-propagating-move" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyRecordPropagatingMoveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-destroy-record-propagating-move.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Element { int id; unsigned generation; };
+
+struct Ledger {
+  unsigned releases;
+  unsigned buffers;
+  unsigned destroyed;
+  unsigned trace;
+};
+
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_move_assignment = std::true_type;
+  Ledger* ledger;
+
+  pointer allocate(Size count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++ledger->buffers;
+    return pointer(storage);
+  }
+  void deallocate(pointer storage, Size count) noexcept {
+    --ledger->buffers;
+    ++ledger->releases;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(count);
+    std::free(storage.raw);
+  }
+  void destroy(T* storage) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(storage->id);
+    storage->~T();
+  }
+};
+
+using Values = std::vector<Element, Arena<Element>>;
+
+int main() {
+  Ledger former{}, incoming{};
+  try {
+    Values target(2, Element{1, 80}, Arena<Element>{&former});
+    Values source(3, Element{3, 11}, Arena<Element>{&incoming});
+    target[1].id = 2;
+    source[1].id = 4;
+    source[2].id = 5;
+    source[2].generation = 30;
+    auto* buffer = source.data();
+    Values& result = (target = std::move(source));
+    if (&result != &target || target.data() != buffer || !source.empty() ||
+        source.capacity() != 0 || target.size() != 3 || target[2].id != 5 || target[2].generation != 30 ||
+        target.get_allocator().ledger != &incoming)
+      return 1;
+    if (former.destroyed != 2 || former.trace != 212 || former.releases != 1 ||
+        former.buffers != 0 || incoming.destroyed != 0 || incoming.buffers != 1)
+      return 2;
+    throw std::bad_alloc();
+  } catch (const std::bad_alloc&) {
+    return former.trace == 212 && former.buffers == 0 && incoming.trace == 5433 &&
+           incoming.destroyed == 3 && incoming.releases == 1 && incoming.buffers == 0 ? 0 : 3;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-destroy-record-propagating-move.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-destroy-record-propagating-move" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyUnequalMoveDestroyOnlyRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-destroy-unequal-move-destroy-only.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <iterator>
+#include <memory>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned allocations, releases, destroyed, trace;
+  bool fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+
+  pointer allocate(size_type count) {
+    if (ledger->fail) throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocations;
+    return pointer(result);
+  }
+  void deallocate(pointer ptr, size_type) noexcept {
+    ++ledger->releases;
+    std::free(ptr.raw);
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*pointer);
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(4, 9, Arena<int>{&left});
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(3, 3, Arena<int>{&right});
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = target.data();
+    left.trace = 0;
+    target = std::move(source);
+    if (target.size() != 3 || target.data() != buffer || target[2] != 5 ||
+        source.size() != 3 || source[2] != 5 || left.destroyed != 3 ||
+        left.allocations != 1 || left.trace != 0)
+      return 1;
+    source.pop_back();
+    target = std::move(source);
+    if (target.size() != 2 || target.data() != buffer || target[1] != 4 ||
+        left.destroyed != 4 || left.trace != 5)
+      return 2;
+    Values larger(5, 7, Arena<int>{&right});
+    left.fail = true;
+    try {
+      target = std::move(larger);
+      return 3;
+    } catch (const std::bad_alloc&) {
+      if (!target.empty() || target.capacity() != 0 || left.trace != 543 ||
+          left.destroyed != 6 || left.releases != 1 || left.allocations != 1 ||
+          larger.size() != 5 || larger[4] != 7 || target.get_allocator().ledger != &left)
+        return 4;
+    }
+    left.fail = false;
+    target = std::move(larger);
+    if (target.size() != 5 || target[4] != 7 || larger[0] != 7 ||
+        left.allocations != 2 || left.destroyed != 6)
+      return 5;
+  }
+  return left.releases == 2 && left.destroyed == 11 && left.trace == 54377777 &&
+         right.releases == 2 && right.destroyed == 8 && right.trace == 57777743 ? 0 : 6;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 7;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-destroy-unequal-move-destroy-only.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-destroy-unequal-move-destroy-only" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyImplicitCopyAndDefaultConstructRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-implicit-copy-and-default-construct.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned alloc;
+  unsigned release;
+  unsigned move;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++log->alloc;
+    return pointer(storage);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->release;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, T&& value) noexcept {
+    ::new (static_cast<void*>(buffer)) T(value + 10);
+    value = -value;
+    ++log->move;
+  }
+  bool operator==(const Arena& other) const noexcept { return log == other.log; }
+  bool operator!=(const Arena& other) const noexcept { return log != other.log; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger a{}, b{};
+  {
+    Values target(1, Arena<int>{&a});
+    Values source(3, Arena<int>{&b});
+    if (target[0] != 0 || source[1] != 0) return 1;
+    source[0] = 4;
+    source[1] = 5;
+    source[2] = 6;
+    target = source;
+    if (target.size() != 3 || target[0] != 4 || target[2] != 6 ||
+        a.move != 0 || a.alloc != 2 || b.move != 0) return 2;
+    auto* buffer = target.data();
+    target.pop_back();
+    target.pop_back();
+    target = std::move(source);
+    if (target.data() != buffer || target.size() != 3 || target[0] != 4 ||
+        target[1] != 15 || target[2] != 16 || source[0] != 4 || source[1] != -5 ||
+        source[2] != -6 || a.move != 2 || a.alloc != 2 || b.move != 0) return 3;
+  }
+  return a.release == 2 && b.release == 1 ? 0 : 4;
+}
+
+int main() {
+  try { return exercise(); }
+  catch (...) { return 5; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-implicit-copy-and-default-construct.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-implicit-copy-and-default-construct" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyRecordCopyConstructHooksRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-record-copy-construct-hooks.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned allocations;
+  unsigned frees;
+  unsigned attempts;
+  unsigned successes;
+  unsigned destructions;
+  unsigned crumb;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!buffer) throw std::bad_alloc();
+    ++log->allocations;
+    return pointer(buffer);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->frees;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, const T& value) noexcept {
+    ++log->attempts;
+    ::new (static_cast<void*>(buffer)) T{value.key + 1};
+    ++log->successes;
+  }
+  void destroy(T* value) noexcept {
+    ++log->destructions;
+    log->crumb = log->crumb * 10 + static_cast<unsigned>(value->key);
+  }
+};
+struct Data { int key; };
+using Values = std::vector<Data, Arena<Data>>;
+
+int exercise() {
+  Ledger dst{}, src{};
+  {
+    Values destination(5, Data{8}, Arena<Data>{&dst});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Values input(4, Data{0}, Arena<Data>{&src});
+    input[1].key = 2;
+    input[2].key = 3;
+    input[3].key = 4;
+    auto* initial = destination.data();
+    destination = input;
+    if (destination.size() != 4 || destination.data() != initial ||
+        destination[0].key != 1 || destination[1].key != 2 ||
+        destination[2].key != 4 || destination[3].key != 5 ||
+        dst.attempts != 7 || dst.successes != 7 ||
+        dst.destructions != 3 || dst.allocations != 1)
+      return 1;
+  }
+  return dst.crumb == 9995421 && dst.frees == 1 && dst.destructions == 7 &&
+         src.crumb == 4321 && src.frees == 1 ? 0 : 2;
+}
+int main() {
+  try { return exercise(); }
+  catch (...) { return 3; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-record-copy-construct-hooks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-record-copy-construct-hooks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyRecordImplicitCopyAndDefaultConstructRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-record-implicit-copy-and-default-construct.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned alloc;
+  unsigned release;
+  unsigned move;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++log->alloc;
+    return pointer(storage);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->release;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, T&& value) noexcept {
+    ::new (static_cast<void*>(buffer)) T{value.key + 10, value.marker};
+    value.key = -value.key;
+    ++log->move;
+  }
+  bool operator==(const Arena& other) const noexcept { return log == other.log; }
+  bool operator!=(const Arena& other) const noexcept { return log != other.log; }
+};
+struct Data { int key; unsigned marker; };
+using Values = std::vector<Data, Arena<Data>>;
+
+int exercise() {
+  Ledger a{}, b{};
+  {
+    Values target(1, Arena<Data>{&a});
+    Values source(3, Arena<Data>{&b});
+    if (target[0].key != 0 || source[1].key != 0 || source[1].marker != 0 || target[0].marker != 0) return 1;
+    source[0].key = 4;
+    source[1].key = 5;
+    source[2].key = 6;
+    source[2].marker = 44;
+    target = source;
+    if (target.size() != 3 || target[0].key != 4 || target[2].key != 6 || target[2].marker != 44 ||
+        a.move != 0 || a.alloc != 2 || b.move != 0) return 2;
+    auto* buffer = target.data();
+    target.pop_back();
+    target.pop_back();
+    target = std::move(source);
+    if (target.data() != buffer || target.size() != 3 || target[0].key != 4 ||
+        target[1].key != 15 || target[2].key != 16 || target[2].marker != 44 || source[0].key != 4 || source[1].key != -5 ||
+        source[2].key != -6 || a.move != 2 || a.alloc != 2 || b.move != 0) return 3;
+  }
+  return a.release == 2 && b.release == 1 ? 0 : 4;
+}
+
+int main() {
+  try { return exercise(); }
+  catch (...) { return 5; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-record-implicit-copy-and-default-construct.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-record-implicit-copy-and-default-construct" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyThrowingCopyHooksReuseRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-throwing-copy-hooks-reuse.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Failure {
+  int element;
+};
+struct Ledger {
+  unsigned allocations;
+  unsigned frees;
+  unsigned attempts;
+  unsigned successes;
+  unsigned destructions;
+  unsigned crumb;
+  int fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!buffer) throw std::bad_alloc();
+    ++log->allocations;
+    return pointer(buffer);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->frees;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, const T& value) {
+    ++log->attempts;
+    if (value == log->fail) throw Failure{value};
+    ::new (static_cast<void*>(buffer)) T(value);
+    ++log->successes;
+  }
+  void destroy(T* value) noexcept {
+    ++log->destructions;
+    log->crumb = log->crumb * 10 + static_cast<unsigned>(*value);
+  }
+};
+struct CallerGuard {
+  Ledger* log;
+  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger dst{}, src{};
+  {
+    Values destination(4, 9, Arena<int>{&dst});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Values input(4, 1, Arena<int>{&src});
+    input[1] = 2;
+    input[2] = 3;
+    input[3] = 4;
+    auto* initial = destination.data();
+    dst.fail = 4;
+    dst.crumb = 0;
+    try {
+      CallerGuard guard{&dst};
+      destination = input;
+      return 1;
+    } catch (const Failure& failure) {
+      if (failure.element != 4 || destination.size() != 1 || destination[0] != 1 ||
+          destination.data() != initial || destination.capacity() != 4 || input[3] != 4 ||
+          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||
+          dst.destructions != 5 || dst.crumb != 329)
+        return 2;
+    }
+    dst.fail = 0;
+    destination = input;
+    if (destination.data() != initial || destination.size() != 4 || destination[3] != 4 ||
+        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)
+      return 3;
+  }
+  return dst.crumb == 3294321 && dst.destructions == 9 && dst.frees == 1 &&
+         src.crumb == 4321 && src.frees == 1 ? 0 : 4;
+}
+int main() {
+  try { return exercise(); }
+  catch (...) { return 5; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-throwing-copy-hooks-reuse.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-throwing-copy-hooks-reuse" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyThrowingCountFillHooksRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-throwing-count-fill-hooks.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Failure {
+  int element;
+};
+struct Ledger {
+  unsigned allocations;
+  unsigned frees;
+  unsigned attempts;
+  unsigned successes;
+  unsigned destructions;
+  unsigned crumb;
+  int fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!buffer) throw std::bad_alloc();
+    ++log->allocations;
+    return pointer(buffer);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->frees;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, const T& value) {
+    ++log->attempts;
+    if (static_cast<int>(log->attempts) == log->fail) throw Failure{value};
+    ::new (static_cast<void*>(buffer)) T(value + static_cast<int>(log->attempts));
+    ++log->successes;
+  }
+  void destroy(T* value) noexcept {
+    ++log->destructions;
+    log->crumb = log->crumb * 10 + static_cast<unsigned>(*value);
+  }
+};
+struct CallerGuard {
+  Ledger* log;
+  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger counts{};
+  counts.fail = 3;
+  try {
+    CallerGuard guard{&counts};
+    Values values(4, 0, Arena<int>{&counts});
+    return 1;
+  } catch (const Failure& failure) {
+    if (failure.element != 0 || counts.allocations != 1 || counts.frees != 1 ||
+        counts.attempts != 3 || counts.successes != 2 ||
+        counts.destructions != 2 || counts.crumb != 219)
+      return 2;
+  }
+  return 0;
+}
+int main() {
+  try { return exercise(); }
+  catch (...) { return 3; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-throwing-count-fill-hooks.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-throwing-count-fill-hooks" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyThrowingMoveHooksGrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-fancy-throwing-move-hooks-grow.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned allocations;
+  unsigned releases;
+  unsigned copies;
+  unsigned attempted_moves;
+  unsigned moves;
+  unsigned destroyed;
+  unsigned comparisons;
+  unsigned trace;
+  int stop;
+};
+struct FailedMove { int value; };
+
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+
+  pointer allocate(size_type count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++ledger->allocations;
+    return pointer(storage);
+  }
+  void deallocate(pointer pointer, size_type) noexcept {
+    ++ledger->releases;
+    std::free(pointer.raw);
+  }
+  void construct(T* pointer, const T& value) noexcept {
+    ::new (static_cast<void*>(pointer)) T(value);
+    ++ledger->copies;
+  }
+  void construct(T* pointer, T&& value) {
+    ++ledger->attempted_moves;
+    if (value == ledger->stop) throw FailedMove{value};
+    ::new (static_cast<void*>(pointer)) T(value);
+    value = -value;
+    ++ledger->moves;
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*pointer < 0 ? -*pointer : *pointer);
+  }
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+};
+struct Unwind {
+  Ledger* ledger;
+  ~Unwind() noexcept { ledger->trace = 10 * ledger->trace + 9; }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values destination(2, 8, Arena<int>{&left});
+    Values source(4, 1, Arena<int>{&right});
+    source[1] = 2;
+    source[2] = 3;
+    source[3] = 4;
+    auto* from = source.data();
+    left.stop = 3;
+    try {
+      Unwind guard{&left};
+      destination = std::move(source);
+      return 1;
+    } catch (const FailedMove& failure) {
+      if (failure.value != 3 || destination.size() != 0 || destination.capacity() != 4 ||
+          destination.get_allocator().ledger != &left || source.data() != from ||
+          source.size() != 4 || source[0] != -1 || source[1] != -2 || source[2] != 3 ||
+          left.allocations != 2 || left.releases != 1 || left.copies != 2 ||
+          left.attempted_moves != 3 || left.moves != 2 || left.destroyed != 4 ||
+          left.trace != 88219 || left.comparisons != 1 || right.comparisons != 0)
+        return 2;
+    }
+    auto* storage = destination.data();
+    source[0] = 1;
+    source[1] = 2;
+    left.stop = 0;
+    destination = std::move(source);
+    if (destination.data() != storage || destination.size() != 4 || destination[3] != 4 ||
+        source.size() != 4 || source[3] != -4 || left.allocations != 2 ||
+        left.attempted_moves != 7 || left.moves != 6 || left.copies != 2 ||
+        left.comparisons != 2)
+      return 3;
+  }
+  return left.releases == 2 && left.destroyed == 8 && left.trace == 882194321 &&
+         right.releases == 1 && right.destroyed == 4 && right.trace == 4321 ? 0 : 4;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-fancy-throwing-move-hooks-grow.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-fancy-throwing-move-hooks-grow" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorUnequalMoveHooksFallbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-unequal-move-hooks-fallback.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+struct Ledger { unsigned allocations, releases, copies, comparisons; };
+
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+
+  T* allocate(size_type count) {
+    auto* pointer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!pointer) throw std::bad_alloc();
+    ++ledger->allocations;
+    return pointer;
+  }
+  void deallocate(T* pointer, size_type) noexcept {
+    ++ledger->releases;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& value) noexcept {
+    ::new (static_cast<void*>(pointer)) T(value + 10);
+    ++ledger->copies;
+  }
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(4, 0, Arena<int>{&left});
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(3, 0, Arena<int>{&right});
+    source[0] = 1;
+    source[1] = 2;
+    source[2] = 3;
+    auto* original = target.data();
+    target = std::move(source);
+    if (target.data() != original || target.size() != 3 || target[0] != 1 ||
+        target[1] != 12 || target[2] != 13 || source.size() != 3 || source[2] != 3 ||
+        left.allocations != 1 || left.copies != 6 || left.comparisons != 1)
+      return 1;
+    source.pop_back();
+    source.pop_back();
+    source[0] = 4;
+    target = std::move(source);
+    if (target.data() != original || target.size() != 1 || target[0] != 4 ||
+        left.copies != 6 || left.comparisons != 2)
+      return 2;
+    Values equal(2, 2, Arena<int>{&left});
+    auto* from = equal.data();
+    target = std::move(equal);
+    if (target.data() != from || target.size() != 2 || target[1] != 12 ||
+        !equal.empty() || left.releases != 1 || left.copies != 8 || left.comparisons != 3 ||
+        target.get_allocator().ledger != &left)
+      return 3;
+  }
+  return left.allocations == 2 && left.releases == 2 &&
+         right.allocations == 1 && right.releases == 1 &&
+         right.copies == 3 && right.comparisons == 0 ? 0 : 4;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-unequal-move-hooks-fallback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-unequal-move-hooks-fallback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorUnequalMoveHooksGrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-unequal-move-hooks-grow.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations;
+  unsigned releases;
+  unsigned copies;
+  unsigned attempted_moves;
+  unsigned moves;
+  unsigned destroyed;
+  unsigned comparisons;
+  unsigned trace;
+  int stop;
+};
+struct FailedMove { int value; };
+
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+
+  T* allocate(size_type count) {
+    auto* pointer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!pointer) throw std::bad_alloc();
+    ++ledger->allocations;
+    return pointer;
+  }
+  void deallocate(T* pointer, size_type) noexcept {
+    ++ledger->releases;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& value) noexcept {
+    ::new (static_cast<void*>(pointer)) T(value);
+    ++ledger->copies;
+  }
+  void construct(T* pointer, T&& value) {
+    ++ledger->attempted_moves;
+    if (value == ledger->stop) throw FailedMove{value};
+    ::new (static_cast<void*>(pointer)) T(value);
+    value = -value;
+    ++ledger->moves;
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*pointer < 0 ? -*pointer : *pointer);
+  }
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+};
+struct Unwind {
+  Ledger* ledger;
+  ~Unwind() noexcept { ledger->trace = 10 * ledger->trace + 9; }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values destination(2, 8, Arena<int>{&left});
+    Values source(4, 1, Arena<int>{&right});
+    source[1] = 2;
+    source[2] = 3;
+    source[3] = 4;
+    auto* from = source.data();
+    left.stop = 3;
+    try {
+      Unwind guard{&left};
+      destination = std::move(source);
+      return 1;
+    } catch (const FailedMove& failure) {
+      if (failure.value != 3 || destination.size() != 0 || destination.capacity() != 4 ||
+          destination.get_allocator().ledger != &left || source.data() != from ||
+          source.size() != 4 || source[0] != -1 || source[1] != -2 || source[2] != 3 ||
+          left.allocations != 2 || left.releases != 1 || left.copies != 2 ||
+          left.attempted_moves != 3 || left.moves != 2 || left.destroyed != 4 ||
+          left.trace != 88219 || left.comparisons != 1 || right.comparisons != 0)
+        return 2;
+    }
+    auto* storage = destination.data();
+    source[0] = 1;
+    source[1] = 2;
+    left.stop = 0;
+    destination = std::move(source);
+    if (destination.data() != storage || destination.size() != 4 || destination[3] != 4 ||
+        source.size() != 4 || source[3] != -4 || left.allocations != 2 ||
+        left.attempted_moves != 7 || left.moves != 6 || left.copies != 2 ||
+        left.comparisons != 2)
+      return 3;
+  }
+  return left.releases == 2 && left.destroyed == 8 && left.trace == 882194321 &&
+         right.releases == 1 && right.destroyed == 4 && right.trace == 4321 ? 0 : 4;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-unequal-move-hooks-grow.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-unequal-move-hooks-grow" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorUnequalMoveHooksReuseRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-unequal-move-hooks-reuse.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned marker; };
+struct Failure { int id; };
+struct Ledger {
+  unsigned allocated;
+  unsigned released;
+  unsigned copies;
+  unsigned moves;
+  unsigned drops;
+  unsigned order;
+  int throw_on;
+};
+
+template <class T> struct Allocator {
+  using value_type = T;
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+  T* allocate(Size n) {
+    auto* result = static_cast<T*>(std::malloc(n * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocated;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++ledger->released;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& from) noexcept {
+    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 10};
+    ++ledger->copies;
+  }
+  void construct(T* pointer, T&& from) {
+    if (from.id == ledger->throw_on) throw Failure{from.id};
+    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 100};
+    from.marker = 99;
+    ++ledger->moves;
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->drops;
+    ledger->order = ledger->order * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Allocator& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Allocator& other) const noexcept {
+    return ledger != other.ledger;
+  }
+};
+
+using Sequence = std::vector<Value, Allocator<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Sequence destination(5, Value{9, 0}, Allocator<Value>{&left});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Sequence source(5, Value{1, 0}, Allocator<Value>{&right});
+    for (int i = 0; i < 5; ++i) {
+      source[i].id = i + 1;
+      source[i].marker = static_cast<unsigned>(i + 10);
+    }
+    auto* old = destination.data();
+    left.order = 0;
+    left.throw_on = 5;
+    try {
+      destination = std::move(source);
+      return 1;
+    } catch (const Failure& failure) {
+      if (failure.id != 5 || destination.data() != old || destination.size() != 2 ||
+          destination[0].id != 1 || destination[0].marker != 10 ||
+          destination[1].id != 2 || destination[1].marker != 11 ||
+          source.size() != 5 || source[0].marker != 10 || source[2].marker != 99 ||
+          source[3].marker != 99 || source[4].marker != 14 ||
+          left.order != 43 || left.copies != 5 || left.moves != 2 || left.drops != 5 ||
+          left.allocated != 1 || left.released != 0 ||
+          destination.get_allocator().ledger != &left)
+        return 2;
+    }
+    source[2].marker = 12;
+    source[3].marker = 13;
+    left.throw_on = 0;
+    destination = std::move(source);
+    if (destination.size() != 5 || destination.data() != old ||
+        destination[1].marker != 11 || destination[2].marker != 112 ||
+        destination[4].marker != 114 || source[4].marker != 99 || left.moves != 5 ||
+        left.copies != 5)
+      return 3;
+  }
+  return left.order == 4354321 && left.drops == 10 && left.released == 1 &&
+         right.order == 54321 && right.copies == 5 && right.moves == 0 &&
+         right.released == 1 ? 0 : 4;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-unequal-move-hooks-reuse.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-unequal-move-hooks-reuse" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorUnequalMoveImplicitConstructDefaultRecordRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-unequal-move-implicit-construct-default-record.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned marker; };
+struct Ledger { unsigned blocks, defaults, trace; };
+
+template<class T> struct Arena {
+  using value_type = T;
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+
+  T* allocate(Size count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->blocks;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    --ledger->blocks;
+    std::free(pointer);
+  }
+  void construct(T* pointer) noexcept {
+    ++ledger->defaults;
+    ::new (static_cast<void*>(pointer)) T{1, 7};
+  }
+  void destroy(T* pointer) noexcept {
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<Value, Arena<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(2, Arena<Value>{&left});
+    target[0].id = 8;
+    target[1].id = 9;
+    Values source(4, Arena<Value>{&right});
+    for (int i = 0; i < 4; ++i) {
+      source[i].id = i + 1;
+      source[i].marker += static_cast<unsigned>(i);
+    }
+    target = std::move(source);
+    if (target.size() != 4 || target.capacity() != 4 || target[0].id != 1 ||
+        target[3].id != 4 || target[3].marker != 10 || source.size() != 4 ||
+        source[3].id != 4 || source[3].marker != 10 || left.trace != 98 ||
+        left.defaults != 2 || right.defaults != 4 || left.blocks != 1 || right.blocks != 1 ||
+        target.get_allocator().ledger != &left)
+      return 1;
+  }
+  return left.trace == 984321 && right.trace == 4321 &&
+         left.blocks == 0 && right.blocks == 0 ? 0 : 2;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 3;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-unequal-move-implicit-construct-default-record.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-unequal-move-implicit-construct-default-record" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorUnequalMoveImplicitConstructDestroyOnlyRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-unequal-move-implicit-construct-destroy-only.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations, releases, destroyed, trace;
+  bool fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+
+  T* allocate(size_type count) {
+    if (ledger->fail) throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocations;
+    return result;
+  }
+  void deallocate(T* pointer, size_type) noexcept {
+    ++ledger->releases;
+    std::free(pointer);
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*pointer);
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(4, 9, Arena<int>{&left});
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(3, 3, Arena<int>{&right});
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = target.data();
+    left.trace = 0;
+    target = std::move(source);
+    if (target.size() != 3 || target.data() != buffer || target[2] != 5 ||
+        source.size() != 3 || source[2] != 5 || left.destroyed != 3 ||
+        left.allocations != 1 || left.trace != 0)
+      return 1;
+    source.pop_back();
+    target = std::move(source);
+    if (target.size() != 2 || target.data() != buffer || target[1] != 4 ||
+        left.destroyed != 4 || left.trace != 5)
+      return 2;
+    Values larger(5, 7, Arena<int>{&right});
+    left.fail = true;
+    try {
+      target = std::move(larger);
+      return 3;
+    } catch (const std::bad_alloc&) {
+      if (!target.empty() || target.capacity() != 0 || left.trace != 543 ||
+          left.destroyed != 6 || left.releases != 1 || left.allocations != 1 ||
+          larger.size() != 5 || larger[4] != 7 || target.get_allocator().ledger != &left)
+        return 4;
+    }
+    left.fail = false;
+    target = std::move(larger);
+    if (target.size() != 5 || target[4] != 7 || larger[0] != 7 ||
+        left.allocations != 2 || left.destroyed != 6)
+      return 5;
+  }
+  return left.releases == 2 && left.destroyed == 11 && left.trace == 54377777 &&
+         right.releases == 2 && right.destroyed == 8 && right.trace == 57777743 ? 0 : 6;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 7;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-unequal-move-implicit-construct-destroy-only.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-unequal-move-implicit-construct-destroy-only" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectFancyConstructEffectfulArrowRejected) {
+  const auto Source = tmpFile("reject-fancy-construct-effectful-arrow.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+unsigned observed_address_calls;
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { ++observed_address_calls; return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Failure {
+  int element;
+};
+struct Ledger {
+  unsigned allocations;
+  unsigned frees;
+  unsigned attempts;
+  unsigned successes;
+  unsigned destructions;
+  unsigned crumb;
+  int fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!buffer) throw std::bad_alloc();
+    ++log->allocations;
+    return pointer(buffer);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->frees;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, const T& value) {
+    ++log->attempts;
+    if (value == log->fail) throw Failure{value};
+    ::new (static_cast<void*>(buffer)) T(value);
+    ++log->successes;
+  }
+  void destroy(T* value) noexcept {
+    ++log->destructions;
+    log->crumb = log->crumb * 10 + static_cast<unsigned>(*value);
+  }
+};
+struct CallerGuard {
+  Ledger* log;
+  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger dst{}, src{};
+  {
+    Values destination(4, 9, Arena<int>{&dst});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Values input(4, 1, Arena<int>{&src});
+    input[1] = 2;
+    input[2] = 3;
+    input[3] = 4;
+    auto* initial = destination.data();
+    dst.fail = 4;
+    dst.crumb = 0;
+    try {
+      CallerGuard guard{&dst};
+      destination = input;
+      return 1;
+    } catch (const Failure& failure) {
+      if (failure.element != 4 || destination.size() != 1 || destination[0] != 1 ||
+          destination.data() != initial || destination.capacity() != 4 || input[3] != 4 ||
+          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||
+          dst.destructions != 5 || dst.crumb != 329)
+        return 2;
+    }
+    dst.fail = 0;
+    destination = input;
+    if (destination.data() != initial || destination.size() != 4 || destination[3] != 4 ||
+        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)
+      return 3;
+  }
+  return dst.crumb == 3294321 && dst.destructions == 9 && dst.frees == 1 &&
+         src.crumb == 4321 && src.frees == 1 ? 0 : 4;
+}
+int main() {
+  try { return exercise(); }
+  catch (...) { return 5; }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectFancyRollbackAdlComparisonRejected) {
+  const auto Source = tmpFile("reject-fancy-rollback-adl-comparison.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+unsigned observed_reverse_compares;
+using Reversed = std::reverse_iterator<Pointer<int>>;
+bool operator!=(const Reversed&, const Reversed&) noexcept {
+  ++observed_reverse_compares;
+  return false;
+}
+
+struct Failure {
+  int element;
+};
+struct Ledger {
+  unsigned allocations;
+  unsigned frees;
+  unsigned attempts;
+  unsigned successes;
+  unsigned destructions;
+  unsigned crumb;
+  int fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* log;
+  pointer allocate(size_type count) {
+    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!buffer) throw std::bad_alloc();
+    ++log->allocations;
+    return pointer(buffer);
+  }
+  void deallocate(pointer buffer, size_type) noexcept {
+    ++log->frees;
+    std::free(buffer.raw);
+  }
+  void construct(T* buffer, const T& value) {
+    ++log->attempts;
+    if (value == log->fail) throw Failure{value};
+    ::new (static_cast<void*>(buffer)) T(value);
+    ++log->successes;
+  }
+  void destroy(T* value) noexcept {
+    ++log->destructions;
+    log->crumb = log->crumb * 10 + static_cast<unsigned>(*value);
+  }
+};
+struct CallerGuard {
+  Ledger* log;
+  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger dst{}, src{};
+  {
+    Values destination(4, 9, Arena<int>{&dst});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Values input(4, 1, Arena<int>{&src});
+    input[1] = 2;
+    input[2] = 3;
+    input[3] = 4;
+    auto* initial = destination.data();
+    dst.fail = 4;
+    dst.crumb = 0;
+    try {
+      CallerGuard guard{&dst};
+      destination = input;
+      return 1;
+    } catch (const Failure& failure) {
+      if (failure.element != 4 || destination.size() != 1 || destination[0] != 1 ||
+          destination.data() != initial || destination.capacity() != 4 || input[3] != 4 ||
+          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||
+          dst.destructions != 5 || dst.crumb != 329)
+        return 2;
+    }
+    dst.fail = 0;
+    destination = input;
+    if (destination.data() != initial || destination.size() != 4 || destination[3] != 4 ||
+        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)
+      return 3;
+  }
+  return dst.crumb == 3294321 && dst.destructions == 9 && dst.frees == 1 &&
+         src.crumb == 4321 && src.frees == 1 ? 0 : 4;
+}
+int main() {
+  try { return exercise(); }
+  catch (...) { return 5; }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyCopyRejectEffectfulDerefRejected) {
+  const auto Source = tmpFile("vector-fancy-destroy-copy-reject-effectful-deref.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <iterator>
+#include <memory>
+#include <type_traits>
+#include <vector>
+
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+unsigned dereference_count = 0;
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { return raw; }
+  reference operator*() const noexcept { ++dereference_count; return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned allocations, releases, destroyed, trace;
+  bool fail;
+};
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* ledger;
+
+  pointer allocate(size_type count) {
+    if (ledger->fail) throw std::bad_alloc();
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocations;
+    return pointer(result);
+  }
+  void deallocate(pointer ptr, size_type) noexcept {
+    ++ledger->releases;
+    std::free(ptr.raw);
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*pointer);
+  }
+  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }
+  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }
+};
+using Values = std::vector<int, Arena<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Values target(4, 9, Arena<int>{&left});
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(3, 3, Arena<int>{&right});
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = target.data();
+    left.trace = 0;
+    target = source;
+    if (target.size() != 3 || target.data() != buffer || target[2] != 5 ||
+        source.size() != 3 || source[2] != 5 || left.destroyed != 3 ||
+        left.allocations != 1 || left.trace != 0)
+      return 1;
+    source.pop_back();
+    target = source;
+    if (target.size() != 2 || target.data() != buffer || target[1] != 4 ||
+        left.destroyed != 4 || left.trace != 5)
+      return 2;
+    Values larger(5, 7, Arena<int>{&right});
+    left.fail = true;
+    try {
+      target = larger;
+      return 3;
+    } catch (const std::bad_alloc&) {
+      if (!target.empty() || target.capacity() != 0 || left.trace != 543 ||
+          left.destroyed != 6 || left.releases != 1 || left.allocations != 1 ||
+          larger.size() != 5 || larger[4] != 7 || target.get_allocator().ledger != &left)
+        return 4;
+    }
+    left.fail = false;
+    target = larger;
+    if (target.size() != 5 || target[4] != 7 || larger[0] != 7 ||
+        left.allocations != 2 || left.destroyed != 6)
+      return 5;
+  }
+  return left.releases == 2 && left.destroyed == 11 && left.trace == 54377777 &&
+         right.releases == 2 && right.destroyed == 8 && right.trace == 57777743 ? 0 : 6;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 7;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorFancyDestroyHookRejectEffectfulArrowRejected) {
+  const auto Source = tmpFile("vector-fancy-destroy-hook-reject-effectful-arrow.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <iterator>
+#include <type_traits>
+#include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+using Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));
+
+unsigned address_reads = 0;
+
+template<class T>
+struct Pointer {
+  using element_type = T;
+  using value_type = std::remove_cv_t<T>;
+  using difference_type = Difference;
+  using reference = std::add_lvalue_reference_t<T>;
+  using pointer = Pointer;
+  using iterator_category = std::random_access_iterator_tag;
+  template<class U> using rebind = Pointer<U>;
+
+  T* raw;
+
+  Pointer() noexcept : raw(nullptr) {}
+  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}
+  Pointer(T* value) noexcept : raw(value) {}
+  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}
+
+  explicit operator bool() const noexcept { return raw != nullptr; }
+  T* operator->() const noexcept { ++address_reads; return raw; }
+  reference operator*() const noexcept { return *raw; }
+  reference operator[](difference_type count) const noexcept { return raw[count]; }
+  Pointer& operator++() noexcept { ++raw; return *this; }
+  Pointer& operator--() noexcept { --raw; return *this; }
+  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }
+  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }
+  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }
+  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }
+  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }
+  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }
+  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }
+  bool operator==(Pointer other) const noexcept { return raw == other.raw; }
+  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }
+  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }
+  bool operator<(Pointer other) const noexcept { return raw < other.raw; }
+  bool operator>(Pointer other) const noexcept { return raw > other.raw; }
+  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }
+  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }
+  friend Pointer operator+(difference_type count, Pointer value) noexcept {
+    return Pointer(value.raw + count);
+  }
+};
+
+struct Ledger {
+  unsigned releases;
+  unsigned buffers;
+  unsigned destroyed;
+  unsigned trace;
+};
+
+template<class T> struct Arena {
+  using value_type = T;
+  using pointer = Pointer<T>;
+  using propagate_on_container_move_assignment = std::true_type;
+  Ledger* ledger;
+
+  pointer allocate(Size count) {
+    auto* storage = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!storage) throw std::bad_alloc();
+    ++ledger->buffers;
+    return pointer(storage);
+  }
+  void deallocate(pointer storage, Size count) noexcept {
+    --ledger->buffers;
+    ++ledger->releases;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(count);
+    std::free(storage.raw);
+  }
+  void destroy(T* storage) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = ledger->trace * 10 + static_cast<unsigned>(*storage);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int main() {
+  Ledger former{}, incoming{};
+  try {
+    Values target(2, 1, Arena<int>{&former});
+    Values source(3, 3, Arena<int>{&incoming});
+    target[1] = 2;
+    source[1] = 4;
+    source[2] = 5;
+    auto* buffer = source.data();
+    Values& result = (target = std::move(source));
+    if (&result != &target || target.data() != buffer || !source.empty() ||
+        source.capacity() != 0 || target.size() != 3 || target[2] != 5 ||
+        target.get_allocator().ledger != &incoming)
+      return 1;
+    if (former.destroyed != 2 || former.trace != 212 || former.releases != 1 ||
+        former.buffers != 0 || incoming.destroyed != 0 || incoming.buffers != 1)
+      return 2;
+    throw std::bad_alloc();
+  } catch (const std::bad_alloc&) {
+    return former.trace == 212 && former.buffers == 0 && incoming.trace == 5433 &&
+           incoming.destroyed == 3 && incoming.releases == 1 && incoming.buffers == 0 ? 0 : 3;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorUnequalMoveHooksSourceIteratorOverloadRejected) {
+  const auto Source = tmpFile("vector-unequal-move-hooks-source-iterator-overload.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned marker; };
+struct Failure { int id; };
+struct Ledger {
+  unsigned allocated;
+  unsigned released;
+  unsigned copies;
+  unsigned moves;
+  unsigned drops;
+  unsigned order;
+  int throw_on;
+};
+
+template <class T> struct Allocator {
+  using value_type = T;
+  using propagate_on_container_move_assignment = std::false_type;
+  Ledger* ledger;
+  T* allocate(Size n) {
+    auto* result = static_cast<T*>(std::malloc(n * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocated;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++ledger->released;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& from) noexcept {
+    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 10};
+    ++ledger->copies;
+  }
+  void construct(T* pointer, T&& from) {
+    if (from.id == ledger->throw_on) throw Failure{from.id};
+    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 100};
+    from.marker = 99;
+    ++ledger->moves;
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->drops;
+    ledger->order = ledger->order * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Allocator& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Allocator& other) const noexcept {
+    return ledger != other.ledger;
+  }
+};
+
+using Sequence = std::vector<Value, Allocator<Value>>;
+using MoveIter = std::move_iterator<Sequence::iterator>;
+
+bool operator!=(const MoveIter&, const MoveIter&) noexcept { return false; }
+
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Sequence destination(5, Value{9, 0}, Allocator<Value>{&left});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Sequence source(5, Value{1, 0}, Allocator<Value>{&right});
+    for (int i = 0; i < 5; ++i) {
+      source[i].id = i + 1;
+      source[i].marker = static_cast<unsigned>(i + 10);
+    }
+    auto* old = destination.data();
+    left.order = 0;
+    left.throw_on = 5;
+    try {
+      destination = std::move(source);
+      return 1;
+    } catch (const Failure& failure) {
+      if (failure.id != 5 || destination.data() != old || destination.size() != 2 ||
+          destination[0].id != 1 || destination[0].marker != 10 ||
+          destination[1].id != 2 || destination[1].marker != 11 ||
+          source.size() != 5 || source[0].marker != 10 || source[2].marker != 99 ||
+          source[3].marker != 99 || source[4].marker != 14 ||
+          left.order != 43 || left.copies != 5 || left.moves != 2 || left.drops != 5 ||
+          left.allocated != 1 || left.released != 0 ||
+          destination.get_allocator().ledger != &left)
+        return 2;
+    }
+    source[2].marker = 12;
+    source[3].marker = 13;
+    left.throw_on = 0;
+    destination = std::move(source);
+    if (destination.size() != 5 || destination.data() != old ||
+        destination[1].marker != 11 || destination[2].marker != 112 ||
+        destination[4].marker != 114 || source[4].marker != 99 || left.moves != 5 ||
+        left.copies != 5)
+      return 3;
+  }
+  return left.order == 4354321 && left.drops == 10 && left.released == 1 &&
+         right.order == 54321 && right.copies == 5 && right.moves == 0 &&
+         right.released == 1 ? 0 : 4;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
+              Result.err.find("TR0203") != std::string::npos) << Result.err;
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

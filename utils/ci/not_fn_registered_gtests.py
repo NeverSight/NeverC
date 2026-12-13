@@ -6888,6 +6888,26 @@ def restore_vector_record_and_implicit_destroy_copy_hooks_history(source, additi
     return restored
 
 
+R19_VECTOR_ALLOCATOR_CONSTRUCTION_AND_ASSIGNMENT_REGISTERED_SHA256 = 'ac2738d6c9dbef1dd2b8a29f539b7f64d78f83fb2b424e003099ea8fb076bd38'
+R19_VECTOR_ALLOCATOR_CONSTRUCTION_AND_ASSIGNMENT_MAINTAINED_SHA256 = '9df9b4e9ea4031f4a1ee87a1949c5d9d646aef834d5ecf23d003555ab8202988'
+
+
+def restore_vector_allocator_construction_and_assignment_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_ALLOCATOR_CONSTRUCTION_AND_ASSIGNMENT_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 116478
+    assert sha(source[start:stop]) == '0b14ce5a2b31d8a49370232641d01020c197e4dab41a21f41b06252df78e88ff'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '543d73e45e02a03a65d65062cd57d61e8002d789f4eba59e60c5805937c08ea9'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6930,6 +6950,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_ALLOCATOR_CONSTRUCTION_AND_ASSIGNMENT_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_ALLOCATOR_CONSTRUCTION_AND_ASSIGNMENT_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_ALLOCATOR_CONSTRUCTION_AND_ASSIGNMENT_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_RECORD_AND_IMPLICIT_DESTROY_COPY_HOOKS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_RECORD_AND_IMPLICIT_DESTROY_COPY_HOOKS_REGISTERED_SHA256:
