@@ -28282,6 +28282,19 @@ class FunctionLowering {
   void initializeLinkedListValue(Expression Place, QualType Element, SourceLocation L) {
     const auto *Record = Element->getAsCXXRecordDecl();
     Record = Record ? Record->getDefinition() : nullptr;
+    // The linked-list SDK source proof selected the default element
+    // constructor. A pinned integral optional uses its existing synthetic
+    // value/engagement storage, not a call to a source-owned constructor.
+    if (const auto Optional = approvedUtilityOptionalRecord(A.S, A.Sources, Record, A.Context);
+        Optional && Optional->ElementType->isIntegerType() &&
+        !Optional->ElementType->isBooleanType() &&
+        approvedUtilityTrivialScalarOptionalStorage(A.S, A.Sources, Element, A.Context)) {
+      auto Payload = fieldStorage(json::Object(Place), Optional->Value, L);
+      auto Engaged = fieldStorage(std::move(Place), Optional->Engaged, L);
+      initializeZero(std::move(Payload), Optional->Value->getType(), L);
+      initializeZero(std::move(Engaged), Optional->Engaged->getType(), L);
+      return;
+    }
     // Value-initialization skips zero-initialization for a user-provided constructor.
     if (!Record || Record->isAggregate() || Record->hasTrivialDefaultConstructor())
       initializeZero(Place, Element, L);

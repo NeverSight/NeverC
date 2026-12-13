@@ -47284,7 +47284,7 @@ static bool vectorAllocatorUsesThis(const Stmt *Body) {
 static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
                                              const CXXRecordDecl *Record);
 
-bool approvedUtilityVectorScalarOptionalAllocatorValue(
+bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
   if (Type.isNull() || Type.hasLocalQualifiers())
@@ -47520,7 +47520,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
        (Allocator.hasLifetimeHook() && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
-        !approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context))))
+        !approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47854,7 +47854,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool CheckedPinnedAllocatorValue =
       (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
       (ValueOptionalElement &&
-       approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context));
+       approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context));
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
@@ -50851,7 +50851,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
-      approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Vector->ElementType, Context) ||
+      approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
       (Copy && !Fancy && utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context));
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
@@ -63178,7 +63178,7 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
 const CXXRecordDecl *linkedListPinnedOptionalValue(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  if (!approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Type, Context) ||
+  if (!approvedUtilityTrivialScalarOptionalStorage(S, SM, Type, Context) ||
       Context.getTypeAlignInChars(Type).getQuantity() > 8)
     return nullptr;
   const auto *Record = definedRecord(Type);

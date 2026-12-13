@@ -4593,7 +4593,7 @@ std::optional<UtilityOptionalRecord>
 approvedUtilityOptionalRecord(const State &S, const clang::SourceManager &SM,
                               const clang::CXXRecordDecl *Record,
                               const clang::ASTContext &Context);
-bool approvedUtilityVectorScalarOptionalAllocatorValue(
+bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);
 std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
