@@ -4651,6 +4651,9 @@ bool approvedUtilityOptionalBaseCast(const State &S,
                                      const clang::SourceManager &SM,
                                      const clang::CastExpr *Cast,
                                      const clang::ASTContext &Context);
+const clang::Expr *approvedUtilityOptionalRawHasValueReceiver(
+    const State &S, const clang::SourceManager &SM,
+    const clang::CXXMemberCallExpr *Call, const clang::ASTContext &Context);
 struct UtilityReverseIteratorRecord {
   const clang::CXXRecordDecl *Record;
   const clang::FieldDecl *Legacy, *Current;

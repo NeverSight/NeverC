@@ -29253,6 +29253,11 @@ public:
 
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (A.S.coreV2())
+      if (const auto *Pointer = approvedUtilityOptionalRawHasValueReceiver(
+              A.S, A.Sources, Call, A.Context))
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Pointer));
+    if (A.S.coreV2())
       if (const auto *Caught = approvedUtilityVectorExceptionObserver(A.S, A.Sources, Call, A.Context)) {
         A.VectorExceptionObservers.try_emplace(Call, Caught);
         // The checked virtual observer consumes an exact catch variable with no

@@ -52635,6 +52635,44 @@ static bool utilityObjectPointer(const ASTContext &Context, QualType Type) {
          Context.getTypeAlign(Type) == Context.getTypeAlign(Context.VoidPtrTy);
 }
 
+const Expr *approvedUtilityOptionalRawHasValueReceiver(
+    const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call,
+    const ASTContext &Context) {
+  const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+  const auto *Reference = Call ? dyn_cast_or_null<MemberExpr>(directMethodReference(Call)) : nullptr;
+  if (!Method || !Reference || !Reference->isArrow() ||
+      Reference->getMemberDecl()->getCanonicalDecl() != Method->getCanonicalDecl() ||
+      !Method->getIdentifier() || Method->getName() != "has_value" ||
+      Method->isStatic() || Method->isVirtual() || Method->isVariadic() ||
+      !Method->isConst() || !Method->hasBody() || Call->getNumArgs() ||
+      Method->getNumParams() || !Call->isPRValue() ||
+      !Method->getReturnType()->isBooleanType() ||
+      !Context.hasSameType(Call->getType(), Method->getReturnType()) ||
+      !S.owns(SM, Reference->getExprLoc()) || !approvedStandardSDKDeclaration(S, SM, Method) ||
+      !cstddefOrigin(S, SM, Method->getLocation(), "libcxx", "optional"))
+    return nullptr;
+  const Expr *Receiver = Reference->getBase();
+  // Consume only implicit ABI casts for the selected inherited observer.
+  // The original pointer expression remains subject to the normal checks.
+  while (const auto *Cast = dyn_cast<ImplicitCastExpr>(Receiver->IgnoreParens())) {
+    if (Cast->getCastKind() != CK_NoOp && Cast->getCastKind() != CK_DerivedToBase &&
+        Cast->getCastKind() != CK_UncheckedDerivedToBase)
+      break;
+    Receiver = Cast->getSubExpr();
+  }
+  if (!utilityObjectPointer(Context, Receiver->getType()))
+    return nullptr;
+  if (const auto *Arrow = dyn_cast<CXXOperatorCallExpr>(Receiver->IgnoreParenImpCasts());
+      Arrow && Arrow->getOperator() == OO_Arrow)
+    return nullptr;
+  const auto Pointee = Receiver->getType()->getPointeeType();
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Pointee->getAsCXXRecordDecl(), Context);
+  if (!Optional || Method->getParent()->getCanonicalDecl() !=
+                       Optional->StorageBase->getCanonicalDecl())
+    return nullptr;
+  return Receiver;
+}
+
 static bool utilityAlgorithmScalarPointer(const ASTContext &Context,
                                           QualType Type) {
   return utilityObjectPointer(Context, Type) &&
@@ -136909,6 +136947,9 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                  ? UtilityOperation::WrapIteratorNotEqual
                  : UtilityOperation::WrapIteratorDifference;
   }
+  if (const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+      approvedUtilityOptionalRawHasValueReceiver(S, SM, Member, Context))
+    return UtilityOperation::OptionalHasValue;
   const auto *OptionalObject = [&]() -> const Expr * {
     const Expr *Object = nullptr;
     if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call))
