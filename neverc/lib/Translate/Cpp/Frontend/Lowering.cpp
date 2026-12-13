@@ -40084,6 +40084,13 @@ class FunctionLowering {
         const auto *CopyHooks = Assignment->Kind == UtilityVectorAssignmentKind::Copy &&
                                         Vector->Allocator && Vector->Allocator->hasLifetimeHook()
                                     ? &*Vector->Allocator : nullptr;
+        const auto *CopyConstruction = Assignment->CopyConstructionCallback;
+        const bool CopyPropagates = CopyConstruction &&
+            A.ExceptionFunctions.count(CopyConstruction->getCanonicalDecl());
+        if (CopyPropagates && (!llvm::is_contained(A.allocatorCallbacks(Call), CopyConstruction) ||
+                               !A.DirectExceptionCalls.count(Call)))
+          reject(L, "vector copy assignment",
+                 "The selected allocator copy construction callback was not checked.");
         const bool TracksLiveEnd = MoveOwner.has_value() || CopyHooks;
         auto OldEnd = TracksLiveEnd ? temporary(PointerType, L) : Expression{};
         const auto Reuse = labelName(), Grow = labelName(), Fill = labelName();
@@ -40149,9 +40156,16 @@ class FunctionLowering {
                         CopyHooks->Storage->getType(), L),
                 json::Object(TargetCurrent),
                 cast(json::Object(SourceCurrent), type(Hook->getParamDecl(1)->getType(), L), L)};
+            auto Outcome = appendCallExceptionResult(Args, CopyPropagates, L);
             chargeCall(Args, L);
             Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Hook)},
                                         {"args", std::move(Args)}, {"loc", A.loc(L)}});
+            checkCallExceptionResult(Outcome, L, [&] {
+              // The copy transaction has not published its new end. On reuse
+              // keep the overwritten prefix; on growth keep the empty buffer.
+              // Drop only the new elements whose construction completed.
+              destroyVectorElements(OldEnd, TargetCurrent, *Vector, L, &Left);
+            });
           }
           jump(Next, L);
           label(Next, L);

@@ -470350,6 +470350,262 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorCopyHookThrowAfterPropagationRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-copy-hook-throw-after-propagation.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations;
+  unsigned releases;
+  unsigned attempts;
+  unsigned constructed;
+  unsigned destroyed;
+  unsigned comparisons;
+  unsigned long long trace;
+  int stop_at;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::true_type;
+
+  Ledger* ledger;
+
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+
+  T* allocate(size_type count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result)
+      throw std::bad_alloc();
+    ++ledger->allocations;
+    return result;
+  }
+
+  void deallocate(T* address, size_type) noexcept {
+    ++ledger->releases;
+    std::free(address);
+  }
+
+  void construct(T* address, const T& value) {
+    ++ledger->attempts;
+    if (value == ledger->stop_at)
+      throw 37;
+    ::new (static_cast<void*>(address)) T(value);
+    ++ledger->constructed;
+  }
+
+  void destroy(T* address) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*address);
+  }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int grow_after_propagating() {
+  Ledger left{};
+  Ledger right{};
+  {
+    const Arena<int> old_allocator{&left};
+    const Arena<int> new_allocator{&right};
+    Values target(2, 9, old_allocator);
+    target[1] = 7;
+    Values source(5, 1, new_allocator);
+    source[1] = 2;
+    source[2] = 3;
+    source[3] = 4;
+    source[4] = 5;
+    const int* input = source.data();
+    right.stop_at = 3;
+    try {
+      target = source;
+      return 6;
+    } catch (int payload) {
+      if (payload != 37 || !target.empty() || target.capacity() != 5 ||
+          target.get_allocator().ledger != &right || source.data() != input || source[2] != 3 ||
+          left.comparisons != 1 || left.trace != 79 || left.releases != 1 ||
+          right.trace != 21 || right.allocations != 2 || right.releases != 0 ||
+          right.attempts != 8 || right.constructed != 7 || right.destroyed != 2)
+        return 7;
+    }
+    right.stop_at = 0;
+    int* new_storage = target.data();
+    target = source;
+    if (!new_storage || target.data() != new_storage || target.data() == input ||
+        target.size() != 5 || target[4] != 5 || right.allocations != 2 ||
+        right.attempts != 13 || right.constructed != 12 || right.destroyed != 2)
+      return 8;
+  }
+  return left.releases != 1 || right.releases != 2 ||
+         right.destroyed != 12 || right.trace != 215432154321ULL ? 9 : 0;
+}
+
+int main() {
+  try {
+    return grow_after_propagating();
+  } catch (const std::bad_alloc&) {
+    return 10;
+  } catch (int) {
+    return 11;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-copy-hook-throw-after-propagation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-copy-hook-throw-after-propagation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorCopyHookThrowReusesStorageRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-copy-hook-throw-reuses-storage.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+struct Ledger {
+  unsigned allocations;
+  unsigned releases;
+  unsigned attempts;
+  unsigned constructed;
+  unsigned destroyed;
+  unsigned comparisons;
+  unsigned trace;
+  int stop_at;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  using propagate_on_container_copy_assignment = std::false_type;
+
+  Ledger* ledger;
+
+  bool operator==(const Arena& other) const noexcept {
+    return ledger == other.ledger;
+  }
+
+  bool operator!=(const Arena& other) const noexcept {
+    ++ledger->comparisons;
+    return ledger != other.ledger;
+  }
+
+  T* allocate(size_type count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result)
+      throw std::bad_alloc();
+    ++ledger->allocations;
+    return result;
+  }
+
+  void deallocate(T* address, size_type) noexcept {
+    ++ledger->releases;
+    std::free(address);
+  }
+
+  void construct(T* address, const T& value) {
+    ++ledger->attempts;
+    if (value == ledger->stop_at)
+      throw std::bad_alloc();
+    ::new (static_cast<void*>(address)) T(value);
+    ++ledger->constructed;
+  }
+
+  void destroy(T* address) noexcept {
+    ++ledger->destroyed;
+    ledger->trace = 10 * ledger->trace + static_cast<unsigned>(*address);
+  }
+};
+
+struct Unwind {
+  Ledger* ledger;
+  ~Unwind() noexcept { ledger->trace = 10 * ledger->trace + 8; }
+};
+
+using Values = std::vector<int, Arena<int>>;
+
+int reuse_after_throw() {
+  Ledger left{};
+  Ledger right{};
+  {
+    const Arena<int> target_allocator{&left};
+    const Arena<int> source_allocator{&right};
+    Values target(5, 9, target_allocator);
+    target.pop_back();
+    target.pop_back();
+    target.pop_back();
+    Values source(5, 1, source_allocator);
+    source[1] = 2;
+    source[2] = 3;
+    source[3] = 4;
+    source[4] = 5;
+    int* storage = target.data();
+    const int* input = source.data();
+    left.trace = 0;
+    left.stop_at = 5;
+    try {
+      Unwind guard{&left};
+      target = source;
+      return 1;
+    } catch (const std::bad_alloc&) {
+      if (target.data() != storage || target.size() != 2 || target.capacity() != 5 ||
+          target[0] != 1 || target[1] != 2 || source.data() != input || source[4] != 5 ||
+          target.get_allocator().ledger != &left || left.releases != 0 || left.allocations != 1 ||
+          left.attempts != 8 || left.constructed != 7 || left.destroyed != 5 ||
+          left.trace != 438 || left.comparisons != 0 || right.attempts != 5 || right.destroyed != 0)
+        return 2;
+    }
+    left.stop_at = 0;
+    target = source;
+    if (target.data() != storage || target.size() != 5 || target[2] != 3 || target[4] != 5 ||
+        left.attempts != 11 || left.constructed != 10 || left.destroyed != 5)
+      return 3;
+  }
+  return left.trace != 43854321 || left.releases != 1 || left.destroyed != 10 ||
+         right.trace != 54321 || right.releases != 1 || right.destroyed != 5 ? 4 : 0;
+}
+
+int main() {
+  try {
+    return reuse_after_throw();
+  } catch (const std::bad_alloc&) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-copy-hook-throw-reuses-storage.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-copy-hook-throw-reuses-storage" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");

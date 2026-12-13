@@ -32368,6 +32368,8 @@ public:
       if (UtilityVectorAssignment) {
         if (const auto *Allocator = UtilityVectorAssignment->AllocationCallback)
           RegisterAllocatorCallback(Allocator);
+        if (const auto *Construct = UtilityVectorAssignment->CopyConstructionCallback)
+          RegisterAllocatorCallback(Construct);
         return true;
       }
       if (A.S.coreV2() && UtilityOptionalAssignment)
