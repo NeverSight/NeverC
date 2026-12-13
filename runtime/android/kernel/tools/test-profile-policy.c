@@ -401,6 +401,15 @@ static void check_android18_731_is_a_separate_compile_family(void) {
   const struct neverc_krt_profile *stable = neverc_krt_find_profile(731);
   const struct neverc_krt_profile *resolved;
   struct neverc_krt_observed_identity identity;
+  static const char *const unknown[] = {
+      "7.3.0-android18-0-oem-4k",
+      "7.3.0-android18-0-maybe-dirty-neverc-production-4k-extra",
+      "7.3.0-android18-1-oem-4k",
+      "7.3.2-android18-0-oem-4k",
+      "7.3.9-android18-99-oem",
+      "7.3.9-oem",
+  };
+  size_t i;
 
   assert(preview != NULL && stable != NULL);
   assert(preview->layout_id == 703);
@@ -419,17 +428,34 @@ static void check_android18_731_is_a_separate_compile_family(void) {
   assert(resolved != stable && resolved->layout_id == 73101);
   assert(resolved->require_release_token);
 
-  /* The 7.3.0 preview must never activate the 7.3.1 loader layout. */
+  /* Known, incompatible releases must not fall through in either direction. */
   assert(neverc_krt_match_profile(preview, &identity) ==
          NEVERC_KRT_PROFILE_MATCH_NONE);
+  assert(!neverc_krt_profile_identity_uses_family_layout(preview, &identity));
   assert(neverc_krt_parse_banner_identity(
              "Linux version 7.3.0-android18-0-maybe-dirty-neverc-production-4k SMP",
              &identity) == 0);
   identity.page_shift = 12;
   assert(neverc_krt_match_profile(stable, &identity) ==
-         NEVERC_KRT_PROFILE_MATCH_COMPATIBLE);
+         NEVERC_KRT_PROFILE_MATCH_NONE);
+  assert(!neverc_krt_profile_identity_uses_family_layout(stable, &identity));
   assert(neverc_krt_match_profile(preview, &identity) ==
          NEVERC_KRT_PROFILE_MATCH_EXACT);
+  resolved = neverc_krt_find_profile_by_identity(
+      7, 3, 0, 18, 0, 12, identity.release_token, identity.release_token_length);
+  assert(resolved && resolved->legacy_id == 703);
+
+  for (i = 0; i < sizeof(unknown) / sizeof(unknown[0]); ++i) {
+    assert(neverc_krt_parse_banner_identity(unknown[i], &identity) == 0);
+    identity.page_shift = 12;
+    assert(neverc_krt_match_profile(stable, &identity) ==
+           NEVERC_KRT_PROFILE_MATCH_COMPATIBLE);
+    assert(neverc_krt_resolve_observed_profile(stable, &identity) == stable);
+    assert(neverc_krt_find_profile_by_identity(
+               7, 3, identity.linux_patch, identity.android_release,
+               identity.kmi_generation, 12, identity.release_token,
+               identity.release_token_length) == NULL);
+  }
 
   /* A different 7.3.1 token falls back to the stable family ABI, not 703. */
   assert(neverc_krt_parse_banner_identity(
@@ -438,6 +464,9 @@ static void check_android18_731_is_a_separate_compile_family(void) {
   assert(neverc_krt_match_profile(stable, &identity) ==
          NEVERC_KRT_PROFILE_MATCH_EXACT);
   assert(neverc_krt_resolve_observed_profile(stable, &identity) == stable);
+  identity.page_shift = 14;
+  assert(neverc_krt_match_profile(stable, &identity) ==
+         NEVERC_KRT_PROFILE_MATCH_NONE);
 }
 
 static void check_vermagic_format_keeps_long_tokens(void) {

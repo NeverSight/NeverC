@@ -26,6 +26,16 @@
 #include <nvk_inode.h>
 #include <nvk_vma.h>
 
+/* Size alone does not catch byte-aligned opaque storage in a driver. */
+struct sdk_rwsem_container {
+	unsigned char marker;
+	struct rw_semaphore lock;
+};
+_Static_assert(_Alignof(struct rw_semaphore) == 8,
+	       "arm64 rw_semaphore must be naturally aligned");
+_Static_assert(__builtin_offsetof(struct sdk_rwsem_container, lock) == 8,
+	       "embedded rw_semaphore must have arm64 padding");
+
 _Static_assert(WORK_DATA_INIT() == WORK_STRUCT_NO_POOL,
 	       "work_struct initializer must encode the no-pool sentinel");
 _Static_assert(NR_CPUS == NEVERC_KRT_NR_CPUS,

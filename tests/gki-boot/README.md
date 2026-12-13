@@ -8,7 +8,8 @@ runtime compatibility or Android userspace.
 On Linux, install `qemu-system-aarch64`, GNU `timeout`, `gzip`, and an arm64
 C compiler with static libc. Set `CC=aarch64-linux-gnu-gcc` when cross-compiling.
 Use the host `usr/gen_init_cpio` from a Linux kernel build, either on PATH
-or via `GEN_INIT_CPIO`.
+or via `GEN_INIT_CPIO`. The guest uses the ARM virt machine with EL2
+enabled and the early PL011 console.
 
 ```sh
 export GEN_INIT_CPIO=/path/to/kernel-build/usr/gen_init_cpio

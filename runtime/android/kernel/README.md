@@ -165,7 +165,7 @@ temporary suffix and merely rename it afterward.
 
 ## GKI build producer vs runtime validation gate
 
-The two GKI workflows have deliberately different jobs:
+The GKI workflows have deliberately different jobs:
 
 - `.github/workflows/build-gki-kernels.yml` is the expensive, manual producer.
   It syncs and builds complete Android kernel trees, verifies their direct
@@ -236,10 +236,12 @@ branch at Linux **7.3.1** (`f737500ce56abe03552e81a470e40e78f905e98f`). Its
 measured `struct module` is 1536 bytes with `init` at 336 and `exit` at 1464;
 7.3.0/RC9 is 1344 bytes with `exit` at 1264, so these are separate compile
 families. The 7.3.1 fragment keeps `CONFIG_SCHED_PROXY_EXEC` and Rust Binder,
-while disabling lockdep/debug-lock options. A 7.3.1 token mismatch stays on
-the 731 family `COMPAT` layout; it is never reinterpreted as the 703 preview.
-The measured 7.3.1 `rw_semaphore` is 40 bytes (the 7.3.0 preview is 32),
-so the public SDK header selects that width from the Linux patch contract.
+while disabling lockdep/debug-lock options. A 731 build rejects the measured
+703-stable release, even though both use Linux 7.3 and KMI0. An unknown OEM
+suffix alone is not evidence of a conflict: the same numeric 7.3.1 identity
+remains `EXACT`; other eligible, unrecognized patch/KMI pairs retain `COMPAT`.
+The public `rw_semaphore` is 40 bytes on 7.3.1 and 32 bytes on 7.3.0.
+Both require 8-byte alignment, including when embedded in a driver structure.
 
 `tools/build-gki-variant.sh VARIANT SOURCE OUTPUT ARTIFACTS [JOBS]` builds the
 pinned complete kernel and modules, plus an independent native-header ABI
@@ -265,7 +267,7 @@ two-translation-unit regression: without an explicit bootstrap, the first
 callback checks the pointer against the native kernel's measured register.
 The manual `validate-gki-variants` workflow repeats complete builds and QEMU
 checks using a compiler artifact from the exact same NeverC source SHA.
-The ordinary nine-family release consumer continues to use its existing pins.
+The release consumer validates the independent archive pins in the release lock.
 
 ### Android 18 / Linux 7.3 production preview (703)
 
@@ -310,10 +312,10 @@ Use a NeverC build containing 703 support, merged into `dev` in
 [PR #23](https://github.com/NeverSight/NeverC/pull/23).
 `gki-release.json` pins the preview's archive size and SHA-256 and includes
 703 in the consumer's release/QEMU matrix. The optional `tag` on a profile
-overrides the lock's default tag, so 703 uses its standalone release while the
-eight stable archives retain their `gki-build-20260701` pins.
-The consumer permits unpinned RC previews in the catalog while continuing
-to require a release-lock entry for every stable profile. Its boot matrix
+overrides the lock's default tag. The 703 and 731 archives use their own
+tags while the original eight retain their `gki-build-20260701` pins.
+Local checks and CI permit unpinned RC previews but require a release-lock
+entry for every stable profile, including 731. The boot matrix
 contains only release-pinned profiles; selecting an unpinned preview fails
 with a missing-artifact diagnostic.
 The independent zero-import loader fixture is `gki-qemu-smoke-module.c`;
@@ -360,7 +362,8 @@ match, with token suffixes ignored. An explicitly selected profile may also
 activate on an observed OEM kernel with the same Linux `major.minor`, Android
 generation, and page size as `NEVERC_KRT_VER_COMPAT`. A missing/unparseable
 banner, a different series, or a different page size remains fail-closed.
-Linux patch, KMI, and release token do not reject the compatible path. Both
+Patch or KMI drift alone does not reject the compatible path. A measured
+release belonging to another compile family is not a compatible fallback. Both
 match classes start with the complete family layout; a byte-exact certificate
 may overlay measured offsets but is not required to activate or use them. A
 different Android generation that also changes
@@ -492,9 +495,9 @@ and page size. Without an explicitly selected profile, activation remains
 token-exact. With the build-selected profile, the same Linux patch + Android
 generation + KMI + page reports `EXACT`; the catalog token is measurement
 evidence and is ignored. `COMPAT` is the same Linux `major.minor`, the same
-Android generation, and the same page size; patch, KMI, and token are
-ignored. A certificate overlays measured offsets only on a byte-for-byte
-release token; it is not required. The observed OEM patch/Android/KMI
+Android generation, and the same page size, unless the exact release is
+owned by a different compile family. A certificate overlays measured offsets
+only on a byte-for-byte release token; it is not required. The observed OEM patch/Android/KMI
 fields remain visible and are never overwritten with pinned values. There
 is no cross-series, unknown-banner, nearest-version, or maximum-layout
 fallback.
@@ -574,8 +577,8 @@ The following compatibility rules apply to stable profiles:
 1. Same Linux patch + Android generation + KMI + page → `EXACT`, that
    family's layout. The catalog token (often a local `-dirty` / git
    suffix) is ignored.
-2. Same `major.minor` + same Android generation + page → `COMPAT`, family
-   layout. Patch, KMI, and release token are ignored. `612` on
+2. Same `major.minor` + same Android generation + page → `COMPAT`, unless
+   the complete release identifies a different compile family. `612` on
    `android16-5` therefore uses the same table as `android16-6`.
 3. Different Android generation (`510` on android13, `51013` on
    android12, `515` on android14, `51514` on android13) → fail closed.

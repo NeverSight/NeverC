@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import tempfile
 import textwrap
@@ -24,7 +25,9 @@ class ReleasePublisherTests(unittest.TestCase):
         )[1])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            artifact = root / "artifacts/gki-703/gki-android18-7.3-build.tar.gz"
+            lock = json.loads((TOOLS.parent / "arm64/gki-release.json").read_text())
+            asset = lock["profiles"][profile]["asset"]
+            artifact = root / "artifacts" / f"gki-{profile}" / asset
             artifact.parent.mkdir(parents=True)
             artifact.write_bytes(b"verified kernel build fixture")
             binary_dir = root / "bin"
@@ -81,10 +84,31 @@ class ReleasePublisherTests(unittest.TestCase):
         self.assertNotIn("--prerelease", calls[-1])
         self.assertIn("--latest=false", calls[-1])
 
+    def test_android18_build_uses_the_checked_manifest_schema(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8").replace("\\\n", " ")
+        commands = [
+            shlex.split(line) for line in workflow.splitlines()
+            if "generate-gki-manifest.py" in line and "--profile" in line
+        ]
+        for profile in ("703", "731"):
+            with self.subTest(profile=profile):
+                args, = [cmd for cmd in commands
+                         if cmd[cmd.index("--profile") + 1] == profile]
+                manifest = json.loads((
+                    TOOLS.parent / f"arm64/gki-manifests/{profile}.json"
+                ).read_text())
+                self.assertEqual("--runtime-variant" in args,
+                                 "CONFIG_LOCKDEP" in manifest["config"])
+                self.assertNotIn("--discovery", args)
+                self.assertNotIn("--base-manifest", args)
+
     def test_731_is_a_stable_dedicated_production_release(self):
-        result, calls, notes, _ = self.publish(profile="731", tag="gki-731-test")
+        result, calls, notes, sums = self.publish(profile="731", tag="gki-731-test")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls[-1][:3], ["release", "create", "gki-731-test"])
+        self.assertIn("artifacts/gki-731/gki-android18-7.3-731-build.tar.gz", calls[-1])
+        self.assertEqual(sums, hashlib.sha256(b"verified kernel build fixture").hexdigest() +
+                         "  gki-android18-7.3-731-build.tar.gz\n")
         self.assertNotIn("--prerelease", calls[-1])
         self.assertIn("--latest=false", calls[-1])
         self.assertIn("7.3.1", notes)

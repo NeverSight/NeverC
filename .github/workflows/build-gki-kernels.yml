@@ -450,7 +450,7 @@ jobs:
           symvers=dist/vmlinux.symvers
           [ -f "$symvers" ] || symvers=dist/Module.symvers
           python3 "$GITHUB_WORKSPACE/neverc/runtime/android/kernel/tools/generate-gki-manifest.py" \
-            --profile 731 --kernel-name android18-7.3 --compiler "$clang" \
+            --profile 731 --runtime-variant --kernel-name android18-7.3 --compiler "$clang" \
             --config "$GITHUB_WORKSPACE/config-731" --vmlinux dist/vmlinux \
             --symvers "$symvers" --output "$GITHUB_WORKSPACE/731.measured.json"
           python3 - <<'PY'

@@ -32,7 +32,8 @@ case "$gen" in
 esac
 (
   cd "$tmp"
-  "$gen" -t 0 -o init.cpio - <<'FILES'
+  # Older GKI host tools write to stdout and do not implement -o.
+  "$gen" -t 0 - >init.cpio <<'FILES'
 dir /dev 0755 0 0
 nod /dev/console 0600 0 0 c 5 1
 dir /proc 0755 0 0
@@ -43,11 +44,13 @@ FILES
 
 log=$tmp/console.log
 status=0
+# Some GKI builds (notably 612/KMI7) require EL2 during early boot.
+# Keep the early PL011 console so a pre-init failure has a serial log.
 timeout -k 3s 150s qemu-system-aarch64 -accel tcg,thread=multi \
-  -machine virt,gic-version=3 -cpu max -m 2048M -smp "$cpus" \
+  -machine virt,gic-version=3,virtualization=on -cpu max -m 2048M -smp "$cpus" \
   -nodefaults -no-reboot -display none -serial stdio -monitor none -nic none \
   -kernel "$image" -initrd "$tmp/init.cpio.gz" \
-  -append "console=ttyAMA0,115200 rdinit=/init loglevel=6 panic=1" \
+  -append "console=ttyAMA0,115200 earlycon=pl011,0x09000000 rdinit=/init loglevel=6 panic=1" \
   </dev/null >"$log" 2>&1 || status=$?
 cat "$log"
 if [ "$status" -ne 0 ] ||

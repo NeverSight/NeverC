@@ -147,6 +147,20 @@ class PrereleaseProfileTests(unittest.TestCase):
 
 
 class Stable731ManifestTests(unittest.TestCase):
+    def test_catalog_vermagic_cannot_replace_a_stable_pin(self):
+        compat = load_generator().load_tool("pin_test", "generate-compat-table.py")
+        profiles = compat.load_catalog(compat.DEFAULT_CATALOG)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "test-lock.json"
+            lock = json.loads(compat.DEFAULT_RELEASE_LOCK.read_text())
+            lock["profiles"].pop("703", None)
+            path.write_text(json.dumps(lock))
+            compat.validate_evidence(profiles, compat.DEFAULT_MANIFEST_ROOT, path)
+            del lock["profiles"]["731"]
+            path.write_text(json.dumps(lock))
+            with self.assertRaisesRegex(ValueError, "stable profile 731"):
+                compat.validate_evidence(profiles, compat.DEFAULT_MANIFEST_ROOT, path)
+
     def test_731_manifest_is_a_production_loader_family(self):
         runtime = TOOLS_ROOT.parent
         profile = next(

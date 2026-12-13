@@ -153,8 +153,9 @@ const struct neverc_krt_profile *neverc_krt_resolve_observed_profile(
  * Compatible is available only to an explicitly selected build profile and
  * always requires the same Linux major.minor series and page size.
  * Compatible also requires the Android generation when the banner names
- * one; Linux patch, KMI, and release token are ignored.  Exact and Compatible
- * both activate the selected family's complete default runtime layout.  A
+ * one. Patch and KMI differences alone do not reject a build. An exact
+ * release owned by another compile family cannot fall back to Compatible.
+ * Exact and Compatible both use the selected family's default layout. A
  * token-exact certificate may overlay that layout but is never an enable gate.
  * A dedicated compile family is not a leftover overlay.  Callers without
  * an explicit profile must continue to require a token-exact identity.

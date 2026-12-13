@@ -4,7 +4,9 @@
 import hashlib
 import importlib.util
 import io
+import json
 from pathlib import Path
+import re
 import stat
 import tarfile
 import tempfile
@@ -21,7 +23,7 @@ verify = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(verify)
 
 
-PROFILES = ("510", "51013", "515", "51514", "601", "606", "612", "618")
+PROFILES = ("510", "51013", "515", "51514", "601", "606", "612", "618", "731")
 
 
 def profile_entry(profile):
@@ -36,6 +38,7 @@ def profile_entry(profile):
             "612": "android16-6.12",
             "618": "android17-6.18",
             "703": "android18-7.3",
+            "731": "android18-7.3",
         }[profile],
         "asset": f"gki-{profile}.tar.gz",
         "kcfi_typeids": (
@@ -67,11 +70,21 @@ class LockTests(unittest.TestCase):
         lock = verify.validate_lock(valid_lock())
         self.assertEqual(tuple(lock["profiles"]), PROFILES)
 
-    def test_missing_profile_is_rejected(self):
-        lock = valid_lock()
-        del lock["profiles"]["618"]
-        with self.assertRaisesRegex(verify.ValidationError, "profiles"):
-            verify.validate_lock(lock)
+    def test_only_rc_profiles_may_be_unpinned(self):
+        catalog = json.loads((TOOLS.parent / "arm64/gki-profiles.json").read_text())
+        previews = {
+            str(p["legacy_id"]) for p in catalog["profiles"]
+            if re.fullmatch(r"-rc[0-9]+", p.get("linux_extraversion", ""))
+        }
+        ids = {str(p["legacy_id"]) for p in catalog["profiles"]}
+        self.assertEqual(set(verify.REQUIRED_PROFILES), ids - previews)
+        self.assertEqual(set(verify.OPTIONAL_PROFILES), previews)
+        for profile in ids - previews:
+            with self.subTest(profile=profile):
+                lock = valid_lock()
+                del lock["profiles"][profile]
+                with self.assertRaisesRegex(verify.ValidationError, "profiles"):
+                    verify.validate_lock(lock)
 
     def test_optional_preview_uses_its_own_release_tag(self):
         lock = valid_lock()

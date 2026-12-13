@@ -1711,7 +1711,10 @@ def validate_evidence(profiles, manifest_root, release_lock_path, *,
     catalog_ids = {profile["legacy_id"] for profile in profiles}
     if manifest_paths is None:
         manifest_paths = {int(path.stem): path for path in manifest_root.glob("*.json")}
-    if release_profiles is None:
+    # Variant evidence is supplied in memory and is not a separate family
+    # in the release lock. The on-disk catalog must pin every non-RC build.
+    check_release_pins = release_profiles is None
+    if check_release_pins:
         release_document = json.loads(release_lock_path.read_text(encoding="utf-8"))
         release_profiles = release_document.get("profiles", {})
     try:
@@ -1741,6 +1744,11 @@ def validate_evidence(profiles, manifest_root, release_lock_path, *,
                 raise ValueError(
                     f"profile {legacy_id} needs a catalog vermagic or a "
                     "release-lock entry"
+                )
+            if check_release_pins and not profile.get("linux_extraversion"):
+                raise ValueError(
+                    f"{release_lock_path}: stable profile {legacy_id} "
+                    "is missing from the release lock"
                 )
             release = {
                 "kernel_name": profile["kernel_name"],

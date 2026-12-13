@@ -137,6 +137,19 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout.split("MATRIX=", 1)[1]), ["703"])
 
     @unittest.skipUnless(shutil.which("jq"), "jq is required for the workflow gate")
+    def test_731_is_required_even_when_selecting_another_release(self):
+        arm64 = TOOLS.parent / "arm64"
+        catalog = json.loads((arm64 / "gki-profiles.json").read_text())
+        lock = json.loads((arm64 / "gki-release.json").read_text())
+        result = self.release_matrix(catalog, lock, "731")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout.split("MATRIX=", 1)[1]), ["731"])
+        del lock["profiles"]["731"]
+        result = self.release_matrix(catalog, lock, "618")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stable profile catalog", result.stderr)
+
+    @unittest.skipUnless(shutil.which("jq"), "jq is required for the workflow gate")
     def test_missing_stable_release_and_unknown_locked_profiles_still_fail(self):
         catalog = {"profiles": [{"legacy_id": 612}, {"legacy_id": 703}]}
         lock = {"profiles": {"612": {}}}

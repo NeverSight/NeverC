@@ -48,10 +48,12 @@ const struct neverc_krt_profile *neverc_krt_resolve_observed_profile(
   return family;
 }
 
-enum neverc_krt_profile_match
-neverc_krt_match_profile(const struct neverc_krt_profile *profile,
-                         const struct neverc_krt_observed_identity *identity) {
-  profile = neverc_krt_resolve_observed_profile(profile, identity);
+/* Classify an already resolved candidate without consulting other families.
+ * Exact release lookup must not recursively enter the COMPAT fallback. */
+static enum neverc_krt_profile_match
+neverc_krt_classify_candidate(
+    const struct neverc_krt_profile *profile,
+    const struct neverc_krt_observed_identity *identity) {
   if (!profile || !identity || profile->linux_major != identity->linux_major ||
       profile->linux_minor != identity->linux_minor || !identity->page_shift ||
       profile->page_shift != identity->page_shift)
@@ -65,9 +67,8 @@ neverc_krt_match_profile(const struct neverc_krt_profile *profile,
     return NEVERC_KRT_PROFILE_MATCH_NONE;
 
   /*
-   * Stable-profile COMPAT is series + Android generation + page. Patch, KMI,
-   * and release token are ignored. Both COMPAT and EXACT use the family's
-   * default runtime layout; a certificate may overlay offsets later.
+   * A stable candidate is eligible for COMPAT on series + Android generation
+   * + page. The caller must still reject a proven foreign release below.
    *
    * EXACT is the numeric KMI identity: same patch + Android + KMI + page.
    * The catalog token is measurement evidence (often carrying an OEM, git, or
@@ -111,13 +112,37 @@ const struct neverc_krt_profile *neverc_krt_find_profile_by_identity(
     const struct neverc_krt_profile *profile =
         neverc_krt_resolve_observed_profile(&_neverc_krt_profiles[i], &identity);
 
-    if (neverc_krt_match_profile(profile, &identity) ==
+    if (neverc_krt_classify_candidate(profile, &identity) ==
             NEVERC_KRT_PROFILE_MATCH_EXACT &&
         neverc_krt_release_token_equal(profile->release_token, release_token,
                                        release_token_length))
       return profile;
   }
   return (const struct neverc_krt_profile *)0;
+}
+
+enum neverc_krt_profile_match
+neverc_krt_match_profile(const struct neverc_krt_profile *profile,
+                         const struct neverc_krt_observed_identity *identity) {
+  const struct neverc_krt_profile *owner;
+  enum neverc_krt_profile_match match;
+
+  profile = neverc_krt_resolve_observed_profile(profile, identity);
+  match = neverc_krt_classify_candidate(profile, identity);
+  if (match != NEVERC_KRT_PROFILE_MATCH_COMPATIBLE ||
+      !identity->has_android_identity)
+    return match;
+
+  /* A measured release owned by a different compile family cannot reuse
+   * this module's loader ABI. Never infer a conflict from patch order or
+   * an unrecognized OEM token, and never switch the user's compile family. */
+  owner = neverc_krt_find_profile_by_identity(
+      identity->linux_major, identity->linux_minor, identity->linux_patch,
+      identity->android_release, identity->kmi_generation, identity->page_shift,
+      identity->release_token, identity->release_token_length);
+  if (owner && owner->legacy_id != profile->legacy_id)
+    return NEVERC_KRT_PROFILE_MATCH_NONE;
+  return match;
 }
 
 /* -1: no number, -2: overflow. */

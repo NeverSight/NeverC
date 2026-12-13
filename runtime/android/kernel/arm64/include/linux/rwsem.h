@@ -10,9 +10,9 @@
  *                + ANDROID_VENDOR_DATA(8) + ANDROID_OEM_DATA_ARRAY(16)
  *                = 64 bytes in the official arm64 configurations.
  * Linux 7.2 uses first_waiter and removes vendor reserves (32 bytes).
- * Linux 7.3.1 keeps the new waiter representation but adds an eight-byte
- * alignment/reserve slot (40 bytes).  This is a concrete SDK layout fact,
- * not a numeric profile-ID rule, so keep it keyed to the measured version.
+ * Linux 7.3.1 adds an eight-byte vendor slot (40 bytes total).
+ * Preserve the alignment of the native atomic_long_t members even when a
+ * driver embeds the opaque lock after a smaller field.
  */
 struct rw_semaphore {
 #if NEVERC_KRT_LINUX_AT_LEAST(7, 3, 1)
@@ -22,7 +22,7 @@ struct rw_semaphore {
 #else
 	unsigned char __opaque[64];
 #endif
-};
+} __aligned(8);
 
 #if NEVERC_KRT_LINUX_AT_LEAST(7, 3, 1)
 _Static_assert(sizeof(struct rw_semaphore) == 40,
