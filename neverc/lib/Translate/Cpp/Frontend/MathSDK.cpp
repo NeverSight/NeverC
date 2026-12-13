@@ -6398,15 +6398,11 @@ utilityPairSelectedSDKAssignment(const State &S, const SourceManager &SM,
 }
 
 static std::optional<std::vector<UtilityPairElementAssignment>>
-approvedUtilityPairSelectedAssignments(const State &S, const SourceManager &SM,
-                                       const CXXOperatorCallExpr *Assignment,
-                                       const UtilityPairRecord &Pair,
-                                       const UtilityPairRecord &SourcePair,
-                                       const ASTContext &Context) {
-  const auto *Method =
-      Assignment
-          ? dyn_cast_or_null<CXXMethodDecl>(Assignment->getDirectCallee())
-          : nullptr;
+utilityPairSelectedAssignmentBody(const State &S, const SourceManager &SM,
+                                  const CXXMethodDecl *Method,
+                                  const UtilityPairRecord &Pair,
+                                  const UtilityPairRecord &SourcePair,
+                                  const ASTContext &Context) {
   const auto *Body =
       Method ? dyn_cast_or_null<CompoundStmt>(Method->getBody()) : nullptr;
   const auto *SourceParameter =
@@ -6540,6 +6536,18 @@ approvedUtilityPairSelectedAssignments(const State &S, const SourceManager &SM,
     SelectedAssignments[I] = {Call, SourceOwned ? UtilityPairElementAssignmentKind::SourceOwned : *SDKKind};
   }
   return SelectedAssignments;
+}
+
+static std::optional<std::vector<UtilityPairElementAssignment>>
+approvedUtilityPairSelectedAssignments(const State &S, const SourceManager &SM,
+                                       const CXXOperatorCallExpr *Assignment,
+                                       const UtilityPairRecord &Pair,
+                                       const UtilityPairRecord &SourcePair,
+                                       const ASTContext &Context) {
+  const auto *Method =
+      Assignment ? dyn_cast_or_null<CXXMethodDecl>(Assignment->getDirectCallee())
+                 : nullptr;
+  return utilityPairSelectedAssignmentBody(S, SM, Method, Pair, SourcePair, Context);
 }
 
 // Assignment signatures retain their original SDK spelling, including the
@@ -50713,6 +50721,59 @@ static bool vectorFancyCopyAssignmentSource(
          variantParameter(From->getBase(), Selected->getParamDecl(0));
 }
 
+// The live vector prefix uses an ordinary value store. Admit the selected
+// SDK pair assignment only for integral fields with no intervening or tail
+// padding, and no selected user callbacks in either member assignment.
+static bool utilityVectorAllocatorIntegralPairCopy(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return false;
+  const auto Pair = approvedUtilityPairRecord(S, SM, Type->getAsCXXRecordDecl(), Context);
+  if (!Pair || !Pair->Record->hasTrivialCopyConstructor() ||
+      !Pair->Record->hasTrivialDestructor())
+    return false;
+  auto IntegerBits = [&](const FieldDecl *Field) -> unsigned {
+    const auto Value = Field->getType();
+    if (Field->isMutable() || Field->isBitField() || Value.hasLocalQualifiers() ||
+        !Value->isIntegerType() || Value->isBooleanType())
+      return 0;
+    const auto Bits = Context.getIntWidth(Value);
+    return (Bits == 8 || Bits == 16 || Bits == 32 || Bits == 64) &&
+                   Context.getTypeSize(Value) == Bits
+               ? Bits : 0;
+  };
+  const auto First = IntegerBits(Pair->First);
+  const auto Second = IntegerBits(Pair->Second);
+  const auto &Layout = Context.getASTRecordLayout(Pair->Record);
+  if (!First || !Second || Layout.getFieldCount() != 2 ||
+      Layout.getFieldOffset(0) != 0 || Layout.getFieldOffset(1) != First ||
+      Context.getTypeSize(Type) != First + Second)
+    return false;
+  const CXXMethodDecl *Selected = nullptr;
+  const auto Source = Context.getLValueReferenceType(Type.withConst());
+  for (const auto *Method : Pair->Record->methods()) {
+    if (!Method->isCopyAssignmentOperator() || Method->isConst() ||
+        Method->getNumParams() != 1 || !Context.hasSameType(
+            Method->getParamDecl(0)->getType(), Source))
+      continue;
+    if (Selected)
+      return false;
+    Selected = Method;
+  }
+  if (!Selected || Selected->isDeleted() || Selected->isVirtual() ||
+      Selected->getAccess() != AS_public || !Context.hasSameType(
+          Selected->getReturnType(), Context.getLValueReferenceType(Type)) ||
+      !UtilityPairAssignmentSpelling(S, SM).check(Selected))
+    return false;
+  const auto Assignments =
+      utilityPairSelectedAssignmentBody(S, SM, Selected, *Pair, *Pair, Context);
+  return Assignments && Assignments->size() == 2 &&
+         llvm::none_of(*Assignments, [](const UtilityPairElementAssignment &Op) {
+           return Op.Call != nullptr;
+         });
+}
+
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                 const CXXOperatorCallExpr *Assignment,
@@ -50780,7 +50841,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
-      approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Vector->ElementType, Context);
+      approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Vector->ElementType, Context) ||
+      (Copy && !Fancy && utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context));
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
