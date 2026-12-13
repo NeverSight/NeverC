@@ -62512,6 +62512,10 @@ struct LinkedListEmplacement {
   }
 };
 
+bool linkedListPinnedOptionalMember(
+    const State &S, const SourceManager &SM, QualType Type,
+    const CXXMethodDecl *Method, const ASTContext &Context);
+
 bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const FunctionDecl *Root,
     const CXXNewExpr *Allocation, QualType Element, const ASTContext &Context, LinkedListEmplacement &Selection) {
   if (Selection.Expression || !Context.hasSameType(Allocation->getAllocatedType(), Element)) return false;
@@ -62529,8 +62533,14 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
       !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
     return false;
   const FunctionDecl *Definition = nullptr;
+  // The selected trivial move of a checked scalar optional uses a typed
+  // value store. Keep all constructor, argument and exact forwarding checks.
+  const bool PinnedOptionalMove = TrivialMove &&
+      linkedListPinnedOptionalMember(S, SM, Element, Constructor, Context);
   if ((!TrivialMove && (!Constructor->hasBody(Definition) || !Definition)) ||
-      !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) { return S.owns(SM, D->getLocation()); }))
+      (!PinnedOptionalMove && !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
+        return S.owns(SM, D->getLocation());
+      })))
     return false;
   if (!Selection.CopyReference.isNull() && !Constructor->isCopyConstructor())
     return false;
@@ -63179,6 +63189,24 @@ const CXXRecordDecl *linkedListPinnedOptionalValue(
   return Record;
 }
 
+bool linkedListPinnedOptionalMember(
+    const State &S, const SourceManager &SM, QualType Type,
+    const CXXMethodDecl *Method, const ASTContext &Context) {
+  const auto *Record = linkedListPinnedOptionalValue(S, SM, Type, Context);
+  if (!Record || !Method || Method->isDeleted() || Method->isInvalidDecl() ||
+      Record->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      Method->isVirtual() || Method->isUserProvided() || !Method->isDefaulted() ||
+      !Method->isTrivial() || Method->getAccess() != AS_public ||
+      !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
+        return approvedStandardSDKDeclaration(S, SM, D);
+      }))
+    return false;
+  const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
+  return isa<CXXDestructorDecl>(Method) ||
+         (Constructor && Constructor->isCopyOrMoveConstructor()) ||
+         Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
+}
+
 const CXXRecordDecl *linkedListPinnedStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -63309,17 +63337,8 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
-  if (const auto *Optional = linkedListPinnedOptionalValue(S, SM, Element, Context)) {
-    if (Optional->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
-        Method->isVirtual() || Method->isUserProvided() || !Method->isDefaulted() ||
-        !Method->isTrivial() || Method->getAccess() != AS_public ||
-        !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
-          return approvedStandardSDKDeclaration(S, SM, D);
-        }))
-      return false;
-    return Destructor || (Constructor && Constructor->isCopyOrMoveConstructor()) ||
-           Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
-  }
+  if (linkedListPinnedOptionalValue(S, SM, Element, Context))
+    return linkedListPinnedOptionalMember(S, SM, Element, Method, Context);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
   const bool DefaultedDefault = linkedListTrivialDefaultConstructor(Constructor);
