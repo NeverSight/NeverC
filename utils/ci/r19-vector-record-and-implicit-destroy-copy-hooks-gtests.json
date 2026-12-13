@@ -1,0 +1,97 @@
+{
+  "positive_cases": [
+    {
+      "name": "vector-record-copy-hooks-implicit-destroy-on-throw",
+      "formal_test_name": "TranslateTest.CoreV2VectorRecordCopyHooksImplicitDestroyOnThrowRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6636e306b0360fbc7e7d8aec35d091da3fdc4103b38b2d3966ff8bc5af95a35c",
+      "original_case_source_sha256": "6636e306b0360fbc7e7d8aec35d091da3fdc4103b38b2d3966ff8bc5af95a35c",
+      "gtest_body_sha256": "90f54b1478d36563581a5e74ee943c9fa186a1887634cdfcd1d11dc4b1524639"
+    },
+    {
+      "name": "vector-record-copy-hooks-implicit-destroy",
+      "formal_test_name": "TranslateTest.CoreV2VectorRecordCopyHooksImplicitDestroyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "e5d0348acfaeb2af172b5c5110e775ac19b4cf23afcaa3ccf808086418c60d8d",
+      "original_case_source_sha256": "e5d0348acfaeb2af172b5c5110e775ac19b4cf23afcaa3ccf808086418c60d8d",
+      "gtest_body_sha256": "590a26142d4bd5b9164e60b348424c90a78b5fe00be80ad0d29fe23705e1a0ca"
+    },
+    {
+      "name": "vector-record-copy-hooks-propagation",
+      "formal_test_name": "TranslateTest.CoreV2VectorRecordCopyHooksPropagationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ac7cebeafa3d00d65724d8604155fcdd9565aaeccf64b8534e079d02f3ffb0c7",
+      "original_case_source_sha256": "ac7cebeafa3d00d65724d8604155fcdd9565aaeccf64b8534e079d02f3ffb0c7",
+      "gtest_body_sha256": "5039324aae9a84929a4cd2058707661ea8d6a7bedac339e14b222ec03c99ea76"
+    },
+    {
+      "name": "vector-record-copy-hooks-rollback",
+      "formal_test_name": "TranslateTest.CoreV2VectorRecordCopyHooksRollbackRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "dfc70955959ad29a3616e0339a73b4553eef717d27ef7cb3d495e75e9c156106",
+      "original_case_source_sha256": "dfc70955959ad29a3616e0339a73b4553eef717d27ef7cb3d495e75e9c156106",
+      "gtest_body_sha256": "6d1ee2c2dc7f1f8f0c63d5692138f859b0b02f7f8ba101af032baaa96d04c6aa"
+    }
+  ],
+  "negative_cases": [],
+  "source_cases": [
+    {
+      "name": "vector-record-copy-hooks-implicit-destroy-on-throw",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Ledger {\n  unsigned allocated;\n  unsigned released;\n  unsigned copied;\n  unsigned attempted;\n  int stop;\n};\n\ntemplate <class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n\n  bool operator==(const Allocator& peer) const noexcept { return ledger == peer.ledger; }\n  bool operator!=(const Allocator& peer) const noexcept { return ledger != peer.ledger; }\n  T* allocate(Size count) {\n    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!result) throw std::bad_alloc();\n    ++ledger->allocated;\n    return result;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    ++ledger->released;\n    std::free(pointer);\n  }\n  void construct(T* pointer, const T& from) {\n    ++ledger->attempted;\n    if (from == ledger->stop) throw 13;\n    ::new (static_cast<void*>(pointer)) T(from + 10);\n    ++ledger->copied;\n  }\n};\n\nusing Sequence = std::vector<int, Allocator<int>>;\n\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Sequence destination(1, 1, Allocator<int>{&left});\n    Sequence source(3, 2, Allocator<int>{&right});\n    source[1] = 4;\n    source[2] = 5;\n    right.stop = 4;\n    try {\n      destination = source;\n      return 5;\n    } catch (int error) {\n      if (error != 13 || !destination.empty() || destination.capacity() != 3 ||\n          destination.get_allocator().ledger != &right || right.allocated != 2 ||\n          right.released != 0 || right.attempted != 5 || right.copied != 4 ||\n          left.released != 1 || source[0] != 12 || source[1] != 4)\n        return 6;\n    }\n    auto* buffer = destination.data();\n    right.stop = 0;\n    destination = source;\n    if (destination.data() != buffer || destination.size() != 3 ||\n        destination[0] != 22 || destination[1] != 14 || destination[2] != 15 ||\n        right.allocated != 2 || right.copied != 7 || source[2] != 5)\n      return 7;\n  }\n  return left.released == 1 && right.released == 2 ? 0 : 8;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (...) {\n    return 9;\n  }\n}\n",
+      "source_sha256": "6636e306b0360fbc7e7d8aec35d091da3fdc4103b38b2d3966ff8bc5af95a35c"
+    },
+    {
+      "name": "vector-record-copy-hooks-implicit-destroy",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <new>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Value { int id; unsigned flag; };\nstruct Ledger { unsigned allocated; unsigned released; unsigned copied; };\n\ntemplate <class T> struct Allocator {\n  using value_type = T;\n  Ledger* ledger;\n  T* allocate(Size count) {\n    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!result) throw std::bad_alloc();\n    ++ledger->allocated;\n    return result;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    ++ledger->released;\n    std::free(pointer);\n  }\n  void construct(T* pointer, const T& from) noexcept {\n    ::new (static_cast<void*>(pointer)) T{from.id, from.flag + 10};\n    ++ledger->copied;\n  }\n};\n\nusing Sequence = std::vector<Value, Allocator<Value>>;\n\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Sequence destination(4, Value{9, 0}, Allocator<Value>{&left});\n    Sequence small(1, Value{3, 4}, Allocator<Value>{&right});\n    Sequence source(3, Value{5, 8}, Allocator<Value>{&right});\n    auto* old = destination.data();\n    destination = small;\n    if (destination.data() != old || destination.size() != 1 || destination.capacity() != 4 ||\n        destination[0].id != 3 || destination[0].flag != 14 || left.copied != 4)\n      return 1;\n    destination = source;\n    if (destination.data() != old || destination.size() != 3 ||\n        destination[0].flag != 18 || destination[1].flag != 28 ||\n        destination[2].id != 5 || destination[2].flag != 28 ||\n        left.copied != 6 || right.copied != 4 || left.allocated != 1 ||\n        left.released != 0 || source[1].flag != 18)\n      return 2;\n  }\n  return left.released == 1 && right.released == 2 ? 0 : 3;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (const std::bad_alloc&) {\n    return 4;\n  }\n}\n",
+      "source_sha256": "e5d0348acfaeb2af172b5c5110e775ac19b4cf23afcaa3ccf808086418c60d8d"
+    },
+    {
+      "name": "vector-record-copy-hooks-propagation",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <type_traits>\n#include <new>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Value { int id; unsigned marker; };\nstruct Ledger {\n  unsigned allocated;\n  unsigned released;\n  unsigned copies;\n  unsigned drops;\n  unsigned compares;\n  unsigned order;\n};\n\ntemplate <class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n\n  T* allocate(Size n) {\n    auto* result = static_cast<T*>(std::malloc(n * sizeof(T)));\n    if (!result) throw std::bad_alloc();\n    ++ledger->allocated;\n    return result;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    ++ledger->released;\n    std::free(pointer);\n  }\n  void construct(T* pointer, const T& from) noexcept {\n    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 100};\n    ++ledger->copies;\n  }\n  void destroy(T* pointer) noexcept {\n    ++ledger->drops;\n    ledger->order = ledger->order * 10 + static_cast<unsigned>(pointer->id);\n    pointer->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept {\n    return ledger == other.ledger;\n  }\n  bool operator!=(const Allocator& other) const noexcept {\n    ++ledger->compares;\n    return ledger != other.ledger;\n  }\n};\n\nusing Sequence = std::vector<Value, Allocator<Value>>;\n\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Sequence destination(3, Value{9, 0}, Allocator<Value>{&left});\n    destination[1].id = 8;\n    destination[2].id = 7;\n    Sequence source(3, Value{1, 5}, Allocator<Value>{&right});\n    source[1].id = 2;\n    source[2].id = 3;\n    const Value* input = source.data();\n    destination = source;\n    auto* buffer = destination.data();\n    if (destination.get_allocator().ledger != &right || left.compares != 1 ||\n        left.drops != 3 || left.order != 789 || left.released != 1 ||\n        destination.size() != 3 || destination.data() == input ||\n        destination[0].marker != 205 || destination[1].id != 2 ||\n        source[0].marker != 105 || right.copies != 6)\n      return 7;\n    Sequence one(1, Value{6, 13}, Allocator<Value>{&right});\n    destination = one;\n    if (destination.data() != buffer || destination.size() != 1 ||\n        destination[0].id != 6 || destination[0].marker != 113 ||\n        right.copies != 7 || right.order != 32 || right.released != 0)\n      return 8;\n    const Sequence& self = destination;\n    destination = self;\n    if (destination[0].marker != 113 || right.compares != 1 || right.copies != 7)\n      return 9;\n  }\n  return left.released == 1 && right.allocated == 3 && right.released == 3 &&\n         right.drops == 7 && right.order == 3263216 ? 0 : 10;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (const std::bad_alloc&) {\n    return 11;\n  }\n}\n",
+      "source_sha256": "ac7cebeafa3d00d65724d8604155fcdd9565aaeccf64b8534e079d02f3ffb0c7"
+    },
+    {
+      "name": "vector-record-copy-hooks-rollback",
+      "section": "allocator",
+      "expected": "accept",
+      "kind": "cpp17-operation",
+      "source": "#include <cstdlib>\n#include <type_traits>\n#include <new>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nstruct Value { int id; unsigned marker; };\nstruct Failure { int id; };\nstruct Ledger {\n  unsigned allocated;\n  unsigned released;\n  unsigned copies;\n  unsigned drops;\n  unsigned order;\n  int throw_on;\n};\n\ntemplate <class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* ledger;\n\n  T* allocate(Size n) {\n    auto* result = static_cast<T*>(std::malloc(n * sizeof(T)));\n    if (!result) throw std::bad_alloc();\n    ++ledger->allocated;\n    return result;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    ++ledger->released;\n    std::free(pointer);\n  }\n  void construct(T* pointer, const T& from) {\n    if (from.id == ledger->throw_on) throw Failure{from.id};\n    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 100};\n    ++ledger->copies;\n  }\n  void destroy(T* pointer) noexcept {\n    ++ledger->drops;\n    ledger->order = ledger->order * 10 + static_cast<unsigned>(pointer->id);\n    pointer->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept {\n    return ledger == other.ledger;\n  }\n  bool operator!=(const Allocator& other) const noexcept {\n    return ledger != other.ledger;\n  }\n};\n\nusing Sequence = std::vector<Value, Allocator<Value>>;\n\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Sequence destination(5, Value{9, 0}, Allocator<Value>{&left});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Sequence source(5, Value{1, 0}, Allocator<Value>{&right});\n    for (int i = 0; i < 5; ++i) {\n      source[i].id = i + 1;\n      source[i].marker = static_cast<unsigned>(i + 10);\n    }\n    auto* old = destination.data();\n    left.order = 0;\n    left.throw_on = 5;\n    try {\n      destination = source;\n      return 1;\n    } catch (const Failure& error) {\n      if (error.id != 5 || destination.data() != old || destination.size() != 2 ||\n          destination[0].id != 1 || destination[0].marker != 10 ||\n          destination[1].id != 2 || destination[1].marker != 11 ||\n          source[4].id != 5 || source[4].marker != 14 || left.order != 43 ||\n          left.copies != 7 || left.drops != 5 || left.allocated != 1 || left.released != 0 ||\n          destination.get_allocator().ledger != &left)\n        return 2;\n    }\n    left.throw_on = 0;\n    destination = source;\n    if (destination.size() != 5 || destination.data() != old ||\n        destination[1].marker != 11 || destination[2].marker != 112 ||\n        destination[4].marker != 114 || left.copies != 10)\n      return 3;\n  }\n  return left.order == 4354321 && left.drops == 10 && left.released == 1 &&\n         right.order == 54321 && right.copies == 5 && right.released == 1 ? 0 : 4;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (...) {\n    return 5;\n  }\n}\n",
+      "source_sha256": "dfc70955959ad29a3616e0339a73b4553eef717d27ef7cb3d495e75e9c156106"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2VectorRecordCopyHooksImplicitDestroyOnThrowRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRecordCopyHooksImplicitDestroyRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRecordCopyHooksPropagationRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRecordCopyHooksRollbackRunAtBothOptimizations"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11139,
+  "current_python_registry_tests": 644,
+  "registered_source_sha256": "543d73e45e02a03a65d65062cd57d61e8002d789f4eba59e60c5805937c08ea9",
+  "maintained_original_sha256": "c65b3c3248971120326a0c6448fa96f0ec89111ce9d79d9342fa564b2b01c5ad",
+  "previous_registered_source_sha256": "244a43ebcc43c400e7a3cdb6a983b10b7753e7328423254833da60079821d27c",
+  "restorer_sha256": "b2e161388f11d86053cfa5425f03726b6d6dde1dbcc30596e4c8e1aa1e7146e9",
+  "extractor_sha256": "d894e125e6cf49a5f20134e42567a21ba454ea194dcd3c1587f6198ded027128",
+  "source_proof_sha256": "13f30a23abc19240a16a22a0fb0f1aa1925b670fb9ddf2b695289ce9c0832488",
+  "original750_proof_sha256": "515323fe659e19261ed4d0923fcfd285572d3b415a20a736269e8c6e772360d2",
+  "native_reference_proofs": {
+    "vector-record-and-implicit-destroy-copy-hooks": "82c8d2271769ab327a792fff7902a4511a2c53b23a8bbff7558f6a90ac8780ff"
+  },
+  "native_reference_sources": {
+    "vector-record-copy-hooks-implicit-destroy-on-throw": "6636e306b0360fbc7e7d8aec35d091da3fdc4103b38b2d3966ff8bc5af95a35c",
+    "vector-record-copy-hooks-implicit-destroy": "e5d0348acfaeb2af172b5c5110e775ac19b4cf23afcaa3ccf808086418c60d8d",
+    "vector-record-copy-hooks-propagation": "ac7cebeafa3d00d65724d8604155fcdd9565aaeccf64b8534e079d02f3ffb0c7",
+    "vector-record-copy-hooks-rollback": "dfc70955959ad29a3616e0339a73b4553eef717d27ef7cb3d495e75e9c156106"
+  },
+  "native_reference_authentication_sha256": "eed20cb27563e2fea026b0b2aab8a7a69b72729cbbadc3eca24cb286a87b9b0b"
+}
