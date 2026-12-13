@@ -3,9 +3,91 @@
 
 #include <assert.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
-static void check_exact_lookup(void) {
+/* Parse a real banner shape, rather than changing the numeric fields of a
+ * pinned identity while leaving its catalog token in place. */
+static void check_oem_release(const struct neverc_krt_profile *pin,
+                              unsigned int patch, unsigned int android,
+                              unsigned int kmi, const char *build,
+                              enum neverc_krt_profile_match expected) {
+  const struct neverc_krt_profile *family =
+      neverc_krt_find_profile(pin->legacy_id);
+  struct neverc_krt_observed_identity id;
+  enum neverc_krt_profile_match actual;
+  char banner[192];
+  int n;
+
+  if (android)
+    n = snprintf(
+        banner, sizeof(banner),
+        "Linux version %u.%u.%u-android%u-%u-%s (oem@builder) #317 SMP",
+        pin->linux_major, pin->linux_minor, patch, android, kmi, build);
+  else
+    n = snprintf(banner, sizeof(banner),
+                 "Linux version %u.%u.%u-%s (oem@builder) #920 SMP",
+                 pin->linux_major, pin->linux_minor, patch, build);
+  assert(n > 0 && (size_t)n < sizeof(banner));
+  assert(neverc_krt_parse_banner_identity(banner, &id) == 0);
+  assert(id.linux_major == pin->linux_major &&
+         id.linux_minor == pin->linux_minor);
+  assert(id.linux_patch == patch && id.has_android_identity == (android != 0));
+  assert(id.android_release == android && id.kmi_generation == kmi);
+  assert(id.release_token_length ==
+         strcspn(banner + strlen("Linux version "), " "));
+  id.page_shift = pin->page_shift;
+  actual = neverc_krt_match_profile(family, &id);
+  if (actual != expected)
+    fprintf(stderr, "SDK %u: %s: expected %d, got %d\n", pin->legacy_id, banner,
+            expected, actual);
+  assert(actual == expected);
+
+  /* A selected SDK accepting an OEM build must not turn its synthetic
+   * release token into an exact match for automatic profile selection. */
+  assert(neverc_krt_find_profile_by_identity(
+             id.linux_major, id.linux_minor, id.linux_patch, id.android_release,
+             id.kmi_generation, id.page_shift, id.release_token,
+             id.release_token_length) == NULL);
+  id.page_shift = pin->page_shift == 12 ? 14 : 12;
+  assert(neverc_krt_match_profile(family, &id) ==
+         NEVERC_KRT_PROFILE_MATCH_NONE);
+  id.page_shift = 0;
+  assert(neverc_krt_match_profile(family, &id) ==
+         NEVERC_KRT_PROFILE_MATCH_NONE);
+  id.page_shift = pin->page_shift;
+  id.linux_minor++;
+  assert(neverc_krt_match_profile(family, &id) ==
+         NEVERC_KRT_PROFILE_MATCH_NONE);
+}
+
+static void check_stable_oem_banners(const struct neverc_krt_profile *pin) {
+  const unsigned int patch = pin->linux_patch;
+  const unsigned int android = pin->android_release;
+  const unsigned int kmi = pin->kmi_generation;
+  const unsigned int other_kmi = kmi + 100;
+  const enum neverc_krt_profile_match exact = NEVERC_KRT_PROFILE_MATCH_EXACT;
+  const enum neverc_krt_profile_match compat =
+      NEVERC_KRT_PROFILE_MATCH_COMPATIBLE;
+
+  /* Build numbers, git and vendor suffixes do not change numeric identity. */
+  check_oem_release(pin, patch, android, kmi, "ab12345678", exact);
+  check_oem_release(pin, patch, android, kmi, "ab12345679", exact);
+  check_oem_release(pin, patch, android, kmi, "00042-g1234abcd-dirty", exact);
+  check_oem_release(pin, patch, android, kmi, "vendor-r17-ab98765432", exact);
+
+  if (patch)
+    check_oem_release(pin, patch - 1, android, kmi, "oem-old", compat);
+  check_oem_release(pin, patch + 1, android, kmi, "oem-new", compat);
+  check_oem_release(pin, patch, android, other_kmi, "oem", compat);
+  check_oem_release(pin, patch + 1, android, other_kmi, "oem-ab10001", compat);
+  check_oem_release(pin, patch, 0, 0, "vendor-r17", compat);
+  check_oem_release(pin, patch + 1, 0, 0, "vendor-r18-ab173", compat);
+  check_oem_release(pin, patch, android + 1, kmi, "oem",
+                    NEVERC_KRT_PROFILE_MATCH_NONE);
+}
+
+static void check_catalog_profiles(void) {
   static const unsigned int supported[] = {
       510, 51013, 515, 51514, 601, 606, 612, 618, 703, 731,
   };
@@ -21,6 +103,8 @@ static void check_exact_lookup(void) {
         neverc_krt_find_profile(supported[i]);
     assert(profile != NULL);
     assert(profile->legacy_id == supported[i]);
+    if (supported[i] != 703) /* The RC family has a separate token contract. */
+      check_stable_oem_banners(profile);
   }
 
   for (i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++) {
@@ -28,6 +112,7 @@ static void check_exact_lookup(void) {
         neverc_krt_find_profile(aliases[i]);
     assert(profile != NULL);
     assert(profile->legacy_id == alias_canonical[i]);
+    assert(profile == neverc_krt_find_profile(alias_canonical[i]));
   }
 
   for (i = 0; i < sizeof(unsupported) / sizeof(unsupported[0]); i++)
@@ -383,6 +468,12 @@ static void check_prerelease_identity_is_token_exact(void) {
          NEVERC_KRT_PROFILE_MATCH_EXACT);
 
   assert(neverc_krt_parse_banner_identity(
+             "Linux version 7.2.0-rc9-android18-0-oem-ab12345678 SMP",
+             &identity) == 0);
+  identity.page_shift = 12;
+  assert(neverc_krt_match_profile(preview, &identity) ==
+         NEVERC_KRT_PROFILE_MATCH_NONE);
+  assert(neverc_krt_parse_banner_identity(
       "Linux version 7.2.0-rc10-android18-0-4k SMP", &identity) == 0);
   identity.page_shift = 12;
   assert(neverc_krt_match_profile(preview, &identity) ==
@@ -539,6 +630,7 @@ static void check_measured_kmi_variants(void) {
   id.page_shift = 12;
   resolved = neverc_krt_resolve_observed_profile(family, &id);
   assert(resolved != family && resolved->legacy_id == 612);
+  check_stable_oem_banners(resolved);
   assert(resolved->caps.procmap_ioctl.proc_maps_private_mm == 96);
   assert(family->caps.procmap_ioctl.proc_maps_private_mm == 16);
   id.linux_patch++;
@@ -564,6 +656,7 @@ static void check_measured_kmi_variants(void) {
   id.page_shift = 12;
   resolved = neverc_krt_resolve_observed_profile(family, &id);
   assert(resolved != family && resolved->legacy_id == 618);
+  check_stable_oem_banners(resolved);
   assert(resolved->caps.current_task_register == NEVERC_KRT_CURRENT_TPIDRRO_EL0);
   assert(family->caps.current_task_register == NEVERC_KRT_CURRENT_SP_EL0);
   id.linux_patch++;
@@ -588,11 +681,14 @@ static void check_measured_kmi_variants(void) {
   assert(neverc_krt_match_profile(family, &id) == NEVERC_KRT_PROFILE_MATCH_EXACT);
   assert(neverc_krt_find_profile_by_identity(
       7, 3, 0, 18, 0, 12, id.release_token, id.release_token_length) == resolved);
+  /* The 7.3.0 variant of 703, like the RC, is bound to its measured token. */
+  check_oem_release(resolved, 0, 18, 0, "oem-ab12345678",
+                    NEVERC_KRT_PROFILE_MATCH_NONE);
 }
 
 int main(void) {
   check_measured_kmi_variants();
-  check_exact_lookup();
+  check_catalog_profiles();
   check_identity_lookup();
   check_selected_profile_compatibility();
   check_lookup_does_not_depend_on_order();
