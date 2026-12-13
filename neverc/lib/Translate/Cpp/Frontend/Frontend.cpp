@@ -10295,7 +10295,7 @@ static bool utilityVectorSourceElements(Adapter &A,
   // participates in exception analysis before lowering.
   if (Vector.Allocator && Element && Element->isTrivial() && Element->isStandardLayout())
     if (const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Element, A.Context);
-        Array && Array->Size && Array->Elements)
+        Array && Array->Record == Element && Array->Elements)
       return true;
   if (utilityUniquePtrSource(A, Element))
     return true;
@@ -31701,7 +31701,7 @@ public:
               Record->getDestructor() &&
               D->getCanonicalDecl() == Record->getDestructor()->getCanonicalDecl()) {
             const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Record, A.Context);
-            PinnedTrivialArray = Array && Array->Record == Record && Array->Size && Array->Elements;
+            PinnedTrivialArray = Array && Array->Record == Record && Array->Elements;
           }
           if (C->getNumArgs() || !Reference || !Record ||
               (!PinnedIterator && !PinnedTrivialArray && (!callableMethod(D) || !owned(Record)))) {

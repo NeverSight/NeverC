@@ -47287,7 +47287,9 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
       !Record->hasTrivialMoveAssignment() || !Record->hasTrivialDestructor())
     return false;
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Size && Array->Elements &&
+  // For zero extent, approvedUtilityArrayRecord proves the pinned __empty
+  // storage, including the payload size and alignment used by the allocator.
+  return Array && Array->Record == Record && Array->Elements &&
          utilityVectorArrayValue(S, SM, Context, Element) &&
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
