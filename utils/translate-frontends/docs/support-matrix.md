@@ -1598,3 +1598,7 @@ The cumulative and original regressions passed 19,518 and 750 source requests ac
 ## R19 Unwinding a throwing allocator copy hook
 
 The cumulative and original regressions passed 19,530 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,347 tests with 2,457 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Allocator copy hooks for trivial vector elements
+
+The cumulative and original regressions passed 19,554 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,351 tests with 2,461 generated C23 programs matching native C++ at each of O0 and O2.

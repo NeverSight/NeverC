@@ -19163,3 +19163,7 @@ Checked vectors with a nonpropagating raw-pointer allocator keep the target allo
 ## Unwinding a throwing allocator copy hook
 
 For checked raw-pointer allocators, scalar vector copy assignment rolls back only the elements whose construction finished, in reverse order. When assignment reuses storage, the assigned prefix stays in place and the old size is retained. When assignment allocated a replacement buffer before the throw, the buffer stays owned by the now-empty destination. The selected allocator and source remain valid. Rollback finishes before the exception is propagated to the enclosing scope.
+
+## Allocator copy hooks for trivial vector elements
+
+The checked raw-pointer copy assignment also supports source-owned trivial record elements. Existing slots are assigned in place, while new slots call the selected allocator construct hook. When no custom destroy hook exists, the selected allocator_traits default destruction is proved to be trivial. A throwing copy hook follows the same checked tail rollback rules.

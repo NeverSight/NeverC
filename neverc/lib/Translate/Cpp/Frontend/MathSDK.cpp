@@ -49580,7 +49580,8 @@ static bool vectorAllocatorCopyRollback(
   const auto *Drop = RangeLoop ? variantVisitCall(dyn_cast<Expr>(RangeLoop->getBody())) : nullptr;
   const auto Selected = sourceAllocatorTraitsCall(
       S, SM, Drop, Context, SourceAllocatorCallSite::VectorLifetime);
-  return Selected && Selected->Member == Vector.Allocator->Destroy;
+  return Selected && Selected->Member == Vector.Allocator->Destroy &&
+         (Vector.Allocator->Destroy || Selected->Destroy);
 }
 
 static bool vectorAllocatorCopyTransaction(
@@ -50208,14 +50209,16 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
-  // A checked raw scalar copy range uses the target allocator after the
-  // SDK's propagation decision. Move with hooks still requires storage transfer.
+  // Checked raw copy ranges with trivial element assignment use the target
+  // allocator after the SDK's propagation decision. Move with hooks still
+  // requires storage transfer.
   if (LifetimeHooks && (Fancy || (!Copy && !*Propagate)))
     return std::nullopt;
   const bool CopyHooks = Copy && LifetimeHooks;
   if (CopyHooks &&
-      (!Vector->ElementType->isScalarType() || !Vector->Allocator->ConstructFill ||
-       !Vector->Allocator->Destroy))
+      ((!Vector->ElementType->isScalarType() &&
+        !utilityVectorTrivialSourceRecord(S, SM, Element)) ||
+       !Vector->Allocator->ConstructFill))
     return std::nullopt;
   const auto *Construct = CopyHooks &&
           !Vector->Allocator->ConstructFill->getType()->castAs<FunctionProtoType>()->isNothrow()

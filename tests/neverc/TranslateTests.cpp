@@ -470606,6 +470606,393 @@ int main() {
   }
 }
 
+TEST_F(TranslateTest, CoreV2VectorRecordCopyHooksImplicitDestroyOnThrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-record-copy-hooks-implicit-destroy-on-throw.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <type_traits>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Ledger {
+  unsigned allocated;
+  unsigned released;
+  unsigned copied;
+  unsigned attempted;
+  int stop;
+};
+
+template <class T> struct Allocator {
+  using value_type = T;
+  using propagate_on_container_copy_assignment = std::true_type;
+  Ledger* ledger;
+
+  bool operator==(const Allocator& peer) const noexcept { return ledger == peer.ledger; }
+  bool operator!=(const Allocator& peer) const noexcept { return ledger != peer.ledger; }
+  T* allocate(Size count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocated;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++ledger->released;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& from) {
+    ++ledger->attempted;
+    if (from == ledger->stop) throw 13;
+    ::new (static_cast<void*>(pointer)) T(from + 10);
+    ++ledger->copied;
+  }
+};
+
+using Sequence = std::vector<int, Allocator<int>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Sequence destination(1, 1, Allocator<int>{&left});
+    Sequence source(3, 2, Allocator<int>{&right});
+    source[1] = 4;
+    source[2] = 5;
+    right.stop = 4;
+    try {
+      destination = source;
+      return 5;
+    } catch (int error) {
+      if (error != 13 || !destination.empty() || destination.capacity() != 3 ||
+          destination.get_allocator().ledger != &right || right.allocated != 2 ||
+          right.released != 0 || right.attempted != 5 || right.copied != 4 ||
+          left.released != 1 || source[0] != 12 || source[1] != 4)
+        return 6;
+    }
+    auto* buffer = destination.data();
+    right.stop = 0;
+    destination = source;
+    if (destination.data() != buffer || destination.size() != 3 ||
+        destination[0] != 22 || destination[1] != 14 || destination[2] != 15 ||
+        right.allocated != 2 || right.copied != 7 || source[2] != 5)
+      return 7;
+  }
+  return left.released == 1 && right.released == 2 ? 0 : 8;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 9;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-record-copy-hooks-implicit-destroy-on-throw.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-record-copy-hooks-implicit-destroy-on-throw" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorRecordCopyHooksImplicitDestroyRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-record-copy-hooks-implicit-destroy.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned flag; };
+struct Ledger { unsigned allocated; unsigned released; unsigned copied; };
+
+template <class T> struct Allocator {
+  using value_type = T;
+  Ledger* ledger;
+  T* allocate(Size count) {
+    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocated;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++ledger->released;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& from) noexcept {
+    ::new (static_cast<void*>(pointer)) T{from.id, from.flag + 10};
+    ++ledger->copied;
+  }
+};
+
+using Sequence = std::vector<Value, Allocator<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Sequence destination(4, Value{9, 0}, Allocator<Value>{&left});
+    Sequence small(1, Value{3, 4}, Allocator<Value>{&right});
+    Sequence source(3, Value{5, 8}, Allocator<Value>{&right});
+    auto* old = destination.data();
+    destination = small;
+    if (destination.data() != old || destination.size() != 1 || destination.capacity() != 4 ||
+        destination[0].id != 3 || destination[0].flag != 14 || left.copied != 4)
+      return 1;
+    destination = source;
+    if (destination.data() != old || destination.size() != 3 ||
+        destination[0].flag != 18 || destination[1].flag != 28 ||
+        destination[2].id != 5 || destination[2].flag != 28 ||
+        left.copied != 6 || right.copied != 4 || left.allocated != 1 ||
+        left.released != 0 || source[1].flag != 18)
+      return 2;
+  }
+  return left.released == 1 && right.released == 2 ? 0 : 3;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 4;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-record-copy-hooks-implicit-destroy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-record-copy-hooks-implicit-destroy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorRecordCopyHooksPropagationRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-record-copy-hooks-propagation.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <type_traits>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned marker; };
+struct Ledger {
+  unsigned allocated;
+  unsigned released;
+  unsigned copies;
+  unsigned drops;
+  unsigned compares;
+  unsigned order;
+};
+
+template <class T> struct Allocator {
+  using value_type = T;
+  using propagate_on_container_copy_assignment = std::true_type;
+  Ledger* ledger;
+
+  T* allocate(Size n) {
+    auto* result = static_cast<T*>(std::malloc(n * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocated;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++ledger->released;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& from) noexcept {
+    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 100};
+    ++ledger->copies;
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->drops;
+    ledger->order = ledger->order * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Allocator& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Allocator& other) const noexcept {
+    ++ledger->compares;
+    return ledger != other.ledger;
+  }
+};
+
+using Sequence = std::vector<Value, Allocator<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Sequence destination(3, Value{9, 0}, Allocator<Value>{&left});
+    destination[1].id = 8;
+    destination[2].id = 7;
+    Sequence source(3, Value{1, 5}, Allocator<Value>{&right});
+    source[1].id = 2;
+    source[2].id = 3;
+    const Value* input = source.data();
+    destination = source;
+    auto* buffer = destination.data();
+    if (destination.get_allocator().ledger != &right || left.compares != 1 ||
+        left.drops != 3 || left.order != 789 || left.released != 1 ||
+        destination.size() != 3 || destination.data() == input ||
+        destination[0].marker != 205 || destination[1].id != 2 ||
+        source[0].marker != 105 || right.copies != 6)
+      return 7;
+    Sequence one(1, Value{6, 13}, Allocator<Value>{&right});
+    destination = one;
+    if (destination.data() != buffer || destination.size() != 1 ||
+        destination[0].id != 6 || destination[0].marker != 113 ||
+        right.copies != 7 || right.order != 32 || right.released != 0)
+      return 8;
+    const Sequence& self = destination;
+    destination = self;
+    if (destination[0].marker != 113 || right.compares != 1 || right.copies != 7)
+      return 9;
+  }
+  return left.released == 1 && right.allocated == 3 && right.released == 3 &&
+         right.drops == 7 && right.order == 3263216 ? 0 : 10;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (const std::bad_alloc&) {
+    return 11;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-record-copy-hooks-propagation.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-record-copy-hooks-propagation" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorRecordCopyHooksRollbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-record-copy-hooks-rollback.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <type_traits>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+struct Value { int id; unsigned marker; };
+struct Failure { int id; };
+struct Ledger {
+  unsigned allocated;
+  unsigned released;
+  unsigned copies;
+  unsigned drops;
+  unsigned order;
+  int throw_on;
+};
+
+template <class T> struct Allocator {
+  using value_type = T;
+  using propagate_on_container_copy_assignment = std::false_type;
+  Ledger* ledger;
+
+  T* allocate(Size n) {
+    auto* result = static_cast<T*>(std::malloc(n * sizeof(T)));
+    if (!result) throw std::bad_alloc();
+    ++ledger->allocated;
+    return result;
+  }
+  void deallocate(T* pointer, Size) noexcept {
+    ++ledger->released;
+    std::free(pointer);
+  }
+  void construct(T* pointer, const T& from) {
+    if (from.id == ledger->throw_on) throw Failure{from.id};
+    ::new (static_cast<void*>(pointer)) T{from.id, from.marker + 100};
+    ++ledger->copies;
+  }
+  void destroy(T* pointer) noexcept {
+    ++ledger->drops;
+    ledger->order = ledger->order * 10 + static_cast<unsigned>(pointer->id);
+    pointer->~T();
+  }
+  bool operator==(const Allocator& other) const noexcept {
+    return ledger == other.ledger;
+  }
+  bool operator!=(const Allocator& other) const noexcept {
+    return ledger != other.ledger;
+  }
+};
+
+using Sequence = std::vector<Value, Allocator<Value>>;
+
+int exercise() {
+  Ledger left{}, right{};
+  {
+    Sequence destination(5, Value{9, 0}, Allocator<Value>{&left});
+    destination.pop_back();
+    destination.pop_back();
+    destination.pop_back();
+    Sequence source(5, Value{1, 0}, Allocator<Value>{&right});
+    for (int i = 0; i < 5; ++i) {
+      source[i].id = i + 1;
+      source[i].marker = static_cast<unsigned>(i + 10);
+    }
+    auto* old = destination.data();
+    left.order = 0;
+    left.throw_on = 5;
+    try {
+      destination = source;
+      return 1;
+    } catch (const Failure& error) {
+      if (error.id != 5 || destination.data() != old || destination.size() != 2 ||
+          destination[0].id != 1 || destination[0].marker != 10 ||
+          destination[1].id != 2 || destination[1].marker != 11 ||
+          source[4].id != 5 || source[4].marker != 14 || left.order != 43 ||
+          left.copies != 7 || left.drops != 5 || left.allocated != 1 || left.released != 0 ||
+          destination.get_allocator().ledger != &left)
+        return 2;
+    }
+    left.throw_on = 0;
+    destination = source;
+    if (destination.size() != 5 || destination.data() != old ||
+        destination[1].marker != 11 || destination[2].marker != 112 ||
+        destination[4].marker != 114 || left.copies != 10)
+      return 3;
+  }
+  return left.order == 4354321 && left.drops == 10 && left.released == 1 &&
+         right.order == 54321 && right.copies == 5 && right.released == 1 ? 0 : 4;
+}
+
+int main() {
+  try {
+    return exercise();
+  } catch (...) {
+    return 5;
+  }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-record-copy-hooks-rollback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-record-copy-hooks-rollback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {
   const auto Source = tmpFile("not-fn-function-pointer.cpp");
