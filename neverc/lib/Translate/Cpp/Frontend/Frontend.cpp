@@ -10297,8 +10297,11 @@ static bool utilityVectorSourceElements(Adapter &A,
     if (const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Element, A.Context);
         Array && Array->Record == Element && Array->Elements)
       return true;
-  if (Vector.Allocator && approvedUtilityVectorScalarOptionalAllocatorValue(
-                              A.S, A.Sources, Vector.ElementType, A.Context))
+  if (Vector.Allocator &&
+      (approvedUtilityVectorScalarOptionalAllocatorValue(
+           A.S, A.Sources, Vector.ElementType, A.Context) ||
+       approvedUtilityVectorAllocatorIntegralPair(
+           A.S, A.Sources, Vector.ElementType, A.Context)))
     return true;
   if (utilityUniquePtrSource(A, Element))
     return true;

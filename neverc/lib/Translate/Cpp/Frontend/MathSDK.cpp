@@ -50721,18 +50721,16 @@ static bool vectorFancyCopyAssignmentSource(
          variantParameter(From->getBase(), Selected->getParamDecl(0));
 }
 
-// The live vector prefix uses an ordinary value store. Admit the selected
-// SDK pair assignment only for integral fields with no intervening or tail
-// padding, and no selected user callbacks in either member assignment.
-static bool utilityVectorAllocatorIntegralPairCopy(
+// The allocator's typed storage must match the checked pair object.
+std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
   if (Type.isNull() || Type.hasLocalQualifiers())
-    return false;
+    return std::nullopt;
   const auto Pair = approvedUtilityPairRecord(S, SM, Type->getAsCXXRecordDecl(), Context);
   if (!Pair || !Pair->Record->hasTrivialCopyConstructor() ||
       !Pair->Record->hasTrivialDestructor())
-    return false;
+    return std::nullopt;
   auto IntegerBits = [&](const FieldDecl *Field) -> unsigned {
     const auto Value = Field->getType();
     if (Field->isMutable() || Field->isBitField() || Value.hasLocalQualifiers() ||
@@ -50749,6 +50747,18 @@ static bool utilityVectorAllocatorIntegralPairCopy(
   if (!First || !Second || Layout.getFieldCount() != 2 ||
       Layout.getFieldOffset(0) != 0 || Layout.getFieldOffset(1) != First ||
       Context.getTypeSize(Type) != First + Second)
+    return std::nullopt;
+  return Pair;
+}
+
+// The live vector prefix uses an ordinary value store. Admit the selected
+// SDK pair assignment only for integral fields with no intervening or tail
+// padding, and no selected user callbacks in either member assignment.
+static bool utilityVectorAllocatorIntegralPairCopy(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  const auto Pair=approvedUtilityVectorAllocatorIntegralPair(S, SM, Type, Context);
+  if (!Pair)
     return false;
   const CXXMethodDecl *Selected = nullptr;
   const auto Source = Context.getLValueReferenceType(Type.withConst());

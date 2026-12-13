@@ -4596,6 +4596,9 @@ approvedUtilityOptionalRecord(const State &S, const clang::SourceManager &SM,
 bool approvedUtilityVectorScalarOptionalAllocatorValue(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);
+std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
+    const State &S, const clang::SourceManager &SM, clang::QualType Type,
+    const clang::ASTContext &Context);
 std::optional<clang::QualType>
 utilityScalarComparisonType(const clang::ASTContext &Context,
                             clang::QualType Left, clang::QualType Right,
