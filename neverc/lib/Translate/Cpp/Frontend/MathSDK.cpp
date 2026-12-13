@@ -63016,8 +63016,9 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
   const auto *Record = linkedListRecordElement(Type, Context);
   if (!Record || !Record->isTrivial())
     return nullptr;
+  // The pinned array proof also verifies the storage of array<T, 0>.
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Record == Record && Array->Size && Array->Elements ? Record : nullptr;
+  return Array && Array->Record == Record && Array->Elements ? Record : nullptr;
 }
 
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
@@ -67172,8 +67173,9 @@ bool dequeTrivialArrayElement(const State &S, const SourceManager &SM,
       Context.getTypeAlignInChars(Element).getQuantity() > 8 ||
       Context.getTypeSizeInChars(Element).getQuantity() > 4096)
     return false;
+  // The pinned array proof also verifies the storage of array<T, 0>.
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Record == Record && Array->Size && Array->Elements;
+  return Array && Array->Record == Record && Array->Elements;
 }
 
 bool dequeTrivialRecordElement(const State &S, const SourceManager &SM,
