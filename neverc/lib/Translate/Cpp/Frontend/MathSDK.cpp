@@ -63165,6 +63165,28 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
   return Record;
 }
 
+const CXXRecordDecl *linkedListPinnedOptionalValue(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (!approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Type, Context) ||
+      Context.getTypeAlignInChars(Type).getQuantity() > 8)
+    return nullptr;
+  const auto *Record = definedRecord(Type);
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  if (!Optional || !Optional->ElementType->isIntegerType() ||
+      Optional->ElementType->isBooleanType())
+    return nullptr;
+  return Record;
+}
+
+const CXXRecordDecl *linkedListPinnedStorageRecord(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Type, Context))
+    return Array;
+  return linkedListPinnedOptionalValue(S, SM, Type, Context);
+}
+
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
     const CXXRecordDecl *Storage, const FieldDecl *Value) {
   if (Node->getCanonicalDecl() != Parent->getCanonicalDecl() ||
@@ -63287,6 +63309,17 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
+  if (const auto *Optional = linkedListPinnedOptionalValue(S, SM, Element, Context)) {
+    if (Optional->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+        Method->isVirtual() || Method->isUserProvided() || !Method->isDefaulted() ||
+        !Method->isTrivial() || Method->getAccess() != AS_public ||
+        !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
+          return approvedStandardSDKDeclaration(S, SM, D);
+        }))
+      return false;
+    return Destructor || (Constructor && Constructor->isCopyOrMoveConstructor()) ||
+           Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
+  }
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
   const bool DefaultedDefault = linkedListTrivialDefaultConstructor(Constructor);
@@ -63365,7 +63398,7 @@ bool forwardListLeaves(const State &S, const SourceManager &SM,
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
       if (linkedListRecordElement(F->getType(), Context, &Source) ||
-          linkedListPinnedFixedArrayRecord(S, SM, F->getType(), Context)) {
+          linkedListPinnedStorageRecord(S, SM, F->getType(), Context)) {
         if (Leaves.size() == 8) return false;
         Leaves.push_back({F, Position});
         continue;
@@ -63428,7 +63461,7 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
       !(forwardListElementType(Args[0].getAsType(), Context) ||
-        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) ||
+        linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context)) ||
       !Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy)) return std::nullopt;
   const auto Element = Args[0].getAsType();
   std::vector<ForwardListLeaf> Leaves;
@@ -63475,7 +63508,7 @@ std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
       !(forwardListElementType(Args[0].getAsType(), Context) ||
-        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
+        linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM,
       forwardListRecordType(Args[1].getAsType()), Context);
@@ -65804,7 +65837,7 @@ bool listLeaves(const State &S, const SourceManager &SM,
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
       if (linkedListRecordElement(F->getType(), Context, &Source) ||
-          linkedListPinnedFixedArrayRecord(S, SM, F->getType(), Context)) {
+          linkedListPinnedStorageRecord(S, SM, F->getType(), Context)) {
         if (Leaves.size() == 8) return false;
         Leaves.push_back({F, Position});
         continue;
@@ -65850,7 +65883,7 @@ bool listElementVoidArguments(const State &S, const SourceManager &SM,
   const auto &Args = R->getTemplateArgs();
   return Args[0].getKind() == TemplateArgument::Type && Args[1].getKind() == TemplateArgument::Type &&
       (listElementType(Args[0].getAsType(), Context) ||
-       linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) &&
+       linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context)) &&
       Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy);
 }
 std::optional<UtilityListNodeRecord> listNode(const State &S, const SourceManager &SM,
@@ -65894,7 +65927,7 @@ std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
       !(listElementType(Args[0].getAsType(), Context) ||
-        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
+        linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, listRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
