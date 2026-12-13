@@ -68247,6 +68247,17 @@ bool dequeByteExactValue(QualType Type, const ASTContext &Context,
   if (Type->isBuiltinType() && Type->isIntegerType())
     return Context.getTypeSize(Type) <= 64 &&
            Context.getIntWidth(Type) == Context.getTypeSize(Type);
+  // A fixed enum uses its underlying integer representation. Require
+  // matching layout and the same padding-free integer proof as above.
+  if (const auto *Enumeration = Type->getAs<EnumType>()) {
+    const auto *Definition = Enumeration->getDecl()->getDefinition();
+    if (!Definition || !Definition->isFixed())
+      return false;
+    const auto Storage = Definition->getIntegerType();
+    return !Storage.isNull() && Context.getTypeSize(Storage) == Context.getTypeSize(Type) &&
+           Context.getTypeAlign(Storage) == Context.getTypeAlign(Type) &&
+           dequeByteExactValue(Storage, Context, Depth + 1, Budget);
+  }
   if (const auto *Array = Context.getAsConstantArrayType(Type))
     return !Array->getSize().isZero() &&
            dequeByteExactValue(Array->getElementType(), Context, Depth + 1, Budget);
