@@ -47276,6 +47276,24 @@ static bool vectorAllocatorUsesThis(const Stmt *Body) {
 static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
                                              const CXXRecordDecl *Record);
 
+bool approvedUtilityVectorScalarOptionalAllocatorValue(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return false;
+  const auto *Record = definedRecord(Type);
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  // The selected optional owns one checked scalar and a checked engagement
+  // flag. Default construction uses the pinned disengaged representation,
+  // not an arbitrary default member initializer. Copies, moves and cleanup
+  // still require the exact trivial special members.
+  return Optional && Optional->Record == Record && utilityScalar(Context, Optional->ElementType) &&
+         !Optional->ElementType.hasLocalQualifiers() &&
+         Record->hasTrivialCopyConstructor() && Record->hasTrivialMoveConstructor() &&
+         Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
+         Record->hasTrivialDestructor();
+}
+
 // A pinned array can use the existing hook/fallback protocol only when
 // its entire selected special-member set and every element transfer are trivial.
 static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManager &SM,
@@ -47493,7 +47511,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       (Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
        (Allocator.hasLifetimeHook() && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
-        !utilityVectorTrivialAllocatorArray(S, SM, Element, Context))))
+        !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
+        !approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47830,7 +47849,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               TrivialSourceRecord || StringElement || UniqueElement ||
                                   OwningPair || OwningTuple ||
-                                  (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)),
+                                  (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
+                                  (ValueOptionalElement && approvedUtilityVectorScalarOptionalAllocatorValue(
+                                      S, SM, Element, Context)),
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
@@ -50756,7 +50777,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CheckRangeLifetime = LifetimeHooks && (Copy || !*Propagate);
   const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
-      utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context);
+      utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
+      approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Vector->ElementType, Context);
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
