@@ -110,6 +110,26 @@ define i32 @main() {
                 self.assertEqual(result.returncode, 0,
                                  "entry must pass the family, propagate failure, and skip user code")
 
+    def test_static_allocas_remain_in_the_function_entry(self):
+        source = (
+            "#include <nvkmod.h>\n"
+            "int init_module(void) {\n"
+            "  volatile unsigned char secret[16];\n"
+            "  secret[0] = 1;\n"
+            "  return secret[0];\n"
+            "}\n"
+        )
+        body = functions(self.emit_ir(source))["init_module"]
+        first = re.split(r"(?m)^[\w$.]+:", body, maxsplit=1)[0]
+        alloca = first.find("alloca")
+        branch = first.find("br ")
+        self.assertGreaterEqual(
+            alloca, 0, "static alloca must stay in the function entry")
+        self.assertGreater(
+            branch, alloca, "current-task guard must follow entry allocas")
+        self.assertIn("neverc_krt_prepare_current", first)
+        self.assertIn("ret i32 -22", body)
+
     def test_current_call_graph_cannot_initialize_or_call_an_external_service(self):
         ir = self.emit_ir("#include <linux/sched.h>\n"
                           "struct task_struct *probe_current(void) { return current; }\n")

@@ -530,6 +530,64 @@ TEST_F(XorStrTest, CleanupSupportsConditionalStorageWithSeparateExit) {
   EXPECT_EQ(BypassWipes, 0u);
 }
 
+TEST_F(XorStrTest, CleanupAllowsUnreachableExitBeyondReachabilityCap) {
+  llvm::LLVMContext Context;
+  bool SawError = false;
+  Context.setDiagnosticHandlerCallBack(captureErrorDiagnostic, &SawError);
+  llvm::Module Module("xorstr-cleanup-reachability-cap", Context);
+  Module.setDataLayout("e-p:64:64-i64:64-n8:16:32:64-S128");
+  llvm::Function *Function = llvm::Function::Create(
+      llvm::FunctionType::get(llvm::Type::getVoidTy(Context),
+                              {llvm::Type::getInt1Ty(Context)}, false),
+      llvm::GlobalValue::ExternalLinkage, "cleanup_reachability_cap", Module);
+  llvm::BasicBlock *Entry =
+      llvm::BasicBlock::Create(Context, "entry", Function);
+  llvm::BasicBlock *Early =
+      llvm::BasicBlock::Create(Context, "early", Function);
+  llvm::BasicBlock *Body =
+      llvm::BasicBlock::Create(Context, "body", Function);
+
+  llvm::IRBuilder<> Builder(Entry);
+  Builder.CreateCondBr(Function->getArg(0), Early, Body);
+  Builder.SetInsertPoint(Early);
+  Builder.CreateRetVoid();
+  Builder.SetInsertPoint(Body);
+  llvm::AllocaInst *Buffer =
+      Builder.CreateAlloca(llvm::ArrayType::get(Builder.getInt8Ty(), 16),
+                           nullptr, "xorstr.conditional");
+  Buffer->setMetadata("neverc.xorstr", llvm::MDNode::get(Context, {}));
+
+  // isPotentiallyReachable explores at most 32 blocks, then assumes a path.
+  // The early return stays unreachable from the buffer either way.
+  llvm::BasicBlock *Previous = Body;
+  for (unsigned Step = 0; Step < 40; ++Step) {
+    llvm::BasicBlock *Next = llvm::BasicBlock::Create(
+        Context, ("step" + llvm::Twine(Step)).str(), Function);
+    Builder.CreateBr(Next);
+    Builder.SetInsertPoint(Next);
+    Previous = Next;
+  }
+  Builder.CreateRetVoid();
+
+  llvm::FunctionAnalysisManager FAM;
+  (void)neverc::xorstr::XorStrCleanupPass().run(*Function, FAM);
+  EXPECT_FALSE(SawError)
+      << "an exit the protected buffer cannot reach must not fail compilation "
+         "when the reachable region exceeds the 32-block query cap";
+  ASSERT_FALSE(llvm::verifyModule(Module, &llvm::errs()));
+
+  auto CountWipes = [](llvm::BasicBlock *Block) {
+    size_t Wipes = 0;
+    for (llvm::Instruction &Instruction : Block->instructionsWithoutDebug())
+      if (auto *Memset = llvm::dyn_cast<llvm::MemSetInst>(&Instruction))
+        if (Memset->hasMetadata("neverc.xorstr.cleanup"))
+          ++Wipes;
+    return Wipes;
+  };
+  EXPECT_EQ(CountWipes(Early), 0u);
+  EXPECT_EQ(CountWipes(Previous), 1u);
+}
+
 TEST_F(XorStrTest, CleanupRejectsDecoderOutputOutsideStackStorage) {
   llvm::LLVMContext Context;
   bool SawError = false;

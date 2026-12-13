@@ -13,11 +13,13 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/TargetParser/Triple.h"
+#include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 #include <cstdint>
 #include <string>
@@ -232,6 +234,59 @@ void materializeNativeProfileContract(llvm::Module &M, uint32_t Profile,
     llvm::appendToCompilerUsed(M, {Record});
 }
 
+bool isStaticEntryAlloca(const llvm::Instruction &I) {
+  const auto *Alloca = llvm::dyn_cast<llvm::AllocaInst>(&I);
+  return Alloca && Alloca->isStaticAlloca();
+}
+
+bool remainsWithEntryAllocas(const llvm::Instruction &I) {
+  if (isStaticEntryAlloca(I) || llvm::isa<llvm::DbgInfoIntrinsic>(I))
+    return true;
+  const auto *Intrinsic = llvm::dyn_cast<llvm::IntrinsicInst>(&I);
+  return Intrinsic &&
+         (Intrinsic->getIntrinsicID() == llvm::Intrinsic::lifetime_start ||
+          Intrinsic->getIntrinsicID() == llvm::Intrinsic::lifetime_end);
+}
+
+void hoistStaticAllocasToEntry(llvm::BasicBlock &Entry) {
+  llvm::SmallVector<llvm::AllocaInst *, 8> Allocas;
+  for (llvm::Instruction &I : Entry)
+    if (auto *Alloca = llvm::dyn_cast<llvm::AllocaInst>(&I))
+      if (Alloca->isStaticAlloca())
+        Allocas.push_back(Alloca);
+
+  llvm::Instruction *Insert = Entry.getFirstNonPHI();
+  if (!Insert)
+    return;
+  for (llvm::AllocaInst *Alloca : Allocas) {
+    if (Alloca == Insert) {
+      Insert = Alloca->getNextNode();
+      continue;
+    }
+    Alloca->moveBefore(Insert);
+  }
+}
+
+// Static allocas must remain in the function entry. The current-task guard
+// adds failure returns, and a new block inserted in front of the original
+// entry would leave those allocas outside it. Xorstr cleanup then cannot
+// wipe every exit, and LLVM no longer treats the buffers as static.
+llvm::BasicBlock *splitAfterEntryAllocas(llvm::BasicBlock *Entry) {
+  hoistStaticAllocasToEntry(*Entry);
+  llvm::Instruction *SplitPoint = nullptr;
+  for (llvm::Instruction &I : *Entry) {
+    if (remainsWithEntryAllocas(I))
+      continue;
+    SplitPoint = &I;
+    break;
+  }
+  if (!SplitPoint || SplitPoint == &Entry->front())
+    return nullptr;
+  llvm::DomTreeUpdater *DTU = nullptr;
+  return llvm::SplitBlock(Entry, SplitPoint, DTU, nullptr, nullptr,
+                          "nvk.current.user");
+}
+
 void prepareCurrentAtModuleEntry(llvm::Module &M, uint32_t Profile) {
   if (!neverc::AndroidKernelRuntimeContract::needsCurrentInitialization(Profile))
     return;
@@ -277,8 +332,15 @@ void prepareCurrentAtModuleEntry(llvm::Module &M, uint32_t Profile) {
     llvm::report_fatal_error("missing NVK current entry hook type IDs");
   HookFunction->setLinkage(llvm::GlobalValue::ExternalWeakLinkage);
 
-  auto *UserEntry = &Init->getEntryBlock();
-  auto *Guard = llvm::BasicBlock::Create(Ctx, "nvk.current.entry", Init, UserEntry);
+  llvm::BasicBlock *OrigEntry = &Init->getEntryBlock();
+  llvm::BasicBlock *UserBody = splitAfterEntryAllocas(OrigEntry);
+  llvm::BasicBlock *UserEntry = UserBody ? UserBody : OrigEntry;
+  llvm::BasicBlock *Guard =
+      UserBody ? OrigEntry
+               : llvm::BasicBlock::Create(Ctx, "nvk.current.entry", Init,
+                                          UserEntry);
+  if (UserBody)
+    OrigEntry->getTerminator()->eraseFromParent();
   auto *Prepare =
       llvm::BasicBlock::Create(Ctx, "nvk.current.prepare", Init, UserEntry);
   auto *Failure =

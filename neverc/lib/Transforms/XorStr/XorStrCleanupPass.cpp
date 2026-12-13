@@ -3,6 +3,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/CFG.h"
+#include "llvm/IR/CFG.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/Dominators.h"
@@ -160,6 +161,34 @@ bool valueReferencesAlloca(Value *Root, const AllocaInst &Alloca) {
   SmallPtrSet<AllocaInst *, 4> Referenced;
   (void)collectReferencedAllocas(Root, Referenced);
   return Referenced.contains(&Alloca);
+}
+
+// isPotentiallyReachable stops after 32 blocks and then reports that a path
+// exists. A protected buffer in a large function can therefore appear to
+// reach an exit that no successor path actually reaches. Confirm that case
+// with a full walk before rejecting the module.
+bool isReachableWithoutCap(const Instruction *From, const Instruction *To) {
+  const BasicBlock *FromBB = From->getParent();
+  const BasicBlock *ToBB = To->getParent();
+  SmallVector<const BasicBlock *, 32> Worklist;
+  if (FromBB == ToBB) {
+    if (From == To || From->comesBefore(To))
+      return true;
+    Worklist.append(succ_begin(FromBB), succ_end(FromBB));
+  } else {
+    Worklist.push_back(FromBB);
+  }
+
+  SmallPtrSet<const BasicBlock *, 32> Visited;
+  while (!Worklist.empty()) {
+    const BasicBlock *BB = Worklist.pop_back_val();
+    if (!Visited.insert(BB).second)
+      continue;
+    if (BB == ToBB)
+      return true;
+    Worklist.append(succ_begin(BB), succ_end(BB));
+  }
+  return false;
 }
 
 bool mustTailReferencesAlloca(const CallInst &MustTail,
@@ -331,6 +360,8 @@ PreservedAnalyses XorStrCleanupPass::run(Function &F,
       if (!isPotentiallyReachable(AI, Exit, /*ExclusionSet=*/nullptr, &DT))
         continue;
       if (DT.dominates(AI, Exit))
+        continue;
+      if (!isReachableWithoutCap(AI, Exit))
         continue;
       DominatesEveryExit = false;
       break;
