@@ -31397,31 +31397,35 @@ class FunctionLowering {
   }
 
 
-  Expression dequeSegmentedValue(Expression Map, Expression Start, Expression Index, SourceLocation L) {
+  Expression dequeSegmentedValue(Expression Map, Expression Start, Expression Index, SourceLocation L, QualType Element = {}) {
+    if (Element.isNull()) Element = A.Context.IntTy;
+    const auto BlockElements = dequeBlockElements(Element);
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
     auto Position = snapshot(binary("+", std::move(Start), std::move(Index), Size, L), L);
     auto Slot = snapshot(dequeMapOffset(std::move(Map),
-        cast(binary("/", Position, quantity(1024, Size, L), Size, L), Diff, L), L), L);
+        cast(binary("/", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), L), L);
     return dereference(cast(dequePointerOffset(dequeMapValue(Slot, L),
-        cast(binary("%", Position, quantity(1024, Size, L), Size, L), Diff, L), A.Context.IntTy, L),
-        type(A.Context.getPointerType(A.Context.IntTy.withConst()), L), L), L);
+        cast(binary("%", Position, quantity(BlockElements, Size, L), Size, L), Diff, L), Element, L),
+        type(A.Context.getPointerType(Element.withConst()), L), L), L);
   }
   void initializeDequeElements(Expression Place, Expression Input, Expression Length, SourceLocation L,
-      std::optional<Expression> InputStart = std::nullopt) {
+      std::optional<Expression> InputStart = std::nullopt, QualType Element = {}) {
+    if (Element.isNull()) Element = A.Context.IntTy;
+    const auto BlockElements = dequeBlockElements(Element);
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
     auto Count = snapshot(std::move(Length), L);
     const auto Allocate = labelName(), Done = labelName();
     branch(binary("!=", Count, quantity(0, Size, L), "bool", L), Allocate, Done, L);
     label(Allocate, L);
-    // __append_with_size allocates every block before constructing the first int.
-    // The extra slot keeps end() representable at exact 1024-element boundaries.
+    // __append_with_size allocates every block before constructing the first element.
+    // The extra slot keeps end() representable at exact element-block boundaries.
     auto Need = snapshot(binary("+", Count, quantity(1, Size, L), Size, L), L);
-    auto Blocks = snapshot(binary("+", binary("/", Need, quantity(1024, Size, L), Size, L),
-        cast(binary("!=", binary("%", Need, quantity(1024, Size, L), Size, L),
+    auto Blocks = snapshot(binary("+", binary("/", Need, quantity(BlockElements, Size, L), Size, L),
+        cast(binary("!=", binary("%", Need, quantity(BlockElements, Size, L), Size, L),
             quantity(0, Size, L), "bool", L), Size, L), Size, L), L);
-    const auto MapElement = A.Context.getPointerType(A.Context.IntTy);
+    const auto MapElement = A.Context.getPointerType(Element);
     auto Map = snapshot(cast(unorderedHeapAllocate(MapElement,
         binary("*", Blocks, quantity(8, Size, L), Size, L), L), "ptr:void", L), L);
     auto BlockIndex = temporary(Size, L);
@@ -31430,7 +31434,7 @@ class FunctionLowering {
     jump(CheckBlock, L); label(CheckBlock, L);
     branch(binary("<", BlockIndex, Blocks, "bool", L), MakeBlock, Commit, L);
     label(MakeBlock, L);
-    auto Block = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy, quantity(4096, Size, L), L), "ptr:void", L), L);
+    auto Block = snapshot(cast(unorderedHeapAllocate(Element, quantity(dequeBlockBytes(Element), Size, L), L), "ptr:void", L), L);
     assign(dequeMapValue(dequeMapOffset(Map, cast(BlockIndex, Diff, L), L), L), Block, L);
     assign(BlockIndex, binary("+", BlockIndex, quantity(1, Size, L), Size, L), L);
     jump(CheckBlock, L); label(Commit, L);
@@ -31445,14 +31449,14 @@ class FunctionLowering {
     jump(CheckValue, L); label(CheckValue, L);
     branch(binary("<", Position, Count, "bool", L), Construct, Done, L);
     label(Construct, L);
-    auto Value = InputStart ? dequeSegmentedValue(Input, *InputStart, Position, L)
-        : index(Input, cast(Position, Diff, L), "int", L);
-    assign(dequeOwnerValue(Place, Position, A.Context.IntTy, L), std::move(Value), L);
+    auto Value = InputStart ? dequeSegmentedValue(Input, *InputStart, Position, L, Element)
+        : index(Input, cast(Position, Diff, L), type(Element, L), L);
+    assign(dequeOwnerValue(Place, Position, Element, L), std::move(Value), L);
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
-    // Integer construction has no callbacks or exceptional exit. This store
+    // Trivial construction has no callbacks or exceptional exit. This store
     // agrees with the SDK transaction at each block boundary and at completion.
     const auto CommitSize = labelName(), Continue = labelName();
-    auto Boundary = binary("==", binary("%", Position, quantity(1024, Size, L), Size, L),
+    auto Boundary = binary("==", binary("%", Position, quantity(BlockElements, Size, L), Size, L),
         quantity(0, Size, L), "bool", L);
     const auto Final = labelName();
     branch(Boundary, CommitSize, Final, L);
@@ -32085,18 +32089,20 @@ class FunctionLowering {
     jump(Done, L); label(Done, L);
   }
 
-  void dequeGrowBackBy(Expression Place, Expression Extra, SourceLocation L) {
+  void dequeGrowBackBy(Expression Place, Expression Extra, SourceLocation L, QualType Element = {}) {
+    if (Element.isNull()) Element = A.Context.IntTy;
+    const auto BlockElements = dequeBlockElements(Element);
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
-    const auto MapElement = A.Context.getPointerType(A.Context.IntTy);
+    const auto MapElement = A.Context.getPointerType(Element);
     auto Need = snapshot(binary("+", std::move(Extra),
         cast(binary("==", dequeMapCount(Place, false, L), quantity(0, Size, L), "bool", L), Size, L), Size, L), L);
     auto Blocks = temporary(Size, L);
-    assign(Blocks, binary("+", binary("/", Need, quantity(1024, Size, L), Size, L),
-        cast(binary("!=", binary("%", Need, quantity(1024, Size, L), Size, L),
+    assign(Blocks, binary("+", binary("/", Need, quantity(BlockElements, Size, L), Size, L),
+        cast(binary("!=", binary("%", Need, quantity(BlockElements, Size, L), Size, L),
             quantity(0, Size, L), "bool", L), Size, L), Size, L), L);
     auto Front = temporary(Size, L);
-    assign(Front, binary("/", dequeOwnerMember(Place, "nct_deque_start", L), quantity(1024, Size, L), Size, L), L);
+    assign(Front, binary("/", dequeOwnerMember(Place, "nct_deque_start", L), quantity(BlockElements, Size, L), Size, L), L);
     const auto Clamp = labelName(), Counted = labelName();
     branch(binary(">", Front, Blocks, "bool", L), Clamp, Counted, L);
     label(Clamp, L); assign(Front, Blocks, L); jump(Counted, L); label(Counted, L);
@@ -32114,23 +32120,23 @@ class FunctionLowering {
     branch(binary("!=", dequeOwnerMember(Place, "nct_deque_end", L),
         dequeOwnerMember(Place, "nct_deque_cap", L), "bool", L), MakeBack, CheckFront, L);
     label(MakeBack, L);
-    auto BackBlock = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy, quantity(4096, Size, L), L), "ptr:void", L), L);
+    auto BackBlock = snapshot(cast(unorderedHeapAllocate(Element, quantity(dequeBlockBytes(Element), Size, L), L), "ptr:void", L), L);
     dequeMapInsert(Place, BackBlock, false, L);
     assign(Blocks, binary("-", Blocks, quantity(1, Size, L), Size, L), L);
     jump(CheckBack, L); label(CheckFront, L);
     branch(binary("!=", Blocks, quantity(0, Size, L), "bool", L), MakeFront, Rotate, L);
     label(MakeFront, L);
-    auto FrontBlock = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy, quantity(4096, Size, L), L), "ptr:void", L), L);
+    auto FrontBlock = snapshot(cast(unorderedHeapAllocate(Element, quantity(dequeBlockBytes(Element), Size, L), L), "ptr:void", L), L);
     dequeMapInsert(Place, FrontBlock, true, L);
     assign(dequeOwnerMember(Place, "nct_deque_start", L), binary("+", dequeOwnerMember(Place, "nct_deque_start", L),
-        binary("-", quantity(1024, Size, L), cast(binary("==", dequeMapCount(Place, false, L),
+        binary("-", quantity(BlockElements, Size, L), cast(binary("==", dequeMapCount(Place, false, L),
             quantity(1, Size, L), "bool", L), Size, L), Size, L), Size, L), L);
     assign(Blocks, binary("-", Blocks, quantity(1, Size, L), Size, L), L);
     assign(Front, binary("+", Front, quantity(1, Size, L), Size, L), L);
     jump(CheckFront, L);
     label(Rotate, L);
     assign(dequeOwnerMember(Place, "nct_deque_start", L), binary("-", dequeOwnerMember(Place, "nct_deque_start", L),
-        binary("*", Front, quantity(1024, Size, L), Size, L), Size, L), L);
+        binary("*", Front, quantity(BlockElements, Size, L), Size, L), Size, L), L);
     const auto CheckRotate = labelName(), Reuse = labelName();
     jump(CheckRotate, L); label(CheckRotate, L);
     branch(binary("!=", Front, quantity(0, Size, L), "bool", L), Reuse, Done, L);
@@ -32149,7 +32155,7 @@ class FunctionLowering {
     branch(binary("<", Capacity, Required, "bool", L), Enlarge, Allocate, L);
     label(Enlarge, L); assign(Capacity, Required, L); jump(Allocate, L); label(Allocate, L);
     auto Initial = snapshot(binary("-", OldCount, Front, Size, L), L);
-    auto Shift = snapshot(binary("*", Front, quantity(1024, Size, L), Size, L), L);
+    auto Shift = snapshot(binary("*", Front, quantity(BlockElements, Size, L), Size, L), L);
     auto Allocation = snapshot(cast(unorderedHeapAllocate(MapElement,
         binary("*", Capacity, quantity(8, Size, L), Size, L), L), "ptr:void", L), L);
     auto End = temporary(Size, L); assign(End, Initial, L);
@@ -32157,7 +32163,7 @@ class FunctionLowering {
     jump(CheckNew, L); label(CheckNew, L);
     branch(binary("!=", Blocks, quantity(0, Size, L), "bool", L), MakeNew, CheckReuse, L);
     label(MakeNew, L);
-    auto NewBlock = snapshot(cast(unorderedHeapAllocate(A.Context.IntTy, quantity(4096, Size, L), L), "ptr:void", L), L);
+    auto NewBlock = snapshot(cast(unorderedHeapAllocate(Element, quantity(dequeBlockBytes(Element), Size, L), L), "ptr:void", L), L);
     assign(dequeMapValue(dequeMapOffset(Allocation, cast(End, Diff, L), L), L), NewBlock, L);
     assign(End, binary("+", End, quantity(1, Size, L), Size, L), L);
     assign(Blocks, binary("-", Blocks, quantity(1, Size, L), Size, L), L);
@@ -32193,19 +32199,21 @@ class FunctionLowering {
     jump(Done, L); label(Done, L);
   }
   void copyDequeValues(Expression Place, Expression Map, Expression Start, Expression First,
-      Expression Limit, SourceLocation L) {
+      Expression Limit, SourceLocation L, QualType Element) {
+    if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Position = temporary(Size, L); assign(Position, First, L);
     const auto Check = labelName(), Copy = labelName(), Done = labelName();
     jump(Check, L); label(Check, L);
     branch(binary("<", Position, Limit, "bool", L), Copy, Done, L);
     label(Copy, L);
-    auto Value = dequeSegmentedValue(Map, Start, Position, L);
-    assign(dequeOwnerValue(Place, Position, A.Context.IntTy, L), std::move(Value), L);
+    auto Value = dequeSegmentedValue(Map, Start, Position, L, Element);
+    assign(dequeOwnerValue(Place, Position, Element, L), std::move(Value), L);
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
     jump(Check, L); label(Done, L);
   }
-  void copyAssignDequeStorage(Expression Place, Expression Source, SourceLocation L) {
+  void copyAssignDequeStorage(Expression Place, Expression Source, SourceLocation L, QualType Element) {
+    if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Count = snapshot(dequeOwnerMember(Source, "nct_deque_size", L), L);
     auto Map = snapshot(dequeOwnerMember(Source, "nct_deque_begin", L), L);
@@ -32215,38 +32223,39 @@ class FunctionLowering {
     const auto Clamp = labelName(), Prefix = labelName();
     branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
     label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
-    copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L);
+    copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element);
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);
     auto Added = snapshot(binary("-", Count, OldSize, Size, L), L);
-    auto Spare = snapshot(dequeBackSpare(Place, A.Context.IntTy, L), L);
+    auto Spare = snapshot(dequeBackSpare(Place, Element, L), L);
     const auto Grow = labelName(), Suffix = labelName();
     branch(binary(">", Added, Spare, "bool", L), Grow, Suffix, L);
-    label(Grow, L); dequeGrowBackBy(Place, binary("-", Added, Spare, Size, L), L);
+    label(Grow, L); dequeGrowBackBy(Place, binary("-", Added, Spare, Size, L), L, Element);
     jump(Suffix, L); label(Suffix, L);
-    copyDequeValues(Place, Map, Start, OldSize, Count, L);
+    copyDequeValues(Place, Map, Start, OldSize, Count, L, Element);
     assign(dequeOwnerMember(Place, "nct_deque_size", L), Count, L);
     jump(Done, L); label(Shrink, L);
     const auto Erase = labelName(), Check = labelName(), Release = labelName();
     branch(binary("<", Count, OldSize, "bool", L), Erase, Done, L);
     label(Erase, L); assign(dequeOwnerMember(Place, "nct_deque_size", L), Count, L);
     jump(Check, L); label(Check, L);
-    branch(binary(">=", dequeBackSpare(Place, A.Context.IntTy, L), quantity(2048, Size, L), "bool", L), Release, Done, L);
-    label(Release, L); dequeRemoveSpareBlock(Place, false, A.Context.IntTy, L); jump(Check, L);
+    branch(binary(">=", dequeBackSpare(Place, Element, L), quantity(2 * dequeBlockElements(Element), Size, L), "bool", L), Release, Done, L);
+    label(Release, L); dequeRemoveSpareBlock(Place, false, Element, L); jump(Check, L);
     label(Done, L);
   }
-  void releaseDequeForMove(Expression Place, SourceLocation L) {
+  void releaseDequeForMove(Expression Place, SourceLocation L, QualType Element) {
+    if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
-    clearDequeStorage(Place, A.Context.IntTy, L);
+    clearDequeStorage(Place, Element, L);
     const auto Check = labelName(), Release = labelName(), Map = labelName(), FreeMap = labelName(), Done = labelName();
     jump(Check, L); label(Check, L);
     branch(binary("!=", dequeMapCount(Place, false, L), quantity(0, Size, L), "bool", L), Release, Map, L);
     label(Release, L);
     auto Last = snapshot(dequeMapOffset(dequeOwnerMember(Place, "nct_deque_end", L),
         binary("-", quantity(0, Diff, L), quantity(1, Diff, L), Diff, L), L), L);
-    unorderedHeapRelease(snapshot(dequeMapValue(Last, L), L), A.Context.IntTy, quantity(4096, Size, L), L);
+    unorderedHeapRelease(snapshot(dequeMapValue(Last, L), L), Element, quantity(dequeBlockBytes(Element), Size, L), L);
     dequeMapPop(Place, false, L); jump(Check, L); label(Map, L);
     assign(dequeOwnerMember(Place, "nct_deque_start", L), quantity(0, Size, L), L);
     auto First = snapshot(dequeOwnerMember(Place, "nct_deque_first", L), L);
@@ -32254,7 +32263,7 @@ class FunctionLowering {
     for (const char *Name : {"nct_deque_first", "nct_deque_begin", "nct_deque_end", "nct_deque_cap"})
       initializeZero(dequeOwnerMember(Place, Name, L), A.Context.VoidPtrTy, L);
     branch(cast(First, "bool", L), FreeMap, Done, L); label(FreeMap, L);
-    unorderedHeapRelease(First, A.Context.getPointerType(A.Context.IntTy),
+    unorderedHeapRelease(First, A.Context.getPointerType(Element),
         binary("*", Capacity, quantity(8, Size, L), Size, L), L);
     jump(Done, L); label(Done, L);
   }
@@ -32274,19 +32283,24 @@ class FunctionLowering {
   }
 
   void fillCountedDequeRange(Expression Place, Expression First, Expression Limit,
-      std::optional<Expression> FillReference, SourceLocation L) {
+      std::optional<Expression> FillReference, SourceLocation L, QualType Element) {
+    if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Position = temporary(Size, L); assign(Position, First, L);
     const auto Check = labelName(), Store = labelName(), Done = labelName();
     jump(Check, L); label(Check, L);
     branch(binary("<", Position, Limit, "bool", L), Store, Done, L);
     label(Store, L);
-    auto Value = FillReference ? dereference(*FillReference, L) : quantity(0, "int", L);
-    assign(dequeOwnerValue(Place, Position, A.Context.IntTy, L), std::move(Value), L);
+    auto Slot = dequeOwnerValue(Place, Position, Element, L);
+    if (FillReference)
+      assign(std::move(Slot), dereference(*FillReference, L), L);
+    else
+      initializeZero(std::move(Slot), Element, L);
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
     jump(Check, L); label(Done, L);
   }
-  void trimCountedDequeStorage(Expression Place, Expression Count, Expression OldSize, SourceLocation L) {
+  void trimCountedDequeStorage(Expression Place, Expression Count, Expression OldSize, SourceLocation L, QualType Element = {}) {
+    if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Erase = labelName(), Check = labelName(), Release = labelName(), Done = labelName();
     branch(binary("<", Count, OldSize, "bool", L), Erase, Done, L);
@@ -32294,12 +32308,13 @@ class FunctionLowering {
     // The SDK commits the new size before any back-spare deallocation callback.
     assign(dequeOwnerMember(Place, "nct_deque_size", L), Count, L);
     jump(Check, L); label(Check, L);
-    branch(binary(">=", dequeBackSpare(Place, A.Context.IntTy, L), quantity(2048, Size, L), "bool", L), Release, Done, L);
-    label(Release, L); dequeRemoveSpareBlock(Place, false, A.Context.IntTy, L); jump(Check, L);
+    branch(binary(">=", dequeBackSpare(Place, Element, L), quantity(2 * dequeBlockElements(Element), Size, L), "bool", L), Release, Done, L);
+    label(Release, L); dequeRemoveSpareBlock(Place, false, Element, L); jump(Check, L);
     label(Done, L);
   }
   void resizeCountedDequeStorage(Expression Place, Expression Count,
-      std::optional<Expression> FillReference, bool AssignPrefix, SourceLocation L) {
+      std::optional<Expression> FillReference, bool AssignPrefix, SourceLocation L, QualType Element) {
+    if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto OldSize = snapshot(dequeOwnerMember(Place, "nct_deque_size", L), L);
     if (AssignPrefix) {
@@ -32307,22 +32322,22 @@ class FunctionLowering {
       const auto Clamp = labelName(), Prefix = labelName();
       branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
       label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
-      fillCountedDequeRange(Place, quantity(0, Size, L), Common, FillReference, L);
+      fillCountedDequeRange(Place, quantity(0, Size, L), Common, FillReference, L, Element);
     }
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);
     auto Added = snapshot(binary("-", Count, OldSize, Size, L), L);
-    auto Spare = snapshot(dequeBackSpare(Place, A.Context.IntTy, L), L);
+    auto Spare = snapshot(dequeBackSpare(Place, Element, L), L);
     const auto Grow = labelName(), Suffix = labelName();
     branch(binary(">", Added, Spare, "bool", L), Grow, Suffix, L);
-    label(Grow, L); dequeGrowBackBy(Place, binary("-", Added, Spare, Size, L), L);
+    label(Grow, L); dequeGrowBackBy(Place, binary("-", Added, Spare, Size, L), L, Element);
     jump(Suffix, L); label(Suffix, L);
     // Preserve a fill argument as a reference through all capacity callbacks.
-    fillCountedDequeRange(Place, OldSize, Count, FillReference, L);
+    fillCountedDequeRange(Place, OldSize, Count, FillReference, L, Element);
     assign(dequeOwnerMember(Place, "nct_deque_size", L), Count, L);
     jump(Done, L); label(Shrink, L);
-    trimCountedDequeStorage(Place, Count, OldSize, L);
+    trimCountedDequeStorage(Place, Count, OldSize, L, Element);
     jump(Done, L); label(Done, L);
   }
 
@@ -32663,11 +32678,11 @@ class FunctionLowering {
     if (Operation == UtilityDequeOperation::CopyAssign) {
       const auto Copy = labelName(), Done = labelName();
       branch(binary("!=", cast(*Receiver, "ptr:void", L), cast(Operands[0], "ptr:void", L), "bool", L), Copy, Done, L);
-      label(Copy, L); copyAssignDequeStorage(Place, dereference(Operands[0], L), L);
+      label(Copy, L); copyAssignDequeStorage(Place, dereference(Operands[0], L), L, Owner->ElementType);
       jump(Done, L); label(Done, L); return Place;
     }
     if (Operation == UtilityDequeOperation::MoveAssign) {
-      releaseDequeForMove(Place, L);
+      releaseDequeForMove(Place, L, Owner->ElementType);
       moveDequeStorage(Place, dereference(Operands[0], L), L);
       return Place;
     }
@@ -32766,7 +32781,7 @@ class FunctionLowering {
       std::optional<Expression> FillReference;
       if (Operation != UtilityDequeOperation::Resize) FillReference = Operands[1];
       resizeCountedDequeStorage(Place, Operands[0], FillReference,
-          Operation == UtilityDequeOperation::AssignCount, L);
+          Operation == UtilityDequeOperation::AssignCount, L, Owner->ElementType);
       return Expression{};
     }
     if (Operation == UtilityDequeOperation::Clear) {
@@ -46314,7 +46329,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         }
         return;
       }
-      if (!approvedUtilityDequeRecord(A.S, A.Sources, Record, A.Context))
+      const auto Owner = approvedUtilityDequeRecord(A.S, A.Sources, Record, A.Context);
+      if (!Owner)
         reject(L, "deque construction", "The checked deque owner layout is required.");
       initializeDequeStorage(Place, L);
       if (*Kind == UtilityDequeConstruction::Move || *Kind == UtilityDequeConstruction::MoveAllocator) {
@@ -46325,7 +46341,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         auto Map = snapshot(dequeOwnerMember(Source, "nct_deque_begin", L), L);
         auto Start = snapshot(dequeOwnerMember(Source, "nct_deque_start", L), L);
         auto Count = snapshot(dequeOwnerMember(Source, "nct_deque_size", L), L);
-        initializeDequeElements(Place, Map, Count, L, Start); return;
+        initializeDequeElements(Place, Map, Count, L, Start, Owner->ElementType); return;
       }
       if (*Kind == UtilityDequeConstruction::PointerRange || *Kind == UtilityDequeConstruction::PointerRangeAllocator) {
         assignPointerDequeRange(Place, Operands[0], Operands[1], L); return;
@@ -46335,7 +46351,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         std::optional<Expression> FillReference;
         if (*Kind == UtilityDequeConstruction::CountFill || *Kind == UtilityDequeConstruction::CountFillAllocator)
           FillReference = Operands[1];
-        resizeCountedDequeStorage(Place, Operands[0], FillReference, false, L); return;
+        resizeCountedDequeStorage(Place, Operands[0], FillReference, false, L, Owner->ElementType); return;
       }
       if (*Kind != UtilityDequeConstruction::InitializerList) return;
       const auto List = approvedUtilityInitializerListRecord(A.S, A.Sources,
