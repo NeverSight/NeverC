@@ -50757,7 +50757,7 @@ std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
 static bool utilityVectorAllocatorIntegralPairCopy(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  const auto Pair=approvedUtilityVectorAllocatorIntegralPair(S, SM, Type, Context);
+  const auto Pair = approvedUtilityVectorAllocatorIntegralPair(S, SM, Type, Context);
   if (!Pair)
     return false;
   const CXXMethodDecl *Selected = nullptr;

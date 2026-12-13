@@ -10300,8 +10300,9 @@ static bool utilityVectorSourceElements(Adapter &A,
   if (Vector.Allocator &&
       (approvedUtilityVectorScalarOptionalAllocatorValue(
            A.S, A.Sources, Vector.ElementType, A.Context) ||
-       approvedUtilityVectorAllocatorIntegralPair(
-           A.S, A.Sources, Vector.ElementType, A.Context)))
+       (!Vector.Allocator->PointerStorage &&
+        approvedUtilityVectorAllocatorIntegralPair(
+            A.S, A.Sources, Vector.ElementType, A.Context))))
     return true;
   if (utilityUniquePtrSource(A, Element))
     return true;
