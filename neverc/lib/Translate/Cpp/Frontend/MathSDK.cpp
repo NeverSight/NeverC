@@ -47843,21 +47843,23 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   // deleters while retaining their source deletion callback.
   const bool CheckedOwnerElement =
       StringElement || NestedVector || UniqueElement || OwningPair || OwningTuple;
+  const bool CheckedPinnedAllocatorValue =
+      (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
+      (ValueOptionalElement &&
+       approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context));
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               TrivialSourceRecord || StringElement || UniqueElement ||
-                                  OwningPair || OwningTuple ||
-                                  (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
-                                  (ValueOptionalElement && approvedUtilityVectorScalarOptionalAllocatorValue(
-                                      S, SM, Element, Context)),
+                                  OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
-                      !TrivialSourceRecord && !CheckedOwnerElement) ||
+                      !TrivialSourceRecord && !CheckedOwnerElement &&
+                      !CheckedPinnedAllocatorValue) ||
                      (OwningPair && (SourceAllocator->ConstructDefault ||
                                      SourceAllocator->ConstructFill))))
     return std::nullopt;
