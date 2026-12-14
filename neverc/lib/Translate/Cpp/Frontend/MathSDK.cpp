@@ -52901,14 +52901,20 @@ const Expr *approvedUtilityOptionalRawHasValueReceiver(
   }
   if (!utilityObjectPointer(Context, Receiver->getType()))
     return nullptr;
-  if (const auto *Arrow = dyn_cast<CXXOperatorCallExpr>(Receiver->IgnoreParenImpCasts());
-      Arrow && Arrow->getOperator() == OO_Arrow)
-    return nullptr;
   const auto Pointee = Receiver->getType()->getPointeeType();
   const auto Optional = approvedUtilityOptionalRecord(S, SM, Pointee->getAsCXXRecordDecl(), Context);
   if (!Optional || Method->getParent()->getCanonicalDecl() !=
                        Optional->StorageBase->getCanonicalDecl())
     return nullptr;
+  if (const auto *Arrow = dyn_cast<CXXOperatorCallExpr>(Receiver->IgnoreParenImpCasts());
+      Arrow && Arrow->getOperator() == OO_Arrow) {
+    // Keep arbitrary overloaded arrows outside the raw observer boundary.
+    // The selected deque iterator proof yields the checked payload pointer;
+    // lowering still evaluates the complete receiver exactly once.
+    const auto Binding = approvedUtilityDequeCall(S, SM, Arrow, Context);
+    if (!Binding || Binding->Operation != UtilityDequeOperation::IteratorArrow)
+      return nullptr;
+  }
   return Receiver;
 }
 
