@@ -47897,9 +47897,12 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               TrivialSourceRecord || StringElement || UniqueElement ||
                                   OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
                               CheckedRecordElement && CheckedLiveSourceDestructor, Context);
+  // Copy-on-relocation already proves the selected copy construction
+  // and cleanup. Its allocator may provide destroy but leave construct to
+  // allocator_traits; do not require a fill hook for this established path.
   if (!Allocator && (!SourceAllocator ||
-                     (CheckedLiveSourceDestructor && !SourceAllocator->ConstructFill &&
-                      SourceAllocator->hasLifetimeHook()) ||
+                     (CheckedLiveSourceDestructor && !CopyOnRelocation &&
+                      !SourceAllocator->ConstructFill && SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
