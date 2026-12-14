@@ -67807,9 +67807,9 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
 static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
-  // Fixed-array optionals use typed storage and lifetime proofs. Keep
-  // byte-copy assignment on the existing scalar representation boundary.
-  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
+  // Small integral-array payloads have the same checked payload/flag
+  // boundary; the width bound below still excludes larger array payloads.
+  const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
       Context.getTypeAlign(Context.BoolTy) != 8)
