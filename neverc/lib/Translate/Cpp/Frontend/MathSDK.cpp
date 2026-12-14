@@ -62579,7 +62579,7 @@ struct LinkedListEmplacement {
   }
 };
 
-bool linkedListPinnedOptionalMember(
+bool pinnedScalarOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
@@ -62603,7 +62603,7 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   // The selected trivial move of a checked scalar optional uses a typed
   // value store. Keep all constructor, argument and exact forwarding checks.
   const bool PinnedOptionalMove = TrivialMove &&
-      linkedListPinnedOptionalMember(S, SM, Element, Constructor, Context);
+      pinnedScalarOptionalSpecialMember(S, SM, Element, Constructor, Context);
   if ((!TrivialMove && (!Constructor->hasBody(Definition) || !Definition)) ||
       (!PinnedOptionalMove && !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
         return S.owns(SM, D->getLocation());
@@ -63242,7 +63242,7 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
   return Record;
 }
 
-const CXXRecordDecl *linkedListPinnedOptionalValue(
+const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
   if (!approvedUtilityTrivialScalarOptionalStorage(S, SM, Type, Context) ||
@@ -63260,10 +63260,10 @@ const CXXRecordDecl *linkedListPinnedOptionalValue(
   return Record;
 }
 
-bool linkedListPinnedOptionalMember(
+bool pinnedScalarOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context) {
-  const auto *Record = linkedListPinnedOptionalValue(S, SM, Type, Context);
+  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Type, Context);
   if (!Record || !Method || Method->isDeleted() || Method->isInvalidDecl() ||
       Record->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
       Method->isVirtual() || Method->isUserProvided() || !Method->isDefaulted() ||
@@ -63283,7 +63283,7 @@ const CXXRecordDecl *linkedListPinnedStorageRecord(
     const ASTContext &Context) {
   if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Type, Context))
     return Array;
-  return linkedListPinnedOptionalValue(S, SM, Type, Context);
+  return pinnedScalarOptionalStorageRecord(S, SM, Type, Context);
 }
 
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
@@ -63408,8 +63408,8 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
-  if (linkedListPinnedOptionalValue(S, SM, Element, Context))
-    return linkedListPinnedOptionalMember(S, SM, Element, Method, Context);
+  if (pinnedScalarOptionalStorageRecord(S, SM, Element, Context))
+    return pinnedScalarOptionalSpecialMember(S, SM, Element, Method, Context);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
   const bool DefaultedDefault = linkedListTrivialDefaultConstructor(Constructor);
@@ -63583,7 +63583,7 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
 bool approvedUtilityLinkedListScalarOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  return linkedListPinnedOptionalValue(S, SM, Type, Context) != nullptr;
+  return pinnedScalarOptionalStorageRecord(S, SM, Type, Context) != nullptr;
 }
 
 const CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(
@@ -67478,7 +67478,8 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Context.hasSameType(Element, Context.VoidPtrTy) ||
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
   DequeElementLayout Layout{};
-  if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context)) {
+  if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context) &&
+      !pinnedScalarOptionalStorageRecord(S, SM, Element, Context)) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
@@ -71258,7 +71259,11 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const auto *TrivialElement =
       (Owner || !ClosedElement.isNull()) && dequeTrivialRecordElement(S, SM, BlockElement, Context)
           ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
-  if (Owner && Owner->ElementType->isRecordType() && !TrivialElement) {
+  // An optional is not a trivial record (its default constructor sets the
+  // engagement flag), but its selected endpoint transfers and cleanup are.
+  const auto *OptionalElement = (Owner || !ClosedElement.isNull())
+      ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+  if (Owner && Owner->ElementType->isRecordType() && !TrivialElement && !OptionalElement) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
       const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
@@ -71337,6 +71342,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (dequeHeapBoundary(F, Context)) return true;
+    if (const auto *M = dyn_cast<CXXMethodDecl>(F);
+        OptionalElement && M &&
+        M->getParent()->getCanonicalDecl() == OptionalElement->getCanonicalDecl())
+      return pinnedScalarOptionalSpecialMember(S, SM, BlockElement, M, Context);
     if (const auto *M = dyn_cast<CXXMethodDecl>(F);
         TrivialElement && M && M->getParent()->getCanonicalDecl() == TrivialElement &&
         M->isDefaulted() && M->isTrivial() && !M->isDeleted()) {
