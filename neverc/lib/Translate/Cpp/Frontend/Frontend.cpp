@@ -10290,6 +10290,13 @@ static bool utilityVectorSourceElements(Adapter &A,
     return true;
   if (approvedUtilityStringRecord(A.S, A.Sources, Element, A.Context))
     return true;
+  // The admitted vector layout already checks every array member transfer.
+  // Retain allocator callbacks here as well, so the exact construction site
+  // participates in exception analysis before lowering.
+  if (Vector.Allocator && Element && Element->isTrivial() && Element->isStandardLayout())
+    if (const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Element, A.Context);
+        Array && Array->Size && Array->Elements)
+      return true;
   if (utilityUniquePtrSource(A, Element))
     return true;
   const auto Nested =
@@ -31685,8 +31692,19 @@ public:
           const auto *Record = D->getParent()->getDefinition();
           const bool PinnedIterator = Record && approvedUtilityUnorderedMapIteratorDestructor(
               A.S, A.Sources, Record, A.Context);
+          // The selected implicit, trivial array destructor has no body
+          // effects; the normal receiver evaluation and type-source checks
+          // below still apply. Do not admit arbitrary SDK destructors.
+          bool PinnedTrivialArray = false;
+          if (Record && D->isImplicit() && D->isDefaulted() && D->isTrivial() &&
+              !D->isVirtual() && !D->isDeleted() && D->getAccess() == AS_public &&
+              Record->getDestructor() &&
+              D->getCanonicalDecl() == Record->getDestructor()->getCanonicalDecl()) {
+            const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Record, A.Context);
+            PinnedTrivialArray = Array && Array->Record == Record && Array->Size && Array->Elements;
+          }
           if (C->getNumArgs() || !Reference || !Record ||
-              (!PinnedIterator && (!callableMethod(D) || !owned(Record)))) {
+              (!PinnedIterator && !PinnedTrivialArray && (!callableMethod(D) || !owned(Record)))) {
             A.reject(L, "explicit destructor call", "A checked direct nonvirtual destructor receiver is required.");
           } else {
             auto Object = A.Context.getRecordType(Record);

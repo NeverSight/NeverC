@@ -1606,3 +1606,7 @@ The cumulative and original regressions passed 19,554 and 750 source requests ac
 ## R19 Checked vector allocator assignment lifetimes
 
 The cumulative and original regressions passed 19,698 and 750 source requests across six 64-bit targets. Linux x86-64 passed 3,375 tests with 2,480 generated C23 programs matching native C++ at each of O0 and O2.
+
+## R19 Fixed-array container and allocator lifetimes
+
+The six 64-bit targets passed 19,896 checked source requests and the original 750-request source regression. The Linux x86-64 stage-1 run passed 3,408 formal tests and matched 2,505 generated C23 programs with native C++ at each of O0 and O2. Coverage is limited to the checked cpp-core-v2 profile.

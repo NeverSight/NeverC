@@ -19171,3 +19171,7 @@ The checked raw-pointer copy assignment also supports source-owned trivial recor
 ## Checked vector allocator construction and assignment
 
 For checked scalars and trivial source records, vector assignment writes only the already-live prefix and constructs the remaining suffix through the exact allocator hook or the verified allocator-traits fallback. Both raw pointers and checked single-field fancy pointers are supported. A throwing construction rolls back only new elements in reverse order; ordinary destruction, clear, and allocator propagation keep using the selected callbacks. Fancy count/fill construction also preserves its chosen default or fill hook. Unproved pointer conversions and effectful iterator customizations remain rejected.
+
+## Checked fixed-array STL elements and lifetimes
+
+Default-allocator deque, list and forward_list admit checked nonempty fixed-array elements with the selected typed slot or node layout. Deque copy assignment remains limited to padding-free integral array elements. Raw and proved single-field fancy vector allocators admit checked trivial fixed arrays through the selected construction, copy and destruction callbacks; a failed construction destroys only the completed suffix in reverse order. A verified trivial explicit destructor evaluates its receiver once. Unproved pointer operations and nontrivial or layout-incompatible elements still diagnose as unsupported.

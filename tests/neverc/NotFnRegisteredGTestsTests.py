@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.fixed_array_stl_lifetimes_registered = cls.registered
+        cls.fixed_array_stl_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.fixed_array_stl_lifetimes_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.fixed_array_stl_lifetimes_suffix)
+        cls.fixed_array_stl_lifetimes_predecessor = cls.adapter.restore_fixed_array_stl_lifetimes_history(
+            cls.registered, cls.fixed_array_stl_lifetimes_suffix)
+        cls.registered = cls.fixed_array_stl_lifetimes_predecessor
         cls.vector_allocator_construction_and_assignment_registered = cls.registered
         cls.vector_allocator_construction_and_assignment_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_allocator_construction_and_assignment_maintained = cls.adapter.restore_original_gtests(
@@ -7714,6 +7721,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_allocator_construction_and_assignment_maintained, selected)
         self.assertEqual(report['selected_count'], 24)
         self.assertEqual(report['original_test_names'], 11163)
+
+
+    def test_fixed_array_stl_lifetimes_preserves_previous_source(self):
+        self.assertEqual(self.fixed_array_stl_lifetimes_maintained + self.fixed_array_stl_lifetimes_suffix,
+                         self.fixed_array_stl_lifetimes_registered)
+        self.assertEqual(self.adapter.restore_fixed_array_stl_lifetimes_history(
+            self.fixed_array_stl_lifetimes_registered, self.fixed_array_stl_lifetimes_suffix),
+            self.fixed_array_stl_lifetimes_predecessor)
+
+    def test_fixed_array_stl_lifetimes_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2ArrayDequeCopyAssignmentLargeElementRunAtBothOptimizations', 'TranslateTest.CoreV2ArrayDequeCopyAssignmentReuseAndShrinkRunAtBothOptimizations', 'TranslateTest.CoreV2ArrayDequeRecordCopyAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ArrayDequeScalarCopyAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedArrayAliasedFillRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedArrayCopyMultiBlockRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedArrayMultiBlockRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedArrayResizeAndAssignRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedArrayTrivialRecordEndpointsRunAtBothOptimizations', 'TranslateTest.CoreV2ExplicitDtorArrayReceiverOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ExplicitDtorSdkArrayNameRunAtBothOptimizations', 'TranslateTest.CoreV2ExplicitDtorSdkArrayTemplateRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListFixedArrayCopyOperationsRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListFixedArrayElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListFixedArrayGrowAndInitializeRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListFixedRecordArrayElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ListFixedArrayCopyOperationsRunAtBothOptimizations', 'TranslateTest.CoreV2ListFixedArrayElementsRunAtBothOptimizations', 'TranslateTest.CoreV2ListFixedArrayGrowAndInitializeRunAtBothOptimizations', 'TranslateTest.CoreV2ListFixedRecordArrayElementsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorArrayCopyRollbackExplicitDtorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorFixedArrayCopyRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFixedArrayKnownBadAllocUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorCopyFixedArrayRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorExplicitArrayDtorRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeArrayPaddedCopyAssignmentRejected', 'TranslateTest.CoreV2RejectDequeBoolArrayBytewiseCopyRejected', 'TranslateTest.CoreV2RejectDequeOveralignedFixedArrayElementsRejected', 'TranslateTest.CoreV2RejectDequeOwningArrayElementsRejected', 'TranslateTest.CoreV2RejectExplicitDtorNontrivialSdkArrayRejected', 'TranslateTest.CoreV2RejectForwardListOwningArrayElementsRejected', 'TranslateTest.CoreV2RejectListOwningArrayElementsRejected', 'TranslateTest.CoreV2RejectVectorArrayFancyPointerEffectfulArrowRejected']
+        extractor = module('extract_fixed_array_stl_lifetimes_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.fixed_array_stl_lifetimes_maintained, selected)
+        self.assertEqual(report['selected_count'], 33)
+        self.assertEqual(report['original_test_names'], 11196)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

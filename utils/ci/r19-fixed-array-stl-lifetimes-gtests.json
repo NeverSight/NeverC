@@ -1,0 +1,662 @@
+{
+  "positive_cases": [
+    {
+      "name": "array-deque-copy-assignment-large-element",
+      "formal_test_name": "TranslateTest.CoreV2ArrayDequeCopyAssignmentLargeElementRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ac56e24d65e7fe1314c5cbac6f27020700507029fdf5f0ebc88acf0f0d461cfa",
+      "original_case_source_sha256": "ac56e24d65e7fe1314c5cbac6f27020700507029fdf5f0ebc88acf0f0d461cfa",
+      "gtest_body_sha256": "48129dcb80dd33eaba6504a27df08f649d45132f91f058de3adfe1d733bea56b"
+    },
+    {
+      "name": "array-deque-copy-assignment-reuse-and-shrink",
+      "formal_test_name": "TranslateTest.CoreV2ArrayDequeCopyAssignmentReuseAndShrinkRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "49edef5be91f138aa814b863cdc9d33ed2d8b8fc652b003fe446ce95980f70e7",
+      "original_case_source_sha256": "49edef5be91f138aa814b863cdc9d33ed2d8b8fc652b003fe446ce95980f70e7",
+      "gtest_body_sha256": "c27c3c623fdc3f9c2d7d3b7c468ad39082fd2474a1ae5b329132db8e8d3355a6"
+    },
+    {
+      "name": "array-deque-record-copy-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ArrayDequeRecordCopyAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8650fed5243ac73ca0ad29484759ef6d70a82275823c4743d9f32dbae77974d5",
+      "original_case_source_sha256": "8650fed5243ac73ca0ad29484759ef6d70a82275823c4743d9f32dbae77974d5",
+      "gtest_body_sha256": "686b5c09c186c2c1807ca213d24335d743c9ebedd5fd2239998c27771ee7ffba"
+    },
+    {
+      "name": "array-deque-scalar-copy-assignment",
+      "formal_test_name": "TranslateTest.CoreV2ArrayDequeScalarCopyAssignmentRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "bdbf5bbc68ff3c3ce156da4801d1ad5855e7ee410cb50fbef2410742f638ee4a",
+      "original_case_source_sha256": "bdbf5bbc68ff3c3ce156da4801d1ad5855e7ee410cb50fbef2410742f638ee4a",
+      "gtest_body_sha256": "db8209d93f04eb0fa7be3e0c45f8d10bac66d830ffb7663f1dc640df1569c3b4"
+    },
+    {
+      "name": "deque-fixed-array-aliased-fill",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedArrayAliasedFillRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ef344ab36815d3383553ff3fae97b01b9a6a0216e346e5d99ced0a11b325b87a",
+      "original_case_source_sha256": "ef344ab36815d3383553ff3fae97b01b9a6a0216e346e5d99ced0a11b325b87a",
+      "gtest_body_sha256": "4ebaefd31b98e580fef07b4768c81f519918f8280727fbd3f4c3286c6c9b9530"
+    },
+    {
+      "name": "deque-fixed-array-copy-multi-block",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedArrayCopyMultiBlockRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a1a92048d11897e3d936608e96903b3cce79212fd2ef00e841a8692cc0280d75",
+      "original_case_source_sha256": "a1a92048d11897e3d936608e96903b3cce79212fd2ef00e841a8692cc0280d75",
+      "gtest_body_sha256": "f1ca4f75d226609f92e6596d484226918322ecd20188fa928847a5027ad25408"
+    },
+    {
+      "name": "deque-fixed-array-multi-block",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedArrayMultiBlockRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7c80ea69d68b505c7807853626dfeb34b2011d50abd8892b1e67e6e8830b0386",
+      "original_case_source_sha256": "7c80ea69d68b505c7807853626dfeb34b2011d50abd8892b1e67e6e8830b0386",
+      "gtest_body_sha256": "522556b401aa765e69ec9741e17f517142bf07845e5568b2cf2fa08a8bfdaf83"
+    },
+    {
+      "name": "deque-fixed-array-resize-and-assign",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedArrayResizeAndAssignRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "ae6f18d999b2d72fb2dd0608747b482d6d830448044bf532b83d2367fb637c7d",
+      "original_case_source_sha256": "ae6f18d999b2d72fb2dd0608747b482d6d830448044bf532b83d2367fb637c7d",
+      "gtest_body_sha256": "5bef447e60e231c3e54ef01f0abab50b4aba32ca149cdedd999bdacadc863393"
+    },
+    {
+      "name": "deque-fixed-array-trivial-record-endpoints",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedArrayTrivialRecordEndpointsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8b0dc7bddea1a109507f8a2e8fd770218f31e1867ac3238a27bdefaecb66078f",
+      "original_case_source_sha256": "8b0dc7bddea1a109507f8a2e8fd770218f31e1867ac3238a27bdefaecb66078f",
+      "gtest_body_sha256": "ea849362216f238fa608fa5aded53a3ff4f3b3b5d1e8f3eb3f7f6f56e717209f"
+    },
+    {
+      "name": "explicit-dtor-array-receiver-once",
+      "formal_test_name": "TranslateTest.CoreV2ExplicitDtorArrayReceiverOnceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "b5c5ea52d290ed90785f97c10f8b2aa19ec182f1b7bc28c6d9fd65b93fd8f26b",
+      "original_case_source_sha256": "b5c5ea52d290ed90785f97c10f8b2aa19ec182f1b7bc28c6d9fd65b93fd8f26b",
+      "gtest_body_sha256": "5b4730a5fe4543d142bc56d9517df5f914853101cd75ff0d1273e9ae9aa66e16"
+    },
+    {
+      "name": "explicit-dtor-sdk-array-name",
+      "formal_test_name": "TranslateTest.CoreV2ExplicitDtorSdkArrayNameRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "cc575507ea15fd1acac0b1a11df40cb155aacc8223205d0d43498d45f484bde9",
+      "original_case_source_sha256": "cc575507ea15fd1acac0b1a11df40cb155aacc8223205d0d43498d45f484bde9",
+      "gtest_body_sha256": "7e924fbbaa950c094b512bd0f1350a14fbe9b37173d4aec4dd24dc3a047356f2"
+    },
+    {
+      "name": "explicit-dtor-sdk-array-template",
+      "formal_test_name": "TranslateTest.CoreV2ExplicitDtorSdkArrayTemplateRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "413dc7f219f53e41f148c4a01aad0646aefbcad2c36bbfabe2bfc79f8ab93036",
+      "original_case_source_sha256": "413dc7f219f53e41f148c4a01aad0646aefbcad2c36bbfabe2bfc79f8ab93036",
+      "gtest_body_sha256": "a357a676a8cef81261e76bbfbc9313f7fba8706b4116278ac172ffff64a12e0c"
+    },
+    {
+      "name": "forward-list-fixed-array-copy-operations",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListFixedArrayCopyOperationsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "541614bf65210d7830ace7b1b0bee32fea6696dd686a85b7e3da9d9a1e073739",
+      "original_case_source_sha256": "541614bf65210d7830ace7b1b0bee32fea6696dd686a85b7e3da9d9a1e073739",
+      "gtest_body_sha256": "28b3bc0bfe047d9afca17de89a08821093b0fecda7a9c505377d0a312fb806c7"
+    },
+    {
+      "name": "forward-list-fixed-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListFixedArrayElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f1d6f3ff630b81fd9ff8ec4c263e0609f1972d01a7e23bc7c77ac56fb466a277",
+      "original_case_source_sha256": "f1d6f3ff630b81fd9ff8ec4c263e0609f1972d01a7e23bc7c77ac56fb466a277",
+      "gtest_body_sha256": "a331b1753f9e476acb5219e0f0bcaf30e991cb867282b7de311395da2bad23e1"
+    },
+    {
+      "name": "forward-list-fixed-array-grow-and-initialize",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListFixedArrayGrowAndInitializeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "805d5cb6168f81b800794cb1e12a7bfd07172b11ceb86bd0511d7a0a463859b4",
+      "original_case_source_sha256": "805d5cb6168f81b800794cb1e12a7bfd07172b11ceb86bd0511d7a0a463859b4",
+      "gtest_body_sha256": "e2a33930c4c17479ad31667238b5b0912992e983b520bd0d59a8d5c18aa65220"
+    },
+    {
+      "name": "forward-list-fixed-record-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListFixedRecordArrayElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0c55d5710eb0d4a22762566e93718bc1753dca25494a30166b7ebe84cf7a627c",
+      "original_case_source_sha256": "0c55d5710eb0d4a22762566e93718bc1753dca25494a30166b7ebe84cf7a627c",
+      "gtest_body_sha256": "74c4ae45ec072a208a194ddf92212c3757e24b64041abdaaa83a00401625d5a8"
+    },
+    {
+      "name": "list-fixed-array-copy-operations",
+      "formal_test_name": "TranslateTest.CoreV2ListFixedArrayCopyOperationsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "a840f3d81235086225c0c71bd40485df65b68101c690c552170fc66bbe84f087",
+      "original_case_source_sha256": "a840f3d81235086225c0c71bd40485df65b68101c690c552170fc66bbe84f087",
+      "gtest_body_sha256": "4247a423c7a3702a0577f237332dd4ce32e5a8aa63c8f3ef2132bea726bf2741"
+    },
+    {
+      "name": "list-fixed-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2ListFixedArrayElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6eaea60335b07c32925342217f3644e94f1177d77362de507c0711df80d4559e",
+      "original_case_source_sha256": "6eaea60335b07c32925342217f3644e94f1177d77362de507c0711df80d4559e",
+      "gtest_body_sha256": "d1ef323816a34a90acfef683e920cdcfea2b98ed994d48ace18b620931f543e1"
+    },
+    {
+      "name": "list-fixed-array-grow-and-initialize",
+      "formal_test_name": "TranslateTest.CoreV2ListFixedArrayGrowAndInitializeRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "41ea9849721c68073aa0f3bd789309036528ee65360e4f45f3658ec4134353e6",
+      "original_case_source_sha256": "41ea9849721c68073aa0f3bd789309036528ee65360e4f45f3658ec4134353e6",
+      "gtest_body_sha256": "db4e6a4b64fd77b3c786ed71522d693a8d7da5fffd56843b715186cb57a754a1"
+    },
+    {
+      "name": "list-fixed-record-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2ListFixedRecordArrayElementsRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "6e9d2335054778d522f831876b35340475d7427ed95ec60391ac8dfb5d45ccff",
+      "original_case_source_sha256": "6e9d2335054778d522f831876b35340475d7427ed95ec60391ac8dfb5d45ccff",
+      "gtest_body_sha256": "f81e293d5db26e937d5710cf80a6f5ab6555df670c00a618a4c6eaa28c10b019"
+    },
+    {
+      "name": "vector-fancy-allocator-array-copy-rollback-explicit-dtor",
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyAllocatorArrayCopyRollbackExplicitDtorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "7716fd1747337df84e62a7068da56aba6ae62d8c5e7f248c8a218f94647df6d1",
+      "original_case_source_sha256": "7716fd1747337df84e62a7068da56aba6ae62d8c5e7f248c8a218f94647df6d1",
+      "gtest_body_sha256": "cc5eb87d6f05e04ae1f4d1f15b032d344b25b904c5b98f2be311b58776382bb2"
+    },
+    {
+      "name": "vector-fancy-allocator-fixed-array-copy-rollback",
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyAllocatorFixedArrayCopyRollbackRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "f10f4231760d14dd3b1146be5b35d199c329776edc65a9f18b9bd98e42fccb50",
+      "original_case_source_sha256": "f10f4231760d14dd3b1146be5b35d199c329776edc65a9f18b9bd98e42fccb50",
+      "gtest_body_sha256": "c8ae6179a014256bed8d67e489d8fb93f5dfe2f1a2d5446c0d119144f420e8ee"
+    },
+    {
+      "name": "vector-fixed-array-known-bad-alloc-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorFixedArrayKnownBadAllocUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "8697db675a0e6497ea846e9e0a3fb73fa96db292e634ab87dac75d772a7f7a07",
+      "original_case_source_sha256": "8697db675a0e6497ea846e9e0a3fb73fa96db292e634ab87dac75d772a7f7a07",
+      "gtest_body_sha256": "0023f4d52193f2fd9766822102407e26e16f14db81c34c6659e2a846b376b4a2"
+    },
+    {
+      "name": "vector-raw-allocator-copy-fixed-array",
+      "formal_test_name": "TranslateTest.CoreV2VectorRawAllocatorCopyFixedArrayRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "757bd0dd4ff7f1dc7754dc7fcd3516d4b937f37fcbafadfb2d41852fc2d24e59",
+      "original_case_source_sha256": "757bd0dd4ff7f1dc7754dc7fcd3516d4b937f37fcbafadfb2d41852fc2d24e59",
+      "gtest_body_sha256": "dac5779260c34c34fd7f2e64c9fd5fbb8980e506877af348e05760fe127591ac"
+    },
+    {
+      "name": "vector-raw-allocator-explicit-array-dtor",
+      "formal_test_name": "TranslateTest.CoreV2VectorRawAllocatorExplicitArrayDtorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "86f87770664510311f2bcd1a0a3fd0f31e66aa10615ffc5f45d686146be88553",
+      "original_case_source_sha256": "86f87770664510311f2bcd1a0a3fd0f31e66aa10615ffc5f45d686146be88553",
+      "gtest_body_sha256": "71812f1202f652ffd00ec73f40f2a24c28fcfe8caf1ca1645d4000e7f9169a36"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "reject-deque-array-padded-copy-assignment",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeArrayPaddedCopyAssignmentRejected",
+      "expected": "reject",
+      "source_sha256": "5b3a23a676012de6852651ae38a128b5623c2053df13b8942f38ec11f6f3c88c",
+      "original_case_source_sha256": "5b3a23a676012de6852651ae38a128b5623c2053df13b8942f38ec11f6f3c88c",
+      "gtest_body_sha256": "48ba87cca04591cf7f7fa7f6d50511ff7de3d496f83b0af22db2ad39a48b2fba"
+    },
+    {
+      "name": "reject-deque-bool-array-bytewise-copy",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeBoolArrayBytewiseCopyRejected",
+      "expected": "reject",
+      "source_sha256": "f24ca2c32b88c1cf5524b3d6cfa0e9496ae814850be8a7feed3a9632509c181f",
+      "original_case_source_sha256": "f24ca2c32b88c1cf5524b3d6cfa0e9496ae814850be8a7feed3a9632509c181f",
+      "gtest_body_sha256": "bfbd92643c30efcf93769f327fd48f5c91858ad2109348de6913e570c6de909f"
+    },
+    {
+      "name": "reject-deque-overaligned-fixed-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOveralignedFixedArrayElementsRejected",
+      "expected": "reject",
+      "source_sha256": "0331d3e55ce6130f5c177dffdc59c5574ffd74aecfd74691907d9b97f0579fa7",
+      "original_case_source_sha256": "0331d3e55ce6130f5c177dffdc59c5574ffd74aecfd74691907d9b97f0579fa7",
+      "gtest_body_sha256": "9f0be6f944d9c8612dae745df3e6ad660a8ced522a2de7d17024be91fd522702"
+    },
+    {
+      "name": "reject-deque-owning-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOwningArrayElementsRejected",
+      "expected": "reject",
+      "source_sha256": "cf5449cbffd1f76a858e14836c8227dc043282fa9a0a252c6becac5e4b57f1ee",
+      "original_case_source_sha256": "cf5449cbffd1f76a858e14836c8227dc043282fa9a0a252c6becac5e4b57f1ee",
+      "gtest_body_sha256": "dd10f9724703fa94eba4814ace98c307f07bbd3101983aa2513f7f68a8939c18"
+    },
+    {
+      "name": "reject-explicit-dtor-nontrivial-sdk-array",
+      "formal_test_name": "TranslateTest.CoreV2RejectExplicitDtorNontrivialSdkArrayRejected",
+      "expected": "reject",
+      "source_sha256": "1143cb49e95dd249177d34ea54318930e3423c7a5597b3839a45ab7669b91d3d",
+      "original_case_source_sha256": "1143cb49e95dd249177d34ea54318930e3423c7a5597b3839a45ab7669b91d3d",
+      "gtest_body_sha256": "ff7abec073016afc3b88341dcc17063c7cdae93fdf2b7956622501a4381d6e9c"
+    },
+    {
+      "name": "reject-forward-list-owning-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2RejectForwardListOwningArrayElementsRejected",
+      "expected": "reject",
+      "source_sha256": "27c6636c0644fc5e19b48acd15c37f3d34ede6cc685c96ff94dd25ea0d65163d",
+      "original_case_source_sha256": "27c6636c0644fc5e19b48acd15c37f3d34ede6cc685c96ff94dd25ea0d65163d",
+      "gtest_body_sha256": "6b802b4bac322c71b304afaa5eddcf70dfdd86d521dd106268f924e32cf8fe0b"
+    },
+    {
+      "name": "reject-list-owning-array-elements",
+      "formal_test_name": "TranslateTest.CoreV2RejectListOwningArrayElementsRejected",
+      "expected": "reject",
+      "source_sha256": "b34d271f53b0c11160181fe64983556940caaa22e53d40a3811a835e935d39ec",
+      "original_case_source_sha256": "b34d271f53b0c11160181fe64983556940caaa22e53d40a3811a835e935d39ec",
+      "gtest_body_sha256": "0a420cb863f21fb5b42769b1644173e1511c8dfa5f93dda13ac4139a6641b19a"
+    },
+    {
+      "name": "reject-vector-array-fancy-pointer-effectful-arrow",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorArrayFancyPointerEffectfulArrowRejected",
+      "expected": "reject",
+      "source_sha256": "79aa6729787aecfddf5e06c3c9f5eb1f872ca8872740a8d3146a9297b86384f6",
+      "original_case_source_sha256": "79aa6729787aecfddf5e06c3c9f5eb1f872ca8872740a8d3146a9297b86384f6",
+      "gtest_body_sha256": "a3038bec1c02a10bfbf5bf40d38fee794d87e07e8949de3cc71e53057d4cd7dd"
+    }
+  ],
+  "source_cases": [
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "array-deque-copy-assignment-large-element",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nusing Chunk = std::array<unsigned char, 256>;\n\nint main() {\n  Chunk value{};\n  std::deque<Chunk> source;\n  for (int i = 0; i < 38; ++i) {\n    value[0] = static_cast<unsigned char>(i);\n    value[255] = static_cast<unsigned char>(255 - i);\n    source.push_back(value);\n  }\n  source.pop_front();\n  std::deque<Chunk> target(2, value);\n  target = source;\n  if (target.size() != 37 || target.front()[0] != 1 ||\n      target[15][0] != 16 || target[31][255] != 223 || target.back()[255] != 218)\n    return 1;\n  target[15][255] = 99;\n  return source[15][255] == 239 ? 0 : 2;\n}\n",
+      "source_sha256": "ac56e24d65e7fe1314c5cbac6f27020700507029fdf5f0ebc88acf0f0d461cfa"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "array-deque-copy-assignment-reuse-and-shrink",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nusing Value = std::array<int, 8>;\n\nint main() {\n  std::deque<Value> source;\n  for (int i = 0; i < 258; ++i) {\n    Value element{{i, i + 1, i + 2, 7, 8, 9, 10, -i}};\n    source.push_back(element);\n  }\n  source.pop_front();\n  const Value fill{{9, 8, 7, 6, 5, 4, 3, 2}};\n  std::deque<Value> target(383, fill);\n  target.pop_front();\n  target = source;\n  if (target.size() != 257 || target.front()[0] != 1 ||\n      target[126][0] != 127 || target[127][0] != 128 ||\n      target[254][7] != -255 || target.back()[7] != -257)\n    return 1;\n  target[127][7] = 99;\n  if (source[127][7] != -128)\n    return 2;\n  const auto &alias = target;\n  target = alias;\n  if (target.size() != 257 || target[127][7] != 99)\n    return 3;\n  source.clear();\n  target = source;\n  return target.empty() ? 0 : 4;\n}\n",
+      "source_sha256": "49edef5be91f138aa814b863cdc9d33ed2d8b8fc652b003fe446ce95980f70e7"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "array-deque-record-copy-assignment",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nstruct Field { int key; };\nusing Values=std::array<Field, 5>;\nint main() {\n  const Values fill{{3, 7, 8, 9, 11}};\n  std::deque<Values> one(205, fill);\n  std::deque<Values> two;\n  two = one;\n  return two.size()==205 && two[198][1].key==7 && one[204][4].key==11 ? 0 : 1;\n}\n",
+      "source_sha256": "8650fed5243ac73ca0ad29484759ef6d70a82275823c4743d9f32dbae77974d5"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "array-deque-scalar-copy-assignment",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nusing Values=std::array<int, 5>;\nint main() {\n  const Values fill{{3, 7, 8, 9, 11}};\n  std::deque<Values> one(205, fill);\n  std::deque<Values> two;\n  two = one;\n  return two.size()==205 && two[198][1]==7 && one[204][4]==11 ? 0 : 1;\n}\n",
+      "source_sha256": "bdbf5bbc68ff3c3ce156da4801d1ad5855e7ee410cb50fbef2410742f638ee4a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-fixed-array-aliased-fill",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nusing Values = std::array<int, 16>;\nint main() {\n  const Values seed{{1, 2, 3, 4, 5}};\n  std::deque<Values> values(1, seed);\n  values[0][15] = 99;\n  const auto& fill = values[0];\n  values.resize(130, fill);\n  if (values.size() != 130 || values[64][15] != 99 || values[129][4] != 5) return 1;\n  values.resize(2);\n  if (values.size() != 2 || values.back()[15] != 99) return 2;\n  values.resize(150);\n  if (values.size() != 150 || values[2][0] != 0 || values[149][15] != 0) return 3;\n  return values[0][15] == 99 && values[1][15] == 99 ? 0 : 4;\n}\n",
+      "source_sha256": "ef344ab36815d3383553ff3fae97b01b9a6a0216e346e5d99ced0a11b325b87a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-fixed-array-copy-multi-block",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n#include <stdexcept>\n#include <utility>\n\nusing Values = std::array<int, 8>;\n\nint main() {\n  std::deque<Values> elements;\n  for (int i = 0; i < 300; ++i) {\n    Values value{{i, i + 1, i + 2, 0, 0, 0, 0, -i}};\n    elements.push_back(value);\n  }\n  Values head{{701, 702, 703, 704, 705, 706, 707, 708}};\n  elements.push_front(std::move(head));\n  elements[129][6] = 44;\n  if (elements.size() != 301 || elements.front()[3] != 704 || elements.back()[7] != -299)\n    return 1;\n  std::deque<Values> copy(elements);\n  elements.pop_front();\n  elements.pop_back();\n  elements.clear();\n  if (!elements.empty() || copy.size() != 301 || copy[129][6] != 44 ||\n      copy[128][0] != 127 || copy[257][0] != 256)\n    return 2;\n  try {\n    const auto& rejected = copy.at(301);\n    return rejected[0] == 0 ? 3 : 4;\n  } catch (const std::out_of_range&) {\n    return 0;\n  }\n}\n",
+      "source_sha256": "a1a92048d11897e3d936608e96903b3cce79212fd2ef00e841a8692cc0280d75"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-fixed-array-multi-block",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n#include <stdexcept>\n#include <utility>\n\nusing Values = std::array<int, 8>;\n\nint main() {\n  std::deque<Values> elements;\n  for (int i = 0; i < 300; ++i) {\n    Values value{{i, i + 1, i + 2, 0, 0, 0, 0, -i}};\n    elements.push_back(value);\n  }\n  Values head{{701, 702, 703, 704, 705, 706, 707, 708}};\n  elements.push_front(std::move(head));\n  elements[129][6] = 44;\n  if (elements.size() != 301 || elements.front()[3] != 704 || elements.back()[7] != -299)\n    return 1;\n  std::deque<Values> moved(std::move(elements));\n  std::deque<Values> holder;\n  moved.swap(holder);\n  if (!moved.empty() || holder.size() != 301 || holder[129][6] != 44 ||\n      holder[128][0] != 127 || holder[257][0] != 256)\n    return 2;\n  holder.pop_front();\n  holder.pop_back();\n  if (holder.front()[0] != 0 || holder.back()[0] != 298)\n    return 4;\n  try {\n    const auto& rejected = holder.at(299);\n    return rejected[0] == 0 ? 3 : 5;\n  } catch (const std::out_of_range&) {\n    holder.clear();\n    return holder.empty() ? 0 : 6;\n  }\n}\n",
+      "source_sha256": "7c80ea69d68b505c7807853626dfeb34b2011d50abd8892b1e67e6e8830b0386"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-fixed-array-resize-and-assign",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n#include <utility>\n\nstruct Entry { int key; unsigned age; };\nusing Values = std::array<Entry, 2>;\n\nint main() {\n  Values first{{Entry{3, 17}, Entry{5, 26}}};\n  std::deque<Values> a(2, first);\n  a.resize(5, first);\n  a[3][1].age = 48;\n  std::deque<Values> b;\n  b = a;\n  b.push_front(Values{{Entry{11, 21}, Entry{13, 31}}});\n  b.pop_back();\n  a = std::move(b);\n  if (a.size() != 5 || a[0][0].key != 11 || a[4][1].age != 48)\n    return 1;\n  a.resize(6);\n  if (a.back()[0].key != 0 || a.back()[1].age != 0) return 2;\n  a.pop_front();\n  return a.front()[0].key == 3 && a.front()[1].age == 26 ? 0 : 3;\n}\n",
+      "source_sha256": "ae6f18d999b2d72fb2dd0608747b482d6d830448044bf532b83d2367fb637c7d"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-fixed-array-trivial-record-endpoints",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n#include <utility>\n\nstruct Entry { int key; unsigned age; };\nusing Values = std::array<Entry, 2>;\n\nint main() {\n  Values first{{Entry{3, 17}, Entry{5, 26}}};\n  Values second{{Entry{11, 21}, Entry{13, 31}}};\n  std::deque<Values> values;\n  values.push_back(first);\n  values.push_front(second);\n  values.push_back(std::move(second));\n  values[1][1].age = 48;\n  const auto& read = values;\n  int tally = 0;\n  unsigned ages = 0;\n  for (auto i = read.cbegin(); i != read.cend(); ++i) {\n    tally += (*i)[0].key;\n    ages += (*i)[1].age;\n  }\n  if (tally != 25 || ages != 110 || read.front()[1].key != 13 || read.back()[1].age != 31)\n    return 1;\n  values.pop_front();\n  values.pop_back();\n  if (values.size() != 1 || values[0][0].age != 17 || values[0][1].age != 48) return 2;\n  values.clear();\n  return values.empty() ? 0 : 3;\n}\n",
+      "source_sha256": "8b0dc7bddea1a109507f8a2e8fd770218f31e1867ac3238a27bdefaecb66078f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "explicit-dtor-array-receiver-once",
+      "section": "allocator",
+      "source": "#include <array>\n#include <memory>\n#include <new>\n\nusing Item = std::array<int, 2>;\n\nItem *touch(Item *value, int &calls) noexcept {\n  ++calls;\n  return value;\n}\n\nint main() {\n  std::allocator<Item> allocator;\n  Item *p = allocator.allocate(2);\n  ::new (static_cast<void *>(p)) Item{{3, 7}};\n  ::new (static_cast<void *>(p + 1)) Item{{11, 17}};\n  int calls = 0;\n  touch(p, calls)->~Item();\n  (*touch(p + 1, calls)).~Item();\n  allocator.deallocate(p, 2);\n  return calls == 2 ? 0 : 1;\n}\n",
+      "source_sha256": "b5c5ea52d290ed90785f97c10f8b2aa19ec182f1b7bc28c6d9fd65b93fd8f26b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "explicit-dtor-sdk-array-name",
+      "section": "allocator",
+      "source": "#include <array>\n#include <memory>\n#include <new>\n\nusing Value = std::array<int, 2>;\n\nint main() {\n  std::allocator<Value> allocator;\n  Value *slot = allocator.allocate(1);\n  ::new (static_cast<void *>(slot)) Value{{3, 7}};\n  const int snapshot = (*slot)[1];\n  slot->~Value();\n  allocator.deallocate(slot, 1);\n  return snapshot == 7 ? 0 : 1;\n}\n",
+      "source_sha256": "cc575507ea15fd1acac0b1a11df40cb155aacc8223205d0d43498d45f484bde9"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "explicit-dtor-sdk-array-template",
+      "section": "allocator",
+      "source": "#include <array>\n#include <memory>\n#include <new>\n\nusing Value = std::array<int, 2>;\n\ntemplate<class T>\nvoid end_lifetime(T *slot) noexcept {\n  slot->~T();\n}\n\nint main() {\n  std::allocator<Value> allocator;\n  Value *slot = allocator.allocate(1);\n  ::new (static_cast<void *>(slot)) Value{{3, 7}};\n  const int snapshot = (*slot)[1];\n  end_lifetime<Value>(slot);\n  allocator.deallocate(slot, 1);\n  return snapshot == 7 ? 0 : 1;\n}\n",
+      "source_sha256": "413dc7f219f53e41f148c4a01aad0646aefbcad2c36bbfabe2bfc79f8ab93036"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-fixed-array-copy-operations",
+      "section": "forward_list",
+      "source": "#include <array>\n#include <forward_list>\n\nusing Val = std::array<int, 3>;\n\nint main() {\n  const Val first{{1, 2, 3}}, later{{4, 5, 6}};\n  std::forward_list<Val> source;\n  source.push_front(first);\n  source.push_front(later);\n  auto copy = source;\n  std::forward_list<Val> target;\n  target = copy;\n  source.front()[1] = 99;\n  target.push_front(first);\n  target.resize(2);\n  if (target.front()[1] != 2)\n    return 1;\n  copy.assign(3, later);\n  return copy.front()[2] == 6 ? 0 : 2;\n}\n",
+      "source_sha256": "541614bf65210d7830ace7b1b0bee32fea6696dd686a85b7e3da9d9a1e073739"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-fixed-array-elements",
+      "section": "forward_list",
+      "source": "#include <array>\n#include <forward_list>\n\nusing Values = std::array<int, 3>;\n\nint main() {\n  std::forward_list<Values> values;\n  const Values older{{4, 8, 12}}, newer{{7, 11, 15}};\n  values.push_front(older);\n  values.push_front(newer);\n  int sum = 0;\n  for (const Values &value : values)\n    sum += value[1];\n  if (sum != 19 || values.front()[2] != 15)\n    return 1;\n  values.pop_front();\n  return !values.empty() && values.front()[0] == 4 ? 0 : 2;\n}\n",
+      "source_sha256": "f1d6f3ff630b81fd9ff8ec4c263e0609f1972d01a7e23bc7c77ac56fb466a277"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-fixed-array-grow-and-initialize",
+      "section": "forward_list",
+      "source": "#include <array>\n#include <forward_list>\n\nusing Val = std::array<int, 3>;\n\nint main() {\n  std::forward_list<Val> values(2);\n  values.resize(3);\n  for (auto &value : values)\n    for (int cell : value)\n      if (cell != 0) return 1;\n  const Val item{{7, 9, 11}};\n  values.front() = item;\n  const Val &alias = values.front();\n  values.resize(5, alias);\n  int nodes = 0;\n  int sum = 0;\n  for (const auto &value : values) {\n    ++nodes;\n    sum += value[2];\n  }\n  return nodes == 5 && sum == 33 ? 0 : 2;\n}\n",
+      "source_sha256": "805d5cb6168f81b800794cb1e12a7bfd07172b11ceb86bd0511d7a0a463859b4"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-fixed-record-array-elements",
+      "section": "forward_list",
+      "source": "#include <array>\n#include <forward_list>\n#include <utility>\n\nstruct Part { int key; int payload; };\nusing Parts = std::array<Part, 2>;\n\nint main() {\n  std::forward_list<Parts> parts;\n  const Parts last{{{5, 7}, {11, 13}}};\n  Parts first{{{17, 19}, {23, 29}}};\n  parts.push_front(last);\n  parts.push_front(first);\n  std::forward_list<Parts> carried(std::move(parts));\n  carried.front()[0].payload += 2;\n  if (carried.front()[0].payload != 21 || first[0].payload != 19) return 1;\n  carried.pop_front();\n  return !carried.empty() && carried.front()[1].payload == 13 ? 0 : 2;\n}\n",
+      "source_sha256": "0c55d5710eb0d4a22762566e93718bc1753dca25494a30166b7ebe84cf7a627c"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-fixed-array-copy-operations",
+      "section": "list",
+      "source": "#include <array>\n#include <list>\n\nusing Val = std::array<int, 3>;\n\nint main() {\n  const Val first{{1, 2, 3}}, later{{4, 5, 6}};\n  std::list<Val> source;\n  source.push_front(first);\n  source.push_back(later);\n  auto copy = source;\n  std::list<Val> target;\n  target = copy;\n  source.front()[1] = 99;\n  target.push_front(first);\n  target.resize(2);\n  if (target.front()[1] != 2 || target.back()[2] != 3)\n    return 1;\n  copy.assign(3, later);\n  return copy.size() == 3 && copy.back()[2] == 6 ? 0 : 2;\n}\n",
+      "source_sha256": "a840f3d81235086225c0c71bd40485df65b68101c690c552170fc66bbe84f087"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-fixed-array-elements",
+      "section": "list",
+      "source": "#include <array>\n#include <list>\n\nusing Values = std::array<int, 3>;\n\nint main() {\n  std::list<Values> values;\n  const Values front{{4, 8, 12}}, back{{7, 11, 15}};\n  values.push_front(front);\n  values.push_back(back);\n  int sum = 0;\n  for (const Values &value : values)\n    sum += value[1];\n  if (values.size() != 2 || sum != 19 || values.front()[2] != 12 || values.back()[2] != 15)\n    return 1;\n  values.pop_back();\n  return values.size() == 1 && values.front()[0] == 4 ? 0 : 2;\n}\n",
+      "source_sha256": "6eaea60335b07c32925342217f3644e94f1177d77362de507c0711df80d4559e"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-fixed-array-grow-and-initialize",
+      "section": "list",
+      "source": "#include <array>\n#include <list>\n\nusing Val = std::array<int, 3>;\n\nint main() {\n  std::list<Val> values(2);\n  values.resize(3);\n  for (auto &value : values)\n    for (int cell : value)\n      if (cell != 0) return 1;\n  const Val item{{7, 9, 11}};\n  values.front() = item;\n  const Val &alias = values.front();\n  values.resize(5, alias);\n  return values.size() == 5 && values.front()[0] == 7 &&\n         values.back()[0] == 7 && values.back()[2] == 11 ? 0 : 2;\n}\n",
+      "source_sha256": "41ea9849721c68073aa0f3bd789309036528ee65360e4f45f3658ec4134353e6"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-fixed-record-array-elements",
+      "section": "list",
+      "source": "#include <array>\n#include <list>\n#include <utility>\n\nstruct Part { int key; int payload; };\nusing Parts = std::array<Part, 2>;\n\nint main() {\n  std::list<Parts> parts;\n  Parts first{{{5, 7}, {11, 13}}};\n  const Parts last{{{17, 19}, {23, 29}}};\n  parts.push_front(first);\n  parts.push_back(last);\n  std::list<Parts> carried(std::move(parts));\n  carried.front()[1].payload += 2;\n  carried.pop_back();\n  return carried.size() == 1 && carried.front()[1].key == 11 &&\n      carried.front()[1].payload == 15 && first[1].payload == 13 ? 0 : 1;\n}\n",
+      "source_sha256": "6e9d2335054778d522f831876b35340475d7427ed95ec60391ac8dfb5d45ccff"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-array-padded-copy-assignment",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\nstruct Padded { char letter; int value; };\nusing Values = std::array<Padded, 2>;\nint main() {\n  const Values fill{{Padded{'x', 5}, Padded{'z', 6}}};\n  std::deque<Values> input(4, fill);\n  std::deque<Values> output;\n  output = input;\n  return output.back()[1].value == 6 ? 0 : 1;\n}\n",
+      "source_sha256": "5b3a23a676012de6852651ae38a128b5623c2053df13b8942f38ec11f6f3c88c"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-bool-array-bytewise-copy",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nint main() {\n  const std::array<bool, 5> value{{true, false, true, false, true}};\n  std::deque<std::array<bool, 5>> source(9, value);\n  std::deque<std::array<bool, 5>> target;\n  target = source;\n  return target[0][1];\n}\n",
+      "source_sha256": "f24ca2c32b88c1cf5524b3d6cfa0e9496ae814850be8a7feed3a9632509c181f"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-overaligned-fixed-array-elements",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n\nstruct alignas(32) Entry { int key; };\nint main() {\n  std::deque<std::array<Entry, 2>> values;\n  values.push_back(std::array<Entry, 2>{{Entry{4}, Entry{6}}});\n  return values[0][1].key == 6 ? 0 : 1;\n}\n",
+      "source_sha256": "0331d3e55ce6130f5c177dffdc59c5574ffd74aecfd74691907d9b97f0579fa7"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-owning-array-elements",
+      "section": "deque",
+      "source": "#include <array>\n#include <deque>\n#include <memory>\n#include <utility>\n\nint main() {\n  using Owned = std::array<std::unique_ptr<int>, 1>;\n  std::deque<Owned> values;\n  Owned first{{std::make_unique<int>(42)}};\n  values.push_back(std::move(first));\n  return *values.front()[0] == 42 ? 0 : 1;\n}\n",
+      "source_sha256": "cf5449cbffd1f76a858e14836c8227dc043282fa9a0a252c6becac5e4b57f1ee"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-explicit-dtor-nontrivial-sdk-array",
+      "section": "allocator",
+      "source": "#include <array>\n#include <string>\n\nusing Owners = std::array<std::string, 2>;\n\nvoid stop(Owners* value) {\n  value->~Owners();\n}\n",
+      "source_sha256": "1143cb49e95dd249177d34ea54318930e3423c7a5597b3839a45ab7669b91d3d"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-forward-list-owning-array-elements",
+      "section": "forward_list",
+      "source": "#include <array>\n#include <forward_list>\n#include <string>\n\nint main() {\n  std::forward_list<std::array<std::string, 2>> values;\n  std::array<std::string, 2> item{{\"x\", \"y\"}};\n  values.push_front(item);\n  return values.front()[1].size() == 1 ? 0 : 1;\n}\n",
+      "source_sha256": "27c6636c0644fc5e19b48acd15c37f3d34ede6cc685c96ff94dd25ea0d65163d"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-owning-array-elements",
+      "section": "list",
+      "source": "#include <array>\n#include <list>\n#include <string>\n\nint main() {\n  std::list<std::array<std::string, 2>> values;\n  std::array<std::string, 2> item{{\"x\", \"y\"}};\n  values.push_back(item);\n  return values.front()[1].size() == 1 ? 0 : 1;\n}\n",
+      "source_sha256": "b34d271f53b0c11160181fe64983556940caaa22e53d40a3811a835e935d39ec"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-array-fancy-pointer-effectful-arrow",
+      "section": "allocator",
+      "source": "#include <array>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\nunsigned surprising_arrow_calls;\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { ++surprising_arrow_calls; return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  int fail;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (value[0] == log->fail) throw Failure{value[0]};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    log->crumb = log->crumb * 10 + static_cast<unsigned>((*value)[0]);\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Value = std::array<int, 1>;\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{{9}}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{{1}}, Arena<Value>{&src});\n    input[1][0] = 2;\n    input[2][0] = 3;\n    input[3][0] = 4;\n    auto* initial = destination.data();\n    dst.fail = 4;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 4 || destination.size() != 1 || destination[0][0] != 1 ||\n          destination.data() != initial || destination.capacity() != 4 || input[3][0] != 4 ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.fail = 0;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || destination[3][0] != 4 ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 3294321 && dst.destructions == 9 && dst.frees == 1 &&\n         src.crumb == 4321 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "79aa6729787aecfddf5e06c3c9f5eb1f872ca8872740a8d3146a9297b86384f6"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-fancy-allocator-array-copy-rollback-explicit-dtor",
+      "section": "allocator",
+      "source": "#include <array>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  int fail;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (value[0] == log->fail) throw Failure{value[0]};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    log->crumb = log->crumb * 10 + static_cast<unsigned>((*value)[0]);\n    value->~T();\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Value = std::array<int, 1>;\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{{9}}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{{1}}, Arena<Value>{&src});\n    input[1][0] = 2;\n    input[2][0] = 3;\n    input[3][0] = 4;\n    auto* initial = destination.data();\n    dst.fail = 4;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 4 || destination.size() != 1 || destination[0][0] != 1 ||\n          destination.data() != initial || destination.capacity() != 4 || input[3][0] != 4 ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.fail = 0;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || destination[3][0] != 4 ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 3294321 && dst.destructions == 9 && dst.frees == 1 &&\n         src.crumb == 4321 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "7716fd1747337df84e62a7068da56aba6ae62d8c5e7f248c8a218f94647df6d1"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-fancy-allocator-fixed-array-copy-rollback",
+      "section": "allocator",
+      "source": "#include <array>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  int fail;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (value[0] == log->fail) throw Failure{value[0]};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    log->crumb = log->crumb * 10 + static_cast<unsigned>((*value)[0]);\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Value = std::array<int, 1>;\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{{9}}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{{1}}, Arena<Value>{&src});\n    input[1][0] = 2;\n    input[2][0] = 3;\n    input[3][0] = 4;\n    auto* initial = destination.data();\n    dst.fail = 4;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 4 || destination.size() != 1 || destination[0][0] != 1 ||\n          destination.data() != initial || destination.capacity() != 4 || input[3][0] != 4 ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.fail = 0;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || destination[3][0] != 4 ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 3294321 && dst.destructions == 9 && dst.frees == 1 &&\n         src.crumb == 4321 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "f10f4231760d14dd3b1146be5b35d199c329776edc65a9f18b9bd98e42fccb50"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-fixed-array-known-bad-alloc-unwind",
+      "section": "allocator",
+      "source": "#include <array>\n#include <cstdlib>\n#include <new>\n#include <vector>\n\nstruct Ledger {\n  unsigned allocate_calls, constructions, frees, guards;\n  bool reject;\n};\nstruct Guard {\n  Ledger *log;\n  ~Guard() noexcept { ++log->guards; }\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Ledger *log;\n  T *allocate(size_type count) {\n    ++log->allocate_calls;\n    if (log->reject) throw std::bad_alloc();\n    auto *p = static_cast<T *>(std::malloc(count * sizeof(T)));\n    if (!p) throw std::bad_alloc();\n    return p;\n  }\n  void deallocate(T *p, size_type count) noexcept {\n    if (count) ++log->frees;\n    std::free(p);\n  }\n  void construct(T *p) noexcept {\n    ++log->constructions;\n    ::new (static_cast<void *>(p)) T{{7, 11}};\n  }\n};\nusing Value = std::array<int, 2>;\nusing Values = std::vector<Value, Arena<Value>>;\n\nint main() {\n  Ledger log{};\n  log.reject = true;\n  try {\n    Guard guard{&log};\n    Values rejected(2, Arena<Value>{&log});\n    return 1;\n  } catch (const std::bad_alloc &) {\n    if (log.allocate_calls != 1 || log.constructions || log.frees || log.guards != 1)\n      return 2;\n  }\n  log.reject = false;\n  try {\n    Values accepted(3, Arena<Value>{&log});\n    if (accepted.size() != 3 || accepted.front()[0] != 7 || accepted.back()[1] != 11)\n      return 3;\n  } catch (const std::bad_alloc &) {\n    return 4;\n  }\n  return log.allocate_calls == 2 && log.constructions == 3 &&\n         log.frees == 1 && log.guards == 1 ? 0 : 5;\n}\n",
+      "source_sha256": "8697db675a0e6497ea846e9e0a3fb73fa96db292e634ab87dac75d772a7f7a07"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-raw-allocator-copy-fixed-array",
+      "section": "allocator",
+      "source": "#include <array>\n#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Value = std::array<unsigned, 2>;\nstruct Ledger { unsigned blocks, defaults, trace; };\n\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n\n  T* allocate(Size count) {\n    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!result) throw std::bad_alloc();\n    ++ledger->blocks;\n    return result;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    --ledger->blocks;\n    std::free(pointer);\n  }\n  void construct(T* pointer) noexcept {\n    ++ledger->defaults;\n    ::new (static_cast<void*>(pointer)) T{{1, 7}};\n  }\n  void destroy(T* pointer) noexcept {\n    ledger->trace = ledger->trace * 10 + static_cast<unsigned>((*pointer)[0]);\n  }\n  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }\n  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }\n};\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Values target(2, Arena<Value>{&left});\n    target[0][0] = 8;\n    target[1][0] = 9;\n    Values source(4, Arena<Value>{&right});\n    for (int i = 0; i < 4; ++i) {\n      source[i][0] = i + 1;\n      source[i][1] += static_cast<unsigned>(i);\n    }\n    target = source;\n    if (target.size() != 4 || target.capacity() != 4 || target[0][0] != 1 ||\n        target[3][0] != 4 || target[3][1] != 10 || source.size() != 4 ||\n        source[3][0] != 4 || source[3][1] != 10 || left.trace != 98 ||\n        left.defaults != 2 || right.defaults != 4 || left.blocks != 0 || right.blocks != 2 ||\n        target.get_allocator().ledger != &right)\n      return 1;\n    source.pop_back();\n    target = source;\n    if (source.size() != 3 || target.size() != 3 || target[2][1] != 9 ||\n        left.trace != 98 || right.trace != 44 || right.defaults != 4 || right.blocks != 2)\n      return 2;\n  }\n  return left.trace == 98 && right.trace == 44321321 &&\n         left.blocks == 0 && right.blocks == 0 ? 0 : 3;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (const std::bad_alloc&) {\n    return 4;\n  }\n}\n",
+      "source_sha256": "757bd0dd4ff7f1dc7754dc7fcd3516d4b937f37fcbafadfb2d41852fc2d24e59"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-raw-allocator-explicit-array-dtor",
+      "section": "allocator",
+      "source": "#include <array>\n#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Value = std::array<unsigned, 2>;\nstruct Ledger { unsigned blocks, defaults, trace; };\n\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n\n  T* allocate(Size count) {\n    auto* result = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!result) throw std::bad_alloc();\n    ++ledger->blocks;\n    return result;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    --ledger->blocks;\n    std::free(pointer);\n  }\n  void construct(T* pointer) noexcept {\n    ++ledger->defaults;\n    ::new (static_cast<void*>(pointer)) T{{1, 7}};\n  }\n  void destroy(T* pointer) noexcept {\n    ledger->trace = ledger->trace * 10 + static_cast<unsigned>((*pointer)[0]);\n    pointer->~T();\n  }\n  bool operator==(const Arena& other) const noexcept { return ledger == other.ledger; }\n  bool operator!=(const Arena& other) const noexcept { return ledger != other.ledger; }\n};\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Values target(2, Arena<Value>{&left});\n    target[0][0] = 8;\n    target[1][0] = 9;\n    Values source(4, Arena<Value>{&right});\n    for (int i = 0; i < 4; ++i) {\n      source[i][0] = i + 1;\n      source[i][1] += static_cast<unsigned>(i);\n    }\n    target = source;\n    if (target.size() != 4 || target.capacity() != 4 || target[0][0] != 1 ||\n        target[3][0] != 4 || target[3][1] != 10 || source.size() != 4 ||\n        source[3][0] != 4 || source[3][1] != 10 || left.trace != 98 ||\n        left.defaults != 2 || right.defaults != 4 || left.blocks != 0 || right.blocks != 2 ||\n        target.get_allocator().ledger != &right)\n      return 1;\n    source.pop_back();\n    target = source;\n    if (source.size() != 3 || target.size() != 3 || target[2][1] != 9 ||\n        left.trace != 98 || right.trace != 44 || right.defaults != 4 || right.blocks != 2)\n      return 2;\n  }\n  return left.trace == 98 && right.trace == 44321321 &&\n         left.blocks == 0 && right.blocks == 0 ? 0 : 3;\n}\n\nint main() {\n  try {\n    return exercise();\n  } catch (const std::bad_alloc&) {\n    return 4;\n  }\n}\n",
+      "source_sha256": "86f87770664510311f2bcd1a0a3fd0f31e66aa10615ffc5f45d686146be88553"
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2ArrayDequeCopyAssignmentLargeElementRunAtBothOptimizations",
+    "TranslateTest.CoreV2ArrayDequeCopyAssignmentReuseAndShrinkRunAtBothOptimizations",
+    "TranslateTest.CoreV2ArrayDequeRecordCopyAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2ArrayDequeScalarCopyAssignmentRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedArrayAliasedFillRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedArrayCopyMultiBlockRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedArrayMultiBlockRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedArrayResizeAndAssignRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedArrayTrivialRecordEndpointsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExplicitDtorArrayReceiverOnceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExplicitDtorSdkArrayNameRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExplicitDtorSdkArrayTemplateRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListFixedArrayCopyOperationsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListFixedArrayElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListFixedArrayGrowAndInitializeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListFixedRecordArrayElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListFixedArrayCopyOperationsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListFixedArrayElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListFixedArrayGrowAndInitializeRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListFixedRecordArrayElementsRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFancyAllocatorArrayCopyRollbackExplicitDtorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFancyAllocatorFixedArrayCopyRollbackRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFixedArrayKnownBadAllocUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRawAllocatorCopyFixedArrayRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorRawAllocatorExplicitArrayDtorRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectDequeArrayPaddedCopyAssignmentRejected",
+    "TranslateTest.CoreV2RejectDequeBoolArrayBytewiseCopyRejected",
+    "TranslateTest.CoreV2RejectDequeOveralignedFixedArrayElementsRejected",
+    "TranslateTest.CoreV2RejectDequeOwningArrayElementsRejected",
+    "TranslateTest.CoreV2RejectExplicitDtorNontrivialSdkArrayRejected",
+    "TranslateTest.CoreV2RejectForwardListOwningArrayElementsRejected",
+    "TranslateTest.CoreV2RejectListOwningArrayElementsRejected",
+    "TranslateTest.CoreV2RejectVectorArrayFancyPointerEffectfulArrowRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11196,
+  "current_python_registry_tests": 648,
+  "registered_source_sha256": "b8eb63f794582dbedd2df0160ed243029c52ecaa3890d8962585ed92820cdd30",
+  "maintained_original_sha256": "b9407246ef380fcb2940ab0c8bebfeab7784a8af6affdfbe198b04ec162bbaae",
+  "previous_registered_source_sha256": "ac2738d6c9dbef1dd2b8a29f539b7f64d78f83fb2b424e003099ea8fb076bd38",
+  "restorer_sha256": "4d07a251ff8f8444321193d974cc3252f5250dac0e9ff5e0c903691ecfbab0ba",
+  "extractor_sha256": "7295cf123696f334e577ac37c13e0629860f4974faefe37ba3ddfbe2ecb9023f",
+  "source_proof_sha256": "f014f7ef0c9cf3f6a72a38749438f9a6f0dc70ef30f83a8758b57942ec3342f0",
+  "original750_proof_sha256": "df4832583037df51aab00af4782c090d658630619a41993880734cbb1ddb43f9",
+  "native_reference_proofs": {
+    "fixed-array-stl-lifetimes": "73121b3e5852a8dea6c1bdb66217dbdd7eb909c0fe125c435182aa3e850c6ccc"
+  },
+  "native_reference_sources": {
+    "array-deque-copy-assignment-large-element": "ac56e24d65e7fe1314c5cbac6f27020700507029fdf5f0ebc88acf0f0d461cfa",
+    "array-deque-copy-assignment-reuse-and-shrink": "49edef5be91f138aa814b863cdc9d33ed2d8b8fc652b003fe446ce95980f70e7",
+    "array-deque-record-copy-assignment": "8650fed5243ac73ca0ad29484759ef6d70a82275823c4743d9f32dbae77974d5",
+    "array-deque-scalar-copy-assignment": "bdbf5bbc68ff3c3ce156da4801d1ad5855e7ee410cb50fbef2410742f638ee4a",
+    "deque-fixed-array-aliased-fill": "ef344ab36815d3383553ff3fae97b01b9a6a0216e346e5d99ced0a11b325b87a",
+    "deque-fixed-array-copy-multi-block": "a1a92048d11897e3d936608e96903b3cce79212fd2ef00e841a8692cc0280d75",
+    "deque-fixed-array-multi-block": "7c80ea69d68b505c7807853626dfeb34b2011d50abd8892b1e67e6e8830b0386",
+    "deque-fixed-array-resize-and-assign": "ae6f18d999b2d72fb2dd0608747b482d6d830448044bf532b83d2367fb637c7d",
+    "deque-fixed-array-trivial-record-endpoints": "8b0dc7bddea1a109507f8a2e8fd770218f31e1867ac3238a27bdefaecb66078f",
+    "explicit-dtor-array-receiver-once": "b5c5ea52d290ed90785f97c10f8b2aa19ec182f1b7bc28c6d9fd65b93fd8f26b",
+    "explicit-dtor-sdk-array-name": "cc575507ea15fd1acac0b1a11df40cb155aacc8223205d0d43498d45f484bde9",
+    "explicit-dtor-sdk-array-template": "413dc7f219f53e41f148c4a01aad0646aefbcad2c36bbfabe2bfc79f8ab93036",
+    "forward-list-fixed-array-copy-operations": "541614bf65210d7830ace7b1b0bee32fea6696dd686a85b7e3da9d9a1e073739",
+    "forward-list-fixed-array-elements": "f1d6f3ff630b81fd9ff8ec4c263e0609f1972d01a7e23bc7c77ac56fb466a277",
+    "forward-list-fixed-array-grow-and-initialize": "805d5cb6168f81b800794cb1e12a7bfd07172b11ceb86bd0511d7a0a463859b4",
+    "forward-list-fixed-record-array-elements": "0c55d5710eb0d4a22762566e93718bc1753dca25494a30166b7ebe84cf7a627c",
+    "list-fixed-array-copy-operations": "a840f3d81235086225c0c71bd40485df65b68101c690c552170fc66bbe84f087",
+    "list-fixed-array-elements": "6eaea60335b07c32925342217f3644e94f1177d77362de507c0711df80d4559e",
+    "list-fixed-array-grow-and-initialize": "41ea9849721c68073aa0f3bd789309036528ee65360e4f45f3658ec4134353e6",
+    "list-fixed-record-array-elements": "6e9d2335054778d522f831876b35340475d7427ed95ec60391ac8dfb5d45ccff",
+    "vector-fancy-allocator-array-copy-rollback-explicit-dtor": "7716fd1747337df84e62a7068da56aba6ae62d8c5e7f248c8a218f94647df6d1",
+    "vector-fancy-allocator-fixed-array-copy-rollback": "f10f4231760d14dd3b1146be5b35d199c329776edc65a9f18b9bd98e42fccb50",
+    "vector-fixed-array-known-bad-alloc-unwind": "8697db675a0e6497ea846e9e0a3fb73fa96db292e634ab87dac75d772a7f7a07",
+    "vector-raw-allocator-copy-fixed-array": "757bd0dd4ff7f1dc7754dc7fcd3516d4b937f37fcbafadfb2d41852fc2d24e59",
+    "vector-raw-allocator-explicit-array-dtor": "86f87770664510311f2bcd1a0a3fd0f31e66aa10615ffc5f45d686146be88553"
+  },
+  "native_reference_authentication_sha256": "afdcdd5276a52c09068c0b8b3cbe3280d7d780fdc6983b84ad021a9b69b6774b"
+}
