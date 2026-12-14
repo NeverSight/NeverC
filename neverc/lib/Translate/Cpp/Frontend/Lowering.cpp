@@ -32263,7 +32263,7 @@ class FunctionLowering {
     branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
     label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
     copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element,
-        approvedUtilityDequeOptionalPaddedByteStorage(A.S, A.Sources, Element, A.Context));
+        approvedUtilityDequeOptionalByteStorage(A.S, A.Sources, Element, A.Context));
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);

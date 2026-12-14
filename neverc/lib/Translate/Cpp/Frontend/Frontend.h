@@ -4189,7 +4189,7 @@ struct UtilityDequeIteratorRecord {
   bool Const = false;
   clang::QualType ElementType;
 };
-bool approvedUtilityDequeOptionalPaddedByteStorage(
+bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Element,
     const clang::ASTContext &Context);
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,

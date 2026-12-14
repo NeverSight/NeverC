@@ -67469,25 +67469,6 @@ bool dequeTrivialArrayElement(const State &S, const SourceManager &SM,
   return Array && Array->Record == Record && Array->Elements;
 }
 
-bool dequeByteExactOptionalElement(const State &S, const SourceManager &SM,
-                                   QualType Element, const ASTContext &Context) {
-  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
-  if (!Record || !Record->isTriviallyCopyable() ||
-      Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
-      Context.getTypeAlign(Context.BoolTy) != 8 ||
-      Context.getTypeSize(Element) != 16 || Context.getTypeAlign(Element) != 8)
-    return false;
-  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
-  if (!Optional || Optional->TailPaddingBytes)
-    return false;
-  const auto Payload = Optional->ElementType;
-  if (Context.hasSameType(Payload, Context.UnsignedCharTy))
-    return true;
-  const auto *Enum = Payload->getAs<EnumType>();
-  return Enum && fixedScalarEnumLayout(Payload, Context) &&
-      Context.hasSameType(Enum->getDecl()->getIntegerType(), Context.UnsignedCharTy);
-}
-
 bool dequeTrivialRecordElement(const State &S, const SourceManager &SM,
                               QualType Element, const ASTContext &Context) {
   const auto *Record = definedRecord(Element);
@@ -67698,7 +67679,7 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
                                     *Container, Comparator};
 }
 
-bool approvedUtilityDequeOptionalPaddedByteStorage(
+bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
@@ -67710,8 +67691,8 @@ bool approvedUtilityDequeOptionalPaddedByteStorage(
   if (!Optional || Optional->TailPaddingBytes)
     return false;
   // The pinned optional proof places the scalar at offset zero and the
-  // engagement byte immediately after it. Require the same natural, padded
-  // layout as the generated C23 carrier and bound the byte stores to sixteen.
+  // engagement byte immediately after it. Require the same natural layout
+  // as the generated C23 carrier and bound the representation stores to sixteen.
   const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
   const auto PayloadAlign = Context.getTypeAlign(Optional->ElementType);
   if (!PayloadBits || PayloadBits > 64 || PayloadBits % 8 ||
@@ -67719,7 +67700,7 @@ bool approvedUtilityDequeOptionalPaddedByteStorage(
     return false;
   const auto DataBits = PayloadBits + 8;
   const auto CarrierBits = llvm::alignTo(DataBits, PayloadAlign);
-  return CarrierBits > DataBits && CarrierBits <= 128 &&
+  return CarrierBits <= 128 &&
       Context.getTypeSize(Element) == CarrierBits &&
       Context.getTypeAlign(Element) == PayloadAlign;
 }
@@ -68210,14 +68191,13 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
           (M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator() ||
            (M->getIdentifier() && M->getName() == "resize"));
       // A move transfers the blocks. A copy uses the pinned segmented
-      // transfer and is admitted only when both optional fields occupy
-      // the entire object representation.
+      // transfer only after the generated optional carrier's complete
+      // object representation and the SDK byte operation are proved.
       const bool OptionalTransfer = ((M->isMoveAssignmentOperator() ||
           (M->getIdentifier() && M->getName() == "resize")) &&
           pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
           (M->isCopyAssignmentOperator() &&
-           (dequeByteExactOptionalElement(S, SM, Owner->ElementType, Context) ||
-            approvedUtilityDequeOptionalPaddedByteStorage(S, SM, Owner->ElementType, Context)));
+           approvedUtilityDequeOptionalByteStorage(S, SM, Owner->ElementType, Context));
       if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
         return std::nullopt;
     }
@@ -68656,8 +68636,7 @@ bool dequeByteExactArrayElement(const State &S, const SourceManager &SM,
 bool dequeCheckedByteTransferElement(const State &S, const SourceManager &SM,
                                      QualType Element, const ASTContext &Context) {
   return dequeByteExactArrayElement(S, SM, Element, Context) ||
-         dequeByteExactOptionalElement(S, SM, Element, Context) ||
-         approvedUtilityDequeOptionalPaddedByteStorage(S, SM, Element, Context);
+         approvedUtilityDequeOptionalByteStorage(S, SM, Element, Context);
 }
 
 bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
@@ -71295,12 +71274,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                           std::set<const FunctionDecl *> *SharedSeen = nullptr,
                           llvm::DenseMap<const Stmt *, unsigned> *SharedStatements = nullptr,
                           std::set<const FunctionDecl *> *SharedQueries = nullptr,
-                          QualType ClosedElement = {}, bool SharedByteExactCopy = false,
-                          bool *SharedOptionalPaddedTransfer = nullptr) {
-  if (SharedByteExactCopy && (!SharedStatements ||
+                          QualType ClosedElement = {}, bool SharedBoundedByteCopy = false,
+                          bool *SharedOptionalByteTransfer = nullptr) {
+  if (SharedBoundedByteCopy && (!SharedStatements ||
       !dequeCheckedByteTransferElement(S, SM, ClosedElement, Context))) return false;
-  if (SharedOptionalPaddedTransfer && (!SharedByteExactCopy ||
-      !approvedUtilityDequeOptionalPaddedByteStorage(S, SM, ClosedElement, Context))) return false;
+  if (SharedOptionalByteTransfer && (!SharedBoundedByteCopy ||
+      !approvedUtilityDequeOptionalByteStorage(S, SM, ClosedElement, Context))) return false;
   if (!ClosedElement.isNull() && (!ClosedCopyRoot || PriorityRoot))
     return false;
   if (SharedSeen && (PriorityRoot || !ClosedCopyRoot || !SharedNodes)) return false;
@@ -71336,16 +71315,15 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   // engagement flag), but its selected endpoint transfers and cleanup are.
   const auto *OptionalElement = (Owner || !ClosedElement.isNull())
       ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
-  const bool OptionalPaddedCopyAssignment = OptionalElement && RootMethod &&
+  const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
       RootMethod->isCopyAssignmentOperator() &&
-      approvedUtilityDequeOptionalPaddedByteStorage(S, SM, BlockElement, Context);
-  bool SawOptionalPaddedTransfer = false;
-  bool *OptionalPaddedTransfer = OptionalPaddedCopyAssignment ? &SawOptionalPaddedTransfer
-                                                       : SharedOptionalPaddedTransfer;
+      approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
+  bool SawOptionalByteTransfer = false;
+  bool *OptionalByteTransfer = OptionalByteCopyAssignment ? &SawOptionalByteTransfer
+                                                       : SharedOptionalByteTransfer;
   const bool OptionalValueCopy = OptionalElement &&
-      ((RootConstructor && RootConstructor->isCopyConstructor()) || !ClosedElement.isNull() ||
-       (RootMethod && RootMethod->isCopyAssignmentOperator() &&
-        (dequeByteExactOptionalElement(S, SM, BlockElement, Context) || OptionalPaddedCopyAssignment)));
+      ((RootConstructor && RootConstructor->isCopyConstructor()) ||
+       !ClosedElement.isNull() || OptionalByteCopyAssignment);
   const auto CopyElement = (OptionalValueCopy ||
       dequeTrivialArrayElement(S, SM, BlockElement, Context)) ? BlockElement : Context.IntTy;
   const bool DequeValueCopy = Owner &&
@@ -71358,13 +71336,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
        (DequeAllocatorConstruction &&
         (*DequeAllocatorConstruction == UtilityDequeConstruction::CopyAllocator ||
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
-  const bool ByteExactCopy = SharedByteExactCopy ||
+  const bool BoundedByteCopy = SharedBoundedByteCopy ||
       (DequeValueCopy && RootMethod->isCopyAssignmentOperator() &&
        dequeCheckedByteTransferElement(S, SM, CopyElement, Context));
   // Distinct graph budget: this typed copy assignment instantiates the
   // range increment and record transfer/append paths together. Every node
   // keeps its original source, macro, body, and depth checks.
-  const unsigned NodeLimit = ByteExactCopy ? 4608 : 4096;
+  const unsigned NodeLimit = BoundedByteCopy ? 4608 : 4096;
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
   enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove };
@@ -71589,8 +71567,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                               PriorityRoot ? nullptr : &Seen,
                               PriorityRoot ? nullptr : &Statements,
                               PriorityRoot ? nullptr : &Queries,
-                              PriorityRoot ? QualType() : CopyElement, ByteExactCopy,
-                              OptionalPaddedTransfer);
+                              PriorityRoot ? QualType() : CopyElement, BoundedByteCopy,
+                              OptionalByteTransfer);
     }
     if (PriorityRoot) {
       std::vector<const FunctionDecl *> Dependencies;
@@ -71654,9 +71632,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         if (dequePinnedRangeQuery(S, SM, Call, BlockElement, Context)) return true;
         if (dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context)) {
           const auto To = Call->getArg(0)->IgnoreParenImpCasts()->getType();
-          if (OptionalPaddedTransfer && To->isPointerType() &&
+          if (OptionalByteTransfer && To->isPointerType() &&
               Context.hasSameType(To->getPointeeType(), BlockElement))
-            *OptionalPaddedTransfer = true;
+            *OptionalByteTransfer = true;
         } else if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
                    !Function(Call->getDirectCallee(), Depth + 1)) return false;
       }
@@ -71765,7 +71743,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
       (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
-      (!OptionalPaddedCopyAssignment || SawOptionalPaddedTransfer);
+      (!OptionalByteCopyAssignment || SawOptionalByteTransfer);
 }
 }
 
