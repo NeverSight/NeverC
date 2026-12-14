@@ -40123,7 +40123,7 @@ class FunctionLowering {
              !A.DirectExceptionCalls.count(Call)))
           reject(L, "vector assignment",
                  "The selected allocator range construction callback was not checked.");
-        const bool TracksLiveEnd = MoveOwner.has_value() ||
+        const bool TracksLiveEnd = MoveOwner.has_value() || Assignment->RequiresLivePrefixAssignment ||
             (Vector->Allocator && Vector->Allocator->hasLifetimeHook());
         auto OldEnd = TracksLiveEnd ? temporary(PointerType, L) : Expression{};
         const auto Reuse = labelName(), Grow = labelName(), Fill = labelName();

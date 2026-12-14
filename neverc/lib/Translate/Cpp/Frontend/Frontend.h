@@ -4539,6 +4539,7 @@ struct UtilityVectorAssignment {
   const clang::CXXMethodDecl *AllocationCallback = nullptr;
   const clang::CXXMethodDecl *RangeConstruction = nullptr;
   std::optional<UtilityPairRecord> PairPrefixAssignment;
+  bool RequiresLivePrefixAssignment = false;
 };
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,

@@ -47300,6 +47300,14 @@ static bool utilityVectorCheckedSourceDestructor(
 }
 
 
+static bool vectorAllocatorRequiresDestructionProof(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector) {
+  // No custom destroy member is a traits fallback, not permission to skip
+  // the original object's lifetime or the selected destruction proof.
+  return Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation ||
+      utilityVectorCheckedSourceDestructor(S, SM, definedRecord(Vector.ElementType)));
+}
+
 bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -47882,7 +47890,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor &&
-                      (SourceAllocator->PointerStorage || !SourceAllocator->ConstructFill)) ||
+                      (SourceAllocator->PointerStorage ||
+                       (!SourceAllocator->ConstructFill && SourceAllocator->hasLifetimeHook()))) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
@@ -50679,7 +50688,8 @@ static bool vectorAllocatorMoveAssignmentSource(
   const auto *Release = Nonempty && !Nonempty->getElse() ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
   if (!SDK.deallocation(Release))
     return false;
-  if (!Vector.Allocator->hasLifetimeHook())
+  if (!Vector.Allocator->hasLifetimeHook() &&
+      !vectorAllocatorRequiresDestructionProof(S, SM, Vector))
     return true;
   const auto *Clear = SDK.forward(Release->body_front(), "clear", 0);
   return Clear && vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context);
@@ -50725,7 +50735,8 @@ static bool vectorFancyCopyAssignmentSource(
   const auto *Release = Different && !Different->getElse() ? dyn_cast<CompoundStmt>(Different->getThen()) : nullptr;
   if (!SDK.deallocation(Release))
     return false;
-  if (Vector.Allocator->hasLifetimeHook()) {
+  if (Vector.Allocator->hasLifetimeHook() ||
+      vectorAllocatorRequiresDestructionProof(S, SM, Vector)) {
     const auto *Clear = SDK.forward(Release->body_front(), "clear", 0);
     if (!Clear || !vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context))
       return false;
@@ -50894,17 +50905,21 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
+  const bool RawFallbackLifetimes = !Fancy && !LifetimeHooks &&
+      utilityVectorCheckedSourceDestructor(S, SM, Element) &&
+      utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
   // Do not substitute assignment for construction: the live prefix and
   // uninitialized tail follow different operations, including through a
   // checked single-field pointer carrier.
-  const bool CheckRangeLifetime = LifetimeHooks && (Copy || !*Propagate);
+  const bool CheckRangeLifetime = (LifetimeHooks || RawFallbackLifetimes) && (Copy || !*Propagate);
   const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
       ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
       : std::optional<UtilityPairRecord>{};
   const bool CheckedSourceLifetime = !Fancy && CheckRangeLifetime &&
-      (Copy ? Vector->Allocator->ConstructFill != nullptr
-            : Vector->Allocator->ConstructMove &&
-                  utilityVectorCheckedSourceDestructor(S, SM, Element)) &&
+      (RawFallbackLifetimes ||
+       (Copy ? Vector->Allocator->ConstructFill != nullptr
+             : Vector->Allocator->ConstructMove &&
+                   utilityVectorCheckedSourceDestructor(S, SM, Element))) &&
       utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
   const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
@@ -50915,7 +50930,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
     if (!CheckedTrivialValue ||
-        (!Construct && !Vector->Allocator->Destroy && !Fancy))
+        (!Construct && !Vector->Allocator->Destroy && !Fancy && !RawFallbackLifetimes))
       return std::nullopt;
     // For a padded element the new suffix must follow the selected source
     // lifetime callback. Do not use the whole-element trait fallback here.
@@ -50929,7 +50944,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
       !Construct->getType()->castAs<FunctionProtoType>()->isNothrow();
   if (Fancy && (Copy || !*Propagate) && !CheckedTrivialValue)
     return std::nullopt;
-  if (Fancy || LifetimeHooks) {
+  if (Fancy || LifetimeHooks || RawFallbackLifetimes) {
     const bool Checked = Copy
         ? vectorFancyCopyAssignmentSource(S, SM, *Vector, Method, *Propagate, Context)
         : vectorAllocatorMoveAssignmentSource(S, SM, *Vector, Method, *Propagate, Context);
@@ -50968,7 +50983,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
     return std::nullopt;
   const auto *Allocation = Allocates && CanThrow ? Vector->Allocator->Allocate : nullptr;
   return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner,
-                                 Allocation, Construct, PairPrefix};
+                                 Allocation, Construct, PairPrefix,
+                                 RawFallbackLifetimes && CheckRangeLifetime};
 }
 
 static const Expr *vectorAllocatorFancyAddressOperand(
@@ -51095,16 +51111,6 @@ static bool vectorAllocatorDestroyPath(
          (Vector.Allocator->Destroy || Selected->Destroy);
 }
 
-static bool vectorAllocatorProvesDestruction(const State &S, const SourceManager &SM,
-                                             const UtilityVectorRecord &Vector) {
-  // A null destroy member is a fallback, not permission to skip cleanup.
-  // Recheck the selected allocator_traits wrapper and its exact __destroy_at
-  // call whenever a nontrivial source destructor can be reached.
-  return Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation ||
-      (Vector.Allocator->ConstructFill &&
-       utilityVectorCheckedSourceDestructor(S, SM, definedRecord(Vector.ElementType))));
-}
-
 bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
                                      const CXXDestructorDecl *Destructor,
                                      const ASTContext &Context) {
@@ -51113,7 +51119,7 @@ bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
       !cstddefOrigin(S, SM, Destructor->getLocation(), "libcxx", "__vector/vector.h"))
     return false;
   const auto Vector = approvedUtilityVectorRuntimeRecord(S, SM, Destructor->getParent(), Context);
-  return Vector && (!vectorAllocatorProvesDestruction(S, SM, *Vector) ||
+  return Vector && (!vectorAllocatorRequiresDestructionProof(S, SM, *Vector) ||
                     vectorAllocatorDestroyPath(S, SM, Destructor, *Vector, Context));
 }
 
@@ -51933,7 +51939,7 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Trim = Shrink ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
       S, SM, dyn_cast<Expr>(Shrink->getThen()), "__destruct_at_end", "__vector/vector.h", 1)) : nullptr;
   if (!Trim || Trim->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      (vectorAllocatorProvesDestruction(S, SM, Vector) &&
+      (vectorAllocatorRequiresDestructionProof(S, SM, Vector) &&
        !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
     return false;
   const auto *Append = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
@@ -138738,7 +138744,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         !approvedUtilityVectorPushBackLengthError(S, SM, *Vector, Call, Context))
       return std::nullopt;
     if ((Name == "clear" || Name == "pop_back") &&
-        vectorAllocatorProvesDestruction(S, SM, *Vector) &&
+        vectorAllocatorRequiresDestructionProof(S, SM, *Vector) &&
         !vectorAllocatorDestroyPath(S, SM, Method, *Vector, Context))
       return std::nullopt;
     const bool CopyableString = approvedUtilityStringRecord(
