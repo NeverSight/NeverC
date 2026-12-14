@@ -50845,6 +50845,31 @@ static bool utilityVectorSourceWithTrivialTransfers(
         utilityVectorCheckedSourceDestructor(S, SM, Record)));
 }
 
+// An empty allocator has no stored C23 receiver. The selected comparison
+// must not observe either operand's identity, and its result must be false.
+// Retain the allowed source-owned counter increment as a real call effect.
+static bool checkedStatelessAllocatorEqualComparison(
+    const State &S, const SourceManager &SM, const FunctionDecl *Compare) {
+  const auto *Body = Compare ? dyn_cast_or_null<CompoundStmt>(Compare->getBody()) : nullptr;
+  if (!Body || (Body->size() != 1 && Body->size() != 2))
+    return false;
+  const auto *Return = dyn_cast<ReturnStmt>(Body->body_back());
+  const auto *Value = Return && Return->getRetValue()
+      ? dyn_cast<CXXBoolLiteralExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  if (!Value || Value->getValue() || !S.owns(SM, Value->getLocation()))
+    return false;
+  if (Body->size() == 1)
+    return true;
+  const auto *Increment = dyn_cast<UnaryOperator>(Body->body_front());
+  const auto *Counter = Increment && Increment->getOpcode() == UO_PreInc
+      ? dyn_cast<DeclRefExpr>(Increment->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto *CounterDecl = Counter ? dyn_cast<VarDecl>(Counter->getDecl()) : nullptr;
+  return CounterDecl && CounterDecl->hasGlobalStorage() && !CounterDecl->isStaticLocal() &&
+      CounterDecl->getType()->isUnsignedIntegerType() && !CounterDecl->getType().hasQualifiers() &&
+      !CounterDecl->getType()->isBooleanType() &&
+      llvm::all_of(CounterDecl->redecls(), [&](const VarDecl *D) { return S.owns(SM, D->getLocation()); });
+}
+
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                 const CXXOperatorCallExpr *Assignment,
@@ -50903,6 +50928,18 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                            !S.owns(SM, Element->getLocation());
   if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
     return std::nullopt;
+  if (Move && !*Propagate && Vector->Allocator->Stateless) {
+    const auto *Compare = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method,
+                                                              false, false, Context);
+    if (Vector->Allocator->PointerStorage || !checkedStatelessAllocatorEqualComparison(S, SM, Compare) ||
+        !vectorAllocatorMoveAssignmentSource(S, SM, *Vector, Method, false, Context))
+      return std::nullopt;
+    // Only the constant-equal transfer is reachable. Do not introduce a
+    // potentially throwing allocation branch into this noexcept operation.
+    UtilityVectorAssignment Result{Kind, false, Compare};
+    Result.TransfersAfterAllocatorComparison = true;
+    return Result;
+  }
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
   const bool RawFallbackLifetimes = !Fancy && !LifetimeHooks &&

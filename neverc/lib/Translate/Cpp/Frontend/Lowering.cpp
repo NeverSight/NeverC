@@ -40104,6 +40104,13 @@ class FunctionLowering {
         };
         const auto Copy = labelName(), Done = labelName();
         if (Assignment->Kind == UtilityVectorAssignmentKind::Move) {
+          if (Assignment->TransfersAfterAllocatorComparison) {
+            // The proved stateless comparison returns false but can still
+            // have a visible effect. Keep the call before dropping storage.
+            (void)AllocatorsDiffer();
+            Move();
+            return Left;
+          }
           if (!Assignment->AllocatorNotEqual) {
             Move();
             return Left;
