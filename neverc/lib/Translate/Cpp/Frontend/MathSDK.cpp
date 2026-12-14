@@ -47344,6 +47344,33 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
+// An allocator hook may observe either alternative, but optional storage
+// itself must remain a typed trivial transfer. Restrict the extension to
+// pinned nonempty int/unsigned arrays with the same width bound as the
+// checked list and deque storage; no source record or owning value enters here.
+static bool utilityVectorTrivialAllocatorOptional(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (approvedUtilityTrivialScalarOptionalStorage(S, SM, Type, Context))
+    return true;
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return false;
+  const auto *Record = definedRecord(Type);
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  if (!Optional || Optional->Record != Record ||
+      !Record->hasTrivialCopyConstructor() || !Record->hasTrivialMoveConstructor() ||
+      !Record->hasTrivialCopyAssignment() || !Record->hasTrivialMoveAssignment() ||
+      !Record->hasTrivialDestructor())
+    return false;
+  const auto Array = approvedUtilityArrayRecord(
+      S, SM, definedRecord(Optional->ElementType), Context);
+  if (!Array || !Array->Size || Array->Size > 64 ||
+      !(Context.hasSameType(Array->ElementType, Context.IntTy) ||
+        Context.hasSameType(Array->ElementType, Context.UnsignedIntTy)))
+    return false;
+  return utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
+}
+
 // A class-template member may have a pattern body while its concrete
 // specialization has never been selected for a runtime call. Keep the
 // declaration as a hook, never as the implementation or a traits fallback.
@@ -47588,7 +47615,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
        (Allocator.hasLifetimeHook() && !FancyTraitsDestroy && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
-        !approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context))))
+        !utilityVectorTrivialAllocatorOptional(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47924,7 +47951,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool CheckedPinnedAllocatorValue =
       (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
       (ValueOptionalElement &&
-       approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context));
+       utilityVectorTrivialAllocatorOptional(S, SM, Element, Context));
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
@@ -51010,7 +51037,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
-      approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
+      utilityVectorTrivialAllocatorOptional(S, SM, Vector->ElementType, Context) ||
       PairPrefix.has_value();
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
