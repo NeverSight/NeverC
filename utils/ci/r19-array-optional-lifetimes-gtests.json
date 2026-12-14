@@ -1,0 +1,542 @@
+{
+  "positive_cases": [
+    {
+      "name": "deque-empty-array-lifetimes",
+      "formal_test_name": "TranslateTest.CoreV2DequeEmptyArrayLifetimesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "0e1a8fd93f86bdaf304d2ecbef94df66aaf1afd7d6f4e75791ef2d91ab087d48",
+      "original_case_source_sha256": "0e1a8fd93f86bdaf304d2ecbef94df66aaf1afd7d6f4e75791ef2d91ab087d48",
+      "gtest_body_sha256": "040541fd41e9cf635f6300c4df4e89af627f7275fa0362729e0c8d9eac8dc375"
+    },
+    {
+      "name": "deque-fixed-enum-array-copy",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedEnumArrayCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4516b39d87055689be0bab3357e3d3bf4b30b4945df589a004c15c36082f7194",
+      "original_case_source_sha256": "4516b39d87055689be0bab3357e3d3bf4b30b4945df589a004c15c36082f7194",
+      "gtest_body_sha256": "f27307601307b95c4a8f50c5e7356f81e9e7eb5b1d555a37051e4e9b87bc376a"
+    },
+    {
+      "name": "deque-fixed-enum-record-array-copy",
+      "formal_test_name": "TranslateTest.CoreV2DequeFixedEnumRecordArrayCopyRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2200242ca25a3bfe4721dc3b480c1861bd2a34d6762345c61905167dbdd2f831",
+      "original_case_source_sha256": "2200242ca25a3bfe4721dc3b480c1861bd2a34d6762345c61905167dbdd2f831",
+      "gtest_body_sha256": "ff26391da442a4319adbe38f8cc9e8c6b436618794746ef77483de5a5c186435"
+    },
+    {
+      "name": "explicit-empty-array-dtor-evaluate-once",
+      "formal_test_name": "TranslateTest.CoreV2ExplicitEmptyArrayDtorEvaluateOnceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4ec4103f924a461f4a09b8fd74c1bceee2880d2a3e0106cb13de181c9d32251d",
+      "original_case_source_sha256": "4ec4103f924a461f4a09b8fd74c1bceee2880d2a3e0106cb13de181c9d32251d",
+      "gtest_body_sha256": "66841e8d84f3cf7ec47e6f2b206e21fcbbb1ea3078b7a3a47aff06d9d875d33c"
+    },
+    {
+      "name": "forward-list-empty-array-lifetimes",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEmptyArrayLifetimesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "71a2088d06035e5b0d54987b3a9f0ea2bbcd67acbb9fb69fdf128b7040550b24",
+      "original_case_source_sha256": "71a2088d06035e5b0d54987b3a9f0ea2bbcd67acbb9fb69fdf128b7040550b24",
+      "gtest_body_sha256": "aae1f1793e342775570684b2a5e8c4f38c37d32a2298951f49e0c72de9fdb746"
+    },
+    {
+      "name": "list-empty-array-lifetimes",
+      "formal_test_name": "TranslateTest.CoreV2ListEmptyArrayLifetimesRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "4bcc0610cfed0fade0cb85191b43a82d17a57c20be7027b319de287c675cd2e1",
+      "original_case_source_sha256": "4bcc0610cfed0fade0cb85191b43a82d17a57c20be7027b319de287c675cd2e1",
+      "gtest_body_sha256": "68766adf95639f9f4995d580151fd9fe0fff120eed3b1873954c7b287c3b5edf"
+    },
+    {
+      "name": "optional-raw-engaged-null-payload",
+      "formal_test_name": "TranslateTest.CoreV2OptionalRawEngagedNullPayloadRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "3f40efe4de9696fabc7ae67eb68179266549477828adf717bd8417e815e6b04f",
+      "original_case_source_sha256": "3f40efe4de9696fabc7ae67eb68179266549477828adf717bd8417e815e6b04f",
+      "gtest_body_sha256": "f3d55e881433ceab92907e38cbd77753658d4406889df16174c1885461559a90"
+    },
+    {
+      "name": "optional-raw-has-value-receiver-once",
+      "formal_test_name": "TranslateTest.CoreV2OptionalRawHasValueReceiverOnceRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "c3d4cbe56bc60887c71737d7407fa8de81ef1a8c7ecf0fb88dd4524f252df7e8",
+      "original_case_source_sha256": "c3d4cbe56bc60887c71737d7407fa8de81ef1a8c7ecf0fb88dd4524f252df7e8",
+      "gtest_body_sha256": "794b8c6a246c0f8bf2009fd2e87937573ace09d0136a9bfd24265df64ec997c1"
+    },
+    {
+      "name": "vector-empty-array-allocator-fallback",
+      "formal_test_name": "TranslateTest.CoreV2VectorEmptyArrayAllocatorFallbackRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "fd4b53d24930d847f48011d1a901845ca42582a23c51976c3249755e0796c447",
+      "original_case_source_sha256": "fd4b53d24930d847f48011d1a901845ca42582a23c51976c3249755e0796c447",
+      "gtest_body_sha256": "515f2f3ac94faa1cfcf0294f17a0f98784f431b82b7839dea6bbf0fa5a132567"
+    },
+    {
+      "name": "vector-empty-array-fancy-allocator-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorEmptyArrayFancyAllocatorUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "50dace410ed7c1677d23bf17e7d2ece1cfe256a0e2d5e6fb350f514ead4f82ed",
+      "original_case_source_sha256": "50dace410ed7c1677d23bf17e7d2ece1cfe256a0e2d5e6fb350f514ead4f82ed",
+      "gtest_body_sha256": "2c63af40053d4de6a2b312f92aa76f81e2264abb3a78dee29ae30ca72b89a68f"
+    },
+    {
+      "name": "vector-empty-array-raw-allocator-propagation",
+      "formal_test_name": "TranslateTest.CoreV2VectorEmptyArrayRawAllocatorPropagationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "531f69dc0498f364f970a05f3cf7788e1d08b4b61df12bf9a100bae78b2b9e3f",
+      "original_case_source_sha256": "531f69dc0498f364f970a05f3cf7788e1d08b4b61df12bf9a100bae78b2b9e3f",
+      "gtest_body_sha256": "09b87623cc045924e1a5d3a3ee7bd4fe7eeae9a0c7b6af8963f3e32a7a1186bc"
+    },
+    {
+      "name": "vector-fixed-array-fancy-move-hook-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorFixedArrayFancyMoveHookUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "9a18ff7824dd71b94f075d984fa965434e94a1b683f7e60bd09f34b098715f86",
+      "original_case_source_sha256": "9a18ff7824dd71b94f075d984fa965434e94a1b683f7e60bd09f34b098715f86",
+      "gtest_body_sha256": "7d952b904a3199bb4016880332d0ff23aad0f0c586bd539c14910788f5599954"
+    },
+    {
+      "name": "vector-optional-fancy-allocator-traits-fallback",
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalFancyAllocatorTraitsFallbackRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "af01384994c88a02b1d7df528336be521a32de005988b03bc7ff9357b948b79c",
+      "original_case_source_sha256": "af01384994c88a02b1d7df528336be521a32de005988b03bc7ff9357b948b79c",
+      "gtest_body_sha256": "7312f91f5b40a1da82fa4392ec25fc5e591d2395e44602213e974ea88e473bbd"
+    },
+    {
+      "name": "vector-optional-fancy-allocator-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalFancyAllocatorUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "d34113bfe4d31659b9864c417f077314ccbed41dfaf00de92bcfa9d35c06f1f3",
+      "original_case_source_sha256": "d34113bfe4d31659b9864c417f077314ccbed41dfaf00de92bcfa9d35c06f1f3",
+      "gtest_body_sha256": "6c7cdeb498d0372917c0a088abf2cfd4fd8836f9150fc9c34fb2650ffdd890b7"
+    },
+    {
+      "name": "vector-optional-raw-allocator-explicit-dtor",
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalRawAllocatorExplicitDtorRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "2b067562aa7df21eab3dc5e0b1b62b1340a1c655b4b0746a7fa0a0f7b46921c8",
+      "original_case_source_sha256": "2b067562aa7df21eab3dc5e0b1b62b1340a1c655b4b0746a7fa0a0f7b46921c8",
+      "gtest_body_sha256": "1bf3ef51c5ce9cd8dd666bdcae7deb447acedee1f36d91b32ea4bf1c462b3304"
+    },
+    {
+      "name": "vector-optional-raw-allocator-propagation",
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalRawAllocatorPropagationRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "497a636199537eacdf2ad871b8526f755911a520985d2597387f07324b43be68",
+      "original_case_source_sha256": "497a636199537eacdf2ad871b8526f755911a520985d2597387f07324b43be68",
+      "gtest_body_sha256": "fa30ec0e87f10509f950aaa71c765e3cd441e27a8c484666d2697abe2ee97466"
+    },
+    {
+      "name": "vector-optional-raw-move-hook-unwind",
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalRawMoveHookUnwindRunAtBothOptimizations",
+      "expected": "accept",
+      "source_sha256": "173b4c06677de718f5e8864e18ecf7408abc35843482e26eb83ca222dbd810bf",
+      "original_case_source_sha256": "173b4c06677de718f5e8864e18ecf7408abc35843482e26eb83ca222dbd810bf",
+      "gtest_body_sha256": "fd7d1263b4a95107fba720497b02477f128a71d99d28f925ede56a5059b21ed4"
+    }
+  ],
+  "negative_cases": [
+    {
+      "name": "reject-deque-array-of-bool-backed-enum",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeArrayOfBoolBackedEnumRejected",
+      "expected": "reject",
+      "source_sha256": "47b55c0331d105ed8fb75187380c99d79d95b107d5757c237242ded27817389a",
+      "original_case_source_sha256": "47b55c0331d105ed8fb75187380c99d79d95b107d5757c237242ded27817389a",
+      "gtest_body_sha256": "3173fed71833b1f1e7224edad2645cedfdb98aaa0ab7c14578593681d7ec36f5"
+    },
+    {
+      "name": "reject-deque-array-of-record-with-enum-and-padding",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeArrayOfRecordWithEnumAndPaddingRejected",
+      "expected": "reject",
+      "source_sha256": "a0a3885e067d3439c20a0bc79ad01ae621ecfb316ec6351e1285344642d60a77",
+      "original_case_source_sha256": "a0a3885e067d3439c20a0bc79ad01ae621ecfb316ec6351e1285344642d60a77",
+      "gtest_body_sha256": "d6e80f9e4c918e6831b7195c3122fe82b081ff20c312452741990984d2b6a880"
+    },
+    {
+      "name": "reject-deque-array-of-unfixed-enum",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeArrayOfUnfixedEnumRejected",
+      "expected": "reject",
+      "source_sha256": "c1446dee738dc34b5ccdc18d014d300c29cf28ed220da69a4d767534a3313db1",
+      "original_case_source_sha256": "c1446dee738dc34b5ccdc18d014d300c29cf28ed220da69a4d767534a3313db1",
+      "gtest_body_sha256": "241e5eaa82d13a935409f0873d8e1e42fb5dc38480fd556c262f0d6980aad475"
+    },
+    {
+      "name": "reject-deque-empty-array-bytewise-copy",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeEmptyArrayBytewiseCopyRejected",
+      "expected": "reject",
+      "source_sha256": "03ffb00cf223ec41f4530cd0eec06b567d0b09759d5f13206f4cb0314205507d",
+      "original_case_source_sha256": "03ffb00cf223ec41f4530cd0eec06b567d0b09759d5f13206f4cb0314205507d",
+      "gtest_body_sha256": "38acb546cc1759bf5950c464b24d579843e9cb54bcaa3ac6df6c01fb042855e3"
+    },
+    {
+      "name": "reject-forward-list-empty-array-overaligned",
+      "formal_test_name": "TranslateTest.CoreV2RejectForwardListEmptyArrayOveralignedRejected",
+      "expected": "reject",
+      "source_sha256": "fe908197f7edda4dfe1b3c0b7b65b817a8ed6e7bbdf01b6f55cba506e3b288ae",
+      "original_case_source_sha256": "fe908197f7edda4dfe1b3c0b7b65b817a8ed6e7bbdf01b6f55cba506e3b288ae",
+      "gtest_body_sha256": "fa2dfd1b6e05bef8d908bf0dd5832906ef4f497d5f63c640a2ef8e1016dadd94"
+    },
+    {
+      "name": "reject-list-empty-array-overaligned",
+      "formal_test_name": "TranslateTest.CoreV2RejectListEmptyArrayOveralignedRejected",
+      "expected": "reject",
+      "source_sha256": "a62aee30c73582cea31ce2c4f41e22eef7d780f8c9d3c24524b47512ba8fe2f5",
+      "original_case_source_sha256": "a62aee30c73582cea31ce2c4f41e22eef7d780f8c9d3c24524b47512ba8fe2f5",
+      "gtest_body_sha256": "6facd5702c142113c76ece9ee8b7b7a725add1b5b8ac57d3289f748753b96088"
+    },
+    {
+      "name": "reject-optional-has-value-overloaded-arrow",
+      "formal_test_name": "TranslateTest.CoreV2RejectOptionalHasValueOverloadedArrowRejected",
+      "expected": "reject",
+      "source_sha256": "24654dcdf8673ffbcafee003471b4acafe331e86cbbe75b5918a0c15ba35170d",
+      "original_case_source_sha256": "24654dcdf8673ffbcafee003471b4acafe331e86cbbe75b5918a0c15ba35170d",
+      "gtest_body_sha256": "18fc0b6a70018878270cdb8dd6fc3476aa9670ae3185140cb3ed7b50a08d87b0"
+    },
+    {
+      "name": "reject-vector-empty-array-pointer-arrow",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorEmptyArrayPointerArrowRejected",
+      "expected": "reject",
+      "source_sha256": "fa36a79542c1121ec1ae925c1e03ba5438c56e27d8869897bc307cdbae326716",
+      "original_case_source_sha256": "fa36a79542c1121ec1ae925c1e03ba5438c56e27d8869897bc307cdbae326716",
+      "gtest_body_sha256": "13adb02da157c7e79b486e3aa5357aa292e46898d9997aa11eb91ca5425917f7"
+    },
+    {
+      "name": "reject-vector-fixed-array-move-effectful-pointer",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorFixedArrayMoveEffectfulPointerRejected",
+      "expected": "reject",
+      "source_sha256": "548e56bbc91ca0647e0d63a38f70cd8f9dda454c7d1e4e52b96486aaed93ec40",
+      "original_case_source_sha256": "548e56bbc91ca0647e0d63a38f70cd8f9dda454c7d1e4e52b96486aaed93ec40",
+      "gtest_body_sha256": "3425e382ee7abbcb5ec24303d8c19ae9ebd4200c28b61ba834a4435702d9a8ba"
+    },
+    {
+      "name": "reject-vector-optional-effectful-fancy-pointer",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorOptionalEffectfulFancyPointerRejected",
+      "expected": "reject",
+      "source_sha256": "276ab0611a39256e6257dfc8cb1ca2a638f3fc4541ccb6113bd226654cfe26c0",
+      "original_case_source_sha256": "276ab0611a39256e6257dfc8cb1ca2a638f3fc4541ccb6113bd226654cfe26c0",
+      "gtest_body_sha256": "5e161edd7864ea8119dc467d34c09b1910caac4305e4f8d6f53a0588f23b7556"
+    },
+    {
+      "name": "reject-vector-optional-record-allocator-hooks",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorOptionalRecordAllocatorHooksRejected",
+      "expected": "reject",
+      "source_sha256": "1ec90a9b27931bd5917f8f950d6ec2f69a736a373d35282c52b0c1cbd1894a39",
+      "original_case_source_sha256": "1ec90a9b27931bd5917f8f950d6ec2f69a736a373d35282c52b0c1cbd1894a39",
+      "gtest_body_sha256": "1165734a7e526c9e402f3d22da41c010ec75facbfeede9a32dd2ee37287fc076"
+    }
+  ],
+  "source_cases": [
+    {
+      "name": "deque-empty-array-lifetimes",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <deque>\nusing Empty = std::array<int, 0>;\n\nint main() {\n  const Empty empty{};\n  std::deque<Empty> values(1150, empty);\n  values.push_front(empty);\n  values.pop_back();\n  std::deque<Empty> copy(values);\n  values.resize(20);\n  return values.size() == 20 && values.front().empty() && values.back().size() == 0 &&\n         copy.size() == 1150 && copy[1024].empty() ? 0 : 1;\n}\n",
+      "source_sha256": "0e1a8fd93f86bdaf304d2ecbef94df66aaf1afd7d6f4e75791ef2d91ab087d48",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "deque-fixed-enum-array-copy",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <deque>\n\nenum class Code : unsigned short { none = 0, low = 32769, high = 65535 };\nusing Values = std::array<Code, 5>;\nint main() {\n  const Values fill{{Code::low, Code::high, Code::none, Code::low, Code::high}};\n  std::deque<Values> source(422, fill);\n  source[410][2] = Code::high;\n  std::deque<Values> dest(14);\n  dest = source;\n  if (dest.size() != 422 || dest[408][0] != Code::low ||\n      dest[409][1] != Code::high || dest[410][2] != Code::high ||\n      dest[421][4] != Code::high)\n    return 1;\n  dest[410][2] = Code::low;\n  if (source[410][2] != Code::high)\n    return 2;\n  std::deque<Values> small(5, fill);\n  dest = small;\n  return dest.size() == 5 && dest.back()[1] == Code::high ? 0 : 3;\n}\n",
+      "source_sha256": "4516b39d87055689be0bab3357e3d3bf4b30b4945df589a004c15c36082f7194",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "deque-fixed-enum-record-array-copy",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <deque>\n\nenum class Step : short { start = -32767, middle = 25, end = 32767 };\nstruct Sample { Step step; short value; };\nusing Samples = std::array<Sample, 4>;\nint main() {\n  const Samples fill{{{Step::start, -15}, {Step::middle, 100}, {Step::end, -7}, {Step::start, 6}}};\n  std::deque<Samples> source(271, fill);\n  source[256][2].value = 12;\n  std::deque<Samples> dest(290);\n  dest = source;\n  if (dest.size() != 271 || dest[255][2].step != Step::end ||\n      dest[256][2].value != 12 || dest.back()[0].value != -15)\n    return 1;\n  dest[256][2].value = 17;\n  return source[256][2].value == 12 ? 0 : 2;\n}\n",
+      "source_sha256": "2200242ca25a3bfe4721dc3b480c1861bd2a34d6762345c61905167dbdd2f831",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "explicit-empty-array-dtor-evaluate-once",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\nusing Value=std::array<unsigned, 0>;\nValue* receiver(Value* value, unsigned* calls) noexcept {\n  ++*calls;\n  return value;\n}\nint main() {\n  Value object{};\n  unsigned calls=0;\n  receiver(&object,&calls)->~Value();\n  // Starting a new object is unnecessary for a trivially destructible local.\n  // The side effect of the receiver remains observable.\n  return calls==1 ? 0 : 1;\n}\n",
+      "source_sha256": "4ec4103f924a461f4a09b8fd74c1bceee2880d2a3e0106cb13de181c9d32251d",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "forward-list-empty-array-lifetimes",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <forward_list>\nusing Empty = std::array<int, 0>;\n\nint main() {\n  const Empty empty{};\n  std::forward_list<Empty> values(3, empty);\n  values.push_front(empty);\n  values.pop_front();\n  std::forward_list<Empty> copy(values);\n  values.resize(1);\n  copy.resize(5, empty);\n  int count=0;\n  for (const Empty &v:copy) {\n    if (!v.empty()) return 1;\n    ++count;\n  }\n  return count==5 && values.front().size()==0 ? 0 : 2;\n}\n",
+      "source_sha256": "71a2088d06035e5b0d54987b3a9f0ea2bbcd67acbb9fb69fdf128b7040550b24",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "list-empty-array-lifetimes",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <list>\nusing Empty = std::array<int, 0>;\n\nint main() {\n  const Empty empty{};\n  std::list<Empty> first(2, empty);\n  first.push_back(empty);\n  std::list<Empty> second(first);\n  first.resize(1);\n  second.resize(6, empty);\n  return first.size()==1 && first.front().empty() &&\n        second.size()==6 && second.back().size()==0 ? 0 : 1;\n}\n",
+      "source_sha256": "4bcc0610cfed0fade0cb85191b43a82d17a57c20be7027b319de287c675cd2e1",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "optional-raw-engaged-null-payload",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <optional>\nusing Value = std::optional<int*>;\nint main() {\n  int storage=9;\n  Value engaged(static_cast<int*>(nullptr));\n  Value absent{};\n  Value nonnull(&storage);\n  const Value* cursor=&engaged;\n  if (!cursor->has_value() || *engaged != nullptr) return 1;\n  cursor=&absent;\n  if (cursor->has_value()) return 2;\n  cursor=&nonnull;\n  if (!cursor->has_value() || **nonnull!=9) return 3;\n  return 0;\n}\n",
+      "source_sha256": "3f40efe4de9696fabc7ae67eb68179266549477828adf717bd8417e815e6b04f",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "optional-raw-has-value-receiver-once",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <optional>\nusing Value=std::optional<int>;\n\nconst Value* observed(const Value* ptr,unsigned* calls) noexcept {\n  ++*calls;\n  return ptr;\n}\n\nint main() {\n  Value active{17};\n  Value blank{};\n  unsigned calls=0;\n  if (!observed(&active,&calls)->has_value() || calls!=1) return 1;\n  if (observed(&blank,&calls)->has_value() || calls!=2) return 2;\n  Value* mutablePointer=&active;\n  if (!mutablePointer->has_value() || *active!=17) return 3;\n  return 0;\n}\n",
+      "source_sha256": "c3d4cbe56bc60887c71737d7407fa8de81ef1a8c7ecf0fb88dd4524f252df7e8",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-empty-array-allocator-fallback",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <vector>\nusing Value = std::array<unsigned, 0>;\nint main() {\n  std::vector<Value> input(4);\n  std::vector<Value> destination(2, Value{});\n  auto* before = destination.data();\n  if (input.size() != 4 || destination.size() != 2 || before == input.data() ||\n      &destination[1] != before + 1 || !destination[1].empty()) return 1;\n  destination = input;\n  if (destination.size() != 4 || destination.data() == input.data() ||\n      &destination[3] != destination.data() + 3 || !destination[3].empty()) return 2;\n  destination.pop_back();\n  return destination.size() == 3 && input.size() == 4 ? 0 : 3;\n}\n",
+      "source_sha256": "fd4b53d24930d847f48011d1a901845ca42582a23c51976c3249755e0796c447",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-empty-array-fancy-allocator-unwind",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Value = std::array<int, 0>;\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  unsigned failAttempt;\n  void* begin;\n  bool trace;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    log->begin=buffer;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (log->attempts == log->failAttempt) throw Failure{static_cast<int>(log->attempts)};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    if (log->trace)\n      log->crumb = log->crumb * 10 + static_cast<unsigned>(value-static_cast<T*>(log->begin)+1);\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{}, Arena<Value>{&src});\n    auto* initial = destination.data();\n    dst.failAttempt = 7;\n    dst.trace = true;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 7 || destination.size() != 1 || !destination[0].empty() ||\n          destination.data() != initial || destination.capacity() != 4 || !input[3].empty() ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.failAttempt = 0;\n    dst.trace = false;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || !destination[3].empty() ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 329 && dst.destructions == 9 && dst.frees == 1 &&\n         src.destructions == 4 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "50dace410ed7c1677d23bf17e7d2ece1cfe256a0e2d5e6fb350f514ead4f82ed",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-empty-array-raw-allocator-propagation",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <array>\n#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Value = std::array<unsigned, 0>;\nstruct Ledger {\n  unsigned blocks;\n  unsigned defaults;\n  unsigned destroys;\n};\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n  T* allocate(Size size) {\n    auto* pointer = static_cast<T*>(std::malloc(size * sizeof(T)));\n    if (!pointer) throw std::bad_alloc();\n    ++ledger->blocks;\n    return pointer;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    --ledger->blocks;\n    std::free(pointer);\n  }\n  void construct(T* pointer) noexcept {\n    ++ledger->defaults;\n    ::new (static_cast<void*>(pointer)) T{};\n  }\n  void destroy(T* pointer) noexcept {\n    ++ledger->destroys;\n    pointer->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept { return ledger == other.ledger; }\n  bool operator!=(const Allocator& other) const noexcept { return ledger != other.ledger; }\n};\nusing Values = std::vector<Value, Allocator<Value>>;\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Values target(2, Allocator<Value>{&left});\n    Values source(4, Allocator<Value>{&right});\n    if (!target[0].empty() || !source[2].empty() || left.defaults != 2 || right.defaults != 4 ||\n        target.data() + 1 != &target[1] || left.blocks != 1 || right.blocks != 1) return 1;\n    target = source;\n    if (target.size() != 4 || target.capacity() != 4 || source.size() != 4 ||\n        left.blocks != 0 || left.destroys != 2 || right.blocks != 2 ||\n        target.get_allocator().ledger != &right) return 2;\n    source.pop_back();\n    target = source;\n    if (target.size() != 3 || source.size() != 3 || right.destroys != 2 ||\n        right.defaults != 4 || target.data() + 2 != &target[2]) return 3;\n  }\n  return !left.blocks && !right.blocks && left.destroys == 2 && right.destroys == 8 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (const std::bad_alloc&) { return 5; }\n}\n",
+      "source_sha256": "531f69dc0498f364f970a05f3cf7788e1d08b4b61df12bf9a100bae78b2b9e3f",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-fixed-array-fancy-move-hook-unwind",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <array>\n#include <iterator>\n#include <memory>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Size = decltype(sizeof(0));\nusing Value = std::array<int,1>;\nstruct Failure { int id; };\nstruct Ledger {\n  unsigned allocated, released, copies, moves, drops, order;\n  int fail;\n};\n\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using propagate_on_container_move_assignment = std::false_type;\n  Ledger* ledger;\n  pointer allocate(Size count) {\n    auto* raw=static_cast<T*>(std::malloc(count*sizeof(T)));\n    if (!raw) throw std::bad_alloc();\n    ++ledger->allocated;\n    return pointer(raw);\n  }\n  void deallocate(pointer storage, Size) noexcept {\n    ++ledger->released;\n    std::free(storage.raw);\n  }\n  void construct(T* storage,const T& old) noexcept {\n    ::new(static_cast<void*>(storage)) T(old);\n    ++ledger->copies;\n  }\n  void construct(T* storage,T&& old) {\n    int value=old[0];\n    if (ledger->fail && value==ledger->fail) throw Failure{value};\n    ::new(static_cast<void*>(storage)) T{{value+100}};\n    old[0]=0;\n    ++ledger->moves;\n  }\n  void destroy(T* obj) noexcept {\n    ++ledger->drops;\n    ledger->order=ledger->order*10+(static_cast<unsigned>((*obj)[0])%10U);\n    obj->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept { return ledger==other.ledger; }\n  bool operator!=(const Allocator& other) const noexcept { return ledger!=other.ledger; }\n};\nusing Values=std::vector<Value,Allocator<Value>>;\n\nint exercise() {\n  Ledger a{}, b{};\n  {\n    Values target(5,Value{{9}},Allocator<Value>{&a});\n    target.pop_back();\n    target.pop_back();\n    target.pop_back();\n    Values source(5,Value{{1}},Allocator<Value>{&b});\n    for (int i=0;i<5;++i) source[i]=Value{{i+1}};\n    Value* previous=target.data();\n    a.fail=5;\n    a.order=0;\n    try {\n      target=std::move(source);\n      return 1;\n    } catch(const Failure& failure) {\n      if (failure.id!=5 || target.data()!=previous || target.size()!=2 ||\n          target[0][0]!=1 || target[1][0]!=2 || source.size()!=5 ||\n          source[0][0]!=1 || source[2][0]!=0 || source[3][0]!=0 ||\n          source[4][0]!=5 || a.order!=43 || a.copies!=5 || a.moves!=2 ||\n          a.drops!=5 || a.allocated!=1 || a.released!=0 || target.get_allocator().ledger!=&a) return 2;\n    }\n    source[2]=Value{{3}};\n    source[3]=Value{{4}};\n    a.fail=0;\n    target=std::move(source);\n    if (target.size()!=5 || target.data()!=previous || target[1][0]!=2 ||\n        target[2][0]!=103 || target[4][0]!=105 || source[4][0]!=0 || a.moves!=5 ||\n        a.copies!=5 || b.moves!=0) return 3;\n  }\n  return a.order==4354321 && a.drops==10 && a.released==1 &&\n         b.drops==5 && b.copies==5 && b.released==1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "9a18ff7824dd71b94f075d984fa965434e94a1b683f7e60bd09f34b098715f86",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-optional-fancy-allocator-traits-fallback",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <optional>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Value = std::optional<int>;\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  unsigned failAttempt;\n  void* begin;\n  bool trace;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    log->begin=buffer;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n};\nusing Values = std::vector<Value, Arena<Value>>;\nint exercise() {\n  Ledger a{}, b{};\n  {\n    Values target(2, Arena<Value>{&a});\n    if (target.size() != 2 || target[0].has_value() || target[1].has_value()) return 1;\n    Values source(3, Value{11}, Arena<Value>{&b});\n    source[1] = Value{};\n    source[2] = Value{27};\n    target = source;\n    if (a.allocations != 2 || a.frees != 1 || b.allocations != 1 ||\n        target.size() != 3 || !target[0].has_value() || *target[0] != 11 ||\n        target[1].has_value() || *target[2] != 27 ||\n        target.data() == source.data() || source[1].has_value()) return 2;\n  }\n  return a.allocations == a.frees && b.allocations == b.frees ? 0 : 3;\n}\nint main() {\n  try { return exercise(); }\n  catch (const std::bad_alloc&) { return 4; }\n}\n",
+      "source_sha256": "af01384994c88a02b1d7df528336be521a32de005988b03bc7ff9357b948b79c",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-optional-fancy-allocator-unwind",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <optional>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Value = std::optional<int>;\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  unsigned failAttempt;\n  void* begin;\n  bool trace;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    log->begin=buffer;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (log->attempts == log->failAttempt) throw Failure{static_cast<int>(log->attempts)};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    if (log->trace)\n      log->crumb = log->crumb * 10 + static_cast<unsigned>(value-static_cast<T*>(log->begin)+1);\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{9}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{1}, Arena<Value>{&src});\n    input[1] = Value{};\n    input[2] = Value{23};\n    input[3] = Value{41};\n    auto* initial = destination.data();\n    dst.failAttempt = 7;\n    dst.trace = true;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 7 || destination.size() != 1 || (!destination[0].has_value() || *destination[0] != 1) ||\n          destination.data() != initial || destination.capacity() != 4 || (!input[3].has_value() || *input[3] != 41) ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.failAttempt = 0;\n    dst.trace = false;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || (!destination[3].has_value() || *destination[3] != 41) || destination[1].has_value() || *destination[2] != 23 ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 329 && dst.destructions == 9 && dst.frees == 1 &&\n         src.destructions == 4 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "d34113bfe4d31659b9864c417f077314ccbed41dfaf00de92bcfa9d35c06f1f3",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-optional-raw-allocator-explicit-dtor",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <optional>\n#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Value = std::optional<unsigned>;\nstruct Ledger {\n  unsigned blocks;\n  unsigned defaults;\n  unsigned destroys;\n};\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n  T* allocate(Size size) {\n    auto* pointer = static_cast<T*>(std::malloc(size * sizeof(T)));\n    if (!pointer) throw std::bad_alloc();\n    ++ledger->blocks;\n    return pointer;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    --ledger->blocks;\n    std::free(pointer);\n  }\n  void construct(T* pointer) noexcept {\n    ++ledger->defaults;\n    ::new (static_cast<void*>(pointer)) T{7U};\n  }\n  void destroy(T* pointer) noexcept {\n    ++ledger->destroys;\n    pointer->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept { return ledger == other.ledger; }\n  bool operator!=(const Allocator& other) const noexcept { return ledger != other.ledger; }\n};\nusing Values = std::vector<Value, Allocator<Value>>;\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Values target(2, Allocator<Value>{&left});\n    Values source(4, Allocator<Value>{&right});\n    source[1] = Value{};\n    source[2] = Value{19U};\n    if (!target[0].has_value() || *target[0] != 7U || source[1].has_value() || *source[2] != 19U ||\n        left.defaults != 2 || right.defaults != 4 ||\n        target.data() + 1 != &target[1] || left.blocks != 1 || right.blocks != 1) return 1;\n    target = source;\n    if (target.size() != 4 || target.capacity() != 4 || source.size() != 4 ||\n        left.blocks != 0 || left.destroys != 2 || right.blocks != 2 ||\n        target.get_allocator().ledger != &right || !target[0].has_value() || *target[0] != 7U ||\n        target[1].has_value() || !target[2].has_value() || *target[2] != 19U) return 2;\n    source.pop_back();\n    target = source;\n    if (target.size() != 3 || source.size() != 3 || right.destroys != 2 ||\n        right.defaults != 4 || target[1].has_value() || *target[2] != 19U || target.data() + 2 != &target[2]) return 3;\n  }\n  return !left.blocks && !right.blocks && left.destroys == 2 && right.destroys == 8 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (const std::bad_alloc&) { return 5; }\n}\n",
+      "source_sha256": "2b067562aa7df21eab3dc5e0b1b62b1340a1c655b4b0746a7fa0a0f7b46921c8",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-optional-raw-allocator-propagation",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <optional>\n#include <cstdlib>\n#include <new>\n#include <type_traits>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Value = std::optional<unsigned>;\nstruct Ledger {\n  unsigned blocks;\n  unsigned defaults;\n  unsigned destroys;\n};\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  Ledger* ledger;\n  T* allocate(Size size) {\n    auto* pointer = static_cast<T*>(std::malloc(size * sizeof(T)));\n    if (!pointer) throw std::bad_alloc();\n    ++ledger->blocks;\n    return pointer;\n  }\n  void deallocate(T* pointer, Size) noexcept {\n    --ledger->blocks;\n    std::free(pointer);\n  }\n  void construct(T* pointer) noexcept {\n    ++ledger->defaults;\n    ::new (static_cast<void*>(pointer)) T{7U};\n  }\n  void destroy(T* pointer) noexcept {\n    ++ledger->destroys;\n    (void)pointer;\n  }\n  bool operator==(const Allocator& other) const noexcept { return ledger == other.ledger; }\n  bool operator!=(const Allocator& other) const noexcept { return ledger != other.ledger; }\n};\nusing Values = std::vector<Value, Allocator<Value>>;\nint exercise() {\n  Ledger left{}, right{};\n  {\n    Values target(2, Allocator<Value>{&left});\n    Values source(4, Allocator<Value>{&right});\n    source[1] = Value{};\n    source[2] = Value{19U};\n    if (!target[0].has_value() || *target[0] != 7U || source[1].has_value() || *source[2] != 19U ||\n        left.defaults != 2 || right.defaults != 4 ||\n        target.data() + 1 != &target[1] || left.blocks != 1 || right.blocks != 1) return 1;\n    target = source;\n    if (target.size() != 4 || target.capacity() != 4 || source.size() != 4 ||\n        left.blocks != 0 || left.destroys != 2 || right.blocks != 2 ||\n        target.get_allocator().ledger != &right || !target[0].has_value() || *target[0] != 7U ||\n        target[1].has_value() || !target[2].has_value() || *target[2] != 19U) return 2;\n    source.pop_back();\n    target = source;\n    if (target.size() != 3 || source.size() != 3 || right.destroys != 2 ||\n        right.defaults != 4 || target[1].has_value() || *target[2] != 19U || target.data() + 2 != &target[2]) return 3;\n  }\n  return !left.blocks && !right.blocks && left.destroys == 2 && right.destroys == 8 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (const std::bad_alloc&) { return 5; }\n}\n",
+      "source_sha256": "497a636199537eacdf2ad871b8526f755911a520985d2597387f07324b43be68",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "vector-optional-raw-move-hook-unwind",
+      "kind": "cpp17-operation",
+      "expected": "accept",
+      "source": "#include <cstdlib>\n#include <new>\n#include <optional>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Size = decltype(sizeof(0));\nusing Value = std::optional<int>;\nstruct Failure { int id; };\nstruct Ledger {\n  unsigned allocated, released, copies, moves, drops, order;\n  int fail;\n};\n\nunsigned visibleDrop(const Value& value) noexcept {\n  return value.has_value() ? static_cast<unsigned>(*value)%10U : 0U;\n}\n\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_move_assignment = std::false_type;\n  Ledger* ledger;\n  T* allocate(Size count) {\n    auto* raw=static_cast<T*>(std::malloc(count*sizeof(T)));\n    if (!raw) throw std::bad_alloc();\n    ++ledger->allocated;\n    return raw;\n  }\n  void deallocate(T* raw, Size) noexcept {\n    ++ledger->released;\n    std::free(raw);\n  }\n  void construct(T* storage,const T& old) noexcept {\n    ::new(static_cast<void*>(storage)) T(old);\n    ++ledger->copies;\n  }\n  void construct(T* storage,T&& old) {\n    int value=old.has_value() ? *old : 0;\n    if (ledger->fail && value==ledger->fail) throw Failure{value};\n    ::new(static_cast<void*>(storage)) T{value+100};\n    old=T{};\n    ++ledger->moves;\n  }\n  void destroy(T* obj) noexcept {\n    ++ledger->drops;\n    ledger->order=ledger->order*10+visibleDrop(*obj);\n    obj->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept { return ledger==other.ledger; }\n  bool operator!=(const Allocator& other) const noexcept { return ledger!=other.ledger; }\n};\nusing Values=std::vector<Value,Allocator<Value>>;\n\nint exercise() {\n  Ledger a{}, b{};\n  {\n    Values target(5,Value{9},Allocator<Value>{&a});\n    target.pop_back();\n    target.pop_back();\n    target.pop_back();\n    Values source(5,Value{1},Allocator<Value>{&b});\n    for (int i=0;i<5;++i) source[i]=Value{i+1};\n    Value* previous=target.data();\n    a.fail=5;\n    a.order=0;\n    try {\n      target=std::move(source);\n      return 1;\n    } catch(const Failure& failure) {\n      if (failure.id!=5 || target.data()!=previous || target.size()!=2 ||\n          *target[0]!=1 || *target[1]!=2 || source.size()!=5 ||\n          !source[0].has_value() || source[2].has_value() || source[3].has_value() ||\n          *source[4]!=5 || a.order!=43 || a.copies!=5 || a.moves!=2 ||\n          a.drops!=5 || a.allocated!=1 || a.released!=0 || target.get_allocator().ledger!=&a) return 2;\n    }\n    source[2]=Value{3};\n    source[3]=Value{4};\n    a.fail=0;\n    target=std::move(source);\n    if (target.size()!=5 || target.data()!=previous || *target[1]!=2 ||\n        *target[2]!=103 || *target[4]!=105 || source[4].has_value() || a.moves!=5 ||\n        a.copies!=5 || b.moves!=0) return 3;\n  }\n  return a.order==4354321 && a.drops==10 && a.released==1 &&\n         b.drops==5 && b.copies==5 && b.released==1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "173b4c06677de718f5e8864e18ecf7408abc35843482e26eb83ca222dbd810bf",
+      "expected_diagnostics": []
+    },
+    {
+      "name": "reject-deque-array-of-bool-backed-enum",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <deque>\nenum class State : bool { Off, On };\nusing Values = std::array<State, 3>;\nint main() {\n  std::deque<Values> source(4);\n  std::deque<Values> dest(1);\n  dest = source;\n  return dest.size() == 4 ? 0 : 1;\n}\n",
+      "source_sha256": "47b55c0331d105ed8fb75187380c99d79d95b107d5757c237242ded27817389a",
+      "expected_diagnostics": [
+        "TR0203"
+      ]
+    },
+    {
+      "name": "reject-deque-array-of-record-with-enum-and-padding",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <deque>\nenum class E : unsigned { On = 1 };\nstruct Padded { char tag; E step; };\nusing Values = std::array<Padded, 3>;\nint main() {\n  std::deque<Values> source(4);\n  std::deque<Values> dest(1);\n  dest = source;\n  return dest.size() == 4 ? 0 : 1;\n}\n",
+      "source_sha256": "a0a3885e067d3439c20a0bc79ad01ae621ecfb316ec6351e1285344642d60a77",
+      "expected_diagnostics": [
+        "TR0203"
+      ]
+    },
+    {
+      "name": "reject-deque-array-of-unfixed-enum",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <deque>\nenum Small { Off, On };\nusing Values = std::array<Small, 3>;\nint main() {\n  std::deque<Values> source(4);\n  std::deque<Values> dest(1);\n  dest = source;\n  return dest.size() == 4 ? 0 : 1;\n}\n",
+      "source_sha256": "c1446dee738dc34b5ccdc18d014d300c29cf28ed220da69a4d767534a3313db1",
+      "expected_diagnostics": [
+        "TR0203"
+      ]
+    },
+    {
+      "name": "reject-deque-empty-array-bytewise-copy",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <deque>\nusing Empty = std::array<int, 0>;\n\nint main() {\n  std::deque<Empty> source(5), destination(2);\n  destination = source;\n  return destination.size()==5 ? 0 : 1;\n}\n",
+      "source_sha256": "03ffb00cf223ec41f4530cd0eec06b567d0b09759d5f13206f4cb0314205507d",
+      "expected_diagnostics": [
+        "TR0203"
+      ]
+    },
+    {
+      "name": "reject-forward-list-empty-array-overaligned",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <forward_list>\nstruct alignas(32) Slot { int value; };\nusing Empty = std::array<Slot, 0>;\nint main() {\n  std::forward_list<Empty> xs;\n  xs.push_front(Empty{});\n  return xs.empty() ? 1 : 0;\n}\n",
+      "source_sha256": "fe908197f7edda4dfe1b3c0b7b65b817a8ed6e7bbdf01b6f55cba506e3b288ae",
+      "expected_diagnostics": [
+        "TR0201"
+      ]
+    },
+    {
+      "name": "reject-list-empty-array-overaligned",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <list>\nstruct alignas(32) Slot { int value; };\nusing Empty = std::array<Slot, 0>;\nint main() {\n  std::list<Empty> xs;\n  xs.push_front(Empty{});\n  return xs.empty() ? 1 : 0;\n}\n",
+      "source_sha256": "a62aee30c73582cea31ce2c4f41e22eef7d780f8c9d3c24524b47512ba8fe2f5",
+      "expected_diagnostics": [
+        "TR0201"
+      ]
+    },
+    {
+      "name": "reject-optional-has-value-overloaded-arrow",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <optional>\nusing Value=std::optional<int>;\nunsigned effects;\nstruct Pointer {\n  const Value* raw;\n  const Value* operator->() const noexcept {\n    ++effects;\n    return raw;\n  }\n};\nint main() {\n  Value value{3};\n  Pointer pointer{&value};\n  return pointer->has_value() && effects==1 ? 0 : 1;\n}\n",
+      "source_sha256": "24654dcdf8673ffbcafee003471b4acafe331e86cbbe75b5918a0c15ba35170d",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ]
+    },
+    {
+      "name": "reject-vector-empty-array-pointer-arrow",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <array>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\nunsigned surprising_arrow_calls;\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { ++surprising_arrow_calls; return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Value = std::array<int, 0>;\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  unsigned failAttempt;\n  void* begin;\n  bool trace;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    log->begin=buffer;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (log->attempts == log->failAttempt) throw Failure{static_cast<int>(log->attempts)};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    if (log->trace)\n      log->crumb = log->crumb * 10 + static_cast<unsigned>(value-static_cast<T*>(log->begin)+1);\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{}, Arena<Value>{&src});\n    auto* initial = destination.data();\n    dst.failAttempt = 7;\n    dst.trace = true;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 7 || destination.size() != 1 || !destination[0].empty() ||\n          destination.data() != initial || destination.capacity() != 4 || !input[3].empty() ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.failAttempt = 0;\n    dst.trace = false;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || !destination[3].empty() ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 329 && dst.destructions == 9 && dst.frees == 1 &&\n         src.destructions == 4 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "fa36a79542c1121ec1ae925c1e03ba5438c56e27d8869897bc307cdbae326716",
+      "expected_diagnostics": [
+        "TR0201"
+      ]
+    },
+    {
+      "name": "reject-vector-fixed-array-move-effectful-pointer",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <new>\n#include <array>\n#include <iterator>\n#include <memory>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\nunsigned surprising_arrow_calls;\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { ++surprising_arrow_calls; return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Size = decltype(sizeof(0));\nusing Value = std::array<int,1>;\nstruct Failure { int id; };\nstruct Ledger {\n  unsigned allocated, released, copies, moves, drops, order;\n  int fail;\n};\n\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using propagate_on_container_move_assignment = std::false_type;\n  Ledger* ledger;\n  pointer allocate(Size count) {\n    auto* raw=static_cast<T*>(std::malloc(count*sizeof(T)));\n    if (!raw) throw std::bad_alloc();\n    ++ledger->allocated;\n    return pointer(raw);\n  }\n  void deallocate(pointer storage, Size) noexcept {\n    ++ledger->released;\n    std::free(storage.raw);\n  }\n  void construct(T* storage,const T& old) noexcept {\n    ::new(static_cast<void*>(storage)) T(old);\n    ++ledger->copies;\n  }\n  void construct(T* storage,T&& old) {\n    int value=old[0];\n    if (ledger->fail && value==ledger->fail) throw Failure{value};\n    ::new(static_cast<void*>(storage)) T{{value+100}};\n    old[0]=0;\n    ++ledger->moves;\n  }\n  void destroy(T* obj) noexcept {\n    ++ledger->drops;\n    ledger->order=ledger->order*10+(static_cast<unsigned>((*obj)[0])%10U);\n    obj->~T();\n  }\n  bool operator==(const Allocator& other) const noexcept { return ledger==other.ledger; }\n  bool operator!=(const Allocator& other) const noexcept { return ledger!=other.ledger; }\n};\nusing Values=std::vector<Value,Allocator<Value>>;\n\nint exercise() {\n  Ledger a{}, b{};\n  {\n    Values target(5,Value{{9}},Allocator<Value>{&a});\n    target.pop_back();\n    target.pop_back();\n    target.pop_back();\n    Values source(5,Value{{1}},Allocator<Value>{&b});\n    for (int i=0;i<5;++i) source[i]=Value{{i+1}};\n    Value* previous=target.data();\n    a.fail=5;\n    a.order=0;\n    try {\n      target=std::move(source);\n      return 1;\n    } catch(const Failure& failure) {\n      if (failure.id!=5 || target.data()!=previous || target.size()!=2 ||\n          target[0][0]!=1 || target[1][0]!=2 || source.size()!=5 ||\n          source[0][0]!=1 || source[2][0]!=0 || source[3][0]!=0 ||\n          source[4][0]!=5 || a.order!=43 || a.copies!=5 || a.moves!=2 ||\n          a.drops!=5 || a.allocated!=1 || a.released!=0 || target.get_allocator().ledger!=&a) return 2;\n    }\n    source[2]=Value{{3}};\n    source[3]=Value{{4}};\n    a.fail=0;\n    target=std::move(source);\n    if (target.size()!=5 || target.data()!=previous || target[1][0]!=2 ||\n        target[2][0]!=103 || target[4][0]!=105 || source[4][0]!=0 || a.moves!=5 ||\n        a.copies!=5 || b.moves!=0) return 3;\n  }\n  return a.order==4354321 && a.drops==10 && a.released==1 &&\n         b.drops==5 && b.copies==5 && b.released==1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "548e56bbc91ca0647e0d63a38f70cd8f9dda454c7d1e4e52b96486aaed93ec40",
+      "expected_diagnostics": [
+        "TR0201"
+      ]
+    },
+    {
+      "name": "reject-vector-optional-effectful-fancy-pointer",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <optional>\n#include <cstdlib>\n#include <iterator>\n#include <memory>\n#include <new>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nusing Difference = decltype(static_cast<int*>(nullptr) - static_cast<int*>(nullptr));\n\nunsigned surprising_arrow_calls;\n\ntemplate<class T>\nstruct Pointer {\n  using element_type = T;\n  using value_type = std::remove_cv_t<T>;\n  using difference_type = Difference;\n  using reference = std::add_lvalue_reference_t<T>;\n  using pointer = Pointer;\n  using iterator_category = std::random_access_iterator_tag;\n  template<class U> using rebind = Pointer<U>;\n\n  T* raw;\n\n  Pointer() noexcept : raw(nullptr) {}\n  Pointer(decltype(nullptr)) noexcept : raw(nullptr) {}\n  Pointer(T* value) noexcept : raw(value) {}\n  template<class U> Pointer(const Pointer<U>& value) noexcept : raw(value.raw) {}\n\n  explicit operator bool() const noexcept { return raw != nullptr; }\n  T* operator->() const noexcept { ++surprising_arrow_calls; return raw; }\n  reference operator*() const noexcept { return *raw; }\n  reference operator[](difference_type count) const noexcept { return raw[count]; }\n  Pointer& operator++() noexcept { ++raw; return *this; }\n  Pointer& operator--() noexcept { --raw; return *this; }\n  Pointer operator++(int) noexcept { Pointer old = *this; ++raw; return old; }\n  Pointer operator--(int) noexcept { Pointer old = *this; --raw; return old; }\n  Pointer& operator+=(difference_type count) noexcept { raw += count; return *this; }\n  Pointer& operator-=(difference_type count) noexcept { raw -= count; return *this; }\n  Pointer operator+(difference_type count) const noexcept { return Pointer(raw + count); }\n  Pointer operator-(difference_type count) const noexcept { return Pointer(raw - count); }\n  difference_type operator-(Pointer other) const noexcept { return raw - other.raw; }\n  bool operator==(Pointer other) const noexcept { return raw == other.raw; }\n  bool operator!=(Pointer other) const noexcept { return raw != other.raw; }\n  template<class U> bool operator!=(const Pointer<U>& other) const noexcept { return raw != other.raw; }\n  bool operator<(Pointer other) const noexcept { return raw < other.raw; }\n  bool operator>(Pointer other) const noexcept { return raw > other.raw; }\n  bool operator<=(Pointer other) const noexcept { return raw <= other.raw; }\n  bool operator>=(Pointer other) const noexcept { return raw >= other.raw; }\n  friend Pointer operator+(difference_type count, Pointer value) noexcept {\n    return Pointer(value.raw + count);\n  }\n};\n\nusing Value = std::optional<int>;\n\nstruct Failure {\n  int element;\n};\nstruct Ledger {\n  unsigned allocations;\n  unsigned frees;\n  unsigned attempts;\n  unsigned successes;\n  unsigned destructions;\n  unsigned crumb;\n  unsigned failAttempt;\n  void* begin;\n  bool trace;\n};\ntemplate<class T> struct Arena {\n  using value_type = T;\n  using pointer = Pointer<T>;\n  using size_type = decltype(sizeof(0));\n  using propagate_on_container_copy_assignment = std::false_type;\n  Ledger* log;\n  pointer allocate(size_type count) {\n    auto* buffer = static_cast<T*>(std::malloc(count * sizeof(T)));\n    if (!buffer) throw std::bad_alloc();\n    ++log->allocations;\n    log->begin=buffer;\n    return pointer(buffer);\n  }\n  void deallocate(pointer buffer, size_type) noexcept {\n    ++log->frees;\n    std::free(buffer.raw);\n  }\n  void construct(T* buffer, const T& value) {\n    ++log->attempts;\n    if (log->attempts == log->failAttempt) throw Failure{static_cast<int>(log->attempts)};\n    ::new (static_cast<void*>(buffer)) T(value);\n    ++log->successes;\n  }\n  void destroy(T* value) noexcept {\n    ++log->destructions;\n    if (log->trace)\n      log->crumb = log->crumb * 10 + static_cast<unsigned>(value-static_cast<T*>(log->begin)+1);\n  }\n};\nstruct CallerGuard {\n  Ledger* log;\n  ~CallerGuard() noexcept { log->crumb = log->crumb * 10 + 9; }\n};\nusing Values = std::vector<Value, Arena<Value>>;\n\nint exercise() {\n  Ledger dst{}, src{};\n  {\n    Values destination(4, Value{9}, Arena<Value>{&dst});\n    destination.pop_back();\n    destination.pop_back();\n    destination.pop_back();\n    Values input(4, Value{1}, Arena<Value>{&src});\n    input[1] = Value{};\n    input[2] = Value{23};\n    input[3] = Value{41};\n    auto* initial = destination.data();\n    dst.failAttempt = 7;\n    dst.trace = true;\n    dst.crumb = 0;\n    try {\n      CallerGuard guard{&dst};\n      destination = input;\n      return 1;\n    } catch (const Failure& failure) {\n      if (failure.element != 7 || destination.size() != 1 || (!destination[0].has_value() || *destination[0] != 1) ||\n          destination.data() != initial || destination.capacity() != 4 || (!input[3].has_value() || *input[3] != 41) ||\n          dst.attempts != 7 || dst.successes != 6 || dst.allocations != 1 ||\n          dst.destructions != 5 || dst.crumb != 329)\n        return 2;\n    }\n    dst.failAttempt = 0;\n    dst.trace = false;\n    destination = input;\n    if (destination.data() != initial || destination.size() != 4 || (!destination[3].has_value() || *destination[3] != 41) || destination[1].has_value() || *destination[2] != 23 ||\n        dst.attempts != 10 || dst.successes != 9 || dst.allocations != 1)\n      return 3;\n  }\n  return dst.crumb == 329 && dst.destructions == 9 && dst.frees == 1 &&\n         src.destructions == 4 && src.frees == 1 ? 0 : 4;\n}\nint main() {\n  try { return exercise(); }\n  catch (...) { return 5; }\n}\n",
+      "source_sha256": "276ab0611a39256e6257dfc8cb1ca2a638f3fc4541ccb6113bd226654cfe26c0",
+      "expected_diagnostics": [
+        "TR0201"
+      ]
+    },
+    {
+      "name": "reject-vector-optional-record-allocator-hooks",
+      "kind": "source-body-guard",
+      "expected": "reject",
+      "source": "#include <cstdlib>\n#include <new>\n#include <optional>\n#include <type_traits>\n#include <vector>\n\nstruct Payload { unsigned first, second; };\nusing Value = std::optional<Payload>;\nusing Size = decltype(sizeof(0));\n\ntemplate<class T> struct Allocator {\n  using value_type = T;\n  using propagate_on_container_copy_assignment = std::true_type;\n  unsigned* live;\n  T* allocate(Size count) {\n    auto* memory=static_cast<T*>(std::malloc(count*sizeof(T)));\n    if (!memory) throw std::bad_alloc();\n    ++*live;\n    return memory;\n  }\n  void deallocate(T* memory, Size) noexcept {\n    --*live;\n    std::free(memory);\n  }\n  void construct(T* where) noexcept { ::new(static_cast<void*>(where)) T{Payload{1U,2U}}; }\n  void destroy(T*) noexcept {}\n  bool operator==(const Allocator& other) const noexcept { return live==other.live; }\n  bool operator!=(const Allocator& other) const noexcept { return live!=other.live; }\n};\n\nint exercise() {\n  unsigned a=0,b=0;\n  std::vector<Value,Allocator<Value>> left(1, Allocator<Value>{&a});\n  std::vector<Value,Allocator<Value>> right(3, Allocator<Value>{&b});\n  left=right;\n  return left.size()==3 ? 0 : 1;\n}\nint main() {\n  try { return exercise(); }\n  catch (const std::bad_alloc&) { return 2; }\n}\n",
+      "source_sha256": "1ec90a9b27931bd5917f8f950d6ec2f69a736a373d35282c52b0c1cbd1894a39",
+      "expected_diagnostics": [
+        "TR0203"
+      ]
+    }
+  ],
+  "new_gtest_names": [
+    "TranslateTest.CoreV2DequeEmptyArrayLifetimesRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedEnumArrayCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeFixedEnumRecordArrayCopyRunAtBothOptimizations",
+    "TranslateTest.CoreV2ExplicitEmptyArrayDtorEvaluateOnceRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListEmptyArrayLifetimesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListEmptyArrayLifetimesRunAtBothOptimizations",
+    "TranslateTest.CoreV2OptionalRawEngagedNullPayloadRunAtBothOptimizations",
+    "TranslateTest.CoreV2OptionalRawHasValueReceiverOnceRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorEmptyArrayAllocatorFallbackRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorEmptyArrayFancyAllocatorUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorEmptyArrayRawAllocatorPropagationRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFixedArrayFancyMoveHookUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalFancyAllocatorTraitsFallbackRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalFancyAllocatorUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalRawAllocatorExplicitDtorRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalRawAllocatorPropagationRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalRawMoveHookUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectDequeArrayOfBoolBackedEnumRejected",
+    "TranslateTest.CoreV2RejectDequeArrayOfRecordWithEnumAndPaddingRejected",
+    "TranslateTest.CoreV2RejectDequeArrayOfUnfixedEnumRejected",
+    "TranslateTest.CoreV2RejectDequeEmptyArrayBytewiseCopyRejected",
+    "TranslateTest.CoreV2RejectForwardListEmptyArrayOveralignedRejected",
+    "TranslateTest.CoreV2RejectListEmptyArrayOveralignedRejected",
+    "TranslateTest.CoreV2RejectOptionalHasValueOverloadedArrowRejected",
+    "TranslateTest.CoreV2RejectVectorEmptyArrayPointerArrowRejected",
+    "TranslateTest.CoreV2RejectVectorFixedArrayMoveEffectfulPointerRejected",
+    "TranslateTest.CoreV2RejectVectorOptionalEffectfulFancyPointerRejected",
+    "TranslateTest.CoreV2RejectVectorOptionalRecordAllocatorHooksRejected"
+  ],
+  "source_proof_gate_pending": false,
+  "current_registry_count": 11224,
+  "current_python_registry_tests": 650,
+  "registered_source_sha256": "fadd3f584fff6e7e9f61e656906080976df78e3a7e20f0de4aea3d6d45977e2a",
+  "maintained_original_sha256": "ebded873ea6e72cf068595f7ad49ee7d9dc85c22218003ab021730565cc07b55",
+  "previous_registered_source_sha256": "b8eb63f794582dbedd2df0160ed243029c52ecaa3890d8962585ed92820cdd30",
+  "restorer_sha256": "38da78831740eae0f11ab2b54faea1f1b1bbaf47bad2e08807e37480df73e6c3",
+  "extractor_sha256": "dbc39218a8a254daf7e1177c06e417012db606c3eb4d644d9caf67379d9d28d6",
+  "source_proof_sha256": "0fad80dace7f2c06d9087060eab77db5d31ecb7c937d2ccbe56bd3b5b8859022",
+  "original750_proof_sha256": "cd43c23a10a608d36237cda1cd6ee826ba2b8b18ce76d10e4422d89bfffb5d36",
+  "native_reference_proofs": {
+    "array-optional-lifetimes": "99fe01671425dc95c16a400fd0deae28111fea82c3ecc86c54d150890c12d83c"
+  },
+  "native_reference_sources": {
+    "deque-empty-array-lifetimes": "0e1a8fd93f86bdaf304d2ecbef94df66aaf1afd7d6f4e75791ef2d91ab087d48",
+    "deque-fixed-enum-array-copy": "4516b39d87055689be0bab3357e3d3bf4b30b4945df589a004c15c36082f7194",
+    "deque-fixed-enum-record-array-copy": "2200242ca25a3bfe4721dc3b480c1861bd2a34d6762345c61905167dbdd2f831",
+    "explicit-empty-array-dtor-evaluate-once": "4ec4103f924a461f4a09b8fd74c1bceee2880d2a3e0106cb13de181c9d32251d",
+    "forward-list-empty-array-lifetimes": "71a2088d06035e5b0d54987b3a9f0ea2bbcd67acbb9fb69fdf128b7040550b24",
+    "list-empty-array-lifetimes": "4bcc0610cfed0fade0cb85191b43a82d17a57c20be7027b319de287c675cd2e1",
+    "optional-raw-engaged-null-payload": "3f40efe4de9696fabc7ae67eb68179266549477828adf717bd8417e815e6b04f",
+    "optional-raw-has-value-receiver-once": "c3d4cbe56bc60887c71737d7407fa8de81ef1a8c7ecf0fb88dd4524f252df7e8",
+    "vector-empty-array-allocator-fallback": "fd4b53d24930d847f48011d1a901845ca42582a23c51976c3249755e0796c447",
+    "vector-empty-array-fancy-allocator-unwind": "50dace410ed7c1677d23bf17e7d2ece1cfe256a0e2d5e6fb350f514ead4f82ed",
+    "vector-empty-array-raw-allocator-propagation": "531f69dc0498f364f970a05f3cf7788e1d08b4b61df12bf9a100bae78b2b9e3f",
+    "vector-fixed-array-fancy-move-hook-unwind": "9a18ff7824dd71b94f075d984fa965434e94a1b683f7e60bd09f34b098715f86",
+    "vector-optional-fancy-allocator-traits-fallback": "af01384994c88a02b1d7df528336be521a32de005988b03bc7ff9357b948b79c",
+    "vector-optional-fancy-allocator-unwind": "d34113bfe4d31659b9864c417f077314ccbed41dfaf00de92bcfa9d35c06f1f3",
+    "vector-optional-raw-allocator-explicit-dtor": "2b067562aa7df21eab3dc5e0b1b62b1340a1c655b4b0746a7fa0a0f7b46921c8",
+    "vector-optional-raw-allocator-propagation": "497a636199537eacdf2ad871b8526f755911a520985d2597387f07324b43be68",
+    "vector-optional-raw-move-hook-unwind": "173b4c06677de718f5e8864e18ecf7408abc35843482e26eb83ca222dbd810bf"
+  },
+  "native_reference_authentication_sha256": "5ca36c25b4ae291ca86cc4387d7ded1b4dbf2d5286fc153f6055a584cdc254ad"
+}

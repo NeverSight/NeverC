@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.array_optional_lifetimes_registered = cls.registered
+        cls.array_optional_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.array_optional_lifetimes_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.array_optional_lifetimes_suffix)
+        cls.array_optional_lifetimes_predecessor = cls.adapter.restore_array_optional_lifetimes_history(
+            cls.registered, cls.array_optional_lifetimes_suffix)
+        cls.registered = cls.array_optional_lifetimes_predecessor
         cls.fixed_array_stl_lifetimes_registered = cls.registered
         cls.fixed_array_stl_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.fixed_array_stl_lifetimes_maintained = cls.adapter.restore_original_gtests(
@@ -7736,6 +7743,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.fixed_array_stl_lifetimes_maintained, selected)
         self.assertEqual(report['selected_count'], 33)
         self.assertEqual(report['original_test_names'], 11196)
+
+
+    def test_array_optional_lifetimes_preserves_previous_source(self):
+        self.assertEqual(self.array_optional_lifetimes_maintained + self.array_optional_lifetimes_suffix,
+                         self.array_optional_lifetimes_registered)
+        self.assertEqual(self.adapter.restore_array_optional_lifetimes_history(
+            self.array_optional_lifetimes_registered, self.array_optional_lifetimes_suffix),
+            self.array_optional_lifetimes_predecessor)
+
+    def test_array_optional_lifetimes_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeEmptyArrayLifetimesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedEnumArrayCopyRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFixedEnumRecordArrayCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ExplicitEmptyArrayDtorEvaluateOnceRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmptyArrayLifetimesRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmptyArrayLifetimesRunAtBothOptimizations', 'TranslateTest.CoreV2OptionalRawEngagedNullPayloadRunAtBothOptimizations', 'TranslateTest.CoreV2OptionalRawHasValueReceiverOnceRunAtBothOptimizations', 'TranslateTest.CoreV2VectorEmptyArrayAllocatorFallbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorEmptyArrayFancyAllocatorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorEmptyArrayRawAllocatorPropagationRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFixedArrayFancyMoveHookUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalFancyAllocatorTraitsFallbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalFancyAllocatorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalRawAllocatorExplicitDtorRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalRawAllocatorPropagationRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalRawMoveHookUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeArrayOfBoolBackedEnumRejected', 'TranslateTest.CoreV2RejectDequeArrayOfRecordWithEnumAndPaddingRejected', 'TranslateTest.CoreV2RejectDequeArrayOfUnfixedEnumRejected', 'TranslateTest.CoreV2RejectDequeEmptyArrayBytewiseCopyRejected', 'TranslateTest.CoreV2RejectForwardListEmptyArrayOveralignedRejected', 'TranslateTest.CoreV2RejectListEmptyArrayOveralignedRejected', 'TranslateTest.CoreV2RejectOptionalHasValueOverloadedArrowRejected', 'TranslateTest.CoreV2RejectVectorEmptyArrayPointerArrowRejected', 'TranslateTest.CoreV2RejectVectorFixedArrayMoveEffectfulPointerRejected', 'TranslateTest.CoreV2RejectVectorOptionalEffectfulFancyPointerRejected', 'TranslateTest.CoreV2RejectVectorOptionalRecordAllocatorHooksRejected']
+        extractor = module('extract_array_optional_lifetimes_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.array_optional_lifetimes_maintained, selected)
+        self.assertEqual(report['selected_count'], 28)
+        self.assertEqual(report['original_test_names'], 11224)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

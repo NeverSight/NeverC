@@ -6928,6 +6928,26 @@ def restore_fixed_array_stl_lifetimes_history(source, additions):
     return restored
 
 
+R19_ARRAY_OPTIONAL_LIFETIMES_REGISTERED_SHA256 = 'fadd3f584fff6e7e9f61e656906080976df78e3a7e20f0de4aea3d6d45977e2a'
+R19_ARRAY_OPTIONAL_LIFETIMES_MAINTAINED_SHA256 = 'ebded873ea6e72cf068595f7ad49ee7d9dc85c22218003ab021730565cc07b55'
+
+
+def restore_array_optional_lifetimes_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_ARRAY_OPTIONAL_LIFETIMES_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 72655
+    assert sha(source[start:stop]) == '5ba40e8465ebe35cc956bb3ae1390ea45cadbb9406e779df833eb80fd91531da'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'b8eb63f794582dbedd2df0160ed243029c52ecaa3890d8962585ed92820cdd30'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6970,6 +6990,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_ARRAY_OPTIONAL_LIFETIMES_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_ARRAY_OPTIONAL_LIFETIMES_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_ARRAY_OPTIONAL_LIFETIMES_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_FIXED_ARRAY_STL_LIFETIMES_MAINTAINED_SHA256:
         return source
     if source_digest == R19_FIXED_ARRAY_STL_LIFETIMES_REGISTERED_SHA256:

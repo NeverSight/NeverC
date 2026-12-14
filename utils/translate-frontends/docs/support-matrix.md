@@ -1610,3 +1610,7 @@ The cumulative and original regressions passed 19,698 and 750 source requests ac
 ## R19 Fixed-array container and allocator lifetimes
 
 The six 64-bit targets passed 19,896 checked source requests and the original 750-request source regression. The Linux x86-64 stage-1 run passed 3,408 formal tests and matched 2,505 generated C23 programs with native C++ at each of O0 and O2. Coverage is limited to the checked cpp-core-v2 profile.
+
+## R19 Zero-extent array and scalar optional lifetimes
+
+The six 64-bit targets passed 20,064 checked source requests and the original 750-request source regression. The Linux x86-64 stage-1 run passed 3,436 formal tests and matched 2,522 generated C23 programs with native C++ at each of O0 and O2. This is coverage of the checked cpp-core-v2 profile, not full STL support.

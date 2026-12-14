@@ -10295,8 +10295,11 @@ static bool utilityVectorSourceElements(Adapter &A,
   // participates in exception analysis before lowering.
   if (Vector.Allocator && Element && Element->isTrivial() && Element->isStandardLayout())
     if (const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Element, A.Context);
-        Array && Array->Size && Array->Elements)
+        Array && Array->Record == Element && Array->Elements)
       return true;
+  if (Vector.Allocator && approvedUtilityVectorScalarOptionalAllocatorValue(
+                              A.S, A.Sources, Vector.ElementType, A.Context))
+    return true;
   if (utilityUniquePtrSource(A, Element))
     return true;
   const auto Nested =
@@ -29250,6 +29253,11 @@ public:
 
   bool TraverseCXXMemberCallExpr(CXXMemberCallExpr *Call, DataRecursionQueue *Queue = nullptr) {
     if (A.S.coreV2())
+      if (const auto *Pointer = approvedUtilityOptionalRawHasValueReceiver(
+              A.S, A.Sources, Call, A.Context))
+        return WalkUpFromCXXMemberCallExpr(Call) &&
+               TraverseStmt(const_cast<Expr *>(Pointer));
+    if (A.S.coreV2())
       if (const auto *Caught = approvedUtilityVectorExceptionObserver(A.S, A.Sources, Call, A.Context)) {
         A.VectorExceptionObservers.try_emplace(Call, Caught);
         // The checked virtual observer consumes an exact catch variable with no
@@ -31692,19 +31700,21 @@ public:
           const auto *Record = D->getParent()->getDefinition();
           const bool PinnedIterator = Record && approvedUtilityUnorderedMapIteratorDestructor(
               A.S, A.Sources, Record, A.Context);
-          // The selected implicit, trivial array destructor has no body
+          // The selected implicit, trivial SDK value destructor has no body
           // effects; the normal receiver evaluation and type-source checks
           // below still apply. Do not admit arbitrary SDK destructors.
-          bool PinnedTrivialArray = false;
+          bool PinnedTrivialValue = false;
           if (Record && D->isImplicit() && D->isDefaulted() && D->isTrivial() &&
               !D->isVirtual() && !D->isDeleted() && D->getAccess() == AS_public &&
               Record->getDestructor() &&
               D->getCanonicalDecl() == Record->getDestructor()->getCanonicalDecl()) {
             const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Record, A.Context);
-            PinnedTrivialArray = Array && Array->Record == Record && Array->Size && Array->Elements;
+            PinnedTrivialValue = (Array && Array->Record == Record && Array->Elements) ||
+                approvedUtilityVectorScalarOptionalAllocatorValue(
+                    A.S, A.Sources, A.Context.getRecordType(Record), A.Context);
           }
           if (C->getNumArgs() || !Reference || !Record ||
-              (!PinnedIterator && !PinnedTrivialArray && (!callableMethod(D) || !owned(Record)))) {
+              (!PinnedIterator && !PinnedTrivialValue && (!callableMethod(D) || !owned(Record)))) {
             A.reject(L, "explicit destructor call", "A checked direct nonvirtual destructor receiver is required.");
           } else {
             auto Object = A.Context.getRecordType(Record);

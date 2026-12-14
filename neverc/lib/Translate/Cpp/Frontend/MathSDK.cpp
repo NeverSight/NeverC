@@ -47276,6 +47276,24 @@ static bool vectorAllocatorUsesThis(const Stmt *Body) {
 static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
                                              const CXXRecordDecl *Record);
 
+bool approvedUtilityVectorScalarOptionalAllocatorValue(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return false;
+  const auto *Record = definedRecord(Type);
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  // The selected optional owns one checked scalar and a checked engagement
+  // flag. Default construction uses the pinned disengaged representation,
+  // not an arbitrary default member initializer. Copies, moves and cleanup
+  // still require the exact trivial special members.
+  return Optional && Optional->Record == Record && utilityScalar(Context, Optional->ElementType) &&
+         !Optional->ElementType.hasLocalQualifiers() &&
+         Record->hasTrivialCopyConstructor() && Record->hasTrivialMoveConstructor() &&
+         Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
+         Record->hasTrivialDestructor();
+}
+
 // A pinned array can use the existing hook/fallback protocol only when
 // its entire selected special-member set and every element transfer are trivial.
 static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManager &SM,
@@ -47287,7 +47305,9 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
       !Record->hasTrivialMoveAssignment() || !Record->hasTrivialDestructor())
     return false;
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Size && Array->Elements &&
+  // For zero extent, approvedUtilityArrayRecord proves the pinned __empty
+  // storage, including the payload size and alignment used by the allocator.
+  return Array && Array->Record == Record && Array->Elements &&
          utilityVectorArrayValue(S, SM, Context, Element) &&
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
@@ -47491,7 +47511,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       (Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
        (Allocator.hasLifetimeHook() && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
-        !utilityVectorTrivialAllocatorArray(S, SM, Element, Context))))
+        !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
+        !approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47822,19 +47843,23 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   // deleters while retaining their source deletion callback.
   const bool CheckedOwnerElement =
       StringElement || NestedVector || UniqueElement || OwningPair || OwningTuple;
+  const bool CheckedPinnedAllocatorValue =
+      (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
+      (ValueOptionalElement &&
+       approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context));
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               TrivialSourceRecord || StringElement || UniqueElement ||
-                                  OwningPair || OwningTuple ||
-                                  (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)),
+                                  OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
-                      !TrivialSourceRecord && !CheckedOwnerElement) ||
+                      !TrivialSourceRecord && !CheckedOwnerElement &&
+                      !CheckedPinnedAllocatorValue) ||
                      (OwningPair && (SourceAllocator->ConstructDefault ||
                                      SourceAllocator->ConstructFill))))
     return std::nullopt;
@@ -50754,7 +50779,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CheckRangeLifetime = LifetimeHooks && (Copy || !*Propagate);
   const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
-      utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context);
+      utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
+      approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Vector->ElementType, Context);
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
@@ -52607,6 +52633,44 @@ static bool utilityObjectPointer(const ASTContext &Context, QualType Type) {
          Type->getPointeeType().getAddressSpace() == LangAS::Default &&
          Context.getTypeSize(Type) == Context.getTypeSize(Context.VoidPtrTy) &&
          Context.getTypeAlign(Type) == Context.getTypeAlign(Context.VoidPtrTy);
+}
+
+const Expr *approvedUtilityOptionalRawHasValueReceiver(
+    const State &S, const SourceManager &SM, const CXXMemberCallExpr *Call,
+    const ASTContext &Context) {
+  const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+  const auto *Reference = Call ? dyn_cast_or_null<MemberExpr>(directMethodReference(Call)) : nullptr;
+  if (!Method || !Reference || !Reference->isArrow() ||
+      Reference->getMemberDecl()->getCanonicalDecl() != Method->getCanonicalDecl() ||
+      !Method->getIdentifier() || Method->getName() != "has_value" ||
+      Method->isStatic() || Method->isVirtual() || Method->isVariadic() ||
+      !Method->isConst() || !Method->hasBody() || Call->getNumArgs() ||
+      Method->getNumParams() || !Call->isPRValue() ||
+      !Method->getReturnType()->isBooleanType() ||
+      !Context.hasSameType(Call->getType(), Method->getReturnType()) ||
+      !S.owns(SM, Reference->getExprLoc()) || !approvedStandardSDKDeclaration(S, SM, Method) ||
+      !cstddefOrigin(S, SM, Method->getLocation(), "libcxx", "optional"))
+    return nullptr;
+  const Expr *Receiver = Reference->getBase();
+  // Consume only implicit ABI casts for the selected inherited observer.
+  // The original pointer expression remains subject to the normal checks.
+  while (const auto *Cast = dyn_cast<ImplicitCastExpr>(Receiver->IgnoreParens())) {
+    if (Cast->getCastKind() != CK_NoOp && Cast->getCastKind() != CK_DerivedToBase &&
+        Cast->getCastKind() != CK_UncheckedDerivedToBase)
+      break;
+    Receiver = Cast->getSubExpr();
+  }
+  if (!utilityObjectPointer(Context, Receiver->getType()))
+    return nullptr;
+  if (const auto *Arrow = dyn_cast<CXXOperatorCallExpr>(Receiver->IgnoreParenImpCasts());
+      Arrow && Arrow->getOperator() == OO_Arrow)
+    return nullptr;
+  const auto Pointee = Receiver->getType()->getPointeeType();
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Pointee->getAsCXXRecordDecl(), Context);
+  if (!Optional || Method->getParent()->getCanonicalDecl() !=
+                       Optional->StorageBase->getCanonicalDecl())
+    return nullptr;
+  return Receiver;
 }
 
 static bool utilityAlgorithmScalarPointer(const ASTContext &Context,
@@ -63013,11 +63077,20 @@ const CXXRecordDecl *linkedListRecordElement(
 
 const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const SourceManager &SM,
                                                      QualType Type, const ASTContext &Context) {
-  const auto *Record = linkedListRecordElement(Type, Context);
-  if (!Record || !Record->isTrivial())
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return nullptr;
+  const auto *Record = definedRecord(Type);
+  if (!Record || !Record->isTrivial() || !Record->isStandardLayout() ||
+      Context.getTypeAlignInChars(Type).getQuantity() > 8)
     return nullptr;
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Record == Record && Array->Size && Array->Elements ? Record : nullptr;
+  if (!Array || Array->Record != Record || !Array->Elements)
+    return nullptr;
+  // Nonempty arrays still use the ordinary typed member layout proof.
+  // The empty specialization has a pinned aligned __empty storage field.
+  if (Array->Size && linkedListRecordElement(Type, Context) != Record)
+    return nullptr;
+  return Record;
 }
 
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
@@ -63282,7 +63355,8 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
   const auto &Args = R->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
-      !forwardListElementType(Args[0].getAsType(), Context) ||
+      !(forwardListElementType(Args[0].getAsType(), Context) ||
+        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) ||
       !Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy)) return std::nullopt;
   const auto Element = Args[0].getAsType();
   std::vector<ForwardListLeaf> Leaves;
@@ -63328,7 +63402,8 @@ std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
   const auto &Args = R->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
-      !forwardListElementType(Args[0].getAsType(), Context)) return std::nullopt;
+      !(forwardListElementType(Args[0].getAsType(), Context) ||
+        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM,
       forwardListRecordType(Args[1].getAsType()), Context);
@@ -65697,23 +65772,24 @@ bool listElementType(QualType Type, const ASTContext &Context) {
       Context.getTypeSize(Type) == 64;
 }
 
-bool listElementVoidArguments(const ClassTemplateSpecializationDecl *R,
-                               const ASTContext &Context) {
+bool listElementVoidArguments(const State &S, const SourceManager &SM,
+                               const ClassTemplateSpecializationDecl *R, const ASTContext &Context) {
   if (!R || R->getTemplateArgs().size() != 2) return false;
   const auto &Args = R->getTemplateArgs();
   return Args[0].getKind() == TemplateArgument::Type && Args[1].getKind() == TemplateArgument::Type &&
-      listElementType(Args[0].getAsType(), Context) &&
+      (listElementType(Args[0].getAsType(), Context) ||
+       linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) &&
       Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy);
 }
 std::optional<UtilityListNodeRecord> listNode(const State &S, const SourceManager &SM,
     const CXXRecordDecl *Input, const ASTContext &Context) {
   const auto *R = listSpecialization(S, SM, Input, "__list_node", "list");
-  if (!listTarget(Context) || !listElementVoidArguments(R, Context) || R->getNumBases() != 1)
+  if (!listTarget(Context) || !listElementVoidArguments(S, SM, R, Context) || R->getNumBases() != 1)
     return std::nullopt;
   const auto &B = *R->bases_begin();
   const auto *Base = listSpecialization(S, SM, listRecordType(B.getType()), "__list_node_base", "list");
   const auto Element = R->getTemplateArgs()[0].getAsType();
-  if (B.isVirtual() || !listElementVoidArguments(Base, Context) || Base->getNumBases() ||
+  if (B.isVirtual() || !listElementVoidArguments(S, SM, Base, Context) || Base->getNumBases() ||
       !Context.hasSameType(Base->getTemplateArgs()[0].getAsType(), Element)) return std::nullopt;
   const auto Pointer = Context.getPointerType(Context.getRecordType(Base));
   std::vector<ListLeaf> Leaves;
@@ -65745,7 +65821,8 @@ std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const
   const auto &Args = R->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
-      !listElementType(Args[0].getAsType(), Context)) return std::nullopt;
+      !(listElementType(Args[0].getAsType(), Context) ||
+        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, listRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
@@ -65785,7 +65862,7 @@ std::optional<UtilityListIteratorRecord> approvedUtilityListIteratorRecord(
     R = listSpecialization(S, SM, Input, "__list_const_iterator", "list");
     Const = true;
   }
-  if (!listTarget(Context) || !listElementVoidArguments(R, Context) || R->getNumBases()) return std::nullopt;
+  if (!listTarget(Context) || !listElementVoidArguments(S, SM, R, Context) || R->getNumBases()) return std::nullopt;
   std::vector<ListLeaf> Leaves;
   unsigned Budget = 0;
   if (!listLeaves(S, SM, Context, R, 0, 0, Budget, Leaves) || Leaves.size() != 1 ||
@@ -65794,7 +65871,7 @@ std::optional<UtilityListIteratorRecord> approvedUtilityListIteratorRecord(
   const auto *Base = listSpecialization(S, SM,
       listRecordType(Leaves[0].Field->getType()->getPointeeType()), "__list_node_base", "list");
   const auto Element = R->getTemplateArgs()[0].getAsType();
-  if (!listElementVoidArguments(Base, Context) ||
+  if (!listElementVoidArguments(S, SM, Base, Context) ||
       !Context.hasSameType(Base->getTemplateArgs()[0].getAsType(), Element)) return std::nullopt;
   const CXXRecordDecl *NodeType = nullptr;
   for (const auto *D : Base->methods()) {
@@ -67172,8 +67249,9 @@ bool dequeTrivialArrayElement(const State &S, const SourceManager &SM,
       Context.getTypeAlignInChars(Element).getQuantity() > 8 ||
       Context.getTypeSizeInChars(Element).getQuantity() > 4096)
     return false;
+  // The pinned array proof also verifies the storage of array<T, 0>.
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-  return Array && Array->Record == Record && Array->Size && Array->Elements;
+  return Array && Array->Record == Record && Array->Elements;
 }
 
 bool dequeTrivialRecordElement(const State &S, const SourceManager &SM,
@@ -68247,6 +68325,17 @@ bool dequeByteExactValue(QualType Type, const ASTContext &Context,
   if (Type->isBuiltinType() && Type->isIntegerType())
     return Context.getTypeSize(Type) <= 64 &&
            Context.getIntWidth(Type) == Context.getTypeSize(Type);
+  // A fixed enum uses its underlying integer representation. Require
+  // matching layout and the same padding-free integer proof as above.
+  if (const auto *Enumeration = Type->getAs<EnumType>()) {
+    const auto *Definition = Enumeration->getDecl()->getDefinition();
+    if (!Definition || !Definition->isFixed())
+      return false;
+    const auto Storage = Definition->getIntegerType();
+    return !Storage.isNull() && Context.getTypeSize(Storage) == Context.getTypeSize(Type) &&
+           Context.getTypeAlign(Storage) == Context.getTypeAlign(Type) &&
+           dequeByteExactValue(Storage, Context, Depth + 1, Budget);
+  }
   if (const auto *Array = Context.getAsConstantArrayType(Type))
     return !Array->getSize().isZero() &&
            dequeByteExactValue(Array->getElementType(), Context, Depth + 1, Budget);
@@ -136858,6 +136947,9 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
                  ? UtilityOperation::WrapIteratorNotEqual
                  : UtilityOperation::WrapIteratorDifference;
   }
+  if (const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+      approvedUtilityOptionalRawHasValueReceiver(S, SM, Member, Context))
+    return UtilityOperation::OptionalHasValue;
   const auto *OptionalObject = [&]() -> const Expr * {
     const Expr *Object = nullptr;
     if (const auto *Operator = dyn_cast<CXXOperatorCallExpr>(Call))

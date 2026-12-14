@@ -19175,3 +19175,7 @@ For checked scalars and trivial source records, vector assignment writes only th
 ## Checked fixed-array STL elements and lifetimes
 
 Default-allocator deque, list and forward_list admit checked nonempty fixed-array elements with the selected typed slot or node layout. Deque copy assignment remains limited to padding-free integral array elements. Raw and proved single-field fancy vector allocators admit checked trivial fixed arrays through the selected construction, copy and destruction callbacks; a failed construction destroys only the completed suffix in reverse order. A verified trivial explicit destructor evaluates its receiver once. Unproved pointer operations and nontrivial or layout-incompatible elements still diagnose as unsupported.
+
+## Zero-extent arrays and scalar optional allocator lifetimes
+
+Checked zero-extent array values use the pinned typed node or vector slot. Deque bytewise copy assignment still requires a padding-free nonempty layout and now accepts admitted fixed-underlying enum fields. Checked scalar optional vector values retain their engagement and payload through the selected raw-pointer and single-field fancy allocator construction and destruction callbacks. For the vetted move hooks, unequal allocator assignment updates only the live prefix and rolls back only the constructed suffix when construction throws. A checked built-in pointer receiver for optional has_value is evaluated once; user-defined arrow operators remain outside this rule.

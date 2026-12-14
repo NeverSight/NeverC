@@ -4593,6 +4593,9 @@ std::optional<UtilityOptionalRecord>
 approvedUtilityOptionalRecord(const State &S, const clang::SourceManager &SM,
                               const clang::CXXRecordDecl *Record,
                               const clang::ASTContext &Context);
+bool approvedUtilityVectorScalarOptionalAllocatorValue(
+    const State &S, const clang::SourceManager &SM, clang::QualType Type,
+    const clang::ASTContext &Context);
 std::optional<clang::QualType>
 utilityScalarComparisonType(const clang::ASTContext &Context,
                             clang::QualType Left, clang::QualType Right,
@@ -4648,6 +4651,9 @@ bool approvedUtilityOptionalBaseCast(const State &S,
                                      const clang::SourceManager &SM,
                                      const clang::CastExpr *Cast,
                                      const clang::ASTContext &Context);
+const clang::Expr *approvedUtilityOptionalRawHasValueReceiver(
+    const State &S, const clang::SourceManager &SM,
+    const clang::CXXMemberCallExpr *Call, const clang::ASTContext &Context);
 struct UtilityReverseIteratorRecord {
   const clang::CXXRecordDecl *Record;
   const clang::FieldDecl *Legacy, *Current;
