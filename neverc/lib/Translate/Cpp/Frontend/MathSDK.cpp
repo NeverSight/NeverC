@@ -47283,6 +47283,22 @@ static bool vectorAllocatorUsesThis(const Stmt *Body) {
 
 static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
                                              const CXXRecordDecl *Record);
+static bool utilityVectorCheckedSourceDestructor(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record) {
+  if (!Record || Record->hasTrivialDestructor() ||
+      !S.owns(SM, Record->getLocation()))
+    return false;
+  const auto *Destructor = Record->getDestructor();
+  if (!Destructor || Destructor->isVirtual() || Destructor->isDeleted() ||
+      Destructor->isInvalidDecl() || !Destructor->hasBody() ||
+      (!ordinaryDestructor(Destructor) && !defaultedLifecycle(Destructor)) ||
+      !Destructor->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return false;
+  return llvm::all_of(Destructor->redecls(), [&](const FunctionDecl *D) {
+    return S.owns(SM, D->getLocation());
+  });
+}
+
 
 bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
@@ -47836,6 +47852,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (!Padding(Fields[3], Fields[0]->getType()) ||
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
+  const bool CheckedLiveSourceDestructor = SourceOwnedElement &&
+      utilityVectorCheckedSourceDestructor(S, SM, ElementRecord);
   const bool CheckedRecordElement = TrivialSourceRecord || ReferenceWrapperElement ||
       ValuePairElement || ValueArrayElement || ValueOptionalElement ||
       TrivialTupleElement || TrivialSDKValueElement ||
@@ -47845,7 +47863,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        MoveElementConstructor->isTrivial() &&
        ElementRecord->hasTrivialCopyAssignment() &&
        ElementRecord->hasTrivialMoveAssignment() &&
-       ElementRecord->hasTrivialDestructor());
+       (ElementRecord->hasTrivialDestructor() || CheckedLiveSourceDestructor));
   // The checked unique_ptr representation includes empty, trivial custom
   // deleters. They share the same ownership transfer and cleanup as default
   // deleters while retaining their source deletion callback.
@@ -47863,6 +47881,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                                   OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
                               Context);
   if (!Allocator && (!SourceAllocator ||
+                     (CheckedLiveSourceDestructor &&
+                      (SourceAllocator->PointerStorage || !SourceAllocator->ConstructFill ||
+                       !SourceAllocator->Destroy || SourceAllocator->ConstructMove)) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
@@ -50796,18 +50817,22 @@ static std::optional<UtilityPairRecord> utilityVectorAllocatorIntegralPairCopy(
 // checked allocator copy: assign existing values, then construct the suffix
 // using the selected hook. A source-provided default may have effects even
 // when every transfer and destruction is trivial.
-static bool utilityVectorSourceDefaultWithTrivialTransfers(
+static bool utilityVectorSourceWithTrivialTransfers(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector) {
   const auto *Record = definedRecord(Vector.ElementType);
   return Vector.OwningElement && Record && !Record->isUnion() &&
       !Record->isInvalidDecl() && !Record->isDependentContext() &&
       Record->isStandardLayout() && S.owns(SM, Record->getLocation()) &&
-      Vector.DefaultElementConstructor && !Record->hasTrivialDefaultConstructor() &&
+      Vector.DefaultElementConstructor &&
       Vector.DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+      (!Record->hasTrivialDefaultConstructor() ||
+       utilityVectorCheckedSourceDestructor(S, SM, Record)) &&
       Vector.CopyElementConstructor && Vector.CopyElementConstructor->isTrivial() &&
       Vector.MoveElementConstructor && Vector.MoveElementConstructor->isTrivial() &&
       Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
-      Record->hasTrivialDestructor();
+      (Record->hasTrivialDestructor() ||
+       (Vector.Allocator && Vector.Allocator->Destroy &&
+        utilityVectorCheckedSourceDestructor(S, SM, Record)));
 }
 
 std::optional<UtilityVectorAssignment>
@@ -50877,10 +50902,10 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
       ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
       : std::optional<UtilityPairRecord>{};
-  const bool CheckedSourceDefault = Copy && !Fancy && CheckRangeLifetime &&
+  const bool CheckedSourceLifetime = Copy && !Fancy && CheckRangeLifetime &&
       Vector->Allocator->ConstructFill &&
-      utilityVectorSourceDefaultWithTrivialTransfers(S, SM, *Vector);
-  const bool CheckedTrivialValue = CheckedSourceDefault || Vector->ElementType->isScalarType() ||
+      utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
+  const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
       approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
@@ -50935,7 +50960,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool Allocates = Copy || !*Propagate;
   const bool CanThrow = Vector->Allocator->allocationMayThrow();
   if (Allocates && (Fancy || CanThrow || CheckRangeLifetime) &&
-      ((Vector->OwningElement && !CheckedSourceDefault) || Vector->Allocator->MaximumCount ||
+      ((Vector->OwningElement && !CheckedSourceLifetime) || Vector->Allocator->MaximumCount ||
        ((CanThrow || ConstructMayThrow) && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
        !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy,
                                             CheckRangeLifetime, Construct, Context)))
