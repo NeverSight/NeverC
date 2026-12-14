@@ -50743,23 +50743,29 @@ std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
   };
   const auto First = IntegerBits(Pair->First);
   const auto Second = IntegerBits(Pair->Second);
+  if (!First || !Second || Context.getCharWidth() != 8 ||
+      Context.getTypeAlign(Pair->First->getType()) != First ||
+      Context.getTypeAlign(Pair->Second->getType()) != Second)
+    return std::nullopt;
   const auto &Layout = Context.getASTRecordLayout(Pair->Record);
-  if (!First || !Second || Layout.getFieldCount() != 2 ||
-      Layout.getFieldOffset(0) != 0 || Layout.getFieldOffset(1) != First ||
-      Context.getTypeSize(Type) != First + Second)
+  const auto SecondOffset = llvm::alignTo(First, Second);
+  const auto Alignment = std::max(First, Second);
+  if (Layout.getFieldCount() != 2 || Layout.getFieldOffset(0) != 0 ||
+      Layout.getFieldOffset(1) != SecondOffset ||
+      Context.getTypeAlign(Type) != Alignment ||
+      Context.getTypeSize(Type) != llvm::alignTo(SecondOffset + Second, Alignment))
     return std::nullopt;
   return Pair;
 }
 
-// The live vector prefix uses an ordinary value store. Admit the selected
-// SDK pair assignment only for integral fields with no intervening or tail
-// padding, and no selected user callbacks in either member assignment.
-static bool utilityVectorAllocatorIntegralPairCopy(
+// Prove the live prefix assigns first and then second without calling an
+// element method. Memberwise lowering leaves both forms of padding alone.
+static std::optional<UtilityPairRecord> utilityVectorAllocatorIntegralPairCopy(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
   const auto Pair = approvedUtilityVectorAllocatorIntegralPair(S, SM, Type, Context);
   if (!Pair)
-    return false;
+    return std::nullopt;
   const CXXMethodDecl *Selected = nullptr;
   const auto Source = Context.getLValueReferenceType(Type.withConst());
   for (const auto *Method : Pair->Record->methods()) {
@@ -50768,20 +50774,22 @@ static bool utilityVectorAllocatorIntegralPairCopy(
             Method->getParamDecl(0)->getType(), Source))
       continue;
     if (Selected)
-      return false;
+      return std::nullopt;
     Selected = Method;
   }
   if (!Selected || Selected->isDeleted() || Selected->isVirtual() ||
       Selected->getAccess() != AS_public || !Context.hasSameType(
           Selected->getReturnType(), Context.getLValueReferenceType(Type)) ||
       !UtilityPairAssignmentSpelling(S, SM).check(Selected))
-    return false;
+    return std::nullopt;
   const auto Assignments =
       utilityPairSelectedAssignmentBody(S, SM, Selected, *Pair, *Pair, Context);
-  return Assignments && Assignments->size() == 2 &&
-         llvm::none_of(*Assignments, [](const UtilityPairElementAssignment &Op) {
-           return Op.Call != nullptr;
-         });
+  if (!Assignments || Assignments->size() != 2 ||
+      llvm::any_of(*Assignments, [](const UtilityPairElementAssignment &Op) {
+        return Op.Call != nullptr;
+      }))
+    return std::nullopt;
+  return Pair;
 }
 
 std::optional<UtilityVectorAssignment>
@@ -50848,16 +50856,26 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   // uninitialized tail follow different operations, including through a
   // checked single-field pointer carrier.
   const bool CheckRangeLifetime = LifetimeHooks && (Copy || !*Propagate);
+  const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
+      ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
+      : std::optional<UtilityPairRecord>{};
   const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
       approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
-      (Copy && !Fancy && utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context));
+      PairPrefix.has_value();
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
     if (!CheckedTrivialValue ||
         (!Construct && !Vector->Allocator->Destroy && !Fancy))
+      return std::nullopt;
+    // For a padded element the new suffix must follow the selected source
+    // lifetime callback. Do not use the whole-element trait fallback here.
+    if (PairPrefix && !Construct &&
+        Context.getTypeSize(Vector->ElementType) !=
+            Context.getTypeSize(PairPrefix->First->getType()) +
+                Context.getTypeSize(PairPrefix->Second->getType()))
       return std::nullopt;
   }
   const bool ConstructMayThrow = Construct &&
@@ -50902,7 +50920,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                             CheckRangeLifetime, Construct, Context)))
     return std::nullopt;
   const auto *Allocation = Allocates && CanThrow ? Vector->Allocator->Allocate : nullptr;
-  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner, Allocation, Construct};
+  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner,
+                                 Allocation, Construct, PairPrefix};
 }
 
 static const Expr *vectorAllocatorFancyAddressOperand(

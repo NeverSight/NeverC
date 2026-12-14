@@ -40172,11 +40172,20 @@ class FunctionLowering {
           branch(binary("<", json::Object(TargetCurrent), json::Object(OldEnd), "bool", L),
                  Overwrite, Construct, L);
           label(Overwrite, L);
-          if (MoveOwner)
+          if (MoveOwner) {
             moveAssignUniquePtr(TargetCurrent, *MoveOwner, SourceCurrent, *MoveOwner, L);
-          else
+          } else if (const auto &Pair = Assignment->PairPrefixAssignment) {
+            // A live pair uses its proved operator=, not construction or a
+            // whole-struct store that can copy the other object's padding.
+            for (const auto *Field : {Pair->First, Pair->Second}) {
+              auto Target = fieldStorage(dereference(json::Object(TargetCurrent), L), Field, L);
+              auto Source = fieldStorage(dereference(json::Object(SourceCurrent), L), Field, L);
+              assign(std::move(Target), std::move(Source), L);
+            }
+          } else {
             assign(dereference(json::Object(TargetCurrent), L),
                    dereference(json::Object(SourceCurrent), L), L);
+          }
           jump(Next, L);
           label(Construct, L);
           if (MoveOwner) {

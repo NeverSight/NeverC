@@ -4538,6 +4538,7 @@ struct UtilityVectorAssignment {
   std::optional<UtilityUniquePtrRecord> ElementMoveOwner;
   const clang::CXXMethodDecl *AllocationCallback = nullptr;
   const clang::CXXMethodDecl *RangeConstruction = nullptr;
+  std::optional<UtilityPairRecord> PairPrefixAssignment;
 };
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,
