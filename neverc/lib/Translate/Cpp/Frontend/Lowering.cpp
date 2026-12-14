@@ -32239,7 +32239,8 @@ class FunctionLowering {
           type(A.Context.getPointerType(Byte), L), L), L);
       const auto From = snapshot(cast(cast(address(std::move(Value), Element.withConst(), L), "ptr:void", L),
           type(A.Context.getPointerType(Byte.withConst()), L), L), L);
-      const auto Width = A.Context.getTypeSizeInChars(Element).getQuantity();
+      const auto Width = static_cast<unsigned>(
+          A.Context.getTypeSizeInChars(Element).getQuantity());
       for (unsigned I = 0; I != Width; ++I) {
         auto Offset = quantity(I, Diff, L);
         assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
@@ -32262,7 +32263,7 @@ class FunctionLowering {
     branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
     label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
     copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element,
-        approvedUtilityDequeOptionalIntByteStorage(A.S, A.Sources, Element, A.Context));
+        approvedUtilityDequeOptionalPaddedByteStorage(A.S, A.Sources, Element, A.Context));
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);
