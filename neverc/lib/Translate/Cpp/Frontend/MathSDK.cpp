@@ -67975,6 +67975,11 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
     if (!Context.hasSameType(Owner->ElementType, Context.IntTy) && !CheckedArray) {
       if (C->getPrimaryTemplate()) return std::nullopt;
       if (!C->getNumParams()) return UtilityDequeConstruction::Default;
+      if (CheckedOptional && C->isCopyConstructor() && C->getNumParams() == 1 &&
+          !C->getParamDecl(0)->hasDefaultArg() &&
+          Context.hasSameType(C->getParamDecl(0)->getType(),
+              Context.getLValueReferenceType(Context.getRecordType(Owner->Record).withConst())))
+        return UtilityDequeConstruction::Copy;
       if (C->isMoveConstructor() && C->getNumParams() == 1 &&
           !C->getParamDecl(0)->hasDefaultArg() && C->getType()->castAs<FunctionProtoType>()->isNothrow() &&
           Context.hasSameType(C->getParamDecl(0)->getType(),
@@ -68153,9 +68158,12 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       const bool ArrayTransfer = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context) &&
           (M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator() ||
            (M->getIdentifier() && M->getName() == "resize"));
-      const bool OptionalResize = M->getIdentifier() && M->getName() == "resize" &&
+      // Moving a checked default-allocator deque transfers its blocks. It
+      // never byte-copies optional elements into already-live destinations.
+      const bool OptionalTransfer = (M->isMoveAssignmentOperator() ||
+          (M->getIdentifier() && M->getName() == "resize")) &&
           pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context);
-      if ((!Endpoint && !ArrayTransfer && !OptionalResize) || M->getPrimaryTemplate())
+      if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
         return std::nullopt;
     }
     if (dequePointerInsertTemplate(S, SM, M, Context)) return UtilityDequeOperation::InsertPointerRange;
@@ -69565,7 +69573,10 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
                               const FunctionDecl *F, const ASTContext &Context, QualType Value = {}) {
   if (Value.isNull())
     Value = Context.IntTy;
-  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context))
+  // Only the block-map pointer's exact body is proved here. Do not admit
+  // the typed element memmove/copy-assignment path for an optional layout.
+  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
+      !pinnedScalarOptionalStorageRecord(S, SM, Value, Context))
     return false;
   if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getName() != "__to_address" ||
       !dequeStd(F->getDeclContext()) || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
@@ -71253,8 +71264,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       ? approvedUtilityDequeIteratorRecord(S, SM, RootMethod->getParent(), Context) : std::nullopt;
   const auto BlockElement = Owner ? Owner->ElementType : Iterator ? Iterator->ElementType
       : ClosedElement.isNull() ? Context.IntTy : ClosedElement;
-  const auto CopyElement = dequeTrivialArrayElement(S, SM, BlockElement, Context)
-      ? BlockElement : Context.IntTy;
+  // An optional is not a trivial record (its default constructor sets the
+  // engagement flag), but its selected endpoint transfers and cleanup are.
+  const auto *OptionalElement = (Owner || !ClosedElement.isNull())
+      ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+  const bool OptionalCopyConstruction = OptionalElement &&
+      ((RootConstructor && RootConstructor->isCopyConstructor()) || !ClosedElement.isNull());
+  const auto CopyElement = (OptionalCopyConstruction ||
+      dequeTrivialArrayElement(S, SM, BlockElement, Context)) ? BlockElement : Context.IntTy;
   const bool DequeValueCopy = Owner &&
       ((RootConstructor && (RootConstructor->isCopyConstructor() ||
         dequeAdapterContainerConstruction(S, SM, RootConstructor, Context) ==
@@ -71282,10 +71299,6 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const auto *TrivialElement =
       (Owner || !ClosedElement.isNull()) && dequeTrivialRecordElement(S, SM, BlockElement, Context)
           ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
-  // An optional is not a trivial record (its default constructor sets the
-  // engagement flag), but its selected endpoint transfers and cleanup are.
-  const auto *OptionalElement = (Owner || !ClosedElement.isNull())
-      ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
   if (Owner && Owner->ElementType->isRecordType() && !TrivialElement && !OptionalElement) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
