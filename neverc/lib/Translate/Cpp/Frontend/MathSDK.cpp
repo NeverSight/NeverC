@@ -67952,6 +67952,18 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
     const bool CheckedArray = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context);
+    const bool CheckedOptional = pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context);
+    if (CheckedOptional && C->getParent()->getName() == "deque" && !C->getPrimaryTemplate() &&
+        (C->getNumParams() == 1 || C->getNumParams() == 2) &&
+        !C->getParamDecl(0)->hasDefaultArg() &&
+        Context.hasSameType(C->getParamDecl(0)->getType(), Context.getSizeType())) {
+      if (C->getNumParams() == 1)
+        return UtilityDequeConstruction::Count;
+      if (!C->getParamDecl(1)->hasDefaultArg() &&
+          Context.hasSameType(C->getParamDecl(1)->getType(),
+              Context.getLValueReferenceType(Owner->ElementType.withConst())))
+        return UtilityDequeConstruction::CountFill;
+    }
     if (!Context.hasSameType(Owner->ElementType, Context.IntTy) && !CheckedArray) {
       if (C->getPrimaryTemplate()) return std::nullopt;
       if (!C->getNumParams()) return UtilityDequeConstruction::Default;
@@ -68133,7 +68145,10 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       const bool ArrayTransfer = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context) &&
           (M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator() ||
            (M->getIdentifier() && M->getName() == "resize"));
-      if ((!Endpoint && !ArrayTransfer) || M->getPrimaryTemplate()) return std::nullopt;
+      const bool OptionalResize = M->getIdentifier() && M->getName() == "resize" &&
+          pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context);
+      if ((!Endpoint && !ArrayTransfer && !OptionalResize) || M->getPrimaryTemplate())
+        return std::nullopt;
     }
     if (dequePointerInsertTemplate(S, SM, M, Context)) return UtilityDequeOperation::InsertPointerRange;
     if (!isa<CXXConstructorDecl>(M) && dequePointerRangeTemplate(S, SM, M, Context))
@@ -71284,6 +71299,11 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         CountOperation == UtilityDequeOperation::PopBack ||
         CountOperation == UtilityDequeOperation::Clear;
   }
+  const bool NeedOptionalDefault = OptionalElement &&
+      (CountOperation == UtilityDequeOperation::Resize ||
+       (RootConstructor && dequeConstructorSignature(S, SM, RootConstructor, Context) ==
+            UtilityDequeConstruction::Count));
+  std::set<const CXXConstructExpr *> OptionalDefaults;
   bool ProvedElementConstruction = false;
   bool ProvedElementDestructor = false;
   const auto *BoundsFailure = CountOperation == UtilityDequeOperation::At
@@ -71542,6 +71562,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         // This exact empty SDK functor has no arguments, initializers or state;
         // its complete construction proof is a separately authenticated leaf.
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
+        if (OptionalDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
           if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
@@ -71583,6 +71604,23 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
             N->getNumPlacementArgs() != 1 ||
             !Function(N->getOperatorNew(), Depth + 1)) return false;
         if (N->getOperatorDelete() && !Function(N->getOperatorDelete(), Depth + 1)) return false;
+        if (NeedOptionalDefault && Context.hasSameType(N->getAllocatedType(), BlockElement)) {
+          const auto *Selected = N->getConstructExpr();
+          const auto *Constructor = Selected ? Selected->getConstructor() : nullptr;
+          const auto *P = Constructor ? Constructor->getType()->getAs<FunctionProtoType>() : nullptr;
+          // Require the selected, zero-argument construction from the pinned
+          // optional header at the allocator's placement operation. The C23
+          // representation writes a disengaged typed value; no payload
+          // constructor or user callback may be elided.
+          if (!Constructor || !P || !P->isNothrow() || Selected->getNumArgs() ||
+              Constructor->getParent()->getCanonicalDecl() != OptionalElement->getCanonicalDecl() ||
+              approvedUtilityOptionalConstruction(S, SM, Selected, Context) !=
+                  UtilityOptionalConstruction::Empty ||
+              !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
+                return dequePinned(S, SM, D, "optional");
+              })) return false;
+          OptionalDefaults.insert(Selected);
+        }
       }
       if (DequeAllocatorConstruction &&
           *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator) {
@@ -71623,7 +71661,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                         dequeMapAddressSubgraph(S, SM, Root, Context, ClosedElement)))
                               : PriorityRoot ? priorityQueueFunctionDeclarations(S, SM, Root)
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
-      (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor);
+      (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
+      (!NeedOptionalDefault || !OptionalDefaults.empty());
 }
 }
 
