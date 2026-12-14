@@ -47882,8 +47882,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor &&
-                      (SourceAllocator->PointerStorage || !SourceAllocator->ConstructFill ||
-                       !SourceAllocator->Destroy)) ||
+                      (SourceAllocator->PointerStorage || !SourceAllocator->ConstructFill)) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
@@ -50831,7 +50830,7 @@ static bool utilityVectorSourceWithTrivialTransfers(
       Vector.MoveElementConstructor && Vector.MoveElementConstructor->isTrivial() &&
       Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
       (Record->hasTrivialDestructor() ||
-       (Vector.Allocator && Vector.Allocator->Destroy &&
+       (Vector.Allocator && !Vector.Allocator->PointerStorage &&
         utilityVectorCheckedSourceDestructor(S, SM, Record)));
 }
 
@@ -51096,6 +51095,16 @@ static bool vectorAllocatorDestroyPath(
          (Vector.Allocator->Destroy || Selected->Destroy);
 }
 
+static bool vectorAllocatorProvesDestruction(const State &S, const SourceManager &SM,
+                                             const UtilityVectorRecord &Vector) {
+  // A null destroy member is a fallback, not permission to skip cleanup.
+  // Recheck the selected allocator_traits wrapper and its exact __destroy_at
+  // call whenever a nontrivial source destructor can be reached.
+  return Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation ||
+      (Vector.Allocator->ConstructFill &&
+       utilityVectorCheckedSourceDestructor(S, SM, definedRecord(Vector.ElementType))));
+}
+
 bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
                                      const CXXDestructorDecl *Destructor,
                                      const ASTContext &Context) {
@@ -51104,8 +51113,7 @@ bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
       !cstddefOrigin(S, SM, Destructor->getLocation(), "libcxx", "__vector/vector.h"))
     return false;
   const auto Vector = approvedUtilityVectorRuntimeRecord(S, SM, Destructor->getParent(), Context);
-  return Vector && (!Vector->Allocator ||
-                    (!Vector->Allocator->Destroy && !Vector->CopyOnRelocation) ||
+  return Vector && (!vectorAllocatorProvesDestruction(S, SM, *Vector) ||
                     vectorAllocatorDestroyPath(S, SM, Destructor, *Vector, Context));
 }
 
@@ -51925,7 +51933,7 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Trim = Shrink ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
       S, SM, dyn_cast<Expr>(Shrink->getThen()), "__destruct_at_end", "__vector/vector.h", 1)) : nullptr;
   if (!Trim || Trim->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      (Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation) &&
+      (vectorAllocatorProvesDestruction(S, SM, Vector) &&
        !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
     return false;
   const auto *Append = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
@@ -138716,8 +138724,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     if (Name == "push_back" && (Maximum || MaximumMethod) &&
         !approvedUtilityVectorPushBackLengthError(S, SM, *Vector, Call, Context))
       return std::nullopt;
-    if (Allocator && (Allocator->Destroy || Vector->CopyOnRelocation) &&
-        (Name == "clear" || Name == "pop_back") &&
+    if ((Name == "clear" || Name == "pop_back") &&
+        vectorAllocatorProvesDestruction(S, SM, *Vector) &&
         !vectorAllocatorDestroyPath(S, SM, Method, *Vector, Context))
       return std::nullopt;
     const bool CopyableString = approvedUtilityStringRecord(
