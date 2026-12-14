@@ -67807,8 +67807,8 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
 static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
-  // Small integral-array payloads have the same checked payload/flag
-  // boundary; the width bound below still excludes larger array payloads.
+  // The storage certificate accepts only checked scalars and nonempty
+  // pinned arrays of at most 64 int or unsigned int elements.
   const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
@@ -67819,16 +67819,18 @@ static bool approvedUtilityDequeOptionalByteStorage(
     return false;
   // The pinned optional proof places the payload at offset zero and the
   // engagement byte immediately after it. Require the same natural layout
-  // as the generated C23 carrier and bound the representation stores to sixteen.
+  // as the generated C23 carrier, with no extra SFINAE storage. Keep
+  // the scalar bound and the same 64-element bound as typed array storage.
   const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
   const auto PayloadAlign = Context.getTypeAlign(Optional->ElementType);
-  if (!PayloadBits || PayloadBits > 64 || PayloadBits % 8 ||
+  const auto MaximumPayloadBits = Optional->ElementType->isRecordType()
+      ? 64 * Context.getTypeSize(Context.IntTy) : 64;
+  if (!PayloadBits || PayloadBits > MaximumPayloadBits || PayloadBits % 8 ||
       PayloadAlign < 8 || PayloadAlign > 64)
     return false;
   const auto DataBits = PayloadBits + 8;
   const auto CarrierBits = llvm::alignTo(DataBits, PayloadAlign);
-  return CarrierBits <= 128 &&
-      Context.getTypeSize(Element) == CarrierBits &&
+  return Context.getTypeSize(Element) == CarrierBits &&
       Context.getTypeAlign(Element) == PayloadAlign;
 }
 
@@ -68864,9 +68866,11 @@ std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
   const auto Optional = approvedUtilityOptionalRecord(S, SM, definedRecord(Element), Context);
   if (!Optional)
     return std::nullopt;
-  const auto DataBytes = Value.Val.getInt().getLimitedValue(17);
   const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
   const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
+  if (Width <= 0 || Width > 264)
+    return std::nullopt;
+  const auto DataBytes = Value.Val.getInt().getLimitedValue(uint64_t(Width) + 1);
   if (DataBytes < static_cast<uint64_t>(ActiveBytes) || DataBytes > static_cast<uint64_t>(Width))
     return std::nullopt;
   return static_cast<unsigned>(DataBytes);
