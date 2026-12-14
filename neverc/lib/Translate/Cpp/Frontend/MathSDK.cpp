@@ -50792,6 +50792,24 @@ static std::optional<UtilityPairRecord> utilityVectorAllocatorIntegralPairCopy(
   return Pair;
 }
 
+// Default construction must not stand in for either operation in a
+// checked allocator copy: assign existing values, then construct the suffix
+// using the selected hook. A source-provided default may have effects even
+// when every transfer and destruction is trivial.
+static bool utilityVectorSourceDefaultWithTrivialTransfers(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector) {
+  const auto *Record = definedRecord(Vector.ElementType);
+  return Vector.OwningElement && Record && !Record->isUnion() &&
+      !Record->isInvalidDecl() && !Record->isDependentContext() &&
+      Record->isStandardLayout() && S.owns(SM, Record->getLocation()) &&
+      Vector.DefaultElementConstructor && !Record->hasTrivialDefaultConstructor() &&
+      Vector.DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+      Vector.CopyElementConstructor && Vector.CopyElementConstructor->isTrivial() &&
+      Vector.MoveElementConstructor && Vector.MoveElementConstructor->isTrivial() &&
+      Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
+      Record->hasTrivialDestructor();
+}
+
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                                 const CXXOperatorCallExpr *Assignment,
@@ -50859,7 +50877,10 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
       ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
       : std::optional<UtilityPairRecord>{};
-  const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
+  const bool CheckedSourceDefault = Copy && !Fancy && CheckRangeLifetime &&
+      Vector->Allocator->ConstructFill &&
+      utilityVectorSourceDefaultWithTrivialTransfers(S, SM, *Vector);
+  const bool CheckedTrivialValue = CheckedSourceDefault || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
       approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
@@ -50914,7 +50935,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool Allocates = Copy || !*Propagate;
   const bool CanThrow = Vector->Allocator->allocationMayThrow();
   if (Allocates && (Fancy || CanThrow || CheckRangeLifetime) &&
-      (Vector->OwningElement || Vector->Allocator->MaximumCount ||
+      ((Vector->OwningElement && !CheckedSourceDefault) || Vector->Allocator->MaximumCount ||
        ((CanThrow || ConstructMayThrow) && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
        !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy,
                                             CheckRangeLifetime, Construct, Context)))
