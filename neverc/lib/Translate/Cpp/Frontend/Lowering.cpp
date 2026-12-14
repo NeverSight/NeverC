@@ -32218,7 +32218,7 @@ class FunctionLowering {
     jump(Done, L); label(Done, L);
   }
   void copyDequeValues(Expression Place, Expression Map, Expression Start, Expression First,
-      Expression Limit, SourceLocation L, QualType Element) {
+      Expression Limit, SourceLocation L, QualType Element, bool CopyLiveRepresentation = false) {
     if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Position = temporary(Size, L); assign(Position, First, L);
@@ -32227,7 +32227,26 @@ class FunctionLowering {
     branch(binary("<", Position, Limit, "bool", L), Copy, Done, L);
     label(Copy, L);
     auto Value = dequeSegmentedValue(Map, Start, Position, L, Element);
-    assign(dequeOwnerValue(Place, Position, Element, L), std::move(Value), L);
+    auto Destination = dequeOwnerValue(Place, Position, Element, L);
+    if (CopyLiveRepresentation) {
+      // The entire proved live optional representation is copied by libc++.
+      // Distinct checked deque owners have disjoint element storage, and the
+      // caller has already excluded self-assignment.
+      const auto Byte = A.Context.UnsignedCharTy;
+      const auto Diff = type(A.Context.getPointerDiffType(), L);
+      const auto ByteType = type(Byte, L);
+      const auto To = snapshot(cast(cast(address(std::move(Destination), Element, L), "ptr:void", L),
+          type(A.Context.getPointerType(Byte), L), L), L);
+      const auto From = snapshot(cast(cast(address(std::move(Value), Element.withConst(), L), "ptr:void", L),
+          type(A.Context.getPointerType(Byte.withConst()), L), L), L);
+      const auto Width = A.Context.getTypeSizeInChars(Element).getQuantity();
+      for (unsigned I = 0; I != Width; ++I) {
+        auto Offset = quantity(I, Diff, L);
+        assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+      }
+    } else {
+      assign(std::move(Destination), std::move(Value), L);
+    }
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
     jump(Check, L); label(Done, L);
   }
@@ -32242,7 +32261,8 @@ class FunctionLowering {
     const auto Clamp = labelName(), Prefix = labelName();
     branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
     label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
-    copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element);
+    copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element,
+        approvedUtilityDequeOptionalIntByteStorage(A.S, A.Sources, Element, A.Context));
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);

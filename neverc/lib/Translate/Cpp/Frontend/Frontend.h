@@ -4189,6 +4189,9 @@ struct UtilityDequeIteratorRecord {
   bool Const = false;
   clang::QualType ElementType;
 };
+bool approvedUtilityDequeOptionalIntByteStorage(
+    const State &S, const clang::SourceManager &SM, clang::QualType Element,
+    const clang::ASTContext &Context);
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 std::optional<std::vector<const clang::CXXConstructExpr *>>

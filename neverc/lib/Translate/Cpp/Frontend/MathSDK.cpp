@@ -67698,6 +67698,23 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
                                     *Container, Comparator};
 }
 
+bool approvedUtilityDequeOptionalIntByteStorage(
+    const State &S, const SourceManager &SM, QualType Element,
+    const ASTContext &Context) {
+  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
+  if (!Record || !Record->isTriviallyCopyable() ||
+      Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
+      Context.getTypeSize(Context.IntTy) != 32 || Context.getTypeAlign(Context.IntTy) != 32 ||
+      Context.getTypeSize(Element) != 64 || Context.getTypeAlign(Element) != 32)
+    return false;
+  // The existing optional proof checks the union's payload at offset zero
+  // and the engagement byte at offset four. The C23 carrier with no extra
+  // ABI tail field has the same three trailing padding bytes.
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  return Optional && !Optional->TailPaddingBytes &&
+         Context.hasSameType(Optional->ElementType, Context.IntTy);
+}
+
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     const SourceManager &SM, const CXXRecordDecl *Input, const ASTContext &Context) {
   const auto *R = dequeSpecialization(S, SM, Input, "deque", "deque");
@@ -68190,7 +68207,8 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
           (M->getIdentifier() && M->getName() == "resize")) &&
           pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
           (M->isCopyAssignmentOperator() &&
-           dequeByteExactOptionalElement(S, SM, Owner->ElementType, Context));
+           (dequeByteExactOptionalElement(S, SM, Owner->ElementType, Context) ||
+            approvedUtilityDequeOptionalIntByteStorage(S, SM, Owner->ElementType, Context)));
       if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
         return std::nullopt;
     }
@@ -68626,10 +68644,11 @@ bool dequeByteExactArrayElement(const State &S, const SourceManager &SM,
          dequeByteExactValue(Element, Context, 0, Budget);
 }
 
-bool dequeByteExactCopyElement(const State &S, const SourceManager &SM,
-                               QualType Element, const ASTContext &Context) {
+bool dequeCheckedByteTransferElement(const State &S, const SourceManager &SM,
+                                     QualType Element, const ASTContext &Context) {
   return dequeByteExactArrayElement(S, SM, Element, Context) ||
-         dequeByteExactOptionalElement(S, SM, Element, Context);
+         dequeByteExactOptionalElement(S, SM, Element, Context) ||
+         approvedUtilityDequeOptionalIntByteStorage(S, SM, Element, Context);
 }
 
 bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
@@ -68662,7 +68681,7 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
   const auto Element = ToParameter->getType()->getPointeeType();
   const auto SourceElement = FromParameter->getType()->getPointeeType();
   const bool CheckedRecord = Context.hasSameType(Element, BlockElement) &&
-      dequeByteExactCopyElement(S, SM, Element, Context);
+      dequeCheckedByteTransferElement(S, SM, Element, Context);
   if ((!Element->isScalarType() && !CheckedRecord) ||
       Element.isConstQualified() || Element.isVolatileQualified() ||
       SourceElement.isVolatileQualified() || !dequeBlockValueType(Element, BlockElement, Context) ||
@@ -69521,7 +69540,7 @@ bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
   if (Value.isNull())
     Value = Context.IntTy;
   if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
-      !dequeByteExactOptionalElement(S, SM, Value, Context))
+      !dequeCheckedByteTransferElement(S, SM, Value, Context))
     return false;
   if (!F || !F->getIdentifier() || !dequeStd(F->getDeclContext()) ||
       F->isInvalidDecl() || F->isDeleted() || F->isVariadic() || !F->hasBody() ||
@@ -69662,7 +69681,7 @@ bool dequeRuntimeMemmoveBranch(const State &S, const SourceManager &SM,
        !Context.hasSameType(Element, Context.getPointerType(Context.IntTy)) &&
        (CopyElement.isNull() ||
         (!dequeTrivialArrayElement(S, SM, CopyElement, Context) &&
-         !dequeByteExactOptionalElement(S, SM, CopyElement, Context)) ||
+         !dequeCheckedByteTransferElement(S, SM, CopyElement, Context)) ||
         (!Context.hasSameType(Element, CopyElement) &&
          !Context.hasSameType(Element, Context.getPointerType(CopyElement))))) ||
       !Context.hasSameUnqualifiedType(Element, SourceElement)) return false;
@@ -71267,9 +71286,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                           std::set<const FunctionDecl *> *SharedSeen = nullptr,
                           llvm::DenseMap<const Stmt *, unsigned> *SharedStatements = nullptr,
                           std::set<const FunctionDecl *> *SharedQueries = nullptr,
-                          QualType ClosedElement = {}, bool SharedByteExactCopy = false) {
+                          QualType ClosedElement = {}, bool SharedByteExactCopy = false,
+                          bool *SharedOptionalIntTransfer = nullptr) {
   if (SharedByteExactCopy && (!SharedStatements ||
-      !dequeByteExactCopyElement(S, SM, ClosedElement, Context))) return false;
+      !dequeCheckedByteTransferElement(S, SM, ClosedElement, Context))) return false;
+  if (SharedOptionalIntTransfer && (!SharedByteExactCopy ||
+      !approvedUtilityDequeOptionalIntByteStorage(S, SM, ClosedElement, Context))) return false;
   if (!ClosedElement.isNull() && (!ClosedCopyRoot || PriorityRoot))
     return false;
   if (SharedSeen && (PriorityRoot || !ClosedCopyRoot || !SharedNodes)) return false;
@@ -71305,10 +71327,16 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   // engagement flag), but its selected endpoint transfers and cleanup are.
   const auto *OptionalElement = (Owner || !ClosedElement.isNull())
       ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+  const bool OptionalIntCopyAssignment = OptionalElement && RootMethod &&
+      RootMethod->isCopyAssignmentOperator() &&
+      approvedUtilityDequeOptionalIntByteStorage(S, SM, BlockElement, Context);
+  bool SawOptionalIntTransfer = false;
+  bool *OptionalIntTransfer = OptionalIntCopyAssignment ? &SawOptionalIntTransfer
+                                                       : SharedOptionalIntTransfer;
   const bool OptionalValueCopy = OptionalElement &&
       ((RootConstructor && RootConstructor->isCopyConstructor()) || !ClosedElement.isNull() ||
        (RootMethod && RootMethod->isCopyAssignmentOperator() &&
-        dequeByteExactOptionalElement(S, SM, BlockElement, Context)));
+        (dequeByteExactOptionalElement(S, SM, BlockElement, Context) || OptionalIntCopyAssignment)));
   const auto CopyElement = (OptionalValueCopy ||
       dequeTrivialArrayElement(S, SM, BlockElement, Context)) ? BlockElement : Context.IntTy;
   const bool DequeValueCopy = Owner &&
@@ -71323,7 +71351,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
   const bool ByteExactCopy = SharedByteExactCopy ||
       (DequeValueCopy && RootMethod->isCopyAssignmentOperator() &&
-       dequeByteExactCopyElement(S, SM, CopyElement, Context));
+       dequeCheckedByteTransferElement(S, SM, CopyElement, Context));
   // Distinct graph budget: this typed copy assignment instantiates the
   // range increment and record transfer/append paths together. Every node
   // keeps its original source, macro, body, and depth checks.
@@ -71552,7 +71580,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                               PriorityRoot ? nullptr : &Seen,
                               PriorityRoot ? nullptr : &Statements,
                               PriorityRoot ? nullptr : &Queries,
-                              PriorityRoot ? QualType() : CopyElement, ByteExactCopy);
+                              PriorityRoot ? QualType() : CopyElement, ByteExactCopy,
+                              OptionalIntTransfer);
     }
     if (PriorityRoot) {
       std::vector<const FunctionDecl *> Dependencies;
@@ -71614,9 +71643,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         }
         if (PriorityRoot && priorityAlignmentAssumption(S, SM, Call, Context)) return true;
         if (dequePinnedRangeQuery(S, SM, Call, BlockElement, Context)) return true;
-        if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
-            !dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context) &&
-            !Function(Call->getDirectCallee(), Depth + 1)) return false;
+        if (dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context)) {
+          const auto To = Call->getArg(0)->IgnoreParenImpCasts()->getType();
+          if (OptionalIntTransfer && To->isPointerType() &&
+              Context.hasSameType(To->getPointeeType(), BlockElement))
+            *OptionalIntTransfer = true;
+        } else if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
+                   !Function(Call->getDirectCallee(), Depth + 1)) return false;
       }
       if (const auto *C = dyn_cast<CXXConstructExpr>(Node)) {
         // This exact empty SDK functor has no arguments, initializers or state;
@@ -71722,7 +71755,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                               : PriorityRoot ? priorityQueueFunctionDeclarations(S, SM, Root)
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
-      (!NeedOptionalDefault || !OptionalDefaults.empty());
+      (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
+      (!OptionalIntCopyAssignment || SawOptionalIntTransfer);
 }
 }
 
