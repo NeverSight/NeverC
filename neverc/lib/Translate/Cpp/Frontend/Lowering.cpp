@@ -28282,6 +28282,19 @@ class FunctionLowering {
   void initializeLinkedListValue(Expression Place, QualType Element, SourceLocation L) {
     const auto *Record = Element->getAsCXXRecordDecl();
     Record = Record ? Record->getDefinition() : nullptr;
+    // The linked-list SDK source proof selected the default element
+    // constructor. A pinned scalar optional uses its existing synthetic
+    // value/engagement storage, not a call to a source-owned constructor.
+    if (approvedUtilityLinkedListScalarOptionalStorage(A.S, A.Sources, Element, A.Context)) {
+      const auto Optional = approvedUtilityOptionalRecord(A.S, A.Sources, Record, A.Context);
+      if (!Optional)
+        reject(L, "linked-list optional construction", "The checked optional layout is unavailable.");
+      auto Payload = fieldStorage(json::Object(Place), Optional->Value, L);
+      auto Engaged = fieldStorage(std::move(Place), Optional->Engaged, L);
+      initializeZero(std::move(Payload), Optional->Value->getType(), L);
+      initializeZero(std::move(Engaged), Optional->Engaged->getType(), L);
+      return;
+    }
     // Value-initialization skips zero-initialization for a user-provided constructor.
     if (!Record || Record->isAggregate() || Record->hasTrivialDefaultConstructor())
       initializeZero(Place, Element, L);
@@ -32205,7 +32218,8 @@ class FunctionLowering {
     jump(Done, L); label(Done, L);
   }
   void copyDequeValues(Expression Place, Expression Map, Expression Start, Expression First,
-      Expression Limit, SourceLocation L, QualType Element) {
+      Expression Limit, SourceLocation L, QualType Element,
+      std::optional<unsigned> OptionalSegmentTailBytes = std::nullopt) {
     if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Position = temporary(Size, L); assign(Position, First, L);
@@ -32214,11 +32228,54 @@ class FunctionLowering {
     branch(binary("<", Position, Limit, "bool", L), Copy, Done, L);
     label(Copy, L);
     auto Value = dequeSegmentedValue(Map, Start, Position, L, Element);
-    assign(dequeOwnerValue(Place, Position, Element, L), std::move(Value), L);
+    auto Destination = dequeOwnerValue(Place, Position, Element, L);
+    if (OptionalSegmentTailBytes) {
+      // The proved libc++ memmove copies the entire interior element and
+      // omits tail padding from the last element of each contiguous copy.
+      // Distinct owners are disjoint and the caller excluded self-assignment.
+      const auto Byte = A.Context.UnsignedCharTy;
+      const auto Diff = type(A.Context.getPointerDiffType(), L);
+      const auto ByteType = type(Byte, L);
+      const auto To = snapshot(cast(cast(address(std::move(Destination), Element, L), "ptr:void", L),
+          type(A.Context.getPointerType(Byte), L), L), L);
+      const auto From = snapshot(cast(cast(address(std::move(Value), Element.withConst(), L), "ptr:void", L),
+          type(A.Context.getPointerType(Byte.withConst()), L), L), L);
+      const auto Width = static_cast<unsigned>(
+          A.Context.getTypeSizeInChars(Element).getQuantity());
+      assert(*OptionalSegmentTailBytes && *OptionalSegmentTailBytes <= Width);
+      auto CopyBytes = [&](unsigned Begin, unsigned End) {
+        for (unsigned I = Begin; I != End; ++I) {
+          auto Offset = quantity(I, Diff, L);
+          assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+        }
+      };
+      CopyBytes(0, *OptionalSegmentTailBytes);
+      if (*OptionalSegmentTailBytes < Width) {
+        auto Next = snapshot(binary("+", Position, quantity(1, Size, L), Size, L), L);
+        const auto CheckSource = labelName(), CheckTarget = labelName();
+        const auto CopyPadding = labelName(), Continue = labelName();
+        auto SameBlock = [&](const Expression &Offset) {
+          const auto Block = quantity(dequeBlockElements(Element), Size, L);
+          return binary("!=", binary("%", binary("+", Offset, Next, Size, L),
+                                     Block, Size, L), quantity(0, Size, L), "bool", L);
+        };
+        // std::__copy splits at the end of the live prefix and at either
+        // iterator's next block boundary. All three bound the current copy.
+        branch(binary("<", Next, Limit, "bool", L), CheckSource, Continue, L);
+        label(CheckSource, L); branch(SameBlock(Start), CheckTarget, Continue, L);
+        label(CheckTarget, L);
+        branch(SameBlock(dequeOwnerMember(Place, "nct_deque_start", L)), CopyPadding, Continue, L);
+        label(CopyPadding, L); CopyBytes(*OptionalSegmentTailBytes, Width);
+        jump(Continue, L); label(Continue, L);
+      }
+    } else {
+      assign(std::move(Destination), std::move(Value), L);
+    }
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
     jump(Check, L); label(Done, L);
   }
-  void copyAssignDequeStorage(Expression Place, Expression Source, SourceLocation L, QualType Element) {
+  void copyAssignDequeStorage(Expression Place, Expression Source, SourceLocation L,
+      QualType Element, std::optional<unsigned> OptionalSegmentTailBytes) {
     if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Count = snapshot(dequeOwnerMember(Source, "nct_deque_size", L), L);
@@ -32229,7 +32286,8 @@ class FunctionLowering {
     const auto Clamp = labelName(), Prefix = labelName();
     branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
     label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
-    copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element);
+    copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element,
+                    OptionalSegmentTailBytes);
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);
@@ -32684,7 +32742,9 @@ class FunctionLowering {
     if (Operation == UtilityDequeOperation::CopyAssign) {
       const auto Copy = labelName(), Done = labelName();
       branch(binary("!=", cast(*Receiver, "ptr:void", L), cast(Operands[0], "ptr:void", L), "bool", L), Copy, Done, L);
-      label(Copy, L); copyAssignDequeStorage(Place, dereference(Operands[0], L), L, Owner->ElementType);
+      label(Copy, L);
+      copyAssignDequeStorage(Place, dereference(Operands[0], L), L, Owner->ElementType,
+                            Proof->OptionalSegmentTailBytes);
       jump(Done, L); label(Done, L); return Place;
     }
     if (Operation == UtilityDequeOperation::MoveAssign) {
@@ -40070,6 +40130,13 @@ class FunctionLowering {
         };
         const auto Copy = labelName(), Done = labelName();
         if (Assignment->Kind == UtilityVectorAssignmentKind::Move) {
+          if (Assignment->TransfersAfterAllocatorComparison) {
+            // The proved stateless comparison returns false but can still
+            // have a visible effect. Keep the call before dropping storage.
+            (void)AllocatorsDiffer();
+            Move();
+            return Left;
+          }
           if (!Assignment->AllocatorNotEqual) {
             Move();
             return Left;
@@ -40110,7 +40177,7 @@ class FunctionLowering {
              !A.DirectExceptionCalls.count(Call)))
           reject(L, "vector assignment",
                  "The selected allocator range construction callback was not checked.");
-        const bool TracksLiveEnd = MoveOwner.has_value() ||
+        const bool TracksLiveEnd = MoveOwner.has_value() || Assignment->RequiresLivePrefixAssignment ||
             (Vector->Allocator && Vector->Allocator->hasLifetimeHook());
         auto OldEnd = TracksLiveEnd ? temporary(PointerType, L) : Expression{};
         const auto Reuse = labelName(), Grow = labelName(), Fill = labelName();
@@ -40159,11 +40226,20 @@ class FunctionLowering {
           branch(binary("<", json::Object(TargetCurrent), json::Object(OldEnd), "bool", L),
                  Overwrite, Construct, L);
           label(Overwrite, L);
-          if (MoveOwner)
+          if (MoveOwner) {
             moveAssignUniquePtr(TargetCurrent, *MoveOwner, SourceCurrent, *MoveOwner, L);
-          else
+          } else if (const auto &Pair = Assignment->PairPrefixAssignment) {
+            // A live pair uses its proved operator=, not construction or a
+            // whole-struct store that can copy the other object's padding.
+            for (const auto *Field : {Pair->First, Pair->Second}) {
+              auto Target = fieldStorage(dereference(json::Object(TargetCurrent), L), Field, L);
+              auto Source = fieldStorage(dereference(json::Object(SourceCurrent), L), Field, L);
+              assign(std::move(Target), std::move(Source), L);
+            }
+          } else {
             assign(dereference(json::Object(TargetCurrent), L),
                    dereference(json::Object(SourceCurrent), L), L);
+          }
           jump(Next, L);
           label(Construct, L);
           if (MoveOwner) {

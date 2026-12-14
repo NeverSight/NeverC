@@ -10297,8 +10297,12 @@ static bool utilityVectorSourceElements(Adapter &A,
     if (const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Element, A.Context);
         Array && Array->Record == Element && Array->Elements)
       return true;
-  if (Vector.Allocator && approvedUtilityVectorScalarOptionalAllocatorValue(
-                              A.S, A.Sources, Vector.ElementType, A.Context))
+  if (Vector.Allocator &&
+      (approvedUtilityTrivialScalarOptionalStorage(
+           A.S, A.Sources, Vector.ElementType, A.Context) ||
+       (!Vector.Allocator->PointerStorage &&
+        approvedUtilityVectorAllocatorIntegralPair(
+            A.S, A.Sources, Vector.ElementType, A.Context))))
     return true;
   if (utilityUniquePtrSource(A, Element))
     return true;
@@ -31710,7 +31714,7 @@ public:
               D->getCanonicalDecl() == Record->getDestructor()->getCanonicalDecl()) {
             const auto Array = approvedUtilityArrayRecord(A.S, A.Sources, Record, A.Context);
             PinnedTrivialValue = (Array && Array->Record == Record && Array->Elements) ||
-                approvedUtilityVectorScalarOptionalAllocatorValue(
+                approvedUtilityTrivialScalarOptionalStorage(
                     A.S, A.Sources, A.Context.getRecordType(Record), A.Context);
           }
           if (C->getNumArgs() || !Reference || !Record ||

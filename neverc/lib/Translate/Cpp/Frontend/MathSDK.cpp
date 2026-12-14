@@ -6398,15 +6398,11 @@ utilityPairSelectedSDKAssignment(const State &S, const SourceManager &SM,
 }
 
 static std::optional<std::vector<UtilityPairElementAssignment>>
-approvedUtilityPairSelectedAssignments(const State &S, const SourceManager &SM,
-                                       const CXXOperatorCallExpr *Assignment,
-                                       const UtilityPairRecord &Pair,
-                                       const UtilityPairRecord &SourcePair,
-                                       const ASTContext &Context) {
-  const auto *Method =
-      Assignment
-          ? dyn_cast_or_null<CXXMethodDecl>(Assignment->getDirectCallee())
-          : nullptr;
+utilityPairSelectedAssignmentBody(const State &S, const SourceManager &SM,
+                                  const CXXMethodDecl *Method,
+                                  const UtilityPairRecord &Pair,
+                                  const UtilityPairRecord &SourcePair,
+                                  const ASTContext &Context) {
   const auto *Body =
       Method ? dyn_cast_or_null<CompoundStmt>(Method->getBody()) : nullptr;
   const auto *SourceParameter =
@@ -6540,6 +6536,18 @@ approvedUtilityPairSelectedAssignments(const State &S, const SourceManager &SM,
     SelectedAssignments[I] = {Call, SourceOwned ? UtilityPairElementAssignmentKind::SourceOwned : *SDKKind};
   }
   return SelectedAssignments;
+}
+
+static std::optional<std::vector<UtilityPairElementAssignment>>
+approvedUtilityPairSelectedAssignments(const State &S, const SourceManager &SM,
+                                       const CXXOperatorCallExpr *Assignment,
+                                       const UtilityPairRecord &Pair,
+                                       const UtilityPairRecord &SourcePair,
+                                       const ASTContext &Context) {
+  const auto *Method =
+      Assignment ? dyn_cast_or_null<CXXMethodDecl>(Assignment->getDirectCallee())
+                 : nullptr;
+  return utilityPairSelectedAssignmentBody(S, SM, Method, Pair, SourcePair, Context);
 }
 
 // Assignment signatures retain their original SDK spelling, including the
@@ -47275,8 +47283,32 @@ static bool vectorAllocatorUsesThis(const Stmt *Body) {
 
 static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
                                              const CXXRecordDecl *Record);
+static bool utilityVectorCheckedSourceDestructor(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record) {
+  if (!Record || Record->hasTrivialDestructor() ||
+      !S.owns(SM, Record->getLocation()))
+    return false;
+  const auto *Destructor = Record->getDestructor();
+  if (!Destructor || Destructor->isVirtual() || Destructor->isDeleted() ||
+      Destructor->isInvalidDecl() || !Destructor->hasBody() ||
+      (!ordinaryDestructor(Destructor) && !defaultedLifecycle(Destructor)) ||
+      !Destructor->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return false;
+  return llvm::all_of(Destructor->redecls(), [&](const FunctionDecl *D) {
+    return S.owns(SM, D->getLocation());
+  });
+}
 
-bool approvedUtilityVectorScalarOptionalAllocatorValue(
+
+static bool vectorAllocatorRequiresDestructionProof(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector) {
+  // No custom destroy member is a traits fallback, not permission to skip
+  // the original object's lifetime or the selected destruction proof.
+  return Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation ||
+      utilityVectorCheckedSourceDestructor(S, SM, definedRecord(Vector.ElementType)));
+}
+
+bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
   if (Type.isNull() || Type.hasLocalQualifiers())
@@ -47316,7 +47348,8 @@ static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
                       QualType Element, QualType StoragePointer, bool CheckedRecordElement,
-                      bool CheckedFancyPointerElement, const ASTContext &Context) {
+                      bool CheckedFancyPointerElement,
+                      bool CheckedFancySourceDestructor, const ASTContext &Context) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
   if (Value.isNull() || !Context.hasSameType(Value, Element) ||
@@ -47373,7 +47406,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     const auto ConstStorage = Alias("const_pointer");
     Allocator.PointerStorage = vectorFancyPointerStorage(S, SM, StoragePointer, Pointer, Context);
     Allocator.ConstPointerStorage = vectorFancyPointerStorage(S, SM, ConstStorage, ConstPointer, Context);
-    if ((!Element->isScalarType() && !CheckedFancyPointerElement) ||
+    if ((!Element->isScalarType() && !CheckedFancyPointerElement &&
+         !CheckedFancySourceDestructor) ||
         !Allocator.PointerStorage || ConstStorage.isNull() ||
         (!Context.hasSameType(ConstStorage, ConstPointer) && !Allocator.ConstPointerStorage))
       return std::nullopt;
@@ -47507,12 +47541,19 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       return std::nullopt;
     Allocator.Stateless = true;
   }
+  // A nontrivial source destructor with a fancy pointer is admitted only
+  // through the checked fill hook and allocator_traits' destroy fallback.
+  // Cleanup must prove the selected decrement and to_address before calling
+  // the element destructor; merely representing the pointer is not enough.
+  const bool FancyTraitsDestroy = CheckedFancySourceDestructor &&
+      Allocator.ConstructFill && !Allocator.Destroy;
   if (Allocator.PointerStorage &&
-      (Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
-       (Allocator.hasLifetimeHook() && !Element->isScalarType() &&
+      ((CheckedFancySourceDestructor && !FancyTraitsDestroy) ||
+       Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
+       (Allocator.hasLifetimeHook() && !FancyTraitsDestroy && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
-        !approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context))))
+        !approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47828,6 +47869,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (!Padding(Fields[3], Fields[0]->getType()) ||
        !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
     return std::nullopt;
+  const bool CheckedLiveSourceDestructor = SourceOwnedElement &&
+      utilityVectorCheckedSourceDestructor(S, SM, ElementRecord);
   const bool CheckedRecordElement = TrivialSourceRecord || ReferenceWrapperElement ||
       ValuePairElement || ValueArrayElement || ValueOptionalElement ||
       TrivialTupleElement || TrivialSDKValueElement ||
@@ -47837,7 +47880,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
        MoveElementConstructor->isTrivial() &&
        ElementRecord->hasTrivialCopyAssignment() &&
        ElementRecord->hasTrivialMoveAssignment() &&
-       ElementRecord->hasTrivialDestructor());
+       (ElementRecord->hasTrivialDestructor() || CheckedLiveSourceDestructor));
   // The checked unique_ptr representation includes empty, trivial custom
   // deleters. They share the same ownership transfer and cleanup as default
   // deleters while retaining their source deletion callback.
@@ -47846,20 +47889,25 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool CheckedPinnedAllocatorValue =
       (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
       (ValueOptionalElement &&
-       approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Element, Context));
+       approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context));
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               TrivialSourceRecord || StringElement || UniqueElement ||
                                   OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
-                              Context);
+                              CheckedRecordElement && CheckedLiveSourceDestructor, Context);
+  // Copy-on-relocation already proves the selected copy construction
+  // and cleanup. Its allocator may provide destroy but leave construct to
+  // allocator_traits; do not require a fill hook for this established path.
   if (!Allocator && (!SourceAllocator ||
+                     (CheckedLiveSourceDestructor && !CopyOnRelocation &&
+                      !SourceAllocator->ConstructFill && SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
                       !TrivialSourceRecord && !CheckedOwnerElement &&
-                      !CheckedPinnedAllocatorValue) ||
+                      !CheckedPinnedAllocatorValue && !CheckedLiveSourceDestructor) ||
                      (OwningPair && (SourceAllocator->ConstructDefault ||
                                      SourceAllocator->ConstructFill))))
     return std::nullopt;
@@ -50651,7 +50699,8 @@ static bool vectorAllocatorMoveAssignmentSource(
   const auto *Release = Nonempty && !Nonempty->getElse() ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
   if (!SDK.deallocation(Release))
     return false;
-  if (!Vector.Allocator->hasLifetimeHook())
+  if (!Vector.Allocator->hasLifetimeHook() &&
+      !vectorAllocatorRequiresDestructionProof(S, SM, Vector))
     return true;
   const auto *Clear = SDK.forward(Release->body_front(), "clear", 0);
   return Clear && vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context);
@@ -50697,7 +50746,8 @@ static bool vectorFancyCopyAssignmentSource(
   const auto *Release = Different && !Different->getElse() ? dyn_cast<CompoundStmt>(Different->getThen()) : nullptr;
   if (!SDK.deallocation(Release))
     return false;
-  if (Vector.Allocator->hasLifetimeHook()) {
+  if (Vector.Allocator->hasLifetimeHook() ||
+      vectorAllocatorRequiresDestructionProof(S, SM, Vector)) {
     const auto *Clear = SDK.forward(Release->body_front(), "clear", 0);
     if (!Clear || !vectorAllocatorDestroyPath(S, SM, Clear->getMethodDecl(), Vector, Context))
       return false;
@@ -50711,6 +50761,123 @@ static bool vectorFancyCopyAssignmentSource(
   return Copy && Copy->isCopyAssignmentOperator() && Copy->isTrivial() && From && !From->isArrow() &&
          From->getMemberDecl() == Storage && variantThisField(Store->getArg(0), Storage) &&
          variantParameter(From->getBase(), Selected->getParamDecl(0));
+}
+
+// The allocator's typed storage must match the checked pair object.
+std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return std::nullopt;
+  const auto Pair = approvedUtilityPairRecord(S, SM, Type->getAsCXXRecordDecl(), Context);
+  if (!Pair || !Pair->Record->hasTrivialCopyConstructor() ||
+      !Pair->Record->hasTrivialDestructor())
+    return std::nullopt;
+  auto IntegerBits = [&](const FieldDecl *Field) -> unsigned {
+    const auto Value = Field->getType();
+    if (Field->isMutable() || Field->isBitField() || Value.hasLocalQualifiers() ||
+        !Value->isIntegerType() || Value->isBooleanType())
+      return 0;
+    const auto Bits = Context.getIntWidth(Value);
+    return (Bits == 8 || Bits == 16 || Bits == 32 || Bits == 64) &&
+                   Context.getTypeSize(Value) == Bits
+               ? Bits : 0;
+  };
+  const auto First = IntegerBits(Pair->First);
+  const auto Second = IntegerBits(Pair->Second);
+  if (!First || !Second || Context.getCharWidth() != 8 ||
+      Context.getTypeAlign(Pair->First->getType()) != First ||
+      Context.getTypeAlign(Pair->Second->getType()) != Second)
+    return std::nullopt;
+  const auto &Layout = Context.getASTRecordLayout(Pair->Record);
+  const auto SecondOffset = llvm::alignTo(First, Second);
+  const auto Alignment = std::max(First, Second);
+  if (Layout.getFieldCount() != 2 || Layout.getFieldOffset(0) != 0 ||
+      Layout.getFieldOffset(1) != SecondOffset ||
+      Context.getTypeAlign(Type) != Alignment ||
+      Context.getTypeSize(Type) != llvm::alignTo(SecondOffset + Second, Alignment))
+    return std::nullopt;
+  return Pair;
+}
+
+// Prove the live prefix assigns first and then second without calling an
+// element method. Memberwise lowering leaves both forms of padding alone.
+static std::optional<UtilityPairRecord> utilityVectorAllocatorIntegralPairCopy(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  const auto Pair = approvedUtilityVectorAllocatorIntegralPair(S, SM, Type, Context);
+  if (!Pair)
+    return std::nullopt;
+  const CXXMethodDecl *Selected = nullptr;
+  const auto Source = Context.getLValueReferenceType(Type.withConst());
+  for (const auto *Method : Pair->Record->methods()) {
+    if (!Method->isCopyAssignmentOperator() || Method->isConst() ||
+        Method->getNumParams() != 1 || !Context.hasSameType(
+            Method->getParamDecl(0)->getType(), Source))
+      continue;
+    if (Selected)
+      return std::nullopt;
+    Selected = Method;
+  }
+  if (!Selected || Selected->isDeleted() || Selected->isVirtual() ||
+      Selected->getAccess() != AS_public || !Context.hasSameType(
+          Selected->getReturnType(), Context.getLValueReferenceType(Type)) ||
+      !UtilityPairAssignmentSpelling(S, SM).check(Selected))
+    return std::nullopt;
+  const auto Assignments =
+      utilityPairSelectedAssignmentBody(S, SM, Selected, *Pair, *Pair, Context);
+  if (!Assignments || Assignments->size() != 2 ||
+      llvm::any_of(*Assignments, [](const UtilityPairElementAssignment &Op) {
+        return Op.Call != nullptr;
+      }))
+    return std::nullopt;
+  return Pair;
+}
+
+// Default construction must not stand in for either operation in a
+// checked allocator copy: assign existing values, then construct the suffix
+// using the selected hook. A source-provided default may have effects even
+// when every transfer and destruction is trivial.
+static bool utilityVectorSourceWithTrivialTransfers(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector) {
+  const auto *Record = definedRecord(Vector.ElementType);
+  return Vector.OwningElement && Record && !Record->isUnion() &&
+      !Record->isInvalidDecl() && !Record->isDependentContext() &&
+      Record->isStandardLayout() && S.owns(SM, Record->getLocation()) &&
+      Vector.DefaultElementConstructor &&
+      Vector.DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+      (!Record->hasTrivialDefaultConstructor() ||
+       utilityVectorCheckedSourceDestructor(S, SM, Record)) &&
+      Vector.CopyElementConstructor && Vector.CopyElementConstructor->isTrivial() &&
+      Vector.MoveElementConstructor && Vector.MoveElementConstructor->isTrivial() &&
+      Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
+      (Record->hasTrivialDestructor() ||
+       (Vector.Allocator && utilityVectorCheckedSourceDestructor(S, SM, Record)));
+}
+
+// An empty allocator has no stored C23 receiver. The selected comparison
+// must not observe either operand's identity, and its result must be false.
+// Retain the allowed source-owned counter increment as a real call effect.
+static bool checkedStatelessAllocatorEqualComparison(
+    const State &S, const SourceManager &SM, const FunctionDecl *Compare) {
+  const auto *Body = Compare ? dyn_cast_or_null<CompoundStmt>(Compare->getBody()) : nullptr;
+  if (!Body || (Body->size() != 1 && Body->size() != 2))
+    return false;
+  const auto *Return = dyn_cast<ReturnStmt>(Body->body_back());
+  const auto *Value = Return && Return->getRetValue()
+      ? dyn_cast<CXXBoolLiteralExpr>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  if (!Value || Value->getValue() || !S.owns(SM, Value->getLocation()))
+    return false;
+  if (Body->size() == 1)
+    return true;
+  const auto *Increment = dyn_cast<UnaryOperator>(Body->body_front());
+  const auto *Counter = Increment && Increment->getOpcode() == UO_PreInc
+      ? dyn_cast<DeclRefExpr>(Increment->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
+  const auto *CounterDecl = Counter ? dyn_cast<VarDecl>(Counter->getDecl()) : nullptr;
+  return CounterDecl && CounterDecl->hasGlobalStorage() && !CounterDecl->isStaticLocal() &&
+      CounterDecl->getType()->isUnsignedIntegerType() && !CounterDecl->getType().hasQualifiers() &&
+      !CounterDecl->getType()->isBooleanType() &&
+      llvm::all_of(CounterDecl->redecls(), [&](const VarDecl *D) { return S.owns(SM, D->getLocation()); });
 }
 
 std::optional<UtilityVectorAssignment>
@@ -50771,28 +50938,61 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
                            !S.owns(SM, Element->getLocation());
   if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
     return std::nullopt;
+  if (Move && !*Propagate && Vector->Allocator->Stateless) {
+    const auto *Compare = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method,
+                                                              false, false, Context);
+    if (Vector->Allocator->PointerStorage || !checkedStatelessAllocatorEqualComparison(S, SM, Compare) ||
+        !vectorAllocatorMoveAssignmentSource(S, SM, *Vector, Method, false, Context))
+      return std::nullopt;
+    // Only the constant-equal transfer is reachable. Do not introduce a
+    // potentially throwing allocation branch into this noexcept operation.
+    UtilityVectorAssignment Result{Kind, false, Compare};
+    Result.TransfersAfterAllocatorComparison = true;
+    return Result;
+  }
   const bool Fancy = Vector->Allocator->PointerStorage != nullptr;
   const bool LifetimeHooks = Vector->Allocator->hasLifetimeHook();
+  const bool RawFallbackLifetimes = !Fancy && !LifetimeHooks &&
+      utilityVectorCheckedSourceDestructor(S, SM, Element) &&
+      utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
   // Do not substitute assignment for construction: the live prefix and
   // uninitialized tail follow different operations, including through a
   // checked single-field pointer carrier.
-  const bool CheckRangeLifetime = LifetimeHooks && (Copy || !*Propagate);
-  const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
+  const bool CheckRangeLifetime = (LifetimeHooks || RawFallbackLifetimes) && (Copy || !*Propagate);
+  const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
+      ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
+      : std::optional<UtilityPairRecord>{};
+  const bool CheckedSourceDestructor = utilityVectorCheckedSourceDestructor(S, SM, Element);
+  const bool CheckedSourceLifetime = CheckRangeLifetime &&
+      (!Fancy || CheckedSourceDestructor) &&
+      (RawFallbackLifetimes ||
+       (Copy ? Vector->Allocator->ConstructFill != nullptr
+             : Vector->Allocator->ConstructMove && CheckedSourceDestructor)) &&
+      utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
+  const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
-      approvedUtilityVectorScalarOptionalAllocatorValue(S, SM, Vector->ElementType, Context);
+      approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
+      PairPrefix.has_value();
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
     if (!CheckedTrivialValue ||
-        (!Construct && !Vector->Allocator->Destroy && !Fancy))
+        (!Construct && !Vector->Allocator->Destroy && !Fancy && !RawFallbackLifetimes))
+      return std::nullopt;
+    // For a padded element the new suffix must follow the selected source
+    // lifetime callback. Do not use the whole-element trait fallback here.
+    if (PairPrefix && !Construct &&
+        Context.getTypeSize(Vector->ElementType) !=
+            Context.getTypeSize(PairPrefix->First->getType()) +
+                Context.getTypeSize(PairPrefix->Second->getType()))
       return std::nullopt;
   }
   const bool ConstructMayThrow = Construct &&
       !Construct->getType()->castAs<FunctionProtoType>()->isNothrow();
   if (Fancy && (Copy || !*Propagate) && !CheckedTrivialValue)
     return std::nullopt;
-  if (Fancy || LifetimeHooks) {
+  if (Fancy || LifetimeHooks || RawFallbackLifetimes) {
     const bool Checked = Copy
         ? vectorFancyCopyAssignmentSource(S, SM, *Vector, Method, *Propagate, Context)
         : vectorAllocatorMoveAssignmentSource(S, SM, *Vector, Method, *Propagate, Context);
@@ -50824,13 +51024,15 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool Allocates = Copy || !*Propagate;
   const bool CanThrow = Vector->Allocator->allocationMayThrow();
   if (Allocates && (Fancy || CanThrow || CheckRangeLifetime) &&
-      (Vector->OwningElement || Vector->Allocator->MaximumCount ||
+      ((Vector->OwningElement && !CheckedSourceLifetime) || Vector->Allocator->MaximumCount ||
        ((CanThrow || ConstructMayThrow) && Method->getType()->castAs<FunctionProtoType>()->isNothrow()) ||
        !vectorAllocatorAssignmentAllocation(S, SM, *Vector, Method, Copy,
                                             CheckRangeLifetime, Construct, Context)))
     return std::nullopt;
   const auto *Allocation = Allocates && CanThrow ? Vector->Allocator->Allocate : nullptr;
-  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner, Allocation, Construct};
+  return UtilityVectorAssignment{Kind, *Propagate, NotEqual, ElementMoveOwner,
+                                 Allocation, Construct, PairPrefix,
+                                 RawFallbackLifetimes && CheckRangeLifetime};
 }
 
 static const Expr *vectorAllocatorFancyAddressOperand(
@@ -50965,8 +51167,7 @@ bool approvedUtilityVectorDestructor(const State &S, const SourceManager &SM,
       !cstddefOrigin(S, SM, Destructor->getLocation(), "libcxx", "__vector/vector.h"))
     return false;
   const auto Vector = approvedUtilityVectorRuntimeRecord(S, SM, Destructor->getParent(), Context);
-  return Vector && (!Vector->Allocator ||
-                    (!Vector->Allocator->Destroy && !Vector->CopyOnRelocation) ||
+  return Vector && (!vectorAllocatorRequiresDestructionProof(S, SM, *Vector) ||
                     vectorAllocatorDestroyPath(S, SM, Destructor, *Vector, Context));
 }
 
@@ -51786,7 +51987,7 @@ static bool vectorAllocatorResizeRelocation(
   const auto *Trim = Shrink ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
       S, SM, dyn_cast<Expr>(Shrink->getThen()), "__destruct_at_end", "__vector/vector.h", 1)) : nullptr;
   if (!Trim || Trim->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
-      (Vector.Allocator && (Vector.Allocator->Destroy || Vector.CopyOnRelocation) &&
+      (vectorAllocatorRequiresDestructionProof(S, SM, Vector) &&
        !vectorAllocatorDestroyPath(S, SM, Trim, Vector, Context)))
     return false;
   const auto *Append = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
@@ -62440,6 +62641,10 @@ struct LinkedListEmplacement {
   }
 };
 
+bool pinnedScalarOptionalSpecialMember(
+    const State &S, const SourceManager &SM, QualType Type,
+    const CXXMethodDecl *Method, const ASTContext &Context);
+
 bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const FunctionDecl *Root,
     const CXXNewExpr *Allocation, QualType Element, const ASTContext &Context, LinkedListEmplacement &Selection) {
   if (Selection.Expression || !Context.hasSameType(Allocation->getAllocatedType(), Element)) return false;
@@ -62457,8 +62662,14 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
       !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
     return false;
   const FunctionDecl *Definition = nullptr;
+  // The selected trivial move of a checked scalar optional uses a typed
+  // value store. Keep all constructor, argument and exact forwarding checks.
+  const bool PinnedOptionalMove = TrivialMove &&
+      pinnedScalarOptionalSpecialMember(S, SM, Element, Constructor, Context);
   if ((!TrivialMove && (!Constructor->hasBody(Definition) || !Definition)) ||
-      !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) { return S.owns(SM, D->getLocation()); }))
+      (!PinnedOptionalMove && !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
+        return S.owns(SM, D->getLocation());
+      })))
     return false;
   if (!Selection.CopyReference.isNull() && !Constructor->isCopyConstructor())
     return false;
@@ -63093,6 +63304,50 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
   return Record;
 }
 
+const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (!approvedUtilityTrivialScalarOptionalStorage(S, SM, Type, Context) ||
+      Context.getTypeAlignInChars(Type).getQuantity() > 8)
+    return nullptr;
+  const auto *Record = definedRecord(Type);
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  if (!Optional)
+    return nullptr;
+  const auto Payload = Optional->ElementType;
+  if (!Payload->isIntegerType() && !fixedScalarEnumLayout(Payload, Context) &&
+      !linkedListFloatingElement(Payload, Context) &&
+      !linkedListObjectPointerElement(Payload, Context))
+    return nullptr;
+  return Record;
+}
+
+bool pinnedScalarOptionalSpecialMember(
+    const State &S, const SourceManager &SM, QualType Type,
+    const CXXMethodDecl *Method, const ASTContext &Context) {
+  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Type, Context);
+  if (!Record || !Method || Method->isDeleted() || Method->isInvalidDecl() ||
+      Record->getCanonicalDecl() != Method->getParent()->getCanonicalDecl() ||
+      Method->isVirtual() || Method->isUserProvided() || !Method->isDefaulted() ||
+      !Method->isTrivial() || Method->getAccess() != AS_public ||
+      !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
+        return approvedStandardSDKDeclaration(S, SM, D);
+      }))
+    return false;
+  const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
+  return isa<CXXDestructorDecl>(Method) ||
+         (Constructor && Constructor->isCopyOrMoveConstructor()) ||
+         Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
+}
+
+const CXXRecordDecl *linkedListPinnedStorageRecord(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Type, Context))
+    return Array;
+  return pinnedScalarOptionalStorageRecord(S, SM, Type, Context);
+}
+
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
     const CXXRecordDecl *Storage, const FieldDecl *Value) {
   if (Node->getCanonicalDecl() != Parent->getCanonicalDecl() ||
@@ -63215,6 +63470,8 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
+  if (pinnedScalarOptionalStorageRecord(S, SM, Element, Context))
+    return pinnedScalarOptionalSpecialMember(S, SM, Element, Method, Context);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
   const bool DefaultedDefault = linkedListTrivialDefaultConstructor(Constructor);
@@ -63293,7 +63550,7 @@ bool forwardListLeaves(const State &S, const SourceManager &SM,
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
       if (linkedListRecordElement(F->getType(), Context, &Source) ||
-          linkedListPinnedFixedArrayRecord(S, SM, F->getType(), Context)) {
+          linkedListPinnedStorageRecord(S, SM, F->getType(), Context)) {
         if (Leaves.size() == 8) return false;
         Leaves.push_back({F, Position});
         continue;
@@ -63356,7 +63613,7 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
       !(forwardListElementType(Args[0].getAsType(), Context) ||
-        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) ||
+        linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context)) ||
       !Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy)) return std::nullopt;
   const auto Element = Args[0].getAsType();
   std::vector<ForwardListLeaf> Leaves;
@@ -63385,6 +63642,12 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
 }
 }
 
+bool approvedUtilityLinkedListScalarOptionalStorage(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  return pinnedScalarOptionalStorageRecord(S, SM, Type, Context) != nullptr;
+}
+
 const CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(
     const State &S, const SourceManager &SM, const CXXRecordDecl *Record) {
   if (!Record || Record->isAggregate() || !S.owns(SM, Record->getLocation()))
@@ -63403,7 +63666,7 @@ std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
       !(forwardListElementType(Args[0].getAsType(), Context) ||
-        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
+        linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM,
       forwardListRecordType(Args[1].getAsType()), Context);
@@ -65732,7 +65995,7 @@ bool listLeaves(const State &S, const SourceManager &SM,
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
       if (linkedListRecordElement(F->getType(), Context, &Source) ||
-          linkedListPinnedFixedArrayRecord(S, SM, F->getType(), Context)) {
+          linkedListPinnedStorageRecord(S, SM, F->getType(), Context)) {
         if (Leaves.size() == 8) return false;
         Leaves.push_back({F, Position});
         continue;
@@ -65778,7 +66041,7 @@ bool listElementVoidArguments(const State &S, const SourceManager &SM,
   const auto &Args = R->getTemplateArgs();
   return Args[0].getKind() == TemplateArgument::Type && Args[1].getKind() == TemplateArgument::Type &&
       (listElementType(Args[0].getAsType(), Context) ||
-       linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context)) &&
+       linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context)) &&
       Context.hasSameType(Args[1].getAsType(), Context.VoidPtrTy);
 }
 std::optional<UtilityListNodeRecord> listNode(const State &S, const SourceManager &SM,
@@ -65822,7 +66085,7 @@ std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Type ||
       !(listElementType(Args[0].getAsType(), Context) ||
-        linkedListPinnedFixedArrayRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
+        linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
   const auto Allocator = approvedUtilityAllocatorRecord(S, SM, listRecordType(Args[1].getAsType()), Context);
   if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
@@ -67277,7 +67540,8 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Context.hasSameType(Element, Context.VoidPtrTy) ||
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
   DequeElementLayout Layout{};
-  if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context)) {
+  if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context) &&
+      !pinnedScalarOptionalStorageRecord(S, SM, Element, Context)) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
@@ -67461,6 +67725,32 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
     return std::nullopt;
   return UtilityPriorityQueueRecord{R, ContainerField, ComparatorField,
                                     *Container, Comparator};
+}
+
+static bool approvedUtilityDequeOptionalByteStorage(
+    const State &S, const SourceManager &SM, QualType Element,
+    const ASTContext &Context) {
+  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
+  if (!Record || !Record->isTriviallyCopyable() ||
+      Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
+      Context.getTypeAlign(Context.BoolTy) != 8)
+    return false;
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  if (!Optional || Optional->TailPaddingBytes)
+    return false;
+  // The pinned optional proof places the scalar at offset zero and the
+  // engagement byte immediately after it. Require the same natural layout
+  // as the generated C23 carrier and bound the representation stores to sixteen.
+  const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
+  const auto PayloadAlign = Context.getTypeAlign(Optional->ElementType);
+  if (!PayloadBits || PayloadBits > 64 || PayloadBits % 8 ||
+      PayloadAlign < 8 || PayloadAlign > 64)
+    return false;
+  const auto DataBits = PayloadBits + 8;
+  const auto CarrierBits = llvm::alignTo(DataBits, PayloadAlign);
+  return CarrierBits <= 128 &&
+      Context.getTypeSize(Element) == CarrierBits &&
+      Context.getTypeAlign(Element) == PayloadAlign;
 }
 
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
@@ -67750,9 +68040,26 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
     const bool CheckedArray = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context);
+    const bool CheckedOptional = pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context);
+    if (CheckedOptional && C->getParent()->getName() == "deque" && !C->getPrimaryTemplate() &&
+        (C->getNumParams() == 1 || C->getNumParams() == 2) &&
+        !C->getParamDecl(0)->hasDefaultArg() &&
+        Context.hasSameType(C->getParamDecl(0)->getType(), Context.getSizeType())) {
+      if (C->getNumParams() == 1)
+        return UtilityDequeConstruction::Count;
+      if (!C->getParamDecl(1)->hasDefaultArg() &&
+          Context.hasSameType(C->getParamDecl(1)->getType(),
+              Context.getLValueReferenceType(Owner->ElementType.withConst())))
+        return UtilityDequeConstruction::CountFill;
+    }
     if (!Context.hasSameType(Owner->ElementType, Context.IntTy) && !CheckedArray) {
       if (C->getPrimaryTemplate()) return std::nullopt;
       if (!C->getNumParams()) return UtilityDequeConstruction::Default;
+      if (CheckedOptional && C->isCopyConstructor() && C->getNumParams() == 1 &&
+          !C->getParamDecl(0)->hasDefaultArg() &&
+          Context.hasSameType(C->getParamDecl(0)->getType(),
+              Context.getLValueReferenceType(Context.getRecordType(Owner->Record).withConst())))
+        return UtilityDequeConstruction::Copy;
       if (C->isMoveConstructor() && C->getNumParams() == 1 &&
           !C->getParamDecl(0)->hasDefaultArg() && C->getType()->castAs<FunctionProtoType>()->isNothrow() &&
           Context.hasSameType(C->getParamDecl(0)->getType(),
@@ -67931,7 +68238,16 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       const bool ArrayTransfer = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context) &&
           (M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator() ||
            (M->getIdentifier() && M->getName() == "resize"));
-      if ((!Endpoint && !ArrayTransfer) || M->getPrimaryTemplate()) return std::nullopt;
+      // A move transfers the blocks. A copy uses the pinned segmented
+      // transfer only after the generated optional carrier's complete
+      // object representation and the SDK byte operation are proved.
+      const bool OptionalTransfer = ((M->isMoveAssignmentOperator() ||
+          (M->getIdentifier() && M->getName() == "resize")) &&
+          pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
+          (M->isCopyAssignmentOperator() &&
+           approvedUtilityDequeOptionalByteStorage(S, SM, Owner->ElementType, Context));
+      if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
+        return std::nullopt;
     }
     if (dequePointerInsertTemplate(S, SM, M, Context)) return UtilityDequeOperation::InsertPointerRange;
     if (!isa<CXXConstructorDecl>(M) && dequePointerRangeTemplate(S, SM, M, Context))
@@ -68365,6 +68681,12 @@ bool dequeByteExactArrayElement(const State &S, const SourceManager &SM,
          dequeByteExactValue(Element, Context, 0, Budget);
 }
 
+bool dequeCheckedByteTransferElement(const State &S, const SourceManager &SM,
+                                     QualType Element, const ASTContext &Context) {
+  return dequeByteExactArrayElement(S, SM, Element, Context) ||
+         approvedUtilityDequeOptionalByteStorage(S, SM, Element, Context);
+}
+
 bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
     const CallExpr *Call, QualType BlockElement, const ASTContext &Context) {
   const auto *F = Call ? Call->getDirectCallee() : nullptr;
@@ -68394,9 +68716,9 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
       !Context.hasSameType(Owner->getReturnType(), ToParameter->getType())) return false;
   const auto Element = ToParameter->getType()->getPointeeType();
   const auto SourceElement = FromParameter->getType()->getPointeeType();
-  const bool CheckedArray = Context.hasSameType(Element, BlockElement) &&
-      dequeByteExactArrayElement(S, SM, Element, Context);
-  if ((!Element->isScalarType() && !CheckedArray) ||
+  const bool CheckedRecord = Context.hasSameType(Element, BlockElement) &&
+      dequeCheckedByteTransferElement(S, SM, Element, Context);
+  if ((!Element->isScalarType() && !CheckedRecord) ||
       Element.isConstQualified() || Element.isVolatileQualified() ||
       SourceElement.isVolatileQualified() || !dequeBlockValueType(Element, BlockElement, Context) ||
       !Context.hasSameUnqualifiedType(Element, SourceElement)) return false;
@@ -68418,6 +68740,58 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
   return true;
 }
 
+
+// The actual runtime leaf copies (count - 1) whole elements and the
+// selected __datasizeof_v<T> bytes of the final element. The constexpr
+// branch elsewhere in this function does not prove a runtime byte count.
+std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    QualType Element, const ASTContext &Context) {
+  if (SM.getExpansionLineNumber(Call->getExprLoc()) != 226)
+    return std::nullopt;
+  auto Binary = [](const Expr *E, BinaryOperatorKind Kind) -> const BinaryOperator * {
+    const auto *B = dyn_cast_or_null<BinaryOperator>(E ? E->IgnoreParenImpCasts() : nullptr);
+    return B && B->getOpcode() == Kind ? B : nullptr;
+  };
+  const auto *Plus = Binary(Call->getArg(2), BO_Add);
+  const auto *Product = Plus ? Binary(Plus->getLHS(), BO_Mul) : nullptr;
+  const auto *Minus = Product ? Binary(Product->getLHS(), BO_Sub) : nullptr;
+  const auto *SizeOf = Product
+      ? dyn_cast<UnaryExprOrTypeTraitExpr>(Product->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *One = Minus ? dyn_cast<IntegerLiteral>(Minus->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *CountRef = Minus ? dyn_cast<DeclRefExpr>(Minus->getLHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Count = CountRef ? dyn_cast<VarDecl>(CountRef->getDecl()) : nullptr;
+  const auto *Ref = Plus ? dyn_cast<DeclRefExpr>(Plus->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Size = Ref ? dyn_cast<VarTemplateSpecializationDecl>(Ref->getDecl()) : nullptr;
+  if (!SizeOf || SizeOf->getKind() != UETT_SizeOf || !SizeOf->isArgumentType() ||
+      !Context.hasSameType(SizeOf->getArgumentType(), Element) || !One || One->getValue() != 1 ||
+      !Count || !Count->getIdentifier() || Count->getName() != "__count" ||
+      !Context.hasSameType(Count->getType(), Context.getSizeType()) ||
+      !Size || !Size->getIdentifier() || Size->getName() != "__datasizeof_v" ||
+      Size->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+      !dequeStd(Size->getDeclContext()) ||
+      !dequePinned(S, SM, Size, "__type_traits/datasizeof.h") ||
+      !dequePinned(S, SM, Size->getSpecializedTemplate(), "__type_traits/datasizeof.h"))
+    return std::nullopt;
+  const auto &Args = Size->getTemplateArgs();
+  if (Args.size() != 1 || Args.get(0).getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Args.get(0).getAsType(), Element))
+    return std::nullopt;
+  // Use the selected SDK variable template for this target, not an
+  // assumption about how this ABI computes reusable padding.
+  Expr::EvalResult Value;
+  if (!Ref->EvaluateAsInt(Value, Context) || !Value.Val.isInt())
+    return std::nullopt;
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, definedRecord(Element), Context);
+  if (!Optional)
+    return std::nullopt;
+  const auto DataBytes = Value.Val.getInt().getLimitedValue(17);
+  const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
+  const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
+  if (DataBytes < static_cast<uint64_t>(ActiveBytes) || DataBytes > static_cast<uint64_t>(Width))
+    return std::nullopt;
+  return static_cast<unsigned>(DataBytes);
+}
 
 bool dequePinnedRangeQuery(const State &S, const SourceManager &SM,
     const CallExpr *Call, QualType BlockElement, const ASTContext &Context) {
@@ -69253,7 +69627,8 @@ bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
                               const FunctionDecl *F, const ASTContext &Context, QualType Value = {}) {
   if (Value.isNull())
     Value = Context.IntTy;
-  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context))
+  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
+      !dequeCheckedByteTransferElement(S, SM, Value, Context))
     return false;
   if (!F || !F->getIdentifier() || !dequeStd(F->getDeclContext()) ||
       F->isInvalidDecl() || F->isDeleted() || F->isVariadic() || !F->hasBody() ||
@@ -69340,7 +69715,10 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
                               const FunctionDecl *F, const ASTContext &Context, QualType Value = {}) {
   if (Value.isNull())
     Value = Context.IntTy;
-  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context))
+  // Only the block-map pointer's exact body is proved here. Do not admit
+  // the typed element memmove/copy-assignment path for an optional layout.
+  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
+      !pinnedScalarOptionalStorageRecord(S, SM, Value, Context))
     return false;
   if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getName() != "__to_address" ||
       !dequeStd(F->getDeclContext()) || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
@@ -69389,7 +69767,9 @@ bool dequeRuntimeMemmoveBranch(const State &S, const SourceManager &SM,
   if (Element.hasQualifiers() || SourceElement.isVolatileQualified() ||
       (!Context.hasSameType(Element, Context.IntTy) &&
        !Context.hasSameType(Element, Context.getPointerType(Context.IntTy)) &&
-       (CopyElement.isNull() || !dequeTrivialArrayElement(S, SM, CopyElement, Context) ||
+       (CopyElement.isNull() ||
+        (!dequeTrivialArrayElement(S, SM, CopyElement, Context) &&
+         !dequeCheckedByteTransferElement(S, SM, CopyElement, Context)) ||
         (!Context.hasSameType(Element, CopyElement) &&
          !Context.hasSameType(Element, Context.getPointerType(CopyElement))))) ||
       !Context.hasSameUnqualifiedType(Element, SourceElement)) return false;
@@ -70994,9 +71374,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                           std::set<const FunctionDecl *> *SharedSeen = nullptr,
                           llvm::DenseMap<const Stmt *, unsigned> *SharedStatements = nullptr,
                           std::set<const FunctionDecl *> *SharedQueries = nullptr,
-                          QualType ClosedElement = {}, bool SharedByteExactCopy = false) {
-  if (SharedByteExactCopy && (!SharedStatements ||
-      !dequeByteExactArrayElement(S, SM, ClosedElement, Context))) return false;
+                          QualType ClosedElement = {}, bool SharedBoundedByteCopy = false,
+                          std::optional<unsigned> *SharedOptionalByteTransfer = nullptr,
+                          std::optional<unsigned> *RootOptionalTailBytes = nullptr) {
+  if (SharedBoundedByteCopy && (!SharedStatements ||
+      !dequeCheckedByteTransferElement(S, SM, ClosedElement, Context))) return false;
+  if (SharedOptionalByteTransfer && (!SharedBoundedByteCopy ||
+      !approvedUtilityDequeOptionalByteStorage(S, SM, ClosedElement, Context))) return false;
   if (!ClosedElement.isNull() && (!ClosedCopyRoot || PriorityRoot))
     return false;
   if (SharedSeen && (PriorityRoot || !ClosedCopyRoot || !SharedNodes)) return false;
@@ -71028,8 +71412,21 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       ? approvedUtilityDequeIteratorRecord(S, SM, RootMethod->getParent(), Context) : std::nullopt;
   const auto BlockElement = Owner ? Owner->ElementType : Iterator ? Iterator->ElementType
       : ClosedElement.isNull() ? Context.IntTy : ClosedElement;
-  const auto CopyElement = dequeTrivialArrayElement(S, SM, BlockElement, Context)
-      ? BlockElement : Context.IntTy;
+  // An optional is not a trivial record (its default constructor sets the
+  // engagement flag), but its selected endpoint transfers and cleanup are.
+  const auto *OptionalElement = (Owner || !ClosedElement.isNull())
+      ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+  const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
+      RootMethod->isCopyAssignmentOperator() &&
+      approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
+  std::optional<unsigned> SegmentTailBytes;
+  auto *OptionalByteTransfer = OptionalByteCopyAssignment ? &SegmentTailBytes
+                                                          : SharedOptionalByteTransfer;
+  const bool OptionalValueCopy = OptionalElement &&
+      ((RootConstructor && RootConstructor->isCopyConstructor()) ||
+       !ClosedElement.isNull() || OptionalByteCopyAssignment);
+  const auto CopyElement = (OptionalValueCopy ||
+      dequeTrivialArrayElement(S, SM, BlockElement, Context)) ? BlockElement : Context.IntTy;
   const bool DequeValueCopy = Owner &&
       ((RootConstructor && (RootConstructor->isCopyConstructor() ||
         dequeAdapterContainerConstruction(S, SM, RootConstructor, Context) ==
@@ -71040,13 +71437,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
        (DequeAllocatorConstruction &&
         (*DequeAllocatorConstruction == UtilityDequeConstruction::CopyAllocator ||
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
-  const bool ByteExactCopy = SharedByteExactCopy ||
+  const bool BoundedByteCopy = SharedBoundedByteCopy ||
       (DequeValueCopy && RootMethod->isCopyAssignmentOperator() &&
-       dequeByteExactArrayElement(S, SM, CopyElement, Context));
+       dequeCheckedByteTransferElement(S, SM, CopyElement, Context));
   // Distinct graph budget: this typed copy assignment instantiates the
   // range increment and record transfer/append paths together. Every node
   // keeps its original source, macro, body, and depth checks.
-  const unsigned NodeLimit = ByteExactCopy ? 4608 : 4096;
+  const unsigned NodeLimit = BoundedByteCopy ? 4608 : 4096;
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
   enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove };
@@ -71057,7 +71454,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const auto *TrivialElement =
       (Owner || !ClosedElement.isNull()) && dequeTrivialRecordElement(S, SM, BlockElement, Context)
           ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
-  if (Owner && Owner->ElementType->isRecordType() && !TrivialElement) {
+  if (Owner && Owner->ElementType->isRecordType() && !TrivialElement && !OptionalElement) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
       const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
@@ -71078,6 +71475,11 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         CountOperation == UtilityDequeOperation::PopBack ||
         CountOperation == UtilityDequeOperation::Clear;
   }
+  const bool NeedOptionalDefault = OptionalElement &&
+      (CountOperation == UtilityDequeOperation::Resize ||
+       (RootConstructor && dequeConstructorSignature(S, SM, RootConstructor, Context) ==
+            UtilityDequeConstruction::Count));
+  std::set<const CXXConstructExpr *> OptionalDefaults;
   bool ProvedElementConstruction = false;
   bool ProvedElementDestructor = false;
   const auto *BoundsFailure = CountOperation == UtilityDequeOperation::At
@@ -71136,6 +71538,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (dequeHeapBoundary(F, Context)) return true;
+    if (const auto *M = dyn_cast<CXXMethodDecl>(F);
+        OptionalElement && M &&
+        M->getParent()->getCanonicalDecl() == OptionalElement->getCanonicalDecl())
+      return pinnedScalarOptionalSpecialMember(S, SM, BlockElement, M, Context);
     if (const auto *M = dyn_cast<CXXMethodDecl>(F);
         TrivialElement && M && M->getParent()->getCanonicalDecl() == TrivialElement &&
         M->isDefaulted() && M->isTrivial() && !M->isDeleted()) {
@@ -71262,7 +71668,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                               PriorityRoot ? nullptr : &Seen,
                               PriorityRoot ? nullptr : &Statements,
                               PriorityRoot ? nullptr : &Queries,
-                              PriorityRoot ? QualType() : CopyElement, ByteExactCopy);
+                              PriorityRoot ? QualType() : CopyElement, BoundedByteCopy,
+                              OptionalByteTransfer);
     }
     if (PriorityRoot) {
       std::vector<const FunctionDecl *> Dependencies;
@@ -71324,14 +71731,24 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         }
         if (PriorityRoot && priorityAlignmentAssumption(S, SM, Call, Context)) return true;
         if (dequePinnedRangeQuery(S, SM, Call, BlockElement, Context)) return true;
-        if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
-            !dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context) &&
-            !Function(Call->getDirectCallee(), Depth + 1)) return false;
+        if (dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context)) {
+          const auto To = Call->getArg(0)->IgnoreParenImpCasts()->getType();
+          if (OptionalByteTransfer && To->isPointerType() &&
+              Context.hasSameType(To->getPointeeType(), BlockElement) &&
+              SM.getExpansionLineNumber(Call->getExprLoc()) == 226) {
+            const auto Tail = dequeOptionalRuntimeTransferTailBytes(S, SM, Call, BlockElement, Context);
+            if (!Tail || (*OptionalByteTransfer && *OptionalByteTransfer != Tail))
+              return false;
+            *OptionalByteTransfer = Tail;
+          }
+        } else if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
+                   !Function(Call->getDirectCallee(), Depth + 1)) return false;
       }
       if (const auto *C = dyn_cast<CXXConstructExpr>(Node)) {
         // This exact empty SDK functor has no arguments, initializers or state;
         // its complete construction proof is a separately authenticated leaf.
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
+        if (OptionalDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
           if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
@@ -71373,6 +71790,23 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
             N->getNumPlacementArgs() != 1 ||
             !Function(N->getOperatorNew(), Depth + 1)) return false;
         if (N->getOperatorDelete() && !Function(N->getOperatorDelete(), Depth + 1)) return false;
+        if (NeedOptionalDefault && Context.hasSameType(N->getAllocatedType(), BlockElement)) {
+          const auto *Selected = N->getConstructExpr();
+          const auto *Constructor = Selected ? Selected->getConstructor() : nullptr;
+          const auto *P = Constructor ? Constructor->getType()->getAs<FunctionProtoType>() : nullptr;
+          // Require the selected, zero-argument construction from the pinned
+          // optional header at the allocator's placement operation. The C23
+          // representation writes a disengaged typed value; no payload
+          // constructor or user callback may be elided.
+          if (!Constructor || !P || !P->isNothrow() || Selected->getNumArgs() ||
+              Constructor->getParent()->getCanonicalDecl() != OptionalElement->getCanonicalDecl() ||
+              approvedUtilityOptionalConstruction(S, SM, Selected, Context) !=
+                  UtilityOptionalConstruction::Empty ||
+              !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
+                return dequePinned(S, SM, D, "optional");
+              })) return false;
+          OptionalDefaults.insert(Selected);
+        }
       }
       if (DequeAllocatorConstruction &&
           *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator) {
@@ -71407,13 +71841,18 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     }
     return true;
   };
-  return Root && (ClosedCopyRoot ? Root == ClosedCopyRoot &&
+  const bool Approved = Root && (ClosedCopyRoot ? Root == ClosedCopyRoot &&
       (PriorityRoot ? priorityIntCopySubgraph(S, SM, Root, Context)
                     : (dequeValueCopySubgraph(S, SM, Root, Context, ClosedElement) ||
                         dequeMapAddressSubgraph(S, SM, Root, Context, ClosedElement)))
                               : PriorityRoot ? priorityQueueFunctionDeclarations(S, SM, Root)
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
-      (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor);
+      (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
+      (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
+      (!OptionalByteCopyAssignment || SegmentTailBytes.has_value());
+  if (Approved && RootOptionalTailBytes)
+    *RootOptionalTailBytes = SegmentTailBytes;
+  return Approved;
 }
 }
 
@@ -71469,8 +71908,11 @@ std::optional<UtilityDequeCall> approvedUtilityDequeCall(
   }
   const auto *Method = dyn_cast<CXXMethodDecl>(Function);
   const auto Operation = dequeMethodSignature(S, SM, Method, Context);
+  std::optional<unsigned> OptionalSegmentTailBytes;
   if (!Operation || !Method || !dequeReceiverRecord(S, SM, Method->getParent(), Context) ||
-      !dequeSourceGraph(S, SM, Method, Context)) return std::nullopt;
+      !dequeSourceGraph(S, SM, Method, Context, false, nullptr, nullptr, nullptr, nullptr,
+                       nullptr, {}, false, nullptr, &OptionalSegmentTailBytes))
+    return std::nullopt;
   const Expr *Receiver = nullptr;
   unsigned Offset = 0;
   if (const auto *Member = dyn_cast<CXXMemberCallExpr>(Call)) {
@@ -71487,7 +71929,7 @@ std::optional<UtilityDequeCall> approvedUtilityDequeCall(
   const auto ObjectType = Receiver->getType()->isPointerType() ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (ObjectType.isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(ObjectType, Context.getRecordType(Method->getParent()))) return std::nullopt;
-  return UtilityDequeCall{*Operation, Receiver, Function, Offset};
+  return UtilityDequeCall{*Operation, Receiver, Function, Offset, OptionalSegmentTailBytes};
 }
 
 
@@ -138467,8 +138909,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     if (Name == "push_back" && (Maximum || MaximumMethod) &&
         !approvedUtilityVectorPushBackLengthError(S, SM, *Vector, Call, Context))
       return std::nullopt;
-    if (Allocator && (Allocator->Destroy || Vector->CopyOnRelocation) &&
-        (Name == "clear" || Name == "pop_back") &&
+    if ((Name == "clear" || Name == "pop_back") &&
+        vectorAllocatorRequiresDestructionProof(S, SM, *Vector) &&
         !vectorAllocatorDestroyPath(S, SM, Method, *Vector, Context))
       return std::nullopt;
     const bool CopyableString = approvedUtilityStringRecord(

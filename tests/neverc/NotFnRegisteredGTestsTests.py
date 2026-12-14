@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.vector_fancy_traits_scalar_deque_registered = cls.registered
+        cls.vector_fancy_traits_scalar_deque_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.vector_fancy_traits_scalar_deque_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.vector_fancy_traits_scalar_deque_suffix)
+        cls.vector_fancy_traits_scalar_deque_predecessor = cls.adapter.restore_vector_fancy_traits_scalar_deque_history(
+            cls.registered, cls.vector_fancy_traits_scalar_deque_suffix)
+        cls.registered = cls.vector_fancy_traits_scalar_deque_predecessor
         cls.array_optional_lifetimes_registered = cls.registered
         cls.array_optional_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.array_optional_lifetimes_maintained = cls.adapter.restore_original_gtests(
@@ -7758,6 +7765,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.array_optional_lifetimes_maintained, selected)
         self.assertEqual(report['selected_count'], 28)
         self.assertEqual(report['original_test_names'], 11224)
+
+
+    def test_vector_fancy_traits_scalar_deque_preserves_previous_source(self):
+        self.assertEqual(self.vector_fancy_traits_scalar_deque_maintained + self.vector_fancy_traits_scalar_deque_suffix,
+                         self.vector_fancy_traits_scalar_deque_registered)
+        self.assertEqual(self.adapter.restore_vector_fancy_traits_scalar_deque_history(
+            self.vector_fancy_traits_scalar_deque_registered, self.vector_fancy_traits_scalar_deque_suffix),
+            self.vector_fancy_traits_scalar_deque_predecessor)
+
+    def test_vector_fancy_traits_scalar_deque_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeBoolAndEnumOptionalValuesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeBoolOptionalCopyDistinguishesFalseAndEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2DequeByteEnumOptionalCopyAssignmentEngagementRunAtBothOptimizations', 'TranslateTest.CoreV2DequeByteOptionalCopyAssignmentSegmentsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeDoubleOptionalCopyAssignmentPreservesPaddingRunAtBothOptimizations', 'TranslateTest.CoreV2DequeFloatingOptionalBoundsAndUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeIntegralOptionalBlockIteratorsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeIntegralOptionalCopyAssignmentPreservesPrefixBytesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeIntegralOptionalFillAndAliasGrowRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalCopyConstructionAcrossSegmentsRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalMoveAssignmentRetainsSegmentReferenceRunAtBothOptimizations', 'TranslateTest.CoreV2DequePointerOptionalCopyAssignmentNullAndPaddingRunAtBothOptimizations', 'TranslateTest.CoreV2DequePointerOptionalCountAndDefaultGrowRunAtBothOptimizations', 'TranslateTest.CoreV2DequePointerOptionalNullAndEngagedRunAtBothOptimizations', 'TranslateTest.CoreV2DequeSignedByteOptionalCopyRetainsScalarRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListIntegralOptionalOwnerCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOptionalDefaultCountAndGrowRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOptionalFixedEnumPayloadRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOptionalNullPointerPresenceRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListScalarOptionalElementStorageRunAtBothOptimizations', 'TranslateTest.CoreV2ListIntegralOptionalOwnerCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalBoolValuePresenceRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalDefaultCountAndGrowRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalFloatingPayloadRunAtBothOptimizations', 'TranslateTest.CoreV2ListScalarOptionalElementStorageRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorTrivialTransferRecordDefaultEffectsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorConstructRollbackBeforeCallerGuardRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorFallbackDestroyCopyAndMoveUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorIntegralPairAllocatorFailedFillRunAtBothOptimizations', 'TranslateTest.CoreV2VectorPaddedPairMemberwisePrefixRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorImplicitDestroyReplacementUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorNontrivialDestructorMoveUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorNontrivialDestructorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorRecordFallbackConstructAndDestroyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorRawAllocatorRecordImplicitDestroyUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorScalarPairAllocatorCopySuffixRunAtBothOptimizations', 'TranslateTest.CoreV2VectorStatelessAllocatorObservableEqualMoveRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalCountSourceRecordRejected', 'TranslateTest.CoreV2RejectDequeOptionalOwningPayloadRejected', 'TranslateTest.CoreV2RejectDequeOptionalSourceRecordRejected', 'TranslateTest.CoreV2RejectDequeOwningOptionalCopyWithUnprovedRepresentationRejected', 'TranslateTest.CoreV2RejectForwardListDefaultOptionalRecordPayloadRejected', 'TranslateTest.CoreV2RejectListDefaultOptionalOwningPayloadRejected', 'TranslateTest.CoreV2RejectListOptionalRecordElementRejected', 'TranslateTest.CoreV2RejectVectorAllocatorUnprovedNontrivialMoveConstructionRejected', 'TranslateTest.CoreV2RejectVectorBoolPairAllocatorCopyHooksRejected', 'TranslateTest.CoreV2RejectVectorFancyAllocatorPotentiallyThrowingElementDestructorRejected', 'TranslateTest.CoreV2RejectVectorFancyRecordEffectfulPointerDecrementRejected', 'TranslateTest.CoreV2RejectVectorNontrivialRecordAssignmentUnderCopyHookRejected', 'TranslateTest.CoreV2RejectVectorPotentiallyThrowingElementDestructorRejected', 'TranslateTest.CoreV2RejectVectorStatelessAllocatorComparisonObservesIdentityRejected']
+        extractor = module('extract_vector_fancy_traits_scalar_deque_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.vector_fancy_traits_scalar_deque_maintained, selected)
+        self.assertEqual(report['selected_count'], 51)
+        self.assertEqual(report['original_test_names'], 11275)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
