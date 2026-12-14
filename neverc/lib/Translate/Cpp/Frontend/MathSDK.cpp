@@ -47883,12 +47883,12 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor &&
                       (SourceAllocator->PointerStorage || !SourceAllocator->ConstructFill ||
-                       !SourceAllocator->Destroy || SourceAllocator->ConstructMove)) ||
+                       !SourceAllocator->Destroy)) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
                       !TrivialSourceRecord && !CheckedOwnerElement &&
-                      !CheckedPinnedAllocatorValue) ||
+                      !CheckedPinnedAllocatorValue && !CheckedLiveSourceDestructor) ||
                      (OwningPair && (SourceAllocator->ConstructDefault ||
                                      SourceAllocator->ConstructFill))))
     return std::nullopt;
@@ -50902,8 +50902,10 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
       ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
       : std::optional<UtilityPairRecord>{};
-  const bool CheckedSourceLifetime = Copy && !Fancy && CheckRangeLifetime &&
-      Vector->Allocator->ConstructFill &&
+  const bool CheckedSourceLifetime = !Fancy && CheckRangeLifetime &&
+      (Copy ? Vector->Allocator->ConstructFill != nullptr
+            : Vector->Allocator->ConstructMove &&
+                  utilityVectorCheckedSourceDestructor(S, SM, Element)) &&
       utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
   const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
