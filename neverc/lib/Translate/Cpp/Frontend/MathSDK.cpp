@@ -47348,7 +47348,8 @@ static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
                       QualType Element, QualType StoragePointer, bool CheckedRecordElement,
-                      bool CheckedFancyPointerElement, const ASTContext &Context) {
+                      bool CheckedFancyPointerElement,
+                      bool CheckedFancySourceDestructor, const ASTContext &Context) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
   if (Value.isNull() || !Context.hasSameType(Value, Element) ||
@@ -47405,7 +47406,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     const auto ConstStorage = Alias("const_pointer");
     Allocator.PointerStorage = vectorFancyPointerStorage(S, SM, StoragePointer, Pointer, Context);
     Allocator.ConstPointerStorage = vectorFancyPointerStorage(S, SM, ConstStorage, ConstPointer, Context);
-    if ((!Element->isScalarType() && !CheckedFancyPointerElement) ||
+    if ((!Element->isScalarType() && !CheckedFancyPointerElement &&
+         !CheckedFancySourceDestructor) ||
         !Allocator.PointerStorage || ConstStorage.isNull() ||
         (!Context.hasSameType(ConstStorage, ConstPointer) && !Allocator.ConstPointerStorage))
       return std::nullopt;
@@ -47539,9 +47541,16 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       return std::nullopt;
     Allocator.Stateless = true;
   }
+  // A nontrivial source destructor with a fancy pointer is admitted only
+  // through the checked fill hook and allocator_traits' destroy fallback.
+  // Cleanup must prove the selected decrement and to_address before calling
+  // the element destructor; merely representing the pointer is not enough.
+  const bool FancyTraitsDestroy = CheckedFancySourceDestructor &&
+      Allocator.ConstructFill && !Allocator.Destroy;
   if (Allocator.PointerStorage &&
-      (Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
-       (Allocator.hasLifetimeHook() && !Element->isScalarType() &&
+      ((CheckedFancySourceDestructor && !FancyTraitsDestroy) ||
+       Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
+       (Allocator.hasLifetimeHook() && !FancyTraitsDestroy && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
         !approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context))))
@@ -47887,11 +47896,10 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               TrivialSourceRecord || StringElement || UniqueElement ||
                                   OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
-                              Context);
+                              CheckedRecordElement && CheckedLiveSourceDestructor, Context);
   if (!Allocator && (!SourceAllocator ||
-                     (CheckedLiveSourceDestructor &&
-                      (SourceAllocator->PointerStorage ||
-                       (!SourceAllocator->ConstructFill && SourceAllocator->hasLifetimeHook()))) ||
+                     (CheckedLiveSourceDestructor && !SourceAllocator->ConstructFill &&
+                      SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
@@ -50841,8 +50849,7 @@ static bool utilityVectorSourceWithTrivialTransfers(
       Vector.MoveElementConstructor && Vector.MoveElementConstructor->isTrivial() &&
       Record->hasTrivialCopyAssignment() && Record->hasTrivialMoveAssignment() &&
       (Record->hasTrivialDestructor() ||
-       (Vector.Allocator && !Vector.Allocator->PointerStorage &&
-        utilityVectorCheckedSourceDestructor(S, SM, Record)));
+       (Vector.Allocator && utilityVectorCheckedSourceDestructor(S, SM, Record)));
 }
 
 // An empty allocator has no stored C23 receiver. The selected comparison
@@ -50952,11 +50959,12 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto PairPrefix = Copy && !Fancy && CheckRangeLifetime
       ? utilityVectorAllocatorIntegralPairCopy(S, SM, Vector->ElementType, Context)
       : std::optional<UtilityPairRecord>{};
-  const bool CheckedSourceLifetime = !Fancy && CheckRangeLifetime &&
+  const bool CheckedSourceDestructor = utilityVectorCheckedSourceDestructor(S, SM, Element);
+  const bool CheckedSourceLifetime = CheckRangeLifetime &&
+      (!Fancy || CheckedSourceDestructor) &&
       (RawFallbackLifetimes ||
        (Copy ? Vector->Allocator->ConstructFill != nullptr
-             : Vector->Allocator->ConstructMove &&
-                   utilityVectorCheckedSourceDestructor(S, SM, Element))) &&
+             : Vector->Allocator->ConstructMove && CheckedSourceDestructor)) &&
       utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
   const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
