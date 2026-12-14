@@ -63183,8 +63183,12 @@ const CXXRecordDecl *linkedListPinnedOptionalValue(
     return nullptr;
   const auto *Record = definedRecord(Type);
   const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
-  if (!Optional || !Optional->ElementType->isIntegerType() ||
-      Optional->ElementType->isBooleanType())
+  if (!Optional)
+    return nullptr;
+  const auto Payload = Optional->ElementType;
+  if (!Payload->isIntegerType() && !fixedScalarEnumLayout(Payload, Context) &&
+      !linkedListFloatingElement(Payload, Context) &&
+      !linkedListObjectPointerElement(Payload, Context))
     return nullptr;
   return Record;
 }
@@ -63507,6 +63511,12 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
     return std::nullopt;
   return UtilityForwardListNodeRecord{R, Begin, Leaves[0].Field, Leaves[1].Field};
 }
+}
+
+bool approvedUtilityLinkedListScalarOptionalStorage(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  return linkedListPinnedOptionalValue(S, SM, Type, Context) != nullptr;
 }
 
 const CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(

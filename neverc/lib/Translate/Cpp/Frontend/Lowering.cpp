@@ -28283,12 +28283,12 @@ class FunctionLowering {
     const auto *Record = Element->getAsCXXRecordDecl();
     Record = Record ? Record->getDefinition() : nullptr;
     // The linked-list SDK source proof selected the default element
-    // constructor. A pinned integral optional uses its existing synthetic
+    // constructor. A pinned scalar optional uses its existing synthetic
     // value/engagement storage, not a call to a source-owned constructor.
-    if (const auto Optional = approvedUtilityOptionalRecord(A.S, A.Sources, Record, A.Context);
-        Optional && Optional->ElementType->isIntegerType() &&
-        !Optional->ElementType->isBooleanType() &&
-        approvedUtilityTrivialScalarOptionalStorage(A.S, A.Sources, Element, A.Context)) {
+    if (approvedUtilityLinkedListScalarOptionalStorage(A.S, A.Sources, Element, A.Context)) {
+      const auto Optional = approvedUtilityOptionalRecord(A.S, A.Sources, Record, A.Context);
+      if (!Optional)
+        reject(L, "linked-list optional construction", "The checked optional layout is unavailable.");
       auto Payload = fieldStorage(json::Object(Place), Optional->Value, L);
       auto Engaged = fieldStorage(std::move(Place), Optional->Engaged, L);
       initializeZero(std::move(Payload), Optional->Value->getType(), L);
