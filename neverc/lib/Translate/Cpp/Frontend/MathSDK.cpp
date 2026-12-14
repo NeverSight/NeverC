@@ -47276,6 +47276,22 @@ static bool vectorAllocatorUsesThis(const Stmt *Body) {
 static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager &SM,
                                              const CXXRecordDecl *Record);
 
+// A pinned array can use the existing hook/fallback protocol only when
+// its entire selected special-member set and every element transfer are trivial.
+static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManager &SM,
+                                               QualType Element, const ASTContext &Context) {
+  const auto *Record = definedRecord(Element);
+  if (!Record || !Record->isTrivial() || !Record->isStandardLayout() ||
+      !Record->hasTrivialDefaultConstructor() || !Record->hasTrivialCopyConstructor() ||
+      !Record->hasTrivialMoveConstructor() || !Record->hasTrivialCopyAssignment() ||
+      !Record->hasTrivialMoveAssignment() || !Record->hasTrivialDestructor())
+    return false;
+  const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
+  return Array && Array->Size && Array->Elements &&
+         utilityVectorArrayValue(S, SM, Context, Element) &&
+         utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
+}
+
 static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
@@ -47474,7 +47490,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   if (Allocator.PointerStorage &&
       (Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
        (Allocator.hasLifetimeHook() && !Element->isScalarType() &&
-        !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()))))
+        !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
+        !utilityVectorTrivialAllocatorArray(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47810,7 +47827,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               Fields[0]->getType(),
                               CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
                               TrivialSourceRecord || StringElement || UniqueElement ||
-                                  OwningPair || OwningTuple,
+                                  OwningPair || OwningTuple ||
+                                  (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)),
                               Context);
   if (!Allocator && (!SourceAllocator ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
@@ -50734,19 +50752,19 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   // uninitialized tail follow different operations, including through a
   // checked single-field pointer carrier.
   const bool CheckRangeLifetime = LifetimeHooks && (Copy || !*Propagate);
+  const bool CheckedTrivialValue = Vector->ElementType->isScalarType() ||
+      utilityVectorTrivialSourceRecord(S, SM, Element) ||
+      utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context);
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
     Construct = Vector->Allocator->constructionForValue(!Copy);
-    if ((!Vector->ElementType->isScalarType() &&
-         !utilityVectorTrivialSourceRecord(S, SM, Element)) ||
+    if (!CheckedTrivialValue ||
         (!Construct && !Vector->Allocator->Destroy && !Fancy))
       return std::nullopt;
   }
   const bool ConstructMayThrow = Construct &&
       !Construct->getType()->castAs<FunctionProtoType>()->isNothrow();
-  if (Fancy && (Copy || !*Propagate) &&
-      !Vector->ElementType->isScalarType() &&
-      !utilityVectorTrivialSourceRecord(S, SM, Element))
+  if (Fancy && (Copy || !*Propagate) && !CheckedTrivialValue)
     return std::nullopt;
   if (Fancy || LifetimeHooks) {
     const bool Checked = Copy
@@ -62993,6 +63011,15 @@ const CXXRecordDecl *linkedListRecordElement(
   return linkedListRecordLayout(Type, Context, Source, 0, RemainingFields);
 }
 
+const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const SourceManager &SM,
+                                                     QualType Type, const ASTContext &Context) {
+  const auto *Record = linkedListRecordElement(Type, Context);
+  if (!Record || !Record->isTrivial())
+    return nullptr;
+  const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
+  return Array && Array->Record == Record && Array->Size && Array->Elements ? Record : nullptr;
+}
+
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
     const CXXRecordDecl *Storage, const FieldDecl *Value) {
   if (Node->getCanonicalDecl() != Parent->getCanonicalDecl() ||
@@ -63131,6 +63158,9 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
     return false;
   if (!Method->isTrivial() && !Destructor && !(Constructor && Constructor->isDefaultConstructor()))
     return false;
+  if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Element, Context))
+    return Array->getCanonicalDecl() == Method->getParent()->getCanonicalDecl() &&
+           Method->isImplicit() && Method->isDefaulted() && Method->isTrivial();
   const LinkedListRecordSource Source{S, SM};
   const auto *Record = linkedListRecordElement(Element, Context, &Source);
   if (!Record || Record->getCanonicalDecl() != Method->getParent()->getCanonicalDecl())
@@ -63189,7 +63219,8 @@ bool forwardListLeaves(const State &S, const SourceManager &SM,
     const auto Position = Offset + Layout.getFieldOffset(Index++);
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
-      if (linkedListRecordElement(F->getType(), Context, &Source)) {
+      if (linkedListRecordElement(F->getType(), Context, &Source) ||
+          linkedListPinnedFixedArrayRecord(S, SM, F->getType(), Context)) {
         if (Leaves.size() == 8) return false;
         Leaves.push_back({F, Position});
         continue;
@@ -65625,7 +65656,8 @@ bool listLeaves(const State &S, const SourceManager &SM,
     const auto Position = Offset + Layout.getFieldOffset(Index++);
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
-      if (linkedListRecordElement(F->getType(), Context, &Source)) {
+      if (linkedListRecordElement(F->getType(), Context, &Source) ||
+          linkedListPinnedFixedArrayRecord(S, SM, F->getType(), Context)) {
         if (Leaves.size() == 8) return false;
         Leaves.push_back({F, Position});
         continue;
@@ -67133,12 +67165,28 @@ struct DequeElementLayout {
   std::optional<UtilityTupleRecord> OwningTuple;
 };
 
+bool dequeTrivialArrayElement(const State &S, const SourceManager &SM,
+                              QualType Element, const ASTContext &Context) {
+  const auto *Record = definedRecord(Element);
+  if (!Record || !Record->isTrivial() ||
+      Context.getTypeAlignInChars(Element).getQuantity() > 8 ||
+      Context.getTypeSizeInChars(Element).getQuantity() > 4096)
+    return false;
+  const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
+  return Array && Array->Record == Record && Array->Size && Array->Elements;
+}
+
 bool dequeTrivialRecordElement(const State &S, const SourceManager &SM,
                               QualType Element, const ASTContext &Context) {
   const auto *Record = definedRecord(Element);
+  if (!Record || !Record->isTrivial())
+    return false;
   const LinkedListRecordSource Source{S, SM};
-  return Record && Record->isTrivial() &&
-         linkedListRecordElement(Element, Context, &Source) == Record;
+  if (linkedListRecordElement(Element, Context, &Source) == Record)
+    return true;
+  // Fixed arrays use the same trivial element transfers, but their layout
+  // must come from the pinned SDK rather than the user-record admission.
+  return dequeTrivialArrayElement(S, SM, Element, Context);
 }
 
 std::optional<DequeElementLayout> dequeElementLayout(const State &S, const SourceManager &SM,
@@ -67623,7 +67671,8 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
     const CXXConstructorDecl *C, const ASTContext &Context) {
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
-    if (!Context.hasSameType(Owner->ElementType, Context.IntTy)) {
+    const bool CheckedArray = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context);
+    if (!Context.hasSameType(Owner->ElementType, Context.IntTy) && !CheckedArray) {
       if (C->getPrimaryTemplate()) return std::nullopt;
       if (!C->getNumParams()) return UtilityDequeConstruction::Default;
       if (C->isMoveConstructor() && C->getNumParams() == 1 &&
@@ -67633,8 +67682,12 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
         return UtilityDequeConstruction::Move;
       return std::nullopt;
     }
-    if (const auto Allocator = dequeExplicitAllocatorConstructorSignature(S, SM, C, Context)) return Allocator;
-    if (dequePointerRangeTemplate(S, SM, C, Context)) return UtilityDequeConstruction::PointerRange;
+    if (!CheckedArray) {
+      if (const auto Allocator = dequeExplicitAllocatorConstructorSignature(S, SM, C, Context))
+        return Allocator;
+      if (dequePointerRangeTemplate(S, SM, C, Context))
+        return UtilityDequeConstruction::PointerRange;
+    }
     if (C->getPrimaryTemplate()) return std::nullopt;
     if (const auto Adapter = dequeAdapterContainerConstruction(S, SM, C, Context))
       return Adapter;
@@ -67655,10 +67708,11 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
       if (C->getNumParams() == 1) return UtilityDequeConstruction::Count;
       if (!C->getParamDecl(1)->hasDefaultArg() &&
           Context.hasSameType(C->getParamDecl(1)->getType(),
-              Context.getLValueReferenceType(Context.IntTy.withConst())))
+              Context.getLValueReferenceType(Owner->ElementType.withConst())))
         return UtilityDequeConstruction::CountFill;
     }
     if (!C->getNumParams()) return UtilityDequeConstruction::Default;
+    if (CheckedArray) return std::nullopt;
     if (C->getNumParams() == 1 && dequeAllocatorParameter(S, SM, C->getParamDecl(0)->getType(), Context))
       return UtilityDequeConstruction::Allocator;
     if (C->getNumParams() == 1 || C->getNumParams() == 2) {
@@ -67796,7 +67850,10 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
               .Cases("push_front", "push_back", "pop_front", "pop_back", "clear", true)
               .Cases("begin", "end", "cbegin", "cend", "swap", true)
               .Default(false);
-      if (!Endpoint || M->getPrimaryTemplate()) return std::nullopt;
+      const bool ArrayTransfer = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context) &&
+          (M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator() ||
+           (M->getIdentifier() && M->getName() == "resize"));
+      if ((!Endpoint && !ArrayTransfer) || M->getPrimaryTemplate()) return std::nullopt;
     }
     if (dequePointerInsertTemplate(S, SM, M, Context)) return UtilityDequeOperation::InsertPointerRange;
     if (!isa<CXXConstructorDecl>(M) && dequePointerRangeTemplate(S, SM, M, Context))
@@ -67917,7 +67974,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       if (Name == "resize" && M->getNumParams() == 1) return UtilityDequeOperation::Resize;
       if (M->getNumParams() == 2 && !M->getParamDecl(1)->hasDefaultArg() &&
           Context.hasSameType(M->getParamDecl(1)->getType(),
-              Context.getLValueReferenceType(Context.IntTy.withConst()))) {
+              Context.getLValueReferenceType(Owner->ElementType.withConst()))) {
         if (Name == "resize") return UtilityDequeOperation::ResizeFill;
         if (Name == "assign") return UtilityDequeOperation::AssignCount;
       }
@@ -68181,6 +68238,44 @@ bool dequeBuiltinLibraryCast(const State &S, const SourceManager &SM,
 }
 
 
+// The generated C assignment copies each value. Admit the SDK's bytewise
+// copy of an array here only if the value has no padding to preserve.
+bool dequeByteExactValue(QualType Type, const ASTContext &Context,
+                         unsigned Depth, unsigned &Budget) {
+  if (Type.isNull() || Type.hasQualifiers() || Depth > 16 || ++Budget > 256)
+    return false;
+  if (Type->isBuiltinType() && Type->isIntegerType())
+    return Context.getTypeSize(Type) <= 64 &&
+           Context.getIntWidth(Type) == Context.getTypeSize(Type);
+  if (const auto *Array = Context.getAsConstantArrayType(Type))
+    return !Array->getSize().isZero() &&
+           dequeByteExactValue(Array->getElementType(), Context, Depth + 1, Budget);
+  const auto *Record = definedRecord(Type);
+  if (!Record || !Record->isTrivial() || !Record->isStandardLayout() ||
+      Record->isUnion() || Record->getNumBases())
+    return false;
+  const auto &Layout = Context.getASTRecordLayout(Record);
+  if (Layout.getDataSize() != Layout.getSize())
+    return false;
+  uint64_t End = 0;
+  unsigned Index = 0;
+  for (const auto *Field : Record->fields()) {
+    if (Field->isBitField() || Field->isMutable() ||
+        Layout.getFieldOffset(Index++) != End ||
+        !dequeByteExactValue(Field->getType(), Context, Depth + 1, Budget))
+      return false;
+    End += Context.getTypeSize(Field->getType());
+  }
+  return End && End == Context.getTypeSize(Type);
+}
+
+bool dequeByteExactArrayElement(const State &S, const SourceManager &SM,
+                                QualType Element, const ASTContext &Context) {
+  unsigned Budget = 0;
+  return dequeTrivialArrayElement(S, SM, Element, Context) &&
+         dequeByteExactValue(Element, Context, 0, Budget);
+}
+
 bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
     const CallExpr *Call, QualType BlockElement, const ASTContext &Context) {
   const auto *F = Call ? Call->getDirectCallee() : nullptr;
@@ -68210,7 +68305,10 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
       !Context.hasSameType(Owner->getReturnType(), ToParameter->getType())) return false;
   const auto Element = ToParameter->getType()->getPointeeType();
   const auto SourceElement = FromParameter->getType()->getPointeeType();
-  if (!Element->isScalarType() || Element.isConstQualified() || Element.isVolatileQualified() ||
+  const bool CheckedArray = Context.hasSameType(Element, BlockElement) &&
+      dequeByteExactArrayElement(S, SM, Element, Context);
+  if ((!Element->isScalarType() && !CheckedArray) ||
+      Element.isConstQualified() || Element.isVolatileQualified() ||
       SourceElement.isVolatileQualified() || !dequeBlockValueType(Element, BlockElement, Context) ||
       !Context.hasSameUnqualifiedType(Element, SourceElement)) return false;
   for (const auto *D : Owner->redecls())
@@ -69063,7 +69161,11 @@ bool priorityIntCopySubgraph(const State &S, const SourceManager &SM,
 }
 
 bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
-                              const FunctionDecl *F, const ASTContext &Context) {
+                              const FunctionDecl *F, const ASTContext &Context, QualType Value = {}) {
+  if (Value.isNull())
+    Value = Context.IntTy;
+  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context))
+    return false;
   if (!F || !F->getIdentifier() || !dequeStd(F->getDeclContext()) ||
       F->isInvalidDecl() || F->isDeleted() || F->isVariadic() || !F->hasBody() ||
       F->getTemplateSpecializationKind() != TSK_ImplicitInstantiation) return false;
@@ -69085,10 +69187,10 @@ bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
     if (!Parameter || Parameter->isParameterPack() || Arguments->get(I).getKind() != TemplateArgument::Type)
       return false;
   }
-  const auto IntPointer = Context.getPointerType(Context.IntTy);
+  const auto ValuePointer = Context.getPointerType(Value);
   auto Primitive = [&](QualType T) {
-    return Context.hasSameType(T, Context.IntTy) || Context.hasSameType(T, Context.IntTy.withConst()) ||
-        Context.hasSameType(T, IntPointer) || Context.hasSameType(T, IntPointer.withConst());
+    return Context.hasSameType(T, Value) || Context.hasSameType(T, Value.withConst()) ||
+        Context.hasSameType(T, ValuePointer) || Context.hasSameType(T, ValuePointer.withConst());
   };
   QualType Input, Output;
   if (Segmented) {
@@ -69096,9 +69198,9 @@ bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
     // observed in adapter copy assignment. Keep the complete body traversal.
     Input = Arguments->get(0).getAsType();
     Output = Arguments->get(2).getAsType();
-    if (!Context.hasSameType(Input, Context.getPointerType(Context.IntTy.withConst())) ||
+    if (!Context.hasSameType(Input, Context.getPointerType(Value.withConst())) ||
         !Context.hasSameType(Input, Arguments->get(1).getAsType()) ||
-        !dequeIteratorType(S, SM, Output, false, Context)) return false;
+        !dequeIteratorType(S, SM, Output, false, Context, Value)) return false;
   } else if (Unwrap || Rewrap) {
     Input = Arguments->get(0).getAsType();
     if (!Input->isPointerType() || !Primitive(Input->getPointeeType()) ||
@@ -69107,7 +69209,7 @@ bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
   } else {
     const auto In = Arguments->get(0).getAsType();
     const auto Out = Arguments->get(1).getAsType();
-    if (!Primitive(In) || (!Context.hasSameType(Out, Context.IntTy) && !Context.hasSameType(Out, IntPointer)) ||
+    if (!Primitive(In) || (!Context.hasSameType(Out, Value) && !Context.hasSameType(Out, ValuePointer)) ||
         !Context.hasSameType(In.getUnqualifiedType(), Out)) return false;
     Input = Context.getPointerType(In); Output = Context.getPointerType(Out);
   }
@@ -69146,7 +69248,11 @@ bool dequeValueCopySubgraph(const State &S, const SourceManager &SM,
 }
 
 bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
-                              const FunctionDecl *F, const ASTContext &Context) {
+                              const FunctionDecl *F, const ASTContext &Context, QualType Value = {}) {
+  if (Value.isNull())
+    Value = Context.IntTy;
+  if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context))
+    return false;
   if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getName() != "__to_address" ||
       !dequeStd(F->getDeclContext()) || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
       F->getNumParams() != 1 || F->getParamDecl(0)->hasDefaultArg() || !F->hasBody() ||
@@ -69158,10 +69264,10 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
       Primary->getTemplateParameters()->size() != 1 ||
       Arguments->get(0).getKind() != TemplateArgument::Type) return false;
   const auto *Parameter = dyn_cast<TemplateTypeParmDecl>(Primary->getTemplateParameters()->getParam(0));
-  const auto IntPointer = Context.getPointerType(Context.IntTy);
-  const auto MapPointer = Context.getPointerType(IntPointer);
+  const auto ValuePointer = Context.getPointerType(Value);
+  const auto MapPointer = Context.getPointerType(ValuePointer);
   if (!Parameter || Parameter->isParameterPack() ||
-      !Context.hasSameType(Arguments->get(0).getAsType(), IntPointer) ||
+      !Context.hasSameType(Arguments->get(0).getAsType(), ValuePointer) ||
       !Context.hasSameType(F->getParamDecl(0)->getType(), MapPointer) ||
       !Context.hasSameType(F->getReturnType(), MapPointer)) return false;
   unsigned Declarations = 0;
@@ -69176,7 +69282,8 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
 }
 
 bool dequeRuntimeMemmoveBranch(const State &S, const SourceManager &SM,
-    const IfStmt *Branch, const FunctionDecl *Owner, const ASTContext &Context) {
+    const IfStmt *Branch, const FunctionDecl *Owner, const ASTContext &Context,
+    QualType CopyElement) {
   if (!Branch || !Owner || !Context.getLangOpts().CPlusPlus17 || Context.getLangOpts().CPlusPlus20 ||
       Branch->getInit() || Branch->getConditionVariable() || Branch->isConstexpr() ||
       Branch->getIfLoc().isMacroID() || SM.getExpansionLineNumber(Branch->getIfLoc()) != 211 ||
@@ -69192,7 +69299,10 @@ bool dequeRuntimeMemmoveBranch(const State &S, const SourceManager &SM,
   const auto Element = To->getPointeeType(), SourceElement = From->getPointeeType();
   if (Element.hasQualifiers() || SourceElement.isVolatileQualified() ||
       (!Context.hasSameType(Element, Context.IntTy) &&
-       !Context.hasSameType(Element, Context.getPointerType(Context.IntTy))) ||
+       !Context.hasSameType(Element, Context.getPointerType(Context.IntTy)) &&
+       (CopyElement.isNull() || !dequeTrivialArrayElement(S, SM, CopyElement, Context) ||
+        (!Context.hasSameType(Element, CopyElement) &&
+         !Context.hasSameType(Element, Context.getPointerType(CopyElement))))) ||
       !Context.hasSameUnqualifiedType(Element, SourceElement)) return false;
   const auto *Count = Owner->getParamDecl(2)->getType()->getAs<EnumType>();
   const auto *CountDecl = Count ? Count->getDecl() : nullptr;
@@ -69242,7 +69352,7 @@ bool dequeRuntimeMemmoveBranch(const State &S, const SourceManager &SM,
 }
 
 bool dequePointerMapQuery(const State &S, const SourceManager &SM,
-    const FunctionDecl *Function, const ASTContext &Context) {
+    const FunctionDecl *Function, const ASTContext &Context, QualType Element) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Function);
   const auto *Record = Method ? dyn_cast<ClassTemplateSpecializationDecl>(Method->getParent()) : nullptr;
   if (!Method || !Record || Method->isStatic() || Method->isVolatile() || Method->isVariadic() ||
@@ -69255,7 +69365,7 @@ bool dequePointerMapQuery(const State &S, const SourceManager &SM,
   if (Name != "begin" && Name != "end" && Name != "size" && Name != "capacity" &&
       Name != "empty" && Name != "__front_spare" && Name != "__back_spare" &&
       Name != "front" && Name != "back") return false;
-  const auto Pointer = Context.getPointerType(Context.IntTy);
+  const auto Pointer = Context.getPointerType(Element);
   const auto MapPointer = Context.getPointerType(Pointer);
   const auto &Arguments = Record->getTemplateArgs();
   if (Arguments.size() != 2 || Arguments.get(0).getKind() != TemplateArgument::Type ||
@@ -69331,15 +69441,17 @@ bool dequePointerMapQuery(const State &S, const SourceManager &SM,
 }
 
 bool dequeClosedIteratorPrimitive(const State &S, const SourceManager &SM,
-    const FunctionDecl *Function, const ASTContext &Context) {
+    const FunctionDecl *Function, const ASTContext &Context, QualType Value) {
   const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Function);
   if (!Method || Method->isStatic() || Method->isVolatile() || Method->isVariadic() ||
       Method->isInvalidDecl() || Method->isDeleted() || Method->getPrimaryTemplate() ||
       !Method->hasBody() || !Method->isOverloadedOperator() || Method->getRefQualifier() != RQ_None) return false;
   const auto Iterator = approvedUtilityDequeIteratorRecord(S, SM, Method->getParent(), Context);
-  if (!Iterator) return false;
+  if (!Iterator || !Context.hasSameType(Iterator->ElementType, Value))
+    return false;
+  const auto BlockElements = utilityDequeBlockElements(Context.getTypeSizeInChars(Value).getQuantity());
   const auto RecordType = Context.getRecordType(Method->getParent());
-  const auto Element = Iterator->Const ? Context.IntTy.withConst() : Context.IntTy;
+  const auto Element = Iterator->Const ? Value.withConst() : Value;
   const auto Pointer = Context.getPointerType(Element);
   const auto MapPointer = Iterator->Const ? Context.getPointerType(Pointer.withConst()) : Context.getPointerType(Pointer);
   const auto Operator = Method->getOverloadedOperator();
@@ -69412,7 +69524,7 @@ bool dequeClosedIteratorPrimitive(const State &S, const SourceManager &SM,
             Block->getDeclContext() != Method->getParent() || !Definition || !Pinned(Definition) ||
             !Value || Value->HasSideEffects(Context) || !Value->EvaluateAsInt(Evaluated, Context) ||
             !Evaluated.Val.isInt() || Evaluated.HasSideEffects || Evaluated.HasUndefinedBehavior ||
-            Evaluated.Val.getInt() != 1024) return false;
+            Evaluated.Val.getInt() != BlockElements) return false;
       }
     } else if (const auto *Declaration = dyn_cast<DeclStmt>(Node)) {
       for (const auto *D : Declaration->decls()) {
@@ -69455,7 +69567,7 @@ bool dequeClosedIteratorPrimitive(const State &S, const SourceManager &SM,
 
 bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
     const FunctionDecl *Function, const ASTContext &Context,
-    std::set<const FunctionDecl *> *ProvenQueries = nullptr) {
+    QualType Element, std::set<const FunctionDecl *> *ProvenQueries) {
   unsigned Nodes = 0, Declarations = 0, Functions = 0;
   std::set<const FunctionDecl *> Active, Complete;
   auto Pinned = [&](const Decl *D) { return ++Declarations <= 64 && dequePinned(S, SM, D, "deque"); };
@@ -69464,9 +69576,10 @@ bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
     const auto File = S.sdkFile(SM, SM.getSpellingLoc(Location));
     return File && (File->Root == "libcxx" || File->Root == "resource");
   };
-  const auto Pointer = Context.getPointerType(Context.IntTy);
+  const auto Pointer = Context.getPointerType(Element);
+  const auto BlockElements = utilityDequeBlockElements(Context.getTypeSizeInChars(Element).getQuantity());
   const auto MapPointer = Context.getPointerType(Pointer);
-  const auto ConstMapPointer = Context.getPointerType(Context.getPointerType(Context.IntTy.withConst()).withConst());
+  const auto ConstMapPointer = Context.getPointerType(Context.getPointerType(Element.withConst()).withConst());
   auto ScalarLocal = [&](QualType Type) {
     return Context.hasSameType(Type, Context.getSizeType()) ||
         Context.hasSameType(Type, Context.getPointerDiffType()) ||
@@ -69477,11 +69590,10 @@ bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
   auto IteratorConstruction = [&](const CXXConstructExpr *Construction) {
     const auto *Constructor = Construction->getConstructor();
     const auto Info = approvedUtilityDequeIteratorRecord(S, SM, Constructor->getParent(), Context);
-    if (!Info || Construction->getNumArgs() != 2 || Constructor->getNumParams() != 2 ||
+    if (!Info || !Context.hasSameType(Info->ElementType, Element) || Construction->getNumArgs() != 2 || Constructor->getNumParams() != 2 ||
         Constructor->isVariadic() || Constructor->isInvalidDecl() || Constructor->isDeleted() ||
         Constructor->getPrimaryTemplate()) return false;
-    const auto Element = Info->Const ? Context.IntTy.withConst() : Context.IntTy;
-    const auto Item = Context.getPointerType(Element);
+    const auto Item = Context.getPointerType(Info->Const ? Element.withConst() : Element);
     const auto Map = Info->Const ? Context.getPointerType(Item.withConst()) : Context.getPointerType(Item);
     if (!Context.hasSameType(Constructor->getParamDecl(0)->getType(), Map) ||
         !Context.hasSameType(Constructor->getParamDecl(1)->getType(), Item) ||
@@ -69526,7 +69638,7 @@ bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
         if (!Callee->isStatic() || !Reference || Reference->getDecl() != Callee) return false;
       }
       for (const auto *Argument : Call->arguments()) if (!Pure(Argument, Owner, Depth + 1)) return false;
-      return dequePointerMapQuery(S, SM, Callee, Context) || Query(Callee, Depth + 1);
+      return dequePointerMapQuery(S, SM, Callee, Context, Element) || Query(Callee, Depth + 1);
     }
     if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node)) {
       if (!IteratorConstruction(Construction)) return false;
@@ -69560,7 +69672,7 @@ bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
             Variable->getDeclContext() != Owner->getParent() || !Definition || !Pinned(Definition) ||
             !Value || Value->HasSideEffects(Context) || !Value->EvaluateAsInt(Evaluated, Context) ||
             !Evaluated.Val.isInt() || Evaluated.HasSideEffects || Evaluated.HasUndefinedBehavior ||
-            Evaluated.Val.getInt() != 1024) return false;
+            Evaluated.Val.getInt() != BlockElements) return false;
       }
     } else if (const auto *Declarations = dyn_cast<DeclStmt>(Node)) {
       for (const auto *D : Declarations->decls()) {
@@ -69595,8 +69707,9 @@ bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
     if (!Method || Depth > 16 || ++Functions > 16 || Method->isInvalidDecl() || Method->isDeleted() ||
         Method->isVariadic() || Method->isVolatile() || Method->getPrimaryTemplate() ||
         !Method->getIdentifier() || !Method->hasBody() || !Method->getParent()->getIdentifier() ||
-        Method->getParent()->getName() != "deque" ||
-        !approvedUtilityDequeRecord(S, SM, Method->getParent(), Context)) return false;
+        Method->getParent()->getName() != "deque") return false;
+    const auto Owner = approvedUtilityDequeRecord(S, SM, Method->getParent(), Context);
+    if (!Owner || !Context.hasSameType(Owner->ElementType, Element)) return false;
     const auto Name = Method->getName();
     const bool Recommend = Name == "__recommend_blocks";
     if (Name != "begin" && Name != "end" && Name != "size" && Name != "empty" &&
@@ -69609,7 +69722,8 @@ bool dequeClosedOwnerQuery(const State &S, const SourceManager &SM,
     const auto Result = Method->getReturnType();
     if (Name == "begin" || Name == "end") {
       const auto Iterator = approvedUtilityDequeIteratorRecord(S, SM, dequeRecordType(Result), Context);
-      if (!Iterator || Iterator->Const != Method->isConst()) return false;
+      if (!Iterator || !Context.hasSameType(Iterator->ElementType, Element) ||
+          Iterator->Const != Method->isConst()) return false;
     } else if (Name == "__size") {
       if (!Context.hasSameType(Result, Context.getLValueReferenceType(Method->isConst()
           ? Context.getSizeType().withConst() : Context.getSizeType()))) return false;
@@ -70600,7 +70714,7 @@ bool dequeAnnotationWrapper(const State &S, const SourceManager &SM,
 
 bool dequeIteratorDistance(const State &S, const SourceManager &SM,
     const FunctionDecl *Function, const ASTContext &Context,
-    std::vector<const FunctionDecl *> &Dependencies) {
+    std::vector<const FunctionDecl *> &Dependencies, QualType Element) {
   if (!Function || isa<CXXMethodDecl>(Function) || Function->isInvalidDecl() || Function->isDeleted() ||
       Function->isVariadic() || Function->isExternC() || !Function->hasBody() ||
       !Function->isOverloadedOperator() || Function->getOverloadedOperator() != OO_Minus ||
@@ -70611,7 +70725,8 @@ bool dequeIteratorDistance(const State &S, const SourceManager &SM,
       !Context.hasSameType(ParameterType, Function->getParamDecl(1)->getType())) return false;
   const auto *Record = dequeRecordType(ParameterType->getPointeeType());
   const auto Info = approvedUtilityDequeIteratorRecord(S, SM, Record, Context);
-  if (!Info || !Info->Const) return false;
+  if (!Info || !Info->Const || !Context.hasSameType(Info->ElementType, Element)) return false;
+  const auto BlockElements = utilityDequeBlockElements(Context.getTypeSizeInChars(Element).getQuantity());
   unsigned Declarations = 0;
   auto Pinned = [&](const Decl *D) { return ++Declarations <= 64 && dequePinned(S, SM, D, "deque"); };
   for (const auto *D : Function->redecls()) if (!Pinned(D)) return false;
@@ -70623,7 +70738,7 @@ bool dequeIteratorDistance(const State &S, const SourceManager &SM,
     const auto File = S.sdkFile(SM, SM.getSpellingLoc(Location));
     return File && (File->Root == "libcxx" || File->Root == "resource");
   };
-  const auto Pointer = Context.getPointerType(Context.IntTy.withConst());
+  const auto Pointer = Context.getPointerType(Element.withConst());
   const auto Map = Context.getPointerType(Pointer.withConst());
   std::set<const FunctionDecl *> Callees;
   std::vector<const FunctionDecl *> Required;
@@ -70663,7 +70778,7 @@ bool dequeIteratorDistance(const State &S, const SourceManager &SM,
             !Variable->isStaticDataMember() || Variable->getDeclContext() != Record ||
             !Pinned(Variable) || !Definition || !Pinned(Definition) || !Value || Value->HasSideEffects(Context) ||
             !Value->EvaluateAsInt(Evaluated, Context) || !Evaluated.Val.isInt() ||
-            Evaluated.HasSideEffects || Evaluated.HasUndefinedBehavior || Evaluated.Val.getInt() != 1024) return false;
+            Evaluated.HasSideEffects || Evaluated.HasUndefinedBehavior || Evaluated.Val.getInt() != BlockElements) return false;
       }
     } else if (const auto *Cast = dyn_cast<CastExpr>(Node)) {
       if (Cast->getCastKind() != CK_LValueToRValue && Cast->getCastKind() != CK_NoOp &&
@@ -70789,13 +70904,19 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                          const FunctionDecl *ClosedCopyRoot = nullptr, unsigned *SharedNodes = nullptr,
                           std::set<const FunctionDecl *> *SharedSeen = nullptr,
                           llvm::DenseMap<const Stmt *, unsigned> *SharedStatements = nullptr,
-                          std::set<const FunctionDecl *> *SharedQueries = nullptr) {
+                          std::set<const FunctionDecl *> *SharedQueries = nullptr,
+                          QualType ClosedElement = {}, bool SharedByteExactCopy = false) {
+  if (SharedByteExactCopy && (!SharedStatements ||
+      !dequeByteExactArrayElement(S, SM, ClosedElement, Context))) return false;
+  if (!ClosedElement.isNull() && (!ClosedCopyRoot || PriorityRoot))
+    return false;
   if (SharedSeen && (PriorityRoot || !ClosedCopyRoot || !SharedNodes)) return false;
   if (SharedStatements && (PriorityRoot || !ClosedCopyRoot || !SharedNodes || !SharedSeen)) return false;
   if (SharedQueries && (PriorityRoot || !ClosedCopyRoot || !SharedNodes || !SharedSeen || !SharedStatements)) return false;
   if (ClosedCopyRoot && (Root != ClosedCopyRoot ||
       !(PriorityRoot ? priorityIntCopySubgraph(S, SM, Root, Context)
-                     : (dequeValueCopySubgraph(S, SM, Root, Context) || dequeMapAddressSubgraph(S, SM, Root, Context))))) return false;
+                     : (dequeValueCopySubgraph(S, SM, Root, Context, ClosedElement) ||
+                        dequeMapAddressSubgraph(S, SM, Root, Context, ClosedElement))))) return false;
   const auto *RootMethod = dyn_cast_or_null<CXXMethodDecl>(Root);
   const auto *RootConstructor = dyn_cast_or_null<CXXConstructorDecl>(Root);
   const auto PriorityConstruction = PriorityRoot && RootConstructor
@@ -70816,7 +70937,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       ? approvedUtilityDequeRecord(S, SM, RootMethod->getParent(), Context) : std::nullopt;
   const auto Iterator = !PriorityRoot && RootMethod && !Owner
       ? approvedUtilityDequeIteratorRecord(S, SM, RootMethod->getParent(), Context) : std::nullopt;
-  const auto BlockElement = Owner ? Owner->ElementType : Iterator ? Iterator->ElementType : Context.IntTy;
+  const auto BlockElement = Owner ? Owner->ElementType : Iterator ? Iterator->ElementType
+      : ClosedElement.isNull() ? Context.IntTy : ClosedElement;
+  const auto CopyElement = dequeTrivialArrayElement(S, SM, BlockElement, Context)
+      ? BlockElement : Context.IntTy;
   const bool DequeValueCopy = Owner &&
       ((RootConstructor && (RootConstructor->isCopyConstructor() ||
         dequeAdapterContainerConstruction(S, SM, RootConstructor, Context) ==
@@ -70827,6 +70951,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
        (DequeAllocatorConstruction &&
         (*DequeAllocatorConstruction == UtilityDequeConstruction::CopyAllocator ||
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
+  const bool ByteExactCopy = SharedByteExactCopy ||
+      (DequeValueCopy && RootMethod->isCopyAssignmentOperator() &&
+       dequeByteExactArrayElement(S, SM, CopyElement, Context));
+  // Distinct graph budget: this typed copy assignment instantiates the
+  // range increment and record transfer/append paths together. Every node
+  // keeps its original source, macro, body, and depth checks.
+  const unsigned NodeLimit = ByteExactCopy ? 4608 : 4096;
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
   enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove };
@@ -70834,8 +70965,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
       approvedUtilityStringRecord(S, SM, dequeRecordType(BlockElement), Context);
-  const auto *TrivialElement = Owner && dequeTrivialRecordElement(S, SM, BlockElement, Context)
-      ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
+  const auto *TrivialElement =
+      (Owner || !ClosedElement.isNull()) && dequeTrivialRecordElement(S, SM, BlockElement, Context)
+          ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
   if (Owner && Owner->ElementType->isRecordType() && !TrivialElement) {
     if (CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
@@ -70911,7 +71043,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     // function's traversal. Charge that proof only once; depth and all
     // declaration/source checks below still apply to every reference.
     if (!F || F->isInvalidDecl() || Depth > 64 ||
-        ((!MemoizeStatements || !Seen.count(F->getCanonicalDecl())) && ++Nodes > 4096)) return false;
+        ((!MemoizeStatements || !Seen.count(F->getCanonicalDecl())) && ++Nodes > NodeLimit)) return false;
     // These are selected again by the existing heap helper during lowering.
     // Its exact overload and source-definition checks remain mandatory.
     if (dequeHeapBoundary(F, Context)) return true;
@@ -70919,8 +71051,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         TrivialElement && M && M->getParent()->getCanonicalDecl() == TrivialElement &&
         M->isDefaulted() && M->isTrivial() && !M->isDeleted()) {
       const auto *C = dyn_cast<CXXConstructorDecl>(M);
-      return (C && C->isCopyOrMoveConstructor() && C->getNumParams() == 1) ||
-             isa<CXXDestructorDecl>(M);
+      if ((C && C->isCopyOrMoveConstructor() && C->getNumParams() == 1) ||
+          isa<CXXDestructorDecl>(M))
+        return true;
+      return dequeTrivialArrayElement(S, SM, BlockElement, Context) &&
+          ((C && C->isDefaultConstructor() && C->getNumParams() == 0) ||
+           ((M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator()) && M->getNumParams() == 1));
     }
     if (dequeBuiltinLibraryCast(S, SM, F, Context, PriorityRoot)) {
       // This exact SDK builtin has a complete declaration/signature proof.
@@ -70964,8 +71100,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     // retain the complete source graph proof.
     if (PriorityCopy && priorityCopyLengthError(S, SM, F, Context)) return true;
     if (!Seen.insert(F->getCanonicalDecl()).second) return true;
-    if (ClosedCopyProof && (dequePointerMapQuery(S, SM, F, Context) ||
-        dequeClosedIteratorPrimitive(S, SM, F, Context) || dequeClosedOwnerQuery(S, SM, F, Context, &Queries))) return true;
+    if (ClosedCopyProof && (dequePointerMapQuery(S, SM, F, Context, CopyElement) ||
+        dequeClosedIteratorPrimitive(S, SM, F, Context, CopyElement) ||
+        dequeClosedOwnerQuery(S, SM, F, Context, CopyElement, &Queries))) return true;
     if (ClosedCopyProof) {
       std::vector<const FunctionDecl *> Dependencies;
       if ((CountOperation && (*CountOperation == UtilityDequeOperation::InsertCount ||
@@ -70979,7 +71116,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
           (DequeInsert && dequeIntegerMoveDispatcher(S, SM, F, Context, Dependencies)) ||
           dequeTransferWrapper(S, SM, F, Context, Dependencies) ||
           dequeAnnotationWrapper(S, SM, F, Context, Dependencies) ||
-          dequeIteratorDistance(S, SM, F, Context, Dependencies)) {
+          dequeIteratorDistance(S, SM, F, Context, Dependencies, CopyElement)) {
         for (const auto *Dependency : Dependencies)
           if (!Function(Dependency, Depth + 1)) return false;
         return true;
@@ -71025,8 +71162,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     // under an independent depth origin. The outer 4096-node ledger is shared,
     // and a unit cannot open another subgraph or bypass declaration/body checks.
     if (!ClosedCopyRoot && ((PriorityRoot && priorityIntCopySubgraph(S, SM, F, Context)) ||
-        (DequeValueCopy && (dequeValueCopySubgraph(S, SM, F, Context) ||
-                           dequeMapAddressSubgraph(S, SM, F, Context))))) {
+        (DequeValueCopy && (dequeValueCopySubgraph(S, SM, F, Context, CopyElement) ||
+                           dequeMapAddressSubgraph(S, SM, F, Context, CopyElement))))) {
       // This function was just inserted above. Remove only that new entry so
       // the closed unit must traverse its own complete body before memoization.
       // Other validated dependencies remain shared; priority proofs retain
@@ -71035,7 +71172,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       return dequeSourceGraph(S, SM, F, Context, PriorityRoot, F, &Nodes,
                               PriorityRoot ? nullptr : &Seen,
                               PriorityRoot ? nullptr : &Statements,
-                              PriorityRoot ? nullptr : &Queries);
+                              PriorityRoot ? nullptr : &Queries,
+                              PriorityRoot ? QualType() : CopyElement, ByteExactCopy);
     }
     if (PriorityRoot) {
       std::vector<const FunctionDecl *> Dependencies;
@@ -71064,7 +71202,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       // Only successful proofs enter Statements; active and rejected nodes
       // retain the ordinary charge. Depth and source checks run every time.
       const bool RevalidatedInsertNode = DequeInsert && Statements.count(Node);
-      if (Depth > 64 || (!RevalidatedInsertNode && ++Nodes > 4096) || !PinnedMacro(Node->getBeginLoc()) ||
+      if (Depth > 64 || (!RevalidatedInsertNode && ++Nodes > NodeLimit) || !PinnedMacro(Node->getBeginLoc()) ||
           !PinnedMacro(Node->getEndLoc())) return false;
       if (const auto *E = dyn_cast<Expr>(Node))
         if (!PinnedMacro(E->getExprLoc())) return false;
@@ -71160,7 +71298,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       }
       if (ClosedCopyProof || DequePointerAssign) {
         const auto *Branch = dyn_cast<IfStmt>(Node);
-        if (dequeRuntimeMemmoveBranch(S, SM, Branch, ActiveFunction, Context)) {
+        if (dequeRuntimeMemmoveBranch(S, SM, Branch, ActiveFunction, Context, CopyElement)) {
           // These deque copies run at runtime in C++17. The exact pinned
           // query returns the compiler builtin and has no other effects.
           // Keep its full ordinary proof and the entire runtime else branch;
@@ -71182,7 +71320,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   };
   return Root && (ClosedCopyRoot ? Root == ClosedCopyRoot &&
       (PriorityRoot ? priorityIntCopySubgraph(S, SM, Root, Context)
-                    : (dequeValueCopySubgraph(S, SM, Root, Context) || dequeMapAddressSubgraph(S, SM, Root, Context)))
+                    : (dequeValueCopySubgraph(S, SM, Root, Context, ClosedElement) ||
+                        dequeMapAddressSubgraph(S, SM, Root, Context, ClosedElement)))
                               : PriorityRoot ? priorityQueueFunctionDeclarations(S, SM, Root)
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor);
