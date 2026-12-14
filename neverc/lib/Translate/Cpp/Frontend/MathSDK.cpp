@@ -67724,7 +67724,7 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
                                     *Container, Comparator};
 }
 
-bool approvedUtilityDequeOptionalByteStorage(
+static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
@@ -68737,6 +68737,58 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
   return true;
 }
 
+
+// The actual runtime leaf copies (count - 1) whole elements and the
+// selected __datasizeof_v<T> bytes of the final element. The constexpr
+// branch elsewhere in this function does not prove a runtime byte count.
+std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
+    const State &S, const SourceManager &SM, const CallExpr *Call,
+    QualType Element, const ASTContext &Context) {
+  if (SM.getExpansionLineNumber(Call->getExprLoc()) != 226)
+    return std::nullopt;
+  auto Binary = [](const Expr *E, BinaryOperatorKind Kind) -> const BinaryOperator * {
+    const auto *B = dyn_cast_or_null<BinaryOperator>(E ? E->IgnoreParenImpCasts() : nullptr);
+    return B && B->getOpcode() == Kind ? B : nullptr;
+  };
+  const auto *Plus = Binary(Call->getArg(2), BO_Add);
+  const auto *Product = Plus ? Binary(Plus->getLHS(), BO_Mul) : nullptr;
+  const auto *Minus = Product ? Binary(Product->getLHS(), BO_Sub) : nullptr;
+  const auto *SizeOf = Product
+      ? dyn_cast<UnaryExprOrTypeTraitExpr>(Product->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *One = Minus ? dyn_cast<IntegerLiteral>(Minus->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *CountRef = Minus ? dyn_cast<DeclRefExpr>(Minus->getLHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Count = CountRef ? dyn_cast<VarDecl>(CountRef->getDecl()) : nullptr;
+  const auto *Ref = Plus ? dyn_cast<DeclRefExpr>(Plus->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Size = Ref ? dyn_cast<VarTemplateSpecializationDecl>(Ref->getDecl()) : nullptr;
+  if (!SizeOf || SizeOf->getKind() != UETT_SizeOf || !SizeOf->isArgumentType() ||
+      !Context.hasSameType(SizeOf->getArgumentType(), Element) || !One || One->getValue() != 1 ||
+      !Count || !Count->getIdentifier() || Count->getName() != "__count" ||
+      !Context.hasSameType(Count->getType(), Context.getSizeType()) ||
+      !Size || !Size->getIdentifier() || Size->getName() != "__datasizeof_v" ||
+      Size->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+      !dequeStd(Size->getDeclContext()) ||
+      !dequePinned(S, SM, Size, "__type_traits/datasizeof.h") ||
+      !dequePinned(S, SM, Size->getSpecializedTemplate(), "__type_traits/datasizeof.h"))
+    return std::nullopt;
+  const auto &Args = Size->getTemplateArgs();
+  if (Args.size() != 1 || Args.get(0).getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Args.get(0).getAsType(), Element))
+    return std::nullopt;
+  // Use the selected SDK variable template for this target, not an
+  // assumption about how this ABI computes reusable padding.
+  Expr::EvalResult Value;
+  if (!Ref->EvaluateAsInt(Value, Context) || !Value.Val.isInt())
+    return std::nullopt;
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, definedRecord(Element), Context);
+  if (!Optional)
+    return std::nullopt;
+  const auto DataBytes = Value.Val.getInt().getLimitedValue(17);
+  const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
+  const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
+  if (DataBytes < static_cast<uint64_t>(ActiveBytes) || DataBytes > static_cast<uint64_t>(Width))
+    return std::nullopt;
+  return static_cast<unsigned>(DataBytes);
+}
 
 bool dequePinnedRangeQuery(const State &S, const SourceManager &SM,
     const CallExpr *Call, QualType BlockElement, const ASTContext &Context) {
@@ -71320,7 +71372,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                           llvm::DenseMap<const Stmt *, unsigned> *SharedStatements = nullptr,
                           std::set<const FunctionDecl *> *SharedQueries = nullptr,
                           QualType ClosedElement = {}, bool SharedBoundedByteCopy = false,
-                          bool *SharedOptionalByteTransfer = nullptr) {
+                          std::optional<unsigned> *SharedOptionalByteTransfer = nullptr,
+                          std::optional<unsigned> *RootOptionalTailBytes = nullptr) {
   if (SharedBoundedByteCopy && (!SharedStatements ||
       !dequeCheckedByteTransferElement(S, SM, ClosedElement, Context))) return false;
   if (SharedOptionalByteTransfer && (!SharedBoundedByteCopy ||
@@ -71363,9 +71416,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
       RootMethod->isCopyAssignmentOperator() &&
       approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
-  bool SawOptionalByteTransfer = false;
-  bool *OptionalByteTransfer = OptionalByteCopyAssignment ? &SawOptionalByteTransfer
-                                                       : SharedOptionalByteTransfer;
+  std::optional<unsigned> SegmentTailBytes;
+  auto *OptionalByteTransfer = OptionalByteCopyAssignment ? &SegmentTailBytes
+                                                          : SharedOptionalByteTransfer;
   const bool OptionalValueCopy = OptionalElement &&
       ((RootConstructor && RootConstructor->isCopyConstructor()) ||
        !ClosedElement.isNull() || OptionalByteCopyAssignment);
@@ -71678,8 +71731,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         if (dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context)) {
           const auto To = Call->getArg(0)->IgnoreParenImpCasts()->getType();
           if (OptionalByteTransfer && To->isPointerType() &&
-              Context.hasSameType(To->getPointeeType(), BlockElement))
-            *OptionalByteTransfer = true;
+              Context.hasSameType(To->getPointeeType(), BlockElement) &&
+              SM.getExpansionLineNumber(Call->getExprLoc()) == 226) {
+            const auto Tail = dequeOptionalRuntimeTransferTailBytes(S, SM, Call, BlockElement, Context);
+            if (!Tail || (*OptionalByteTransfer && *OptionalByteTransfer != Tail))
+              return false;
+            *OptionalByteTransfer = Tail;
+          }
         } else if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
                    !Function(Call->getDirectCallee(), Depth + 1)) return false;
       }
@@ -71780,7 +71838,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     }
     return true;
   };
-  return Root && (ClosedCopyRoot ? Root == ClosedCopyRoot &&
+  const bool Approved = Root && (ClosedCopyRoot ? Root == ClosedCopyRoot &&
       (PriorityRoot ? priorityIntCopySubgraph(S, SM, Root, Context)
                     : (dequeValueCopySubgraph(S, SM, Root, Context, ClosedElement) ||
                         dequeMapAddressSubgraph(S, SM, Root, Context, ClosedElement)))
@@ -71788,7 +71846,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
       (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
-      (!OptionalByteCopyAssignment || SawOptionalByteTransfer);
+      (!OptionalByteCopyAssignment || SegmentTailBytes.has_value());
+  if (Approved && RootOptionalTailBytes)
+    *RootOptionalTailBytes = SegmentTailBytes;
+  return Approved;
 }
 }
 
@@ -71844,8 +71905,11 @@ std::optional<UtilityDequeCall> approvedUtilityDequeCall(
   }
   const auto *Method = dyn_cast<CXXMethodDecl>(Function);
   const auto Operation = dequeMethodSignature(S, SM, Method, Context);
+  std::optional<unsigned> OptionalSegmentTailBytes;
   if (!Operation || !Method || !dequeReceiverRecord(S, SM, Method->getParent(), Context) ||
-      !dequeSourceGraph(S, SM, Method, Context)) return std::nullopt;
+      !dequeSourceGraph(S, SM, Method, Context, false, nullptr, nullptr, nullptr, nullptr,
+                       nullptr, {}, false, nullptr, &OptionalSegmentTailBytes))
+    return std::nullopt;
   const Expr *Receiver = nullptr;
   unsigned Offset = 0;
   if (const auto *Member = dyn_cast<CXXMemberCallExpr>(Call)) {
@@ -71862,7 +71926,7 @@ std::optional<UtilityDequeCall> approvedUtilityDequeCall(
   const auto ObjectType = Receiver->getType()->isPointerType() ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (ObjectType.isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(ObjectType, Context.getRecordType(Method->getParent()))) return std::nullopt;
-  return UtilityDequeCall{*Operation, Receiver, Function, Offset};
+  return UtilityDequeCall{*Operation, Receiver, Function, Offset, OptionalSegmentTailBytes};
 }
 
 

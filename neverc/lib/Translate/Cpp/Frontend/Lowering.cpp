@@ -32218,7 +32218,8 @@ class FunctionLowering {
     jump(Done, L); label(Done, L);
   }
   void copyDequeValues(Expression Place, Expression Map, Expression Start, Expression First,
-      Expression Limit, SourceLocation L, QualType Element, bool CopyLiveRepresentation = false) {
+      Expression Limit, SourceLocation L, QualType Element,
+      std::optional<unsigned> OptionalSegmentTailBytes = std::nullopt) {
     if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Position = temporary(Size, L); assign(Position, First, L);
@@ -32228,10 +32229,10 @@ class FunctionLowering {
     label(Copy, L);
     auto Value = dequeSegmentedValue(Map, Start, Position, L, Element);
     auto Destination = dequeOwnerValue(Place, Position, Element, L);
-    if (CopyLiveRepresentation) {
-      // The entire proved live optional representation is copied by libc++.
-      // Distinct checked deque owners have disjoint element storage, and the
-      // caller has already excluded self-assignment.
+    if (OptionalSegmentTailBytes) {
+      // The proved libc++ memmove copies the entire interior element and
+      // omits tail padding from the last element of each contiguous copy.
+      // Distinct owners are disjoint and the caller excluded self-assignment.
       const auto Byte = A.Context.UnsignedCharTy;
       const auto Diff = type(A.Context.getPointerDiffType(), L);
       const auto ByteType = type(Byte, L);
@@ -32241,9 +32242,31 @@ class FunctionLowering {
           type(A.Context.getPointerType(Byte.withConst()), L), L), L);
       const auto Width = static_cast<unsigned>(
           A.Context.getTypeSizeInChars(Element).getQuantity());
-      for (unsigned I = 0; I != Width; ++I) {
-        auto Offset = quantity(I, Diff, L);
-        assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+      assert(*OptionalSegmentTailBytes && *OptionalSegmentTailBytes <= Width);
+      auto CopyBytes = [&](unsigned Begin, unsigned End) {
+        for (unsigned I = Begin; I != End; ++I) {
+          auto Offset = quantity(I, Diff, L);
+          assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+        }
+      };
+      CopyBytes(0, *OptionalSegmentTailBytes);
+      if (*OptionalSegmentTailBytes < Width) {
+        auto Next = snapshot(binary("+", Position, quantity(1, Size, L), Size, L), L);
+        const auto CheckSource = labelName(), CheckTarget = labelName();
+        const auto CopyPadding = labelName(), Continue = labelName();
+        auto SameBlock = [&](const Expression &Offset) {
+          const auto Block = quantity(dequeBlockElements(Element), Size, L);
+          return binary("!=", binary("%", binary("+", Offset, Next, Size, L),
+                                     Block, Size, L), quantity(0, Size, L), "bool", L);
+        };
+        // std::__copy splits at the end of the live prefix and at either
+        // iterator's next block boundary. All three bound the current copy.
+        branch(binary("<", Next, Limit, "bool", L), CheckSource, Continue, L);
+        label(CheckSource, L); branch(SameBlock(Start), CheckTarget, Continue, L);
+        label(CheckTarget, L);
+        branch(SameBlock(dequeOwnerMember(Place, "nct_deque_start", L)), CopyPadding, Continue, L);
+        label(CopyPadding, L); CopyBytes(*OptionalSegmentTailBytes, Width);
+        jump(Continue, L); label(Continue, L);
       }
     } else {
       assign(std::move(Destination), std::move(Value), L);
@@ -32251,7 +32274,8 @@ class FunctionLowering {
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
     jump(Check, L); label(Done, L);
   }
-  void copyAssignDequeStorage(Expression Place, Expression Source, SourceLocation L, QualType Element) {
+  void copyAssignDequeStorage(Expression Place, Expression Source, SourceLocation L,
+      QualType Element, std::optional<unsigned> OptionalSegmentTailBytes) {
     if (Element.isNull()) Element = A.Context.IntTy;
     const auto Size = type(A.Context.getSizeType(), L);
     auto Count = snapshot(dequeOwnerMember(Source, "nct_deque_size", L), L);
@@ -32263,7 +32287,7 @@ class FunctionLowering {
     branch(binary(">", Common, OldSize, "bool", L), Clamp, Prefix, L);
     label(Clamp, L); assign(Common, OldSize, L); jump(Prefix, L); label(Prefix, L);
     copyDequeValues(Place, Map, Start, quantity(0, Size, L), Common, L, Element,
-        approvedUtilityDequeOptionalByteStorage(A.S, A.Sources, Element, A.Context));
+                    OptionalSegmentTailBytes);
     const auto Append = labelName(), Shrink = labelName(), Done = labelName();
     branch(binary(">", Count, OldSize, "bool", L), Append, Shrink, L);
     label(Append, L);
@@ -32718,7 +32742,9 @@ class FunctionLowering {
     if (Operation == UtilityDequeOperation::CopyAssign) {
       const auto Copy = labelName(), Done = labelName();
       branch(binary("!=", cast(*Receiver, "ptr:void", L), cast(Operands[0], "ptr:void", L), "bool", L), Copy, Done, L);
-      label(Copy, L); copyAssignDequeStorage(Place, dereference(Operands[0], L), L, Owner->ElementType);
+      label(Copy, L);
+      copyAssignDequeStorage(Place, dereference(Operands[0], L), L, Owner->ElementType,
+                            Proof->OptionalSegmentTailBytes);
       jump(Done, L); label(Done, L); return Place;
     }
     if (Operation == UtilityDequeOperation::MoveAssign) {

@@ -4189,9 +4189,6 @@ struct UtilityDequeIteratorRecord {
   bool Const = false;
   clang::QualType ElementType;
 };
-bool approvedUtilityDequeOptionalByteStorage(
-    const State &S, const clang::SourceManager &SM, clang::QualType Element,
-    const clang::ASTContext &Context);
 std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     const clang::SourceManager &SM, const clang::CXXRecordDecl *Record, const clang::ASTContext &Context);
 std::optional<std::vector<const clang::CXXConstructExpr *>>
@@ -4214,6 +4211,7 @@ struct UtilityDequeCall {
   const clang::Expr *Receiver = nullptr;
   const clang::FunctionDecl *Function = nullptr;
   unsigned ArgumentOffset = 0;
+  std::optional<unsigned> OptionalSegmentTailBytes = std::nullopt;
 };
 std::optional<UtilityDequeConstruction> approvedUtilityDequeConstruction(
     const State &S, const clang::SourceManager &SM,
