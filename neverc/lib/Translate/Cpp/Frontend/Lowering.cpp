@@ -28283,9 +28283,9 @@ class FunctionLowering {
     const auto *Record = Element->getAsCXXRecordDecl();
     Record = Record ? Record->getDefinition() : nullptr;
     // The linked-list SDK source proof selected the default element
-    // constructor. A pinned scalar optional uses its existing synthetic
-    // value/engagement storage, not a call to a source-owned constructor.
-    if (approvedUtilityLinkedListScalarOptionalStorage(A.S, A.Sources, Element, A.Context)) {
+    // constructor. A checked optional uses its synthetic value/engagement
+    // storage, not a call to a source-owned constructor.
+    if (approvedUtilityLinkedListOptionalStorage(A.S, A.Sources, Element, A.Context)) {
       const auto Optional = approvedUtilityOptionalRecord(A.S, A.Sources, Record, A.Context);
       if (!Optional)
         reject(L, "linked-list optional construction", "The checked optional layout is unavailable.");
