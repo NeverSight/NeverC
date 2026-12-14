@@ -63360,7 +63360,7 @@ const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
   return Record;
 }
 
-const CXXRecordDecl *linkedListPinnedOptionalStorageRecord(
+const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
   if (const auto *Scalar = pinnedScalarOptionalStorageRecord(S, SM, Type, Context))
@@ -63378,9 +63378,9 @@ const CXXRecordDecl *linkedListPinnedOptionalStorageRecord(
     return nullptr;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  // These nodes transfer the complete typed value, not its object bytes.
-  // Restrict the new payloads to bounded nonempty arrays of checked integers;
-  // the pinned optional layout proves the distinct engagement field.
+  // Restrict the payload to bounded nonempty arrays of checked integers.
+  // The pinned optional layout proves separate value and engagement storage;
+  // deque's segmented byte copy needs an additional data-size proof.
   if (!Array || !Array->Size || Array->Size > 64 ||
       !(Context.hasSameType(Array->ElementType, Context.IntTy) ||
         Context.hasSameType(Array->ElementType, Context.UnsignedIntTy)))
@@ -63404,18 +63404,11 @@ bool pinnedOptionalSpecialMember(const State &S, const SourceManager &SM,
          Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
 }
 
-bool pinnedScalarOptionalSpecialMember(
-    const State &S, const SourceManager &SM, QualType Type,
-    const CXXMethodDecl *Method, const ASTContext &Context) {
-  return pinnedOptionalSpecialMember(
-      S, SM, pinnedScalarOptionalStorageRecord(S, SM, Type, Context), Method);
-}
-
 bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context) {
   return pinnedOptionalSpecialMember(
-      S, SM, linkedListPinnedOptionalStorageRecord(S, SM, Type, Context), Method);
+      S, SM, pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Type, Context), Method);
 }
 
 const CXXRecordDecl *linkedListPinnedStorageRecord(
@@ -63423,7 +63416,7 @@ const CXXRecordDecl *linkedListPinnedStorageRecord(
     const ASTContext &Context) {
   if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Type, Context))
     return Array;
-  return linkedListPinnedOptionalStorageRecord(S, SM, Type, Context);
+  return pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Type, Context);
 }
 
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
@@ -63548,7 +63541,7 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
-  if (linkedListPinnedOptionalStorageRecord(S, SM, Element, Context))
+  if (pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context))
     return linkedListPinnedOptionalSpecialMember(S, SM, Element, Method, Context);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
@@ -63723,7 +63716,7 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
 bool approvedUtilityLinkedListOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  return linkedListPinnedOptionalStorageRecord(S, SM, Type, Context) != nullptr;
+  return pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Type, Context) != nullptr;
 }
 
 const CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(
@@ -67619,7 +67612,7 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
   DequeElementLayout Layout{};
   if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context) &&
-      !pinnedScalarOptionalStorageRecord(S, SM, Element, Context)) {
+      !pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context)) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
@@ -67808,7 +67801,7 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
 static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
-  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
+  const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
       Context.getTypeAlign(Context.BoolTy) != 8)
@@ -67816,7 +67809,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
   const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
   if (!Optional || Optional->TailPaddingBytes)
     return false;
-  // The pinned optional proof places the scalar at offset zero and the
+  // The pinned optional proof places the payload at offset zero and the
   // engagement byte immediately after it. Require the same natural layout
   // as the generated C23 carrier and bound the representation stores to sixteen.
   const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
@@ -68118,7 +68111,7 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
     const bool CheckedArray = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context);
-    const bool CheckedOptional = pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context);
+    const bool CheckedOptional = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Owner->ElementType, Context);
     if (CheckedOptional && C->getParent()->getName() == "deque" && !C->getPrimaryTemplate() &&
         (C->getNumParams() == 1 || C->getNumParams() == 2) &&
         !C->getParamDecl(0)->hasDefaultArg() &&
@@ -68321,7 +68314,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       // object representation and the SDK byte operation are proved.
       const bool OptionalTransfer = ((M->isMoveAssignmentOperator() ||
           (M->getIdentifier() && M->getName() == "resize")) &&
-          pinnedScalarOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
+          pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
           (M->isCopyAssignmentOperator() &&
            approvedUtilityDequeOptionalByteStorage(S, SM, Owner->ElementType, Context));
       if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
@@ -69796,7 +69789,7 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
   // Only the block-map pointer's exact body is proved here. Do not admit
   // the typed element memmove/copy-assignment path for an optional layout.
   if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
-      !pinnedScalarOptionalStorageRecord(S, SM, Value, Context))
+      !pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Value, Context))
     return false;
   if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getName() != "__to_address" ||
       !dequeStd(F->getDeclContext()) || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
@@ -71493,7 +71486,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   // An optional is not a trivial record (its default constructor sets the
   // engagement flag), but its selected endpoint transfers and cleanup are.
   const auto *OptionalElement = (Owner || !ClosedElement.isNull())
-      ? pinnedScalarOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+      ? pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
   const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
       RootMethod->isCopyAssignmentOperator() &&
       approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
@@ -71619,7 +71612,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     if (const auto *M = dyn_cast<CXXMethodDecl>(F);
         OptionalElement && M &&
         M->getParent()->getCanonicalDecl() == OptionalElement->getCanonicalDecl())
-      return pinnedScalarOptionalSpecialMember(S, SM, BlockElement, M, Context);
+      return pinnedOptionalSpecialMember(S, SM, OptionalElement, M);
     if (const auto *M = dyn_cast<CXXMethodDecl>(F);
         TrivialElement && M && M->getParent()->getCanonicalDecl() == TrivialElement &&
         M->isDefaulted() && M->isTrivial() && !M->isDeleted()) {
