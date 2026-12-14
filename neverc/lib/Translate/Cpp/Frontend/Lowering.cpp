@@ -19007,9 +19007,14 @@ class FunctionLowering {
         assign(dereference(std::move(RightAddress), L), std::move(OldLeft), L);
         return {};
       }
-      const auto *Object = OptionalObject();
-      auto Optional = Object ? OptionalFor(Object->getType())
-                             : std::optional<UtilityOptionalRecord>();
+      const auto *Pointer = Operation == UtilityOperation::OptionalHasValue
+          ? approvedUtilityOptionalRawHasValueReceiver(
+                A.S, A.Sources, dyn_cast<CXXMemberCallExpr>(Call), A.Context)
+          : nullptr;
+      const auto *Object = Pointer ? Pointer : OptionalObject();
+      const auto ObjectType = Pointer ? Pointer->getType()->getPointeeType()
+                                      : (Object ? Object->getType() : QualType());
+      auto Optional = OptionalFor(ObjectType);
       if (!Object || !Optional)
         reject(L, "utility optional operation",
                "The selected std::optional layout is unavailable.");
@@ -19029,8 +19034,9 @@ class FunctionLowering {
         assign(dereference(std::move(RightAddress), L), std::move(OldLeft), L);
         return {};
       }
-      auto ObjectAddress =
-          snapshot(address(lvalue(Object), Object->getType(), L), L);
+      auto ObjectAddress = Pointer
+          ? snapshot(expression(Pointer), L)
+          : snapshot(address(lvalue(Object), ObjectType, L), L);
       auto Stored = dereference(json::Object(ObjectAddress), L);
       auto Value = fieldStorage(json::Object(Stored), Optional->Value, L);
       auto Engaged = fieldStorage(std::move(Stored), Optional->Engaged, L);
