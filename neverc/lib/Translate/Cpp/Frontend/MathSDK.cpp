@@ -47454,13 +47454,11 @@ static bool vectorAllocatorHasDeferredMove(const UtilityVectorAllocator &Allocat
   return Allocator.ConstructMove && !Allocator.ConstructMove->hasBody();
 }
 
-// A checked, default-only source hook uses allocator_traits' destructor.
-// The selected vector operations still verify their exact SDK cleanup.
-static bool vectorFancyDefaultOnlyTraitsDestroy(
+// Keep the default-only fancy path distinct from fill/move overloads.
+static bool vectorFancyDefaultOnlyConstruction(
     const UtilityVectorAllocator &Allocator) {
   return Allocator.PointerStorage && Allocator.ConstructDefault &&
-         !Allocator.ConstructFill && !Allocator.ConstructMove &&
-         !Allocator.Destroy;
+         !Allocator.ConstructFill && !Allocator.ConstructMove;
 }
 
 static std::optional<UtilityVectorAllocator>
@@ -47667,17 +47665,17 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       return std::nullopt;
     Allocator.Stateless = true;
   }
-  // A nontrivial source destructor with a fancy pointer needs either the
-  // checked fill hook or a default-only hook and allocator_traits' destroy
-  // fallback. Cleanup still has to prove the selected decrement and
-  // to_address before calling the source destructor for each live element.
-  const bool FancyTraitsDestroy = CheckedFancySourceDestructor &&
+  // Preserve the established fill/fallback route. A default-only hook
+  // can also select an owned, noexcept destroy member: the destroy-path
+  // proof verifies its exact allocator_traits dispatch, decrement and
+  // to_address before the lowering calls the hook once per live element.
+  const bool FancySourceCleanup = CheckedFancySourceDestructor &&
       ((Allocator.ConstructFill && !Allocator.Destroy) ||
-       vectorFancyDefaultOnlyTraitsDestroy(Allocator));
+       vectorFancyDefaultOnlyConstruction(Allocator));
   if (Allocator.PointerStorage &&
-      ((CheckedFancySourceDestructor && !FancyTraitsDestroy) ||
+      ((CheckedFancySourceDestructor && !FancySourceCleanup) ||
        Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
-       (Allocator.hasLifetimeHook() && !FancyTraitsDestroy && !Element->isScalarType() &&
+       (Allocator.hasLifetimeHook() && !FancySourceCleanup && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
         !approvedUtilityTrivialAllocatorOptionalStorage(S, SM, Element, Context))))
@@ -48030,7 +48028,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor && !CopyOnRelocation &&
                       !SourceAllocator->ConstructFill &&
-                      !vectorFancyDefaultOnlyTraitsDestroy(*SourceAllocator) &&
+                      !vectorFancyDefaultOnlyConstruction(*SourceAllocator) &&
                       SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
