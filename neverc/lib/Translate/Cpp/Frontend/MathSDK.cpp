@@ -47351,8 +47351,18 @@ static constexpr uint64_t OptionalArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
 static bool checkedOptionalContainerArrayLayout(
     const UtilityArrayRecord &Array, const ASTContext &Context) {
-  if (!Array.Elements || !Array.Size || Array.Size > OptionalArrayElementLimit ||
+  if (!Array.Elements || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
+    return false;
+  // The pinned array certificate has already checked the zero-extent
+  // __empty array, storage offset, size and alignment against its scalar.
+  // An engaged optional still owns that distinct object (not a null flag
+  // or a packed tag), so require its exact carrier layout before copying.
+  if (!Array.Size && (Context.getCharWidth() != 8 ||
+      Context.getTypeSize(Context.getRecordType(Array.Record)) !=
+          Context.getTypeSize(Array.ElementType) ||
+      Context.getTypeAlign(Context.getRecordType(Array.Record)) !=
+          Context.getTypeAlign(Array.ElementType)))
     return false;
   if (Array.ElementType->isPointerType()) {
     // Match the checked scalar object-pointer layout, without treating a
@@ -47403,8 +47413,8 @@ static bool checkedOptionalContainerArrayLayout(
 
 // An allocator hook may observe either alternative, but optional storage
 // itself must remain a typed trivial transfer. Restrict the extension to
-// pinned nonempty checked scalar arrays with the same bound as list and
-// deque storage; no source record or owning value enters here.
+// pinned checked scalar arrays with the same bound as list and deque
+// storage; no source record or owning value enters here.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -67899,8 +67909,8 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
 static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
-  // The storage certificate accepts only checked scalars and nonempty
-  // pinned arrays of at most 64 checked scalar elements.
+  // The storage certificate accepts only checked scalars and pinned
+  // arrays of at most 64 checked scalar elements.
   const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
