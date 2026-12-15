@@ -5277,6 +5277,7 @@ public:
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
       CheckedEmplacementConstructors;
+  std::set<const clang::CallExpr *> CheckedLinkedNodeEmplacements;
   llvm::DenseMap<const clang::CXXConstructExpr *,
                  llvm::SmallVector<const clang::CXXMethodDecl *, 2>>
       VectorConstructionHooks;

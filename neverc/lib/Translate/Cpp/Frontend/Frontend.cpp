@@ -894,6 +894,19 @@ static bool forwardsExceptionOperand(const Adapter &A, const Stmt *Node,
   }
   if (isa<ParenExpr, ExprWithCleanups, ImplicitCastExpr>(Node))
     return true;
+  if (const auto *Member = dyn_cast<MemberExpr>(Node)) {
+    const auto *Field = dyn_cast<FieldDecl>(Member->getMemberDecl());
+    const auto *Call = dyn_cast<CallExpr>(Member->getBase()->IgnoreParenImpCasts());
+    const auto *Record = Call ? Call->getType()->getAsCXXRecordDecl() : nullptr;
+    // Only a direct scalar observation on the successfully linked value
+    // can forward this context. Do not admit general member receivers.
+    return Child == Member->getBase() && !Member->isArrow() &&
+           Field && !Field->isBitField() && Field->getType()->isScalarType() &&
+           !Field->getType().isVolatileQualified() && Record && Call->isLValue() &&
+           Record->getCanonicalDecl() == Field->getParent()->getCanonicalDecl() &&
+           A.S.owns(A.Sources, Field->getLocation()) &&
+           A.CheckedLinkedNodeEmplacements.count(Call);
+  }
   if (const auto *Cast = dyn_cast<ExplicitCastExpr>(Node))
     return Cast->getCastKind() == CK_ToVoid;
   const auto *Expression = dyn_cast<Expr>(Node);
@@ -32208,6 +32221,7 @@ public:
               if (List->NeedsRawNodeRollback) {
                 const auto *Constructor = List->EmplacedRecordConstruction->getConstructor();
                 A.CheckedEmplacementConstructors.try_emplace(C, Constructor);
+                A.CheckedLinkedNodeEmplacements.insert(C);
                 for (auto *Dependencies : ActiveOperationSources)
                   if (Dependencies->Definitions.insert(Constructor).second)
                     A.chargeExpansion(1, Constructor->getLocation());
@@ -32220,6 +32234,7 @@ public:
               if (List->NeedsRawNodeRollback) {
                 const auto *Constructor = List->EmplacedRecordConstruction->getConstructor();
                 A.CheckedEmplacementConstructors.try_emplace(C, Constructor);
+                A.CheckedLinkedNodeEmplacements.insert(C);
                 for (auto *Dependencies : ActiveOperationSources)
                   if (Dependencies->Definitions.insert(Constructor).second)
                     A.chargeExpansion(1, Constructor->getLocation());
@@ -33065,6 +33080,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     }
   };
   llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
+  llvm::SmallPtrSet<const CallExpr *, 8> DirectLinkedNodeInitializers;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
     llvm::SmallPtrSet<const CXXConstructExpr *, 8> LocalVectors;
@@ -33109,7 +33125,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         if (const auto *Constructor = A.CheckedEmplacementConstructors.lookup(Call))
-          Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+          Calls[Constructor->getCanonicalDecl()].push_back(
+              {{F, Region}, Call, CheckedContext || DirectLinkedNodeInitializers.count(Call)});
         if (const auto *Observer = dyn_cast<CXXMemberCallExpr>(Call); CheckedContext && Observer)
           if (const auto *Result = exceptionVectorObserverResult(A, Observer))
             DirectRecordResults.insert(Result);
@@ -33147,8 +33164,15 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (Variable->getType()->isScalarType())
               LocalScalarInitializers.insert(Variable->getInit());
             if (const auto *Call = directExceptionResultInitializer(
-                    Variable->getInit(), Variable->getType(), A.Context))
+                    Variable->getInit(), Variable->getType(), A.Context)) {
               DirectRecordResults.insert(Call);
+              // The checked positional result is a trivial iterator slot.
+              // It is initialized only after the node has been linked.
+              if (A.CheckedLinkedNodeEmplacements.count(Call) &&
+                  !Variable->getType().isVolatileQualified() &&
+                  Variable->getType().isTriviallyCopyableType(A.Context))
+                DirectLinkedNodeInitializers.insert(Call);
+            }
             const Expr *Init = Variable->getInit()->IgnoreParenImpCasts();
             if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Init))
               Init = Cleanup->getSubExpr()->IgnoreParenImpCasts();
