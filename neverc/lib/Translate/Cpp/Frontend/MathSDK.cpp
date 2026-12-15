@@ -47344,8 +47344,8 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-// Check exact integral, fixed-enum and IEC 60559 layouts shared by typed
-// vector and linked/segmented optional-array storage. Boolean, extended
+// Check exact integral, fixed-enum, boolean and IEC 60559 layouts shared
+// by typed vector and linked/segmented optional-array storage. Extended
 // floating, wide-character and source-record payloads need separate proofs.
 static constexpr uint64_t OptionalArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
@@ -47366,6 +47366,11 @@ static bool checkedOptionalContainerArrayLayout(
   const auto Bits = Context.getTypeSize(Array.ElementType);
   const auto Align = Context.getTypeAlign(Array.ElementType);
   switch (Builtin->getKind()) {
+  case BuiltinType::Bool:
+    // A pinned std::array<bool, N> has one independently addressable bool
+    // per slot. This does not admit packed vector<bool> storage; the optional
+    // storage proof then checks a distinct byte for its engagement flag.
+    return Context.getCharWidth() == 8 && Bits == 8 && Align == 8;
   case BuiltinType::Float:
     return Bits == 32 && Align == Bits &&
         &Context.getFloatTypeSemantics(Representation) == &llvm::APFloat::IEEEsingle();
