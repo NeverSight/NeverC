@@ -62966,6 +62966,95 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   return true;
 }
 
+// On the pinned default-allocator node path the raw allocation guard
+// owns the storage until the exact element construction completes.
+bool linkedListRawNodeRollback(const State &S, const SourceManager &SM,
+                               const CallExpr *CreateCall, const CXXRecordDecl *Node,
+                               llvm::StringRef Header, unsigned Count,
+                               const ASTContext &Context) {
+  auto Pinned = [&](const FunctionDecl *F, llvm::StringRef Name, llvm::StringRef Header) {
+    return F && F->getIdentifier() && F->getName() == Name &&
+           approvedStandardSDKDeclaration(S, SM, F) &&
+           cstddefOrigin(S, SM, F->getLocation(), "libcxx", Header);
+  };
+  auto Call = [](const Stmt *E) { return variantVisitCall(dyn_cast_or_null<Expr>(E)); };
+  const auto *Create = dyn_cast_or_null<CXXMemberCallExpr>(CreateCall);
+  const auto *CreateMethod = Create ? Create->getMethodDecl() : nullptr;
+  const auto *CreateDefinition = CreateMethod ? CreateMethod->getDefinition() : nullptr;
+  const auto *Steps = CreateDefinition ? dyn_cast<CompoundStmt>(CreateDefinition->getBody()) : nullptr;
+  if (!Pinned(CreateDefinition, "__create_node", Header) ||
+      !Create || Create->getNumArgs() != Count ||
+      !Context.hasSameType(Create->getType(), Context.getPointerType(Context.getRecordType(Node))) ||
+      !Steps || Steps->size() != 4)
+    return false;
+
+  const auto *Guard = variantVisitVariable(Steps->body_front());
+  const auto *GuardType = Guard ? definedRecord(Guard->getType()) : nullptr;
+  const auto *GuardInit = Guard ? variantConstruct(Guard->getInit()) : nullptr;
+  const auto *SingleNode = GuardInit && GuardInit->getNumArgs() == 2
+      ? dyn_cast<IntegerLiteral>(GuardInit->getArg(1)->IgnoreParenImpCasts()) : nullptr;
+  if (!GuardType || !GuardType->getIdentifier() || GuardType->getName() != "__allocation_guard" ||
+      !approvedStandardSDKDeclaration(S, SM, GuardType) ||
+      !cstddefOrigin(S, SM, GuardType->getLocation(), "libcxx", "__memory/allocation_guard.h") ||
+      !SingleNode || SingleNode->getValue() != 1)
+    return false;
+  const auto *StartNode = Call(Steps->body_begin()[1]);
+  const auto *Value = Call(Steps->body_begin()[2]);
+  const auto *Return = dyn_cast<ReturnStmt>(Steps->body_back());
+  const auto *Release = Return ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Return->getRetValue())) : nullptr;
+  if (!StartNode || !Pinned(StartNode->getDirectCallee(), "__construct_at", "__memory/construct_at.h") ||
+      !Value || !Pinned(Value->getDirectCallee(), "construct", "__memory/allocator_traits.h") ||
+      Value->getNumArgs() != Count + (Header == "forward_list" ? 1u : 0u) || !Release || Release->getNumArgs() ||
+      !Pinned(Release->getMethodDecl(), "__release_ptr", "__memory/allocation_guard.h"))
+    return false;
+  const auto *ReleaseGuard = variantReference(Release->getImplicitObjectArgument());
+  const auto *Address = Call(Value->getArg(1));
+  const auto *Slot = Address && Address->getNumArgs() == 1
+      ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Address->getArg(0))) : nullptr;
+  const auto *Get = Slot ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Slot->getImplicitObjectArgument())) : nullptr;
+  const auto *BorrowedGuard = Get ? variantReference(Get->getImplicitObjectArgument()) : nullptr;
+  if (!ReleaseGuard || ReleaseGuard->getDecl() != Guard ||
+      !Slot || !Pinned(Slot->getMethodDecl(), "__get_value", Header) ||
+      Slot->getMethodDecl()->getParent()->getCanonicalDecl() != Node->getCanonicalDecl() ||
+      !Get || Get->getNumArgs() ||
+      !Pinned(Get->getMethodDecl(), "__get", "__memory/allocation_guard.h") ||
+      !BorrowedGuard || BorrowedGuard->getDecl() != Guard)
+    return false;
+
+  const auto *Destructor = GuardType->getDestructor();
+  const auto *D = Destructor ? Destructor->getDefinition() : nullptr;
+  const auto *DestructorBody = D ? dyn_cast<CompoundStmt>(D->getBody()) : nullptr;
+  const auto *Cleanup = DestructorBody && DestructorBody->size() == 1
+      ? Call(DestructorBody->body_front()) : nullptr;
+  const auto *Destroy = Cleanup ? Cleanup->getDirectCallee() : nullptr;
+  const auto *Definition = Destroy ? Destroy->getDefinition() : nullptr;
+  const auto *CleanupBody = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Live = CleanupBody && CleanupBody->size() == 1
+      ? dyn_cast<IfStmt>(CleanupBody->body_front()) : nullptr;
+  const auto *Deallocation = Live && !Live->getElse() ? dyn_cast<CompoundStmt>(Live->getThen()) : nullptr;
+  const auto *Free = Deallocation && Deallocation->size() == 1 ? Call(Deallocation->body_front()) : nullptr;
+  return D && approvedStandardSDKDeclaration(S, SM, D) &&
+         cstddefOrigin(S, SM, D->getLocation(), "libcxx", "__memory/allocation_guard.h") &&
+         Pinned(Definition, "__destroy", "__memory/allocation_guard.h") &&
+         Free && Free->getNumArgs() == 3 &&
+         Pinned(Free->getDirectCallee(), "deallocate", "__memory/allocator_traits.h");
+}
+
+bool forwardListEmplaceFrontRawNodeRollback(const State &S, const SourceManager &SM,
+                                           const CXXMethodDecl *Root,
+                                           const UtilityForwardListNodeRecord &Owner,
+                                           const ASTContext &Context) {
+  const auto *Body = Root ? dyn_cast_or_null<CompoundStmt>(Root->getBody()) : nullptr;
+  const auto *Link = Body && Body->size() == 2
+      ? dyn_cast<BinaryOperator>(Body->body_front()) : nullptr;
+  const auto *Field = Link ? dyn_cast<MemberExpr>(Link->getLHS()->IgnoreParenImpCasts()) : nullptr;
+  // The RHS creates the unlinked node; only its successful return writes
+  // the head link. In particular, the guard never owns an existing node.
+  return Link && Link->getOpcode() == BO_Assign && Field && Field->getMemberDecl() == Owner.Next &&
+         linkedListRawNodeRollback(S, SM, variantVisitCall(Link->getRHS()), Owner.Record,
+                                  "forward_list", Root->getNumParams() + 1, Context);
+}
+
 struct LinkedListRecordSource {
   const State &Program;
   const SourceManager &Sources;
@@ -66055,6 +66144,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
+  Emplacement.AllowScalarThrow = *Operation == UtilityForwardListOperation::EmplaceFront;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
@@ -66083,6 +66173,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
                               SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
+      (Emplacement.NeedsRawNodeRollback && !forwardListEmplaceFrontRawNodeRollback(S, SM, Method, *Node, Context)) ||
       ((RecordOrder || RecordEquality) && !DefaultRecordComparison)) return std::nullopt;
   if (*Operation == UtilityForwardListOperation::GetAllocator && !forwardListGetAllocatorBody(S, SM, Method, *Node, Context))
     return std::nullopt;
@@ -67230,65 +67321,8 @@ bool listEmplaceBackRawNodeRollback(const State &S, const SourceManager &SM,
                                    Context.getPointerType(Context.getRecordType(Owner.Record))) ||
       !Link || !Pinned(Link->getDirectCallee(), "__link_nodes_at_back", "list"))
     return false;
-  const auto *Create = dyn_cast_or_null<CXXMemberCallExpr>(Call(Node->getInit()));
-  const auto *CreateMethod = Create ? Create->getMethodDecl() : nullptr;
-  const auto *CreateDefinition = CreateMethod ? CreateMethod->getDefinition() : nullptr;
-  const auto *Steps = CreateDefinition ? dyn_cast<CompoundStmt>(CreateDefinition->getBody()) : nullptr;
-  if (!Pinned(CreateDefinition, "__create_node", "list") ||
-      !Create || Create->getNumArgs() != Root->getNumParams() + 2 ||
-      !Steps || Steps->size() != 4)
-    return false;
-
-  const auto *Guard = variantVisitVariable(Steps->body_front());
-  const auto *GuardType = Guard ? definedRecord(Guard->getType()) : nullptr;
-  const auto *GuardInit = Guard ? variantConstruct(Guard->getInit()) : nullptr;
-  const auto *Count = GuardInit && GuardInit->getNumArgs() == 2
-      ? dyn_cast<IntegerLiteral>(GuardInit->getArg(1)->IgnoreParenImpCasts()) : nullptr;
-  if (!GuardType || !GuardType->getIdentifier() || GuardType->getName() != "__allocation_guard" ||
-      !approvedStandardSDKDeclaration(S, SM, GuardType) ||
-      !cstddefOrigin(S, SM, GuardType->getLocation(), "libcxx", "__memory/allocation_guard.h") ||
-      !Count || Count->getValue() != 1)
-    return false;
-  const auto *StartNode = Call(Steps->body_begin()[1]);
-  const auto *Value = Call(Steps->body_begin()[2]);
-  const auto *Return = dyn_cast<ReturnStmt>(Steps->body_back());
-  const auto *Release = Return ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Return->getRetValue())) : nullptr;
-  if (!StartNode || !Pinned(StartNode->getDirectCallee(), "__construct_at", "__memory/construct_at.h") ||
-      !Value || !Pinned(Value->getDirectCallee(), "construct", "__memory/allocator_traits.h") ||
-      Value->getNumArgs() != Root->getNumParams() + 2 || !Release || Release->getNumArgs() ||
-      !Pinned(Release->getMethodDecl(), "__release_ptr", "__memory/allocation_guard.h"))
-    return false;
-  const auto *ReleaseGuard = variantReference(Release->getImplicitObjectArgument());
-  const auto *Address = Call(Value->getArg(1));
-  const auto *Slot = Address && Address->getNumArgs() == 1
-      ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Address->getArg(0))) : nullptr;
-  const auto *Get = Slot ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Slot->getImplicitObjectArgument())) : nullptr;
-  const auto *BorrowedGuard = Get ? variantReference(Get->getImplicitObjectArgument()) : nullptr;
-  if (!ReleaseGuard || ReleaseGuard->getDecl() != Guard ||
-      !Slot || !Pinned(Slot->getMethodDecl(), "__get_value", "list") ||
-      Slot->getMethodDecl()->getParent()->getCanonicalDecl() != Owner.Record->getCanonicalDecl() ||
-      !Get || Get->getNumArgs() ||
-      !Pinned(Get->getMethodDecl(), "__get", "__memory/allocation_guard.h") ||
-      !BorrowedGuard || BorrowedGuard->getDecl() != Guard)
-    return false;
-
-  const auto *Destructor = GuardType->getDestructor();
-  const auto *D = Destructor ? Destructor->getDefinition() : nullptr;
-  const auto *DestructorBody = D ? dyn_cast<CompoundStmt>(D->getBody()) : nullptr;
-  const auto *Cleanup = DestructorBody && DestructorBody->size() == 1
-      ? Call(DestructorBody->body_front()) : nullptr;
-  const auto *Destroy = Cleanup ? Cleanup->getDirectCallee() : nullptr;
-  const auto *Definition = Destroy ? Destroy->getDefinition() : nullptr;
-  const auto *CleanupBody = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
-  const auto *Live = CleanupBody && CleanupBody->size() == 1
-      ? dyn_cast<IfStmt>(CleanupBody->body_front()) : nullptr;
-  const auto *Deallocation = Live && !Live->getElse() ? dyn_cast<CompoundStmt>(Live->getThen()) : nullptr;
-  const auto *Free = Deallocation && Deallocation->size() == 1 ? Call(Deallocation->body_front()) : nullptr;
-  return D && approvedStandardSDKDeclaration(S, SM, D) &&
-         cstddefOrigin(S, SM, D->getLocation(), "libcxx", "__memory/allocation_guard.h") &&
-         Pinned(Definition, "__destroy", "__memory/allocation_guard.h") &&
-         Free && Free->getNumArgs() == 3 &&
-         Pinned(Free->getDirectCallee(), "deallocate", "__memory/allocator_traits.h");
+  return linkedListRawNodeRollback(S, SM, Call(Node->getInit()), Owner.Record,
+                                  "list", Root->getNumParams() + 2, Context);
 }
 
 bool listSourceGraph(const State &S, const SourceManager &SM,

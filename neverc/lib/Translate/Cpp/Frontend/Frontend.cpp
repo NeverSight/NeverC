@@ -32203,8 +32203,18 @@ public:
             break;
           }
           case UtilityOperation::ForwardList:
-            if (const auto List = approvedUtilityForwardListCall(A.S, A.Sources, C, A.Context))
+            if (const auto List = approvedUtilityForwardListCall(A.S, A.Sources, C, A.Context)) {
               queueLinkedListRecordOperations(List->EmplacedRecordConstruction, List->SelectedRecordAssignment, L);
+              if (List->Operation == UtilityForwardListOperation::EmplaceFront && List->EmplacedRecordConstruction) {
+                const auto *Constructor = List->EmplacedRecordConstruction->getConstructor();
+                if (!Constructor->getType()->castAs<FunctionProtoType>()->isNothrow()) {
+                  A.CheckedEmplacementConstructors.try_emplace(C, Constructor);
+                  for (auto *Dependencies : ActiveOperationSources)
+                    if (Dependencies->Definitions.insert(Constructor).second)
+                      A.chargeExpansion(1, Constructor->getLocation());
+                }
+              }
+            }
             break;
           case UtilityOperation::List:
             if (const auto List = approvedUtilityListCall(A.S, A.Sources, C, A.Context)) {

@@ -27991,6 +27991,15 @@ class FunctionLowering {
     Expression Pointer;
     const CXXRecordDecl *Record;
   };
+  std::optional<UnlinkedListAllocation> checkedUnlinkedNodeAllocation(
+      Expression Node, const CXXRecordDecl *Record, const CXXConstructExpr *Construction,
+      const CallExpr *EmplaceCall) {
+    const auto *Selected = EmplaceCall ? A.CheckedEmplacementConstructors.lookup(EmplaceCall) : nullptr;
+    if (Construction && Selected && A.DirectExceptionCalls.count(EmplaceCall) &&
+        Selected->getCanonicalDecl() == Construction->getConstructor()->getCanonicalDecl())
+      return UnlinkedListAllocation{std::move(Node), Record};
+    return std::nullopt;
+  }
   void constructLinkedListRecord(Expression Place, QualType T, const CXXConstructorDecl *Constructor,
       const CXXConstructExpr *Construction, llvm::ArrayRef<Expression> Operands, SourceLocation L,
       std::optional<UnlinkedListAllocation> Unlinked = std::nullopt) {
@@ -28043,7 +28052,8 @@ class FunctionLowering {
   }
   Expression forwardListCreateNode(std::optional<Expression> ValueReference, Expression Next,
       const UtilityForwardListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
-      const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {}) {
+      const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
+      const CallExpr *EmplaceCall = nullptr) {
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     assign(forwardListNext(Node, L), std::move(Next), L);
@@ -28053,7 +28063,8 @@ class FunctionLowering {
     auto Target = forwardListValue(Node, Element, L);
     if (Construction)
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
-                                Construction, Inputs, L);
+                                Construction, Inputs, L,
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall));
     else if (ValueReference)
       assign(std::move(Target),
              forwardListInputValue(std::move(*ValueReference), InputElement, Element, L), L);
@@ -28886,7 +28897,8 @@ class FunctionLowering {
       auto Next = snapshot(Link, L);
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
       auto Node = forwardListCreateNode(std::move(ValueReference), std::move(Next), Owner->Node, L, InputElement,
-          Proof->EmplacedRecordConstruction, Inputs);
+          Proof->EmplacedRecordConstruction, Inputs,
+          Operation == UtilityForwardListOperation::EmplaceFront ? Call : nullptr);
       assign(Link, Node, L);
       auto Inserted = snapshot(Link, L);
       if (EmplaceAfter) return forwardListIterator(Method->getReturnType(), std::move(Inserted), L);
@@ -30128,13 +30140,9 @@ class FunctionLowering {
     const auto Element = Info.Value->getType();
     auto Target = listValue(Node, Element, false, L);
     if (Construction) {
-      std::optional<UnlinkedListAllocation> Unlinked;
-      const auto *Selected = EmplaceCall ? A.CheckedEmplacementConstructors.lookup(EmplaceCall) : nullptr;
-      if (Selected && A.DirectExceptionCalls.count(EmplaceCall) &&
-          Selected->getCanonicalDecl() == Construction->getConstructor()->getCanonicalDecl())
-        Unlinked = UnlinkedListAllocation{Node, Info.Record};
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
-                                Construction, Inputs, L, std::move(Unlinked));
+                                Construction, Inputs, L,
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall));
       return Node;
     }
     if (!ValueReference) {
