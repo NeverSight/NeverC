@@ -47454,6 +47454,21 @@ static bool checkedOptionalContainerArrayRecord(
       (Policy == OptionalArrayRecordLayout::NaturallyAligned || RecordSize == Offset);
 }
 
+static bool checkedOptionalContainerArrayRecordPointer(
+    const State &S, const SourceManager &SM, QualType Element,
+    const ASTContext &Context) {
+  if (!utilityObjectPointer(Context, Element) || Element.hasQualifiers() ||
+      Context.getCharWidth() != 8 || Context.getTypeSize(Element) != 64 ||
+      Context.getTypeAlign(Element) != 64)
+    return false;
+  // The materialized array copies addresses, not the pointee or its padding.
+  const auto Pointee = Element->getPointeeType();
+  return !Pointee.isRestrictQualified() &&
+      checkedOptionalContainerArrayRecord(
+          S, SM, Pointee.getUnqualifiedType(), Context,
+          OptionalArrayRecordLayout::NaturallyAligned);
+}
+
 static bool checkedOptionalContainerArrayLayout(
     const State &S, const SourceManager &SM, const UtilityArrayRecord &Array,
     const ASTContext &Context,
@@ -47473,7 +47488,11 @@ static bool checkedOptionalContainerArrayLayout(
     return false;
   if (checkedOptionalContainerArrayScalar(Array.ElementType, Context))
     return true;
-  if (!Array.Size ||
+  const bool RecordPointer = checkedOptionalContainerArrayRecordPointer(
+      S, SM, Array.ElementType, Context);
+  if (!Array.Size)
+    return RecordPointer;
+  if (!RecordPointer &&
       !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy))
     return false;
   const auto Type = Context.getRecordType(Array.Record);
@@ -63630,22 +63649,31 @@ const CXXRecordDecl *linkedListRecordElement(
   return linkedListRecordLayout(Type, Context, Source, 0, RemainingFields);
 }
 
-const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const SourceManager &SM,
-                                                     QualType Type, const ASTContext &Context) {
+std::optional<UtilityArrayRecord>
+linkedListPinnedFixedArrayStorage(const State &S, const SourceManager &SM,
+                                QualType Type, const ASTContext &Context) {
   if (Type.isNull() || Type.hasLocalQualifiers())
-    return nullptr;
+    return std::nullopt;
   const auto *Record = definedRecord(Type);
   if (!Record || !Record->isTrivial() || !Record->isStandardLayout() ||
       Context.getTypeAlignInChars(Type).getQuantity() > 8)
-    return nullptr;
+    return std::nullopt;
   const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
   if (!Array || Array->Record != Record || !Array->Elements)
+    return std::nullopt;
+  return Array;
+}
+
+const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const SourceManager &SM,
+                                                     QualType Type, const ASTContext &Context) {
+  const auto Array = linkedListPinnedFixedArrayStorage(S, SM, Type, Context);
+  if (!Array)
     return nullptr;
   // Nonempty arrays still use the ordinary typed member layout proof.
   // The empty specialization has a pinned aligned __empty storage field.
-  if (Array->Size && linkedListRecordElement(Type, Context) != Record)
+  if (Array->Size && linkedListRecordElement(Type, Context) != Array->Record)
     return nullptr;
-  return Record;
+  return Array->Record;
 }
 
 const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
@@ -63680,15 +63708,20 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
       Context.getTypeAlignInChars(Type).getQuantity() > 8 ||
       !Record->hasTrivialCopyConstructor() || !Record->hasTrivialMoveConstructor() ||
       !Record->hasTrivialCopyAssignment() || !Record->hasTrivialMoveAssignment() ||
-      !Record->hasTrivialDestructor() ||
-      !linkedListPinnedFixedArrayRecord(S, SM, Optional->ElementType, Context))
+      !Record->hasTrivialDestructor())
     return nullptr;
-  const auto Array = approvedUtilityArrayRecord(
-      S, SM, definedRecord(Optional->ElementType), Context);
+  const auto Array = linkedListPinnedFixedArrayStorage(
+      S, SM, Optional->ElementType, Context);
   // Restrict the payload to bounded arrays with checked element layouts.
   // The pinned optional layout proves separate value and engagement storage;
   // deque's segmented byte copy needs an additional data-size proof.
   if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
+    return nullptr;
+  // Only this optional carrier can use the source-record pointer proof.
+  // Standalone linked-list arrays retain their ordinary typed layout gate.
+  if (Array->Size &&
+      linkedListRecordElement(Optional->ElementType, Context) != Array->Record &&
+      !checkedOptionalContainerArrayRecordPointer(S, SM, Array->ElementType, Context))
     return nullptr;
   return Record;
 }
