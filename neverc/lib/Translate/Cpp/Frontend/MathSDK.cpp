@@ -140222,18 +140222,18 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     const bool CapacityMember = Name == "size" || Name == "max_size" ||
                                 Name == "empty";
     const bool SubscriptMember = Method->getOverloadedOperator() == OO_Subscript;
-    const bool ElementMember =
-        SubscriptMember || Name == "front" || Name == "back" || Name == "at";
+    const bool EndpointMember = Name == "front" || Name == "back";
+    const bool ElementMember = SubscriptMember || EndpointMember || Name == "at";
     const auto *MemberReference = dyn_cast_or_null<MemberExpr>(Reference);
     const bool UnevaluatedElement =
         (MemberReference && MemberReference->isNonOdrUse() == NOUR_Unevaluated) ||
         (Operator && S.UnevaluatedArraySubscripts.count(Operator));
-    // An array observer can also use the checked payload address from
-    // optional's pinned operator->. Keep raw pointers and arbitrary
-    // overloaded arrows outside this newly admitted path.
+    // An array observer can use the checked payload address from optional's
+    // pinned operator->, including fixed endpoints of a nonempty array.
+    // Raw pointers and arbitrary overloaded arrows remain separate paths.
     const auto *Arrow =
         Object && MemberReference && MemberReference->isArrow() &&
-                (PointerMember || CapacityMember)
+                (PointerMember || CapacityMember || (Array->Size && EndpointMember))
             ? dyn_cast<CXXOperatorCallExpr>(Object->IgnoreParenImpCasts())
             : nullptr;
     const bool OptionalArrow =
@@ -140276,8 +140276,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         return Name == "rend" || Name == "crend"
                    ? UtilityOperation::ArrayREnd
                    : UtilityOperation::ArrayRBegin;
-      if ((Array->Size || UnevaluatedElement) &&
-          (Name == "front" || Name == "back") &&
+      if ((Array->Size || UnevaluatedElement) && EndpointMember &&
           ReferenceResult() &&
           utilityArrayElementBody(S, SM, Method, *Array, Context))
         return Name == "front" ? UtilityOperation::ArrayFront

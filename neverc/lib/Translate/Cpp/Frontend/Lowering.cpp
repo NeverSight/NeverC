@@ -26790,12 +26790,12 @@ class FunctionLowering {
     case UtilityOperation::ArrayFront:
     case UtilityOperation::ArrayBack: {
       const auto *Object = MemberObject();
-      auto Array = Object ? ArrayFor(Object->getType())
-                          : std::optional<UtilityArrayRecord>();
-      if (!Object || !Array)
+      auto Array = ObserverArray(Object);
+      if (!Object || !Array || !Array->Size)
         reject(L, "utility array element",
-               "The selected std::array layout is unavailable.");
-      auto Base = lvalue(Object);
+               "The selected nonempty std::array layout is unavailable.");
+      // For front/back this may be the checked optional payload address.
+      auto Base = ObserverStorage(Object);
       Expression Position;
       if (Operation == UtilityOperation::ArraySubscript)
         Position = expression(
