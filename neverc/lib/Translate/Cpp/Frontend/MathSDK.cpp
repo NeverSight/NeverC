@@ -62895,14 +62895,16 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
-// This first throwing linked-node route admits only an explicitly throwing
-// scalar constructor, not unsupported copy/move, defaults, or subobjects
-// that would need a separate partial-construction lifetime proof.
+// A throwing linked-node constructor may use one or two exact scalar
+// operands. Copy/move, defaults, and subobjects would require separate
+// partial-construction lifetime proofs.
 bool linkedListScalarThrowingEmplacement(const CXXConstructorDecl *Constructor,
                                         unsigned Count) {
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Constructor->getBody());
-  if (!Body || Count != 1 || Constructor->getNumParams() != Count ||
-      Constructor->getParamDecl(0)->hasDefaultArg() ||
+  if (!Body || !Count || Count > 2 || Constructor->getNumParams() != Count ||
+      llvm::any_of(Constructor->parameters(), [](const ParmVarDecl *P) {
+        return P->hasDefaultArg();
+      }) ||
       Constructor->isCopyOrMoveConstructor() || Constructor->isDelegatingConstructor() ||
       Constructor->getParent()->isUnion() || Constructor->getParent()->getNumBases() ||
       !llvm::all_of(Constructor->getParent()->fields(), [](const FieldDecl *Field) {
