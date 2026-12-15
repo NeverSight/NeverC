@@ -47344,17 +47344,23 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-// Check the exact arithmetic built-ins shared by typed vector and
-// linked/segmented optional-array storage. Boolean, wide character, enum and
-// source record payloads require different representation proofs.
+// Check the exact arithmetic built-ins and layout-matched fixed enums
+// shared by typed vector and linked/segmented optional-array storage. Boolean,
+// wide-character and source-record payloads require separate proofs.
 static constexpr uint64_t OptionalArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
-static bool checkedOptionalIntegralArray(
+static bool checkedOptionalContainerArrayLayout(
     const UtilityArrayRecord &Array, const ASTContext &Context) {
   if (!Array.Elements || !Array.Size || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
-  const auto *Builtin = Array.ElementType->getAs<BuiltinType>();
+  auto Representation = Array.ElementType;
+  if (const auto *Enum = Representation->getAs<EnumType>()) {
+    if (!fixedScalarEnumLayout(Representation, Context))
+      return false;
+    Representation = Enum->getDecl()->getIntegerType();
+  }
+  const auto *Builtin = Representation->getAs<BuiltinType>();
   if (!Builtin)
     return false;
   switch (Builtin->getKind()) {
@@ -47375,7 +47381,7 @@ static bool checkedOptionalIntegralArray(
 
 // An allocator hook may observe either alternative, but optional storage
 // itself must remain a typed trivial transfer. Restrict the extension to
-// pinned nonempty integer arrays with the same width bound as the
+// pinned nonempty integral or fixed-enum arrays with the same bound as the
 // checked list and deque storage; no source record or owning value enters here.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
@@ -47393,7 +47399,7 @@ bool approvedUtilityTrivialAllocatorOptionalStorage(
     return false;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  if (!Array || !checkedOptionalIntegralArray(*Array, Context))
+  if (!Array || !checkedOptionalContainerArrayLayout(*Array, Context))
     return false;
   return utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
 }
@@ -63438,10 +63444,10 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     return nullptr;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  // Restrict the payload to bounded nonempty arrays of checked integers.
+  // Restrict the payload to bounded arrays of checked integers or fixed enums.
   // The pinned optional layout proves separate value and engagement storage;
   // deque's segmented byte copy needs an additional data-size proof.
-  if (!Array || !checkedOptionalIntegralArray(*Array, Context))
+  if (!Array || !checkedOptionalContainerArrayLayout(*Array, Context))
     return nullptr;
   return Record;
 }
@@ -67860,7 +67866,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   // The storage certificate accepts only checked scalars and nonempty
-  // pinned arrays of at most 64 checked integer elements.
+  // pinned arrays of at most 64 checked integer or fixed-enum elements.
   const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
