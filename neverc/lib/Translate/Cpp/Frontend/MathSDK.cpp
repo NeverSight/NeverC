@@ -47344,9 +47344,9 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-// Check exact integral, fixed-enum, boolean and IEC 60559 layouts shared
-// by typed vector and linked/segmented optional-array storage. Extended
-// floating, wide-character and source-record payloads need separate proofs.
+// Check exact scalar layouts shared by typed vector and linked/segmented
+// optional-array storage. Extended floating, wide characters, arbitrary
+// pointers and source-record payloads need separate proofs.
 static constexpr uint64_t OptionalArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
 static bool checkedOptionalContainerArrayLayout(
@@ -47354,6 +47354,16 @@ static bool checkedOptionalContainerArrayLayout(
   if (!Array.Elements || !Array.Size || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
+  if (Array.ElementType->isPointerType()) {
+    // Match the checked scalar object-pointer layout, without treating a
+    // pointer-to-record, function pointer, or address-space conversion as
+    // another trivially copied scalar pointee.
+    return Context.getCharWidth() == 8 &&
+        utilityObjectPointer(Context, Array.ElementType) &&
+        utilityScalar(Context, Array.ElementType->getPointeeType()) &&
+        Context.getTypeSize(Array.ElementType) == 64 &&
+        Context.getTypeAlign(Array.ElementType) == 64;
+  }
   auto Representation = Array.ElementType;
   if (const auto *Enum = Representation->getAs<EnumType>()) {
     if (!fixedScalarEnumLayout(Representation, Context))
