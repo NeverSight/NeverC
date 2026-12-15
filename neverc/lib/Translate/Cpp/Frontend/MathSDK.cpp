@@ -47658,12 +47658,14 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       return std::nullopt;
     Allocator.Stateless = true;
   }
-  // A nontrivial source destructor with a fancy pointer is admitted only
-  // through the checked fill hook and allocator_traits' destroy fallback.
-  // Cleanup must prove the selected decrement and to_address before calling
-  // the element destructor; merely representing the pointer is not enough.
+  // A nontrivial source destructor with a fancy pointer needs either the
+  // checked fill hook or a default-only hook and allocator_traits' destroy
+  // fallback. Cleanup still has to prove the selected decrement and
+  // to_address before calling the source destructor for each live element.
   const bool FancyTraitsDestroy = CheckedFancySourceDestructor &&
-      Allocator.ConstructFill && !Allocator.Destroy;
+      !Allocator.Destroy &&
+      (Allocator.ConstructFill ||
+       (Allocator.ConstructDefault && !Allocator.ConstructMove));
   if (Allocator.PointerStorage &&
       ((CheckedFancySourceDestructor && !FancyTraitsDestroy) ||
        Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
