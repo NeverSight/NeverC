@@ -4603,6 +4603,9 @@ approvedUtilityOptionalRecord(const State &S, const clang::SourceManager &SM,
 bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);
+bool approvedUtilityTrivialAllocatorOptionalStorage(
+    const State &S, const clang::SourceManager &SM, clang::QualType Type,
+    const clang::ASTContext &Context);
 std::optional<UtilityPairRecord> approvedUtilityVectorAllocatorIntegralPair(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);

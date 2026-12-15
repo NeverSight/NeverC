@@ -44,6 +44,12 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.bounded_width_registered = cls.registered
+        cls.bounded_width_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.bounded_width_maintained = cls.adapter.restore_original_gtests(cls.registered, cls.bounded_width_suffix)
+        cls.bounded_width_predecessor = cls.adapter.restore_bounded_width_optional_containers_history(
+            cls.registered, cls.bounded_width_suffix)
+        cls.registered = cls.bounded_width_predecessor
         cls.typed_optional_array_allocator_registered = cls.registered
         cls.typed_optional_array_allocator_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.typed_optional_array_allocator_maintained = cls.adapter.restore_original_gtests(
@@ -7802,6 +7808,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.typed_optional_array_allocator_maintained, selected)
         self.assertEqual(report['selected_count'], 15)
         self.assertEqual(report['original_test_names'], 11290)
+
+
+    def test_bounded_width_optionals_preserve_exact_history(self):
+        self.assertEqual(self.bounded_width_maintained + self.bounded_width_suffix, self.bounded_width_registered)
+        self.assertEqual(hashlib.sha256(self.bounded_width_predecessor).hexdigest(), '1e0fb0d8aaa4ed57e6eccbfc03d2aa81eea80bf36594dd8dd62b1ebdfb1e1198')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_bounded_width_optional_containers_history(
+                b'changed' + self.bounded_width_registered, self.bounded_width_suffix)
+
+
+    def test_bounded_width_optionals_extract_exact_programs(self):
+        source, report = self.extractor.extract(self.bounded_width_maintained, ['TranslateTest.CoreV2DequeOptionalSmallArrayCopyAssignmentPromotedRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalWideArrayCopyAssignmentPromotedRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalFixedArrayOneCopyAndSegmentBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalUnsignedArrayThreeCopyAndShrinkRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalWideFixedArrayCopySegmentBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalWideUintArrayCopySegmentBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalByteAndShortArrayNodeLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalArrayOverCheckedWidthRejected', 'TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRejected', 'TranslateTest.CoreV2RejectVectorFloatingArrayOptionalAllocatorHookWithoutProofRejected', 'TranslateTest.CoreV2VectorOptionalArrayFancyCopyHookUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalArrayRawMoveHookUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalWideIntArrayRawMoveUnwindRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 13)
+        self.assertEqual(report['original_test_names'], 11301)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), '7046a422aa300c954fe63408e6aebe75a273e1678bb761f91dbbe48c5c3da198')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

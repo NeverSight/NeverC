@@ -47344,6 +47344,60 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
+// Check the exact arithmetic built-ins shared by typed vector and
+// linked/segmented optional-array storage. Boolean, wide character, enum and
+// source record payloads require different representation proofs.
+static constexpr uint64_t OptionalArrayElementLimit = 64;
+static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
+static bool checkedOptionalIntegralArray(
+    const UtilityArrayRecord &Array, const ASTContext &Context) {
+  if (!Array.Elements || !Array.Size || Array.Size > OptionalArrayElementLimit ||
+      Array.ElementType.hasQualifiers())
+    return false;
+  const auto *Builtin = Array.ElementType->getAs<BuiltinType>();
+  if (!Builtin)
+    return false;
+  switch (Builtin->getKind()) {
+  case BuiltinType::Char_S: case BuiltinType::Char_U:
+  case BuiltinType::SChar: case BuiltinType::UChar:
+  case BuiltinType::Short: case BuiltinType::UShort:
+  case BuiltinType::Int: case BuiltinType::UInt:
+  case BuiltinType::Long: case BuiltinType::ULong:
+  case BuiltinType::LongLong: case BuiltinType::ULongLong:
+    break;
+  default:
+    return false;
+  }
+  const auto Bits = Context.getTypeSize(Array.ElementType);
+  return (Bits == 8 || Bits == 16 || Bits == 32 || Bits == OptionalArrayIntegerBitsLimit) &&
+      Context.getTypeAlign(Array.ElementType) == Bits;
+}
+
+// An allocator hook may observe either alternative, but optional storage
+// itself must remain a typed trivial transfer. Restrict the extension to
+// pinned nonempty integer arrays with the same width bound as the
+// checked list and deque storage; no source record or owning value enters here.
+bool approvedUtilityTrivialAllocatorOptionalStorage(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  if (approvedUtilityTrivialScalarOptionalStorage(S, SM, Type, Context))
+    return true;
+  if (Type.isNull() || Type.hasLocalQualifiers())
+    return false;
+  const auto *Record = definedRecord(Type);
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  if (!Optional || Optional->Record != Record ||
+      !Record->hasTrivialCopyConstructor() || !Record->hasTrivialMoveConstructor() ||
+      !Record->hasTrivialCopyAssignment() || !Record->hasTrivialMoveAssignment() ||
+      !Record->hasTrivialDestructor())
+    return false;
+  const auto Array = approvedUtilityArrayRecord(
+      S, SM, definedRecord(Optional->ElementType), Context);
+  if (!Array || !checkedOptionalIntegralArray(*Array, Context))
+    return false;
+  return utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
+}
+
 // A class-template member may have a pattern body while its concrete
 // specialization has never been selected for a runtime call. Keep the
 // declaration as a hook, never as the implementation or a traits fallback.
@@ -47588,7 +47642,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
        (Allocator.hasLifetimeHook() && !FancyTraitsDestroy && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
-        !approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context))))
+        !approvedUtilityTrivialAllocatorOptionalStorage(S, SM, Element, Context))))
     return std::nullopt;
   return Allocator;
 }
@@ -47924,7 +47978,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const bool CheckedPinnedAllocatorValue =
       (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
       (ValueOptionalElement &&
-       approvedUtilityTrivialScalarOptionalStorage(S, SM, Element, Context));
+       approvedUtilityTrivialAllocatorOptionalStorage(S, SM, Element, Context));
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
@@ -51010,7 +51064,7 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||
-      approvedUtilityTrivialScalarOptionalStorage(S, SM, Vector->ElementType, Context) ||
+      approvedUtilityTrivialAllocatorOptionalStorage(S, SM, Vector->ElementType, Context) ||
       PairPrefix.has_value();
   const CXXMethodDecl *Construct = nullptr;
   if (CheckRangeLifetime) {
@@ -63387,9 +63441,7 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
   // Restrict the payload to bounded nonempty arrays of checked integers.
   // The pinned optional layout proves separate value and engagement storage;
   // deque's segmented byte copy needs an additional data-size proof.
-  if (!Array || !Array->Size || Array->Size > 64 ||
-      !(Context.hasSameType(Array->ElementType, Context.IntTy) ||
-        Context.hasSameType(Array->ElementType, Context.UnsignedIntTy)))
+  if (!Array || !checkedOptionalIntegralArray(*Array, Context))
     return nullptr;
   return Record;
 }
@@ -67807,9 +67859,9 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
 static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
-  // Fixed-array optionals use typed storage and lifetime proofs. Keep
-  // byte-copy assignment on the existing scalar representation boundary.
-  const auto *Record = pinnedScalarOptionalStorageRecord(S, SM, Element, Context);
+  // The storage certificate accepts only checked scalars and nonempty
+  // pinned arrays of at most 64 checked integer elements.
+  const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
       Context.getTypeAlign(Context.BoolTy) != 8)
@@ -67819,16 +67871,18 @@ static bool approvedUtilityDequeOptionalByteStorage(
     return false;
   // The pinned optional proof places the payload at offset zero and the
   // engagement byte immediately after it. Require the same natural layout
-  // as the generated C23 carrier and bound the representation stores to sixteen.
+  // as the generated C23 carrier, with no extra SFINAE storage. Keep
+  // the scalar bound and the same 64-element bound as typed array storage.
   const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
   const auto PayloadAlign = Context.getTypeAlign(Optional->ElementType);
-  if (!PayloadBits || PayloadBits > 64 || PayloadBits % 8 ||
+  const auto MaximumPayloadBits = Optional->ElementType->isRecordType()
+      ? OptionalArrayElementLimit * OptionalArrayIntegerBitsLimit : 64;
+  if (!PayloadBits || PayloadBits > MaximumPayloadBits || PayloadBits % 8 ||
       PayloadAlign < 8 || PayloadAlign > 64)
     return false;
   const auto DataBits = PayloadBits + 8;
   const auto CarrierBits = llvm::alignTo(DataBits, PayloadAlign);
-  return CarrierBits <= 128 &&
-      Context.getTypeSize(Element) == CarrierBits &&
+  return Context.getTypeSize(Element) == CarrierBits &&
       Context.getTypeAlign(Element) == PayloadAlign;
 }
 
@@ -68864,9 +68918,13 @@ std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
   const auto Optional = approvedUtilityOptionalRecord(S, SM, definedRecord(Element), Context);
   if (!Optional)
     return std::nullopt;
-  const auto DataBytes = Value.Val.getInt().getLimitedValue(17);
   const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
   const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
+  constexpr uint64_t MaxCarrierBytes =
+      (OptionalArrayElementLimit * OptionalArrayIntegerBitsLimit / 8) + 8;
+  if (Width <= 0 || static_cast<uint64_t>(Width) > MaxCarrierBytes)
+    return std::nullopt;
+  const auto DataBytes = Value.Val.getInt().getLimitedValue(uint64_t(Width) + 1);
   if (DataBytes < static_cast<uint64_t>(ActiveBytes) || DataBytes > static_cast<uint64_t>(Width))
     return std::nullopt;
   return static_cast<unsigned>(DataBytes);
