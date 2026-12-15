@@ -19044,11 +19044,17 @@ class FunctionLowering {
         return Engaged;
       if (Operation == UtilityOperation::OptionalDereference)
         return Value;
-      if (Operation == UtilityOperation::OptionalArrow)
+      if (Operation == UtilityOperation::OptionalArrow) {
+        auto ValueType = Optional->Value->getType();
+        // A const receiver yields a const payload address. Do not first
+        // fabricate a writable address and then cast the qualifier back.
+        if (Call->getType()->getPointeeType().isConstQualified())
+          ValueType = ValueType.withConst();
         return snapshot(
-            cast(address(std::move(Value), Optional->Value->getType(), L),
+            cast(address(std::move(Value), ValueType, L),
                  type(Call->getType(), L), L),
             L);
+      }
       if (Operation == UtilityOperation::OptionalValueOr) {
         auto Default = snapshot(expression(Call->getArg(0)), L);
         auto Result = Destination ? std::move(*Destination)
