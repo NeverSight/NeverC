@@ -6988,6 +6988,26 @@ def restore_typed_optional_array_allocator_history(source, additions):
     return restored
 
 
+R19_BOUNDED_WIDTH_OPTIONALS_REGISTERED_SHA256 = 'afe29fe1cd6ee5836dcedd438f06fc53bb78a6871b44ac3bd3ba39a769fe2dab'
+R19_BOUNDED_WIDTH_OPTIONALS_MAINTAINED_SHA256 = '276010951ee60298d90403053bc38b1cc84b3ac21a243cf3a8aa67fe9f8bad04'
+
+
+def restore_bounded_width_optional_containers_history(source, additions):
+    """Recover exactly the previous registry, including its two historic guards."""
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_BOUNDED_WIDTH_OPTIONALS_REGISTERED_SHA256 and source.endswith(additions)
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 27257
+    assert digest(source[start:stop]) == '0b9e50ea50377e667c724ffd54cfff4be201d75039301f47a1c265fa14f6af5c'
+    restored = source[:start] + source[stop:]
+    for active, historical in [(b'TEST_F(TranslateTest, CoreV2DequeOptionalWideArrayCopyAssignmentPromotedRunAtBothOptimizations) {\n  const auto Source = tmpFile("reject-deque-optional-wide-array-copy-assignment-without-byte-proof.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <deque>\n#include <optional>\n\nusing Element = std::optional<std::array<int, 3>>;\nvoid copy(std::deque<Element> &target, const std::deque<Element> &source) {\n  target = source;\n}\nint main() {\n  std::deque<Element> a, b;\n  copy(a, b);\n  return a.empty() ? 0 : 1;\n}\n)r19containers");\n  const auto Output = tmpFile("reject-deque-optional-wide-array-copy-assignment-without-byte-proof.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("reject-deque-optional-wide-array-copy-assignment-without-byte-proof" + Optimization);\n    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2RejectDequeOptionalWideArrayCopyAssignmentWithoutByteProofRejected) {\n  const auto Source = tmpFile("reject-deque-optional-wide-array-copy-assignment-without-byte-proof.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <deque>\n#include <optional>\n\nusing Element = std::optional<std::array<int, 3>>;\nvoid copy(std::deque<Element> &target, const std::deque<Element> &source) {\n  target = source;\n}\nint main() {\n  std::deque<Element> a, b;\n  copy(a, b);\n  return a.empty() ? 0 : 1;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}'), (b'TEST_F(TranslateTest, CoreV2DequeOptionalSmallArrayCopyAssignmentPromotedRunAtBothOptimizations) {\n  const auto Source = tmpFile("reject-deque-optional-small-array-copy-assignment-without-byte-proof.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <deque>\n#include <optional>\n\nusing Element = std::optional<std::array<int, 2>>;\nvoid copy(std::deque<Element> &target, const std::deque<Element> &source) {\n  target = source;\n}\nint main() {\n  std::deque<Element> a, b;\n  copy(a, b);\n  return a.empty() ? 0 : 1;\n}\n)r19containers");\n  const auto Output = tmpFile("reject-deque-optional-small-array-copy-assignment-without-byte-proof.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("reject-deque-optional-small-array-copy-assignment-without-byte-proof" + Optimization);\n    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}', b'TEST_F(TranslateTest, CoreV2RejectDequeOptionalSmallArrayCopyAssignmentWithoutByteProofRejected) {\n  const auto Source = tmpFile("reject-deque-optional-small-array-copy-assignment-without-byte-proof.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <deque>\n#include <optional>\n\nusing Element = std::optional<std::array<int, 2>>;\nvoid copy(std::deque<Element> &target, const std::deque<Element> &source) {\n  target = source;\n}\nint main() {\n  std::deque<Element> a, b;\n  copy(a, b);\n  return a.empty() ? 0 : 1;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, historical, 1)
+    assert digest(restored) == '1e0fb0d8aaa4ed57e6eccbfc03d2aa81eea80bf36594dd8dd62b1ebdfb1e1198'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7030,6 +7050,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_BOUNDED_WIDTH_OPTIONALS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_BOUNDED_WIDTH_OPTIONALS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        original = source[:-len(additions)]
+        assert digest(original) == R19_BOUNDED_WIDTH_OPTIONALS_MAINTAINED_SHA256
+        return original
     if source_digest == R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_MAINTAINED_SHA256:
         return source
     if source_digest == R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_REGISTERED_SHA256:

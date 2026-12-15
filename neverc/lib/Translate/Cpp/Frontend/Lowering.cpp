@@ -32244,10 +32244,24 @@ class FunctionLowering {
           A.Context.getTypeSizeInChars(Element).getQuantity());
       assert(*OptionalSegmentTailBytes && *OptionalSegmentTailBytes <= Width);
       auto CopyBytes = [&](unsigned Begin, unsigned End) {
-        for (unsigned I = Begin; I != End; ++I) {
-          auto Offset = quantity(I, Diff, L);
-          assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+        if (End - Begin <= 16) {
+          for (unsigned I = Begin; I != End; ++I) {
+            auto Offset = quantity(I, Diff, L);
+            assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+          }
+          return;
         }
+        // Wide arrays use a loop over precisely the proved byte interval.
+        // The same segmented-prefix test below still gates any padding copy.
+        auto Offset = temporary(Diff, L);
+        assign(Offset, quantity(Begin, Diff, L), L);
+        const auto CheckByte = labelName(), CopyByte = labelName(), BytesDone = labelName();
+        jump(CheckByte, L); label(CheckByte, L);
+        branch(binary("<", Offset, quantity(End, Diff, L), "bool", L), CopyByte, BytesDone, L);
+        label(CopyByte, L);
+        assign(index(To, Offset, ByteType, L), index(From, Offset, ByteType, L), L);
+        assign(Offset, binary("+", Offset, quantity(1, Diff, L), Diff, L), L);
+        jump(CheckByte, L); label(BytesDone, L);
       };
       CopyBytes(0, *OptionalSegmentTailBytes);
       if (*OptionalSegmentTailBytes < Width) {
