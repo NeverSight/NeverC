@@ -4096,6 +4096,7 @@ struct UtilityForwardListCall {
   const clang::FunctionDecl *DefaultRecordComparison = nullptr;
   const clang::CXXConstructExpr *EmplacedRecordConstruction = nullptr;
   const clang::CXXMethodDecl *SelectedRecordAssignment = nullptr;
+  bool NeedsRawNodeRollback = false;
 };
 std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruction(
     const State &S, const clang::SourceManager &SM,
@@ -4152,6 +4153,7 @@ struct UtilityListCall {
   const clang::FunctionDecl *DefaultRecordComparison = nullptr;
   const clang::CXXConstructExpr *EmplacedRecordConstruction = nullptr;
   const clang::CXXMethodDecl *SelectedRecordAssignment = nullptr;
+  bool NeedsRawNodeRollback = false;
 };
 std::optional<UtilityListConstruction> approvedUtilityListConstruction(
     const State &S, const clang::SourceManager &SM,

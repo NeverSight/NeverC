@@ -63059,19 +63059,44 @@ bool linkedListRawNodeRollback(const State &S, const SourceManager &SM,
          Pinned(Free->getDirectCallee(), "deallocate", "__memory/allocator_traits.h");
 }
 
-bool forwardListEmplaceFrontRawNodeRollback(const State &S, const SourceManager &SM,
-                                           const CXXMethodDecl *Root,
-                                           const UtilityForwardListNodeRecord &Owner,
-                                           const ASTContext &Context) {
-  const auto *Body = Root ? dyn_cast_or_null<CompoundStmt>(Root->getBody()) : nullptr;
-  const auto *Link = Body && Body->size() == 2
-      ? dyn_cast<BinaryOperator>(Body->body_front()) : nullptr;
+bool forwardListEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
+                                      const CXXMethodDecl *Root,
+                                      const UtilityForwardListNodeRecord &Owner,
+                                      UtilityForwardListOperation Operation,
+                                      const ASTContext &Context) {
+  const bool After = Operation == UtilityForwardListOperation::EmplaceAfter;
+  if (!Root || (!After && Operation != UtilityForwardListOperation::EmplaceFront))
+    return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Root->getBody());
+  if (!Body || Body->size() != (After ? 3u : 2u))
+    return false;
+  const auto *Link = dyn_cast<BinaryOperator>(Body->body_begin()[After ? 1 : 0]);
   const auto *Field = Link ? dyn_cast<MemberExpr>(Link->getLHS()->IgnoreParenImpCasts()) : nullptr;
-  // The RHS creates the unlinked node; only its successful return writes
-  // the head link. In particular, the guard never owns an existing node.
-  return Link && Link->getOpcode() == BO_Assign && Field && Field->getMemberDecl() == Owner.Next &&
-         linkedListRawNodeRollback(S, SM, variantVisitCall(Link->getRHS()), Owner.Record,
-                                  "forward_list", Root->getNumParams() + 1, Context);
+  const auto *Create = Link ? variantVisitCall(Link->getRHS()) : nullptr;
+  if (!Link || Link->getOpcode() != BO_Assign || !Field || Field->getMemberDecl() != Owner.Next)
+    return false;
+  if (After) {
+    const auto *Position = variantVisitVariable(Body->body_front());
+    const auto *GetBegin = Position
+        ? dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Position->getInit())) : nullptr;
+    const auto *Getter = GetBegin ? GetBegin->getMethodDecl() : nullptr;
+    const auto *From = GetBegin ? variantReference(GetBegin->getImplicitObjectArgument()) : nullptr;
+    const auto *To = variantReference(Field->getBase());
+    const auto *Next = Create && Create->getNumArgs()
+        ? dyn_cast<MemberExpr>(Create->getArg(0)->IgnoreParenImpCasts()) : nullptr;
+    const auto *FromNext = Next ? variantReference(Next->getBase()) : nullptr;
+    // Creating a detached node borrows the position's old next link. The
+    // assignment can only update that same position after creation succeeds.
+    if (!Getter || !Getter->getIdentifier() || Getter->getName() != "__get_begin" ||
+        GetBegin->getNumArgs() || !approvedStandardSDKDeclaration(S, SM, Getter) ||
+        !cstddefOrigin(S, SM, Getter->getLocation(), "libcxx", "forward_list") ||
+        !Root->getNumParams() || !From || From->getDecl() != Root->getParamDecl(0) ||
+        !To || To->getDecl() != Position || !Next || Next->getMemberDecl() != Owner.Next ||
+        !FromNext || FromNext->getDecl() != Position)
+      return false;
+  }
+  return linkedListRawNodeRollback(S, SM, Create, Owner.Record, "forward_list",
+                                  Root->getNumParams() + (After ? 0u : 1u), Context);
 }
 
 struct LinkedListRecordSource {
@@ -66177,7 +66202,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
-  Emplacement.AllowScalarThrow = *Operation == UtilityForwardListOperation::EmplaceFront;
+  Emplacement.AllowScalarThrow = *Operation == UtilityForwardListOperation::EmplaceFront ||
+      *Operation == UtilityForwardListOperation::EmplaceAfter;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
@@ -66206,7 +66232,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
                               SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
-      (Emplacement.NeedsRawNodeRollback && !forwardListEmplaceFrontRawNodeRollback(S, SM, Method, *Node, Context)) ||
+      (Emplacement.NeedsRawNodeRollback && !forwardListEmplaceRawNodeRollback(S, SM, Method, *Node, *Operation, Context)) ||
       ((RecordOrder || RecordEquality) && !DefaultRecordComparison)) return std::nullopt;
   if (*Operation == UtilityForwardListOperation::GetAllocator && !forwardListGetAllocatorBody(S, SM, Method, *Node, Context))
     return std::nullopt;
@@ -66260,7 +66286,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const auto *SelectedAssignment = RangeAssignment
       ? cast<CXXMethodDecl>(RangeAssignment->getDirectCallee()) : CountAssignment;
   return UtilityForwardListCall{*Operation, Receiver, Function, Offset, Maximum, OrderDirection, DefaultRecordComparison,
-                             Emplacement.Expression, SelectedAssignment};
+                             Emplacement.Expression, SelectedAssignment, Emplacement.NeedsRawNodeRollback};
 }
 
 
@@ -67334,28 +67360,58 @@ bool listForwardedOrderCopy(const CXXConstructExpr *Construct, const FunctionDec
   return Source && Source->getDecl() == Merge->getParamDecl(1);
 }
 
-// Close the exact default-allocator emplace_back path. The selected element
-// construct runs while an allocation guard owns the unlinked raw node, and
-// linking the node is a later, separate statement in the pinned list member.
-bool listEmplaceBackRawNodeRollback(const State &S, const SourceManager &SM,
-                                    const CXXMethodDecl *Root,
-                                    const UtilityListNodeRecord &Owner,
-                                    const ASTContext &Context) {
-  auto Pinned = [&](const FunctionDecl *F, llvm::StringRef Name, llvm::StringRef Header) {
+// The pinned list members create an unlinked node first, then pass that
+// exact node (as its base link) to the selected insertion helper.
+bool listEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
+                               const CXXMethodDecl *Root, const UtilityListNodeRecord &Owner,
+                               UtilityListOperation Operation, const ASTContext &Context) {
+  const bool Positional = Operation == UtilityListOperation::Emplace;
+  llvm::StringRef LinkName;
+  switch (Operation) {
+    case UtilityListOperation::Emplace: LinkName = "__link_nodes"; break;
+    case UtilityListOperation::EmplaceFront: LinkName = "__link_nodes_at_front"; break;
+    case UtilityListOperation::EmplaceBack: LinkName = "__link_nodes_at_back"; break;
+    default: return false;
+  }
+  auto Pinned = [&](const FunctionDecl *F, llvm::StringRef Name) {
     return F && F->getIdentifier() && F->getName() == Name &&
            approvedStandardSDKDeclaration(S, SM, F) &&
-           cstddefOrigin(S, SM, F->getLocation(), "libcxx", Header);
+           cstddefOrigin(S, SM, F->getLocation(), "libcxx", "list");
   };
-  auto Call = [](const Stmt *E) { return variantVisitCall(dyn_cast_or_null<Expr>(E)); };
   const auto *Body = Root ? dyn_cast_or_null<CompoundStmt>(Root->getBody()) : nullptr;
-  const auto *Node = Body && Body->size() == 5 ? variantVisitVariable(Body->body_front()) : nullptr;
-  const auto *Link = Node ? Call(Body->body_begin()[2]) : nullptr;
+  if (!Body || Body->size() != 5)
+    return false;
+  const auto *Node = variantVisitVariable(Body->body_front());
+  const auto *LinkNode = variantVisitVariable(Body->body_begin()[1]);
+  const auto *ToLink = LinkNode
+      ? dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(LinkNode->getInit())) : nullptr;
+  const auto *Receiver = ToLink ? variantReference(ToLink->getImplicitObjectArgument()) : nullptr;
+  const auto *Link = variantVisitCall(dyn_cast<Expr>(Body->body_begin()[2]));
+  const unsigned FirstArgument = Positional ? 1u : 0u;
   if (!Node || !Context.hasSameType(Node->getType(),
                                    Context.getPointerType(Context.getRecordType(Owner.Record))) ||
-      !Link || !Pinned(Link->getDirectCallee(), "__link_nodes_at_back", "list"))
+      !ToLink || ToLink->getNumArgs() || !Pinned(ToLink->getMethodDecl(), "__as_link") ||
+      !Receiver || Receiver->getDecl() != Node ||
+      !Link || Link->getNumArgs() != FirstArgument + 2 ||
+      !Pinned(Link->getDirectCallee(), LinkName))
     return false;
-  return linkedListRawNodeRollback(S, SM, Call(Node->getInit()), Owner.Record,
-                                  "list", Root->getNumParams() + 2, Context);
+  for (unsigned I = FirstArgument; I != Link->getNumArgs(); ++I) {
+    const auto *Ref = variantReference(Link->getArg(I));
+    if (!Ref || Ref->getDecl() != LinkNode)
+      return false;
+  }
+  if (Positional) {
+    const auto *Position = dyn_cast<MemberExpr>(Link->getArg(0)->IgnoreParenImpCasts());
+    const auto *Cursor = Position ? variantReference(Position->getBase()) : nullptr;
+    const auto *Field = Position ? dyn_cast<FieldDecl>(Position->getMemberDecl()) : nullptr;
+    if (!Root->getNumParams() || !Cursor || Cursor->getDecl() != Root->getParamDecl(0) ||
+        !Field || !Field->getIdentifier() || Field->getName() != "__ptr_" ||
+        !approvedStandardSDKDeclaration(S, SM, Field) ||
+        !cstddefOrigin(S, SM, Field->getLocation(), "libcxx", "list"))
+      return false;
+  }
+  return linkedListRawNodeRollback(S, SM, variantVisitCall(Node->getInit()), Owner.Record,
+                                  "list", Root->getNumParams() + 2 - FirstArgument, Context);
 }
 
 bool listSourceGraph(const State &S, const SourceManager &SM,
@@ -67683,7 +67739,8 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
-  Emplacement.AllowScalarThrow = *Operation == UtilityListOperation::EmplaceBack;
+  Emplacement.AllowScalarThrow = *Operation == UtilityListOperation::EmplaceFront ||
+      *Operation == UtilityListOperation::EmplaceBack || *Operation == UtilityListOperation::Emplace;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
@@ -67711,7 +67768,7 @@ std::optional<UtilityListCall> approvedUtilityListCall(
                         SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
-      (Emplacement.NeedsRawNodeRollback && !listEmplaceBackRawNodeRollback(S, SM, Method, *Node, Context)) ||
+      (Emplacement.NeedsRawNodeRollback && !listEmplaceRawNodeRollback(S, SM, Method, *Node, *Operation, Context)) ||
       ((RecordOrder || RecordEquality) && !DefaultRecordComparison)) return std::nullopt;
   const Expr *Receiver = nullptr;
   unsigned Offset = 0;
@@ -67738,7 +67795,7 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const auto *SelectedAssignment = RangeAssignment
       ? cast<CXXMethodDecl>(RangeAssignment->getDirectCallee()) : CountAssignment;
   return UtilityListCall{*Operation, Receiver, Function, Offset, Maximum, Descending, DefaultRecordComparison,
-                             Emplacement.Expression, SelectedAssignment};
+                             Emplacement.Expression, SelectedAssignment, Emplacement.NeedsRawNodeRollback};
 }
 
 

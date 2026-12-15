@@ -28898,7 +28898,7 @@ class FunctionLowering {
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
       auto Node = forwardListCreateNode(std::move(ValueReference), std::move(Next), Owner->Node, L, InputElement,
           Proof->EmplacedRecordConstruction, Inputs,
-          Operation == UtilityForwardListOperation::EmplaceFront ? Call : nullptr);
+          Proof->NeedsRawNodeRollback ? Call : nullptr);
       assign(Link, Node, L);
       auto Inserted = snapshot(Link, L);
       if (EmplaceAfter) return forwardListIterator(Method->getReturnType(), std::move(Inserted), L);
@@ -31012,7 +31012,7 @@ class FunctionLowering {
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(Offset);
       auto Node = listCreateNode(std::move(Argument), Owner->Node, L, InputElement,
           Proof->EmplacedRecordConstruction, Inputs,
-          Operation == UtilityListOperation::EmplaceBack ? Call : nullptr);
+          Proof->NeedsRawNodeRollback ? Call : nullptr);
       if (!Position) Position = Operation == UtilityListOperation::EmplaceFront
           ? snapshot(listMember(Place, "nct_list_next", L), L) : snapshot(listSentinel(Place, L), L);
       listInsertNode(Place, *Position, Node, L);
