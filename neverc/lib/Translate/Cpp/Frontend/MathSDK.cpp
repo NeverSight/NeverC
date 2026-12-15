@@ -47398,14 +47398,16 @@ static bool checkedOptionalContainerArrayScalar(
 }
 
 enum class OptionalArrayRecordLayout { Dense, NaturallyAligned };
+enum class OptionalArrayRecordUse { Value, Pointee };
 
-// Deque byte copies require a dense integer-field layout. Typed linked
-// nodes can use ordinary field and tail padding, but must still match
-// the natural C23 offsets and never admit arbitrary alignment, nested
-// or owning fields, or nontrivial lifetime operations.
+// Deque byte copies require a dense, checked scalar-field layout. Typed
+// linked nodes may use natural field and tail padding. Both must match the
+// C23 offsets and never admit arbitrary alignment, nested or owning fields,
+// or nontrivial lifetime operations.
 static bool checkedOptionalContainerArrayRecord(
     const State &S, const SourceManager &SM, QualType Type,
-    const ASTContext &Context, OptionalArrayRecordLayout Policy) {
+    const ASTContext &Context, OptionalArrayRecordLayout Policy,
+    OptionalArrayRecordUse Use) {
   const auto *Record = definedRecord(Type);
   if (!Record || Record->isInvalidDecl() || Record->isDependentContext() ||
       !Record->getIdentifier() || !S.owns(SM, Record->getLocation()) ||
@@ -47433,16 +47435,21 @@ static bool checkedOptionalContainerArrayRecord(
         !Definition->getIntegerType()->isBooleanType();
     const bool IntegerField = FieldType->isBuiltinType() && FieldType->isIntegerType() &&
         !FieldType->isBooleanType();
+    // The scalar check below proves a byte bool or the exact IEC float
+    // representation. Keep the independent record-pointee gate unchanged.
+    const bool BoolOrIEEE = Use == OptionalArrayRecordUse::Value &&
+        (FieldType->isBooleanType() || Context.hasSameType(FieldType, Context.FloatTy) ||
+         Context.hasSameType(FieldType, Context.DoubleTy));
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
         Field->getAccess() != AS_public || Field->isBitField() ||
         Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer() ||
-        (!IntegerField && !FixedEnumField) ||
+        (!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
         !checkedOptionalContainerArrayScalar(FieldType, Context))
       return false;
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
     const uint64_t FieldOffset = ((Offset + Align - 1) / Align) * Align;
-    if (Bits > 32 || Layout.getFieldOffset(I++) != FieldOffset ||
+    if ((!BoolOrIEEE && Bits > 32) || Layout.getFieldOffset(I++) != FieldOffset ||
         (Policy == OptionalArrayRecordLayout::Dense && FieldOffset != Offset))
       return false;
     Offset = FieldOffset + Bits;
@@ -47466,7 +47473,7 @@ static bool checkedOptionalContainerArrayRecordPointer(
   return !Pointee.isRestrictQualified() &&
       checkedOptionalContainerArrayRecord(
           S, SM, Pointee.getUnqualifiedType(), Context,
-          OptionalArrayRecordLayout::NaturallyAligned);
+          OptionalArrayRecordLayout::NaturallyAligned, OptionalArrayRecordUse::Pointee);
 }
 
 static bool checkedOptionalContainerArrayLayout(
@@ -47493,7 +47500,8 @@ static bool checkedOptionalContainerArrayLayout(
   if (!Array.Size)
     return RecordPointer;
   if (!RecordPointer &&
-      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy))
+      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy,
+                                          OptionalArrayRecordUse::Value))
     return false;
   const auto Type = Context.getRecordType(Array.Record);
   const auto &Layout = Context.getASTRecordLayout(Array.Record);
