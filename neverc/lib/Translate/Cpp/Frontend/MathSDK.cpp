@@ -47397,13 +47397,15 @@ static bool checkedOptionalContainerArrayScalar(
       Align == Bits;
 }
 
-// Source aggregate elements may be copied as bytes by the pinned deque,
-// so require the exact same dense integer-field layout in C23. Do not
-// extend this path to padding, arbitrary alignment, nested or owning
-// fields, or nontrivial selected lifetime operations.
+enum class OptionalArrayRecordLayout { Dense, NaturallyAligned };
+
+// Deque byte copies require a dense integer-field layout. Typed linked
+// nodes can use ordinary field and tail padding, but must still match
+// the natural C23 offsets and never admit arbitrary alignment, nested
+// or owning fields, or nontrivial lifetime operations.
 static bool checkedOptionalContainerArrayRecord(
     const State &S, const SourceManager &SM, QualType Type,
-    const ASTContext &Context) {
+    const ASTContext &Context, OptionalArrayRecordLayout Policy) {
   const auto *Record = definedRecord(Type);
   if (!Record || Record->isInvalidDecl() || Record->isDependentContext() ||
       !Record->getIdentifier() || !S.owns(SM, Record->getLocation()) ||
@@ -47430,18 +47432,23 @@ static bool checkedOptionalContainerArrayRecord(
       return false;
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
-    if (Bits > 32 || Offset % Align || Layout.getFieldOffset(I++) != Offset)
+    const uint64_t FieldOffset = ((Offset + Align - 1) / Align) * Align;
+    if (Bits > 32 || Layout.getFieldOffset(I++) != FieldOffset ||
+        (Policy == OptionalArrayRecordLayout::Dense && FieldOffset != Offset))
       return false;
-    Offset += Bits;
+    Offset = FieldOffset + Bits;
     Alignment = std::max(Alignment, Align);
   }
-  return Layout.getFieldCount() == I && Offset == Context.getTypeSize(Type) &&
-      Context.getTypeAlign(Type) == Alignment && Offset % Alignment == 0;
+  const uint64_t RecordSize = ((Offset + Alignment - 1) / Alignment) * Alignment;
+  return Layout.getFieldCount() == I && RecordSize == Context.getTypeSize(Type) &&
+      Context.getTypeAlign(Type) == Alignment &&
+      (Policy == OptionalArrayRecordLayout::NaturallyAligned || RecordSize == Offset);
 }
 
 static bool checkedOptionalContainerArrayLayout(
     const State &S, const SourceManager &SM, const UtilityArrayRecord &Array,
-    const ASTContext &Context) {
+    const ASTContext &Context,
+    OptionalArrayRecordLayout Policy = OptionalArrayRecordLayout::Dense) {
   if (!Array.Elements || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
@@ -47458,7 +47465,7 @@ static bool checkedOptionalContainerArrayLayout(
   if (checkedOptionalContainerArrayScalar(Array.ElementType, Context))
     return true;
   if (!Array.Size ||
-      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context))
+      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy))
     return false;
   const auto Type = Context.getRecordType(Array.Record);
   const auto &Layout = Context.getASTRecordLayout(Array.Record);
@@ -63529,7 +63536,8 @@ const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
 
 const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
-    const ASTContext &Context) {
+    const ASTContext &Context,
+    OptionalArrayRecordLayout Policy = OptionalArrayRecordLayout::Dense) {
   if (const auto *Scalar = pinnedScalarOptionalStorageRecord(S, SM, Type, Context))
     return Scalar;
   if (Type.isNull() || Type.hasLocalQualifiers())
@@ -63548,9 +63556,16 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
   // Restrict the payload to bounded arrays with checked element layouts.
   // The pinned optional layout proves separate value and engagement storage;
   // deque's segmented byte copy needs an additional data-size proof.
-  if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context))
+  if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
     return nullptr;
   return Record;
+}
+
+const CXXRecordDecl *linkedListPinnedOptionalStorageRecord(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context) {
+  return pinnedScalarOrIntegralArrayOptionalStorageRecord(
+      S, SM, Type, Context, OptionalArrayRecordLayout::NaturallyAligned);
 }
 
 bool pinnedOptionalSpecialMember(const State &S, const SourceManager &SM,
@@ -63573,7 +63588,7 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context) {
   return pinnedOptionalSpecialMember(
-      S, SM, pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Type, Context), Method);
+      S, SM, linkedListPinnedOptionalStorageRecord(S, SM, Type, Context), Method);
 }
 
 const CXXRecordDecl *linkedListPinnedStorageRecord(
@@ -63581,7 +63596,7 @@ const CXXRecordDecl *linkedListPinnedStorageRecord(
     const ASTContext &Context) {
   if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Type, Context))
     return Array;
-  return pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Type, Context);
+  return linkedListPinnedOptionalStorageRecord(S, SM, Type, Context);
 }
 
 bool linkedListNodeValueUnion(const CXXRecordDecl *Node, const CXXRecordDecl *Parent,
@@ -63706,7 +63721,7 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
-  if (pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context))
+  if (linkedListPinnedOptionalStorageRecord(S, SM, Element, Context))
     return linkedListPinnedOptionalSpecialMember(S, SM, Element, Method, Context);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
                            Constructor->isDefaultConstructor();
@@ -63881,7 +63896,7 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
 bool approvedUtilityLinkedListOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  return pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Type, Context) != nullptr;
+  return linkedListPinnedOptionalStorageRecord(S, SM, Type, Context) != nullptr;
 }
 
 const CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(
