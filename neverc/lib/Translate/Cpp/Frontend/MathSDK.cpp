@@ -47344,9 +47344,9 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-// Check the exact arithmetic built-ins and layout-matched fixed enums
-// shared by typed vector and linked/segmented optional-array storage. Boolean,
-// wide-character and source-record payloads require separate proofs.
+// Check exact integral, fixed-enum and IEC 60559 layouts shared by typed
+// vector and linked/segmented optional-array storage. Boolean, extended
+// floating, wide-character and source-record payloads need separate proofs.
 static constexpr uint64_t OptionalArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
 static bool checkedOptionalContainerArrayLayout(
@@ -47363,7 +47363,15 @@ static bool checkedOptionalContainerArrayLayout(
   const auto *Builtin = Representation->getAs<BuiltinType>();
   if (!Builtin)
     return false;
+  const auto Bits = Context.getTypeSize(Array.ElementType);
+  const auto Align = Context.getTypeAlign(Array.ElementType);
   switch (Builtin->getKind()) {
+  case BuiltinType::Float:
+    return Bits == 32 && Align == Bits &&
+        &Context.getFloatTypeSemantics(Representation) == &llvm::APFloat::IEEEsingle();
+  case BuiltinType::Double:
+    return Bits == 64 && Align == Bits &&
+        &Context.getFloatTypeSemantics(Representation) == &llvm::APFloat::IEEEdouble();
   case BuiltinType::Char_S: case BuiltinType::Char_U:
   case BuiltinType::SChar: case BuiltinType::UChar:
   case BuiltinType::Short: case BuiltinType::UShort:
@@ -47374,15 +47382,14 @@ static bool checkedOptionalContainerArrayLayout(
   default:
     return false;
   }
-  const auto Bits = Context.getTypeSize(Array.ElementType);
   return (Bits == 8 || Bits == 16 || Bits == 32 || Bits == OptionalArrayIntegerBitsLimit) &&
-      Context.getTypeAlign(Array.ElementType) == Bits;
+      Align == Bits;
 }
 
 // An allocator hook may observe either alternative, but optional storage
 // itself must remain a typed trivial transfer. Restrict the extension to
-// pinned nonempty integral or fixed-enum arrays with the same bound as the
-// checked list and deque storage; no source record or owning value enters here.
+// pinned nonempty checked scalar arrays with the same bound as list and
+// deque storage; no source record or owning value enters here.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -63444,7 +63451,7 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     return nullptr;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  // Restrict the payload to bounded arrays of checked integers or fixed enums.
+  // Restrict the payload to bounded arrays with checked scalar layouts.
   // The pinned optional layout proves separate value and engagement storage;
   // deque's segmented byte copy needs an additional data-size proof.
   if (!Array || !checkedOptionalContainerArrayLayout(*Array, Context))
@@ -67866,7 +67873,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   // The storage certificate accepts only checked scalars and nonempty
-  // pinned arrays of at most 64 checked integer or fixed-enum elements.
+  // pinned arrays of at most 64 checked scalar elements.
   const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
