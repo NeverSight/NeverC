@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.typed_optional_array_allocator_registered = cls.registered
+        cls.typed_optional_array_allocator_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.typed_optional_array_allocator_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.typed_optional_array_allocator_suffix)
+        cls.typed_optional_array_allocator_predecessor = cls.adapter.restore_typed_optional_array_allocator_history(
+            cls.registered, cls.typed_optional_array_allocator_suffix)
+        cls.registered = cls.typed_optional_array_allocator_predecessor
         cls.vector_fancy_traits_scalar_deque_registered = cls.registered
         cls.vector_fancy_traits_scalar_deque_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.vector_fancy_traits_scalar_deque_maintained = cls.adapter.restore_original_gtests(
@@ -7780,6 +7787,21 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         _, report = extractor.extract(self.vector_fancy_traits_scalar_deque_maintained, selected)
         self.assertEqual(report['selected_count'], 51)
         self.assertEqual(report['original_test_names'], 11275)
+
+
+    def test_typed_optional_array_allocator_preserves_previous_source(self):
+        self.assertEqual(self.typed_optional_array_allocator_maintained + self.typed_optional_array_allocator_suffix,
+                         self.typed_optional_array_allocator_registered)
+        self.assertEqual(self.adapter.restore_typed_optional_array_allocator_history(
+            self.typed_optional_array_allocator_registered, self.typed_optional_array_allocator_suffix),
+            self.typed_optional_array_allocator_predecessor)
+
+    def test_typed_optional_array_allocator_extracts_exact_programs(self):
+        selected = ['TranslateTest.CoreV2DequeIteratorArrowOptionalPresenceEvaluatesReceiverOnceRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalArrayIteratorArrowAcrossBlocksRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalIntegralArrayCopyGrowAndStealRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalSmallArrayIteratorsAndCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOptionalFixedArrayDefaultGrowAndCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalFixedArrayNodeStorageAndCopyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorEqualMoveAndSelfMoveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorReplacementAllocationFailureRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyAllocatorUninstantiatedMoveOverloadAndFillRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalSmallArrayCopyAssignmentWithoutByteProofRejected', 'TranslateTest.CoreV2RejectDequeOptionalWideArrayCopyAssignmentWithoutByteProofRejected', 'TranslateTest.CoreV2RejectOptionalPresenceFromUnprovedSourceArrowReceiverRejected', 'TranslateTest.CoreV2RejectVectorFancyAllocatorLazyMoveOverloadWithVectorCopyRejected', 'TranslateTest.CoreV2RejectVectorFancyAllocatorSelectedMoveWithoutOwnedDefinitionRejected', 'TranslateTest.CoreV2RejectVectorFancyAllocatorUninstantiatedMoveWithoutOwnedDefinitionRejected']
+        extractor = module('extract_typed_optional_array_allocator_tests', 'utils/ci/extract_cpp_gtests.py')
+        _, report = extractor.extract(self.typed_optional_array_allocator_maintained, selected)
+        self.assertEqual(report['selected_count'], 15)
+        self.assertEqual(report['original_test_names'], 11290)
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

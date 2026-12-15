@@ -1618,3 +1618,7 @@ The six 64-bit targets passed 20,064 checked source requests and the original 75
 ## R19 Allocator fallbacks and scalar optional containers
 
 The six 64-bit targets passed 20,370 checked source requests and the original 750-request source regression. Linux x86-64 stage-1 passed 3,487 formal tests and matched 2,559 generated C23 programs with native C++ at each of O0 and O2. This is coverage of the checked cpp-core-v2 profile, not full STL support.
+
+## R19 Optional arrays, deque iterators and allocator rollback
+
+The six 64-bit targets passed 20,460 checked source requests and the original 750-request source regression. Linux x86-64 stage-1 passed 3,502 formal tests and matched 2,568 generated C23 programs with native C++ at each of O0 and O2. These guarantees are for the checked cpp-core-v2 profile, not full STL support.
