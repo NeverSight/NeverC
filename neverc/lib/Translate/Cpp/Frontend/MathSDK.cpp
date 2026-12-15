@@ -47732,12 +47732,13 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     Allocator.Stateless = true;
   }
   // Keep the existing fill path with traits destruction, including its
-  // checked move overloads. A fill-only construction hook may also select
-  // an owned, noexcept destroy member. The vector operations must still
-  // prove allocator_traits dispatch, decrement and to_address before
-  // destroying each live element.
+  // checked move overloads. An owned, noexcept destroy member may be
+  // paired with either or both counted construction hooks, but not with a
+  // custom move hook. Each counted overload still proves the selected
+  // allocator_traits::construct independently, and cleanup proves the
+  // selected destroy, decrement and to_address before touching a live slot.
   const bool FancyFillCleanup = Allocator.ConstructFill &&
-      (!Allocator.Destroy || (!Allocator.ConstructDefault && !Allocator.ConstructMove));
+      (!Allocator.Destroy || !Allocator.ConstructMove);
   const bool FancySourceCleanup = CheckedFancySourceDestructor &&
       (FancyFillCleanup || vectorFancyDefaultOnlyConstruction(Allocator));
   if (Allocator.PointerStorage &&
