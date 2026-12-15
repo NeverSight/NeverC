@@ -47424,11 +47424,20 @@ static bool checkedOptionalContainerArrayRecord(
   unsigned I = 0;
   for (const auto *Field : Record->fields()) {
     const auto FieldType = Field->getType();
+    const auto *Enum = FieldType->getAs<EnumType>();
+    const auto *Definition = Enum ? Enum->getDecl()->getDefinition() : nullptr;
+    // Reuse the scalar enum width and alignment proof without admitting
+    // implementation-selected underlying types or bool-backed fields.
+    const bool FixedEnumField = Definition && S.owns(SM, Definition->getLocation()) &&
+        !Definition->hasAttrs() && fixedScalarEnumLayout(FieldType, Context) &&
+        !Definition->getIntegerType()->isBooleanType();
+    const bool IntegerField = FieldType->isBuiltinType() && FieldType->isIntegerType() &&
+        !FieldType->isBooleanType();
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
         Field->getAccess() != AS_public || Field->isBitField() ||
         Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer() ||
-        !FieldType->isBuiltinType() || !FieldType->isIntegerType() ||
-        FieldType->isBooleanType() || !checkedOptionalContainerArrayScalar(FieldType, Context))
+        (!IntegerField && !FixedEnumField) ||
+        !checkedOptionalContainerArrayScalar(FieldType, Context))
       return false;
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
