@@ -6948,6 +6948,26 @@ def restore_array_optional_lifetimes_history(source, additions):
     return restored
 
 
+R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_REGISTERED_SHA256 = '546cba5c96b43915acfc4cb24a123aa07c3de03c16eb33bb966c3cb7a1e0f439'
+R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_MAINTAINED_SHA256 = 'c3426d8b821dcb09136a4af1582827bd96d6a142103d505c1ef6407de3ee89fb'
+
+
+def restore_vector_fancy_traits_scalar_deque_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 121374
+    assert sha(source[start:stop]) == '5aa8b8293ecf3728d4a11a5b69f66da7b2af3f01d030897c39a481cb7a6cc727'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == 'fadd3f584fff6e7e9f61e656906080976df78e3a7e20f0de4aea3d6d45977e2a'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -6990,6 +7010,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_ARRAY_OPTIONAL_LIFETIMES_MAINTAINED_SHA256:
         return source
     if source_digest == R19_ARRAY_OPTIONAL_LIFETIMES_REGISTERED_SHA256:
