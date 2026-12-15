@@ -139954,11 +139954,25 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     const bool UnevaluatedElement =
         (MemberReference && MemberReference->isNonOdrUse() == NOUR_Unevaluated) ||
         (Operator && S.UnevaluatedArraySubscripts.count(Operator));
+    // An array observer can also use the checked payload address from
+    // optional's pinned operator->. Keep raw pointers and arbitrary
+    // overloaded arrows outside this newly admitted path.
+    const auto *Arrow =
+        Object && MemberReference && MemberReference->isArrow() &&
+                (PointerMember || CapacityMember)
+            ? dyn_cast<CXXOperatorCallExpr>(Object->IgnoreParenImpCasts())
+            : nullptr;
+    const bool OptionalArrow =
+        Arrow && Arrow->getOperator() == OO_Arrow &&
+        utilityObjectPointer(Context, Object->getType()) &&
+        SameArray(Object->getType()->getPointeeType()) &&
+        approvedUtilityOperation(S, SM, Arrow, Context) ==
+            UtilityOperation::OptionalArrow;
     if (!Reference || !Object || Method->isStatic() || Method->isVariadic() ||
         Method->getParent()->getCanonicalDecl() !=
             Array->Record->getCanonicalDecl() ||
         Call->getNumArgs() != Method->getNumParams() + Offset ||
-        !SameArray(Object->getType()) ||
+        (!SameArray(Object->getType()) && !OptionalArrow) ||
         !approvedStandardSDKDeclaration(S, SM, Method) ||
         !cstddefOrigin(S, SM, Method->getLocation(), "libcxx", "array") ||
         !S.owns(SM, Reference->getExprLoc()) ||

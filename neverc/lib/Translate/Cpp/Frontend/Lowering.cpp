@@ -26729,19 +26729,31 @@ class FunctionLowering {
       ArrayElementFunction &ArrayElement,
       CompareUtilityValuesFunction &CompareUtilityValues,
       UtilityComparisonOperatorFunction &UtilityComparisonOperator) {
+    auto ObserverArray = [&](const Expr *Object) -> std::optional<UtilityArrayRecord> {
+      if (!Object)
+        return std::nullopt;
+      const auto Type = Object->getType();
+      return ArrayFor(Type->isPointerType() ? Type->getPointeeType() : Type);
+    };
+    auto ObserverStorage = [&](const Expr *Object) {
+      // The selector admits pointer receivers here only for the exact
+      // optional arrow. Even a constant result evaluates that base once.
+      return Object->getType()->isPointerType()
+                 ? dereference(snapshot(expression(Object), L), L)
+                 : lvalue(Object);
+    };
     switch (Operation) {
     case UtilityOperation::ArraySize:
     case UtilityOperation::ArrayMaxSize:
     case UtilityOperation::ArrayEmpty: {
       const auto *Object = MemberObject();
-      auto Array = Object ? ArrayFor(Object->getType())
-                          : std::optional<UtilityArrayRecord>();
+      auto Array = ObserverArray(Object);
       if (!Object || !Array)
         reject(L, "utility array capacity",
                "The selected std::array layout is unavailable.");
       // The receiver still evaluates even though these results depend only on
       // the template extent.
-      lvalue(Object);
+      ObserverStorage(Object);
       if (Operation == UtilityOperation::ArrayEmpty)
         return boolean(!Array->Size, L);
       return quantity(Array->Size, type(Call->getType(), L), L);
@@ -26750,16 +26762,15 @@ class FunctionLowering {
     case UtilityOperation::ArrayBegin:
     case UtilityOperation::ArrayEnd: {
       const auto *Object = MemberObject();
-      auto Array = Object ? ArrayFor(Object->getType())
-                          : std::optional<UtilityArrayRecord>();
+      auto Array = ObserverArray(Object);
       if (!Object || !Array)
         reject(L, "utility array iterator",
                "The selected std::array layout is unavailable.");
       if (!Array->Size) {
-        lvalue(Object);
+        ObserverStorage(Object);
         return A.zero(Call->getType(), L);
       }
-      auto Elements = fieldStorage(lvalue(Object), Array->Elements, L);
+      auto Elements = fieldStorage(ObserverStorage(Object), Array->Elements, L);
       auto Pointer = decay(std::move(Elements), type(Call->getType(), L), L);
       if (Operation != UtilityOperation::ArrayEnd)
         return Pointer;
