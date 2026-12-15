@@ -6968,6 +6968,26 @@ def restore_vector_fancy_traits_scalar_deque_history(source, additions):
     return restored
 
 
+R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_REGISTERED_SHA256 = '1e0fb0d8aaa4ed57e6eccbfc03d2aa81eea80bf36594dd8dd62b1ebdfb1e1198'
+R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_MAINTAINED_SHA256 = '1afacc1a2bbc54ffcd4d88ec11fbe0663014592c1713b25694fe598f5d7217d8'
+
+
+def restore_typed_optional_array_allocator_history(source, additions):
+    """Recover the previous linked-list registry for its historical audit."""
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    assert sha(source) == R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_REGISTERED_SHA256 and source.endswith(additions)
+    assert sha(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 46644
+    assert sha(source[start:stop]) == 'dc100578614e949fd8d994aacb3db16b4c9794e792791979a8a24358973f3912'
+    restored = source[:start] + source[stop:]
+    for active, archived in []:
+        assert restored.count(active) == 1
+        restored = restored.replace(active, archived, 1)
+    assert sha(restored) == '546cba5c96b43915acfc4cb24a123aa07c3de03c16eb33bb966c3cb7a1e0f439'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7010,6 +7030,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        maintained = source[:-len(additions)]
+        assert digest(maintained) == R19_TYPED_OPTIONAL_ARRAY_ALLOCATOR_MAINTAINED_SHA256
+        return maintained
     if source_digest == R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_VECTOR_FANCY_TRAITS_SCALAR_DEQUE_REGISTERED_SHA256:

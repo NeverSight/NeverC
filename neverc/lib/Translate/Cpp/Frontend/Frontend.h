@@ -4061,7 +4061,7 @@ struct UtilityForwardListIteratorRecord {
   UtilityForwardListNodeRecord Node;
   bool Const = false;
 };
-bool approvedUtilityLinkedListScalarOptionalStorage(
+bool approvedUtilityLinkedListOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);
 const clang::CXXConstructorDecl *approvedUtilityLinkedListDefaultConstructor(
