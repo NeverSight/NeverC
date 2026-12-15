@@ -47454,6 +47454,15 @@ static bool vectorAllocatorHasDeferredMove(const UtilityVectorAllocator &Allocat
   return Allocator.ConstructMove && !Allocator.ConstructMove->hasBody();
 }
 
+// A checked, default-only source hook uses allocator_traits' destructor.
+// The selected vector operations still verify their exact SDK cleanup.
+static bool vectorFancyDefaultOnlyTraitsDestroy(
+    const UtilityVectorAllocator &Allocator) {
+  return Allocator.PointerStorage && Allocator.ConstructDefault &&
+         !Allocator.ConstructFill && !Allocator.ConstructMove &&
+         !Allocator.Destroy;
+}
+
 static std::optional<UtilityVectorAllocator>
 sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
@@ -47663,9 +47672,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   // fallback. Cleanup still has to prove the selected decrement and
   // to_address before calling the source destructor for each live element.
   const bool FancyTraitsDestroy = CheckedFancySourceDestructor &&
-      !Allocator.Destroy &&
-      (Allocator.ConstructFill ||
-       (Allocator.ConstructDefault && !Allocator.ConstructMove));
+      ((Allocator.ConstructFill && !Allocator.Destroy) ||
+       vectorFancyDefaultOnlyTraitsDestroy(Allocator));
   if (Allocator.PointerStorage &&
       ((CheckedFancySourceDestructor && !FancyTraitsDestroy) ||
        Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
@@ -48021,7 +48029,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   // allocator_traits; do not require a fill hook for this established path.
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor && !CopyOnRelocation &&
-                      !SourceAllocator->ConstructFill && SourceAllocator->hasLifetimeHook()) ||
+                      !SourceAllocator->ConstructFill &&
+                      !vectorFancyDefaultOnlyTraitsDestroy(*SourceAllocator) &&
+                      SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
