@@ -5274,7 +5274,7 @@ public:
   std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
   llvm::DenseMap<const clang::CallExpr *, const clang::CXXConstructorDecl *>
-      VectorEmplacementConstructors;
+      CheckedEmplacementConstructors;
   llvm::DenseMap<const clang::CXXConstructExpr *,
                  llvm::SmallVector<const clang::CXXMethodDecl *, 2>>
       VectorConstructionHooks;

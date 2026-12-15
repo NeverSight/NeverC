@@ -32142,7 +32142,7 @@ public:
             if (const auto *Constructor = Vector
                     ? approvedUtilityVectorEmplaceUnwind(A.S, A.Sources, *Vector, C, A.Context)
                     : nullptr) {
-              A.VectorEmplacementConstructors.try_emplace(C, Constructor);
+              A.CheckedEmplacementConstructors.try_emplace(C, Constructor);
               for (auto *Dependencies : ActiveOperationSources)
                 if (Dependencies->Definitions.insert(Constructor).second)
                   A.chargeExpansion(1, Constructor->getLocation());
@@ -32207,8 +32207,18 @@ public:
               queueLinkedListRecordOperations(List->EmplacedRecordConstruction, List->SelectedRecordAssignment, L);
             break;
           case UtilityOperation::List:
-            if (const auto List = approvedUtilityListCall(A.S, A.Sources, C, A.Context))
+            if (const auto List = approvedUtilityListCall(A.S, A.Sources, C, A.Context)) {
               queueLinkedListRecordOperations(List->EmplacedRecordConstruction, List->SelectedRecordAssignment, L);
+              if (List->Operation == UtilityListOperation::EmplaceBack && List->EmplacedRecordConstruction) {
+                const auto *Constructor = List->EmplacedRecordConstruction->getConstructor();
+                if (!Constructor->getType()->castAs<FunctionProtoType>()->isNothrow()) {
+                  A.CheckedEmplacementConstructors.try_emplace(C, Constructor);
+                  for (auto *Dependencies : ActiveOperationSources)
+                    if (Dependencies->Definitions.insert(Constructor).second)
+                      A.chargeExpansion(1, Constructor->getLocation());
+                }
+              }
+            }
             break;
           case UtilityOperation::MemoryMakeUnique: {
             const auto Info =
@@ -33092,7 +33102,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
-        if (const auto *Constructor = A.VectorEmplacementConstructors.lookup(Call))
+        if (const auto *Constructor = A.CheckedEmplacementConstructors.lookup(Call))
           Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         if (const auto *Observer = dyn_cast<CXXMemberCallExpr>(Call); CheckedContext && Observer)
           if (const auto *Result = exceptionVectorObserverResult(A, Observer))
@@ -33245,7 +33255,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     for (const auto &Site : Sites) {
       const auto L = Site.Operation->getExprLoc();
       const auto *Call = dyn_cast<CallExpr>(Site.Operation);
-      const auto *Emplaced = Call ? A.VectorEmplacementConstructors.lookup(Call) : nullptr;
+      const auto *Emplaced = Call ? A.CheckedEmplacementConstructors.lookup(Call) : nullptr;
       const bool Emplacement = Constructor && Emplaced &&
                                Constructor->getCanonicalDecl() == Emplaced->getCanonicalDecl();
       const bool Forwarded = Call && llvm::any_of(

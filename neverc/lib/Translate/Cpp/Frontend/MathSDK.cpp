@@ -62856,6 +62856,8 @@ struct LinkedListEmplacement {
   unsigned Offset;
   const CXXConstructExpr *Expression = nullptr;
   QualType CopyReference{};
+  bool AllowScalarThrow = false;
+  bool NeedsRawNodeRollback = false;
 
   unsigned explicitArguments(const FunctionDecl *Root) const {
     return CopyReference.isNull() ? Root->getNumParams() - Offset : 1u;
@@ -62865,6 +62867,35 @@ struct LinkedListEmplacement {
 bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
+
+// This first throwing linked-node route admits only an explicitly throwing
+// scalar constructor, not unsupported copy/move, defaults, or subobjects
+// that would need a separate partial-construction lifetime proof.
+bool linkedListScalarThrowingEmplacement(const CXXConstructorDecl *Constructor,
+                                        unsigned Count) {
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Constructor->getBody());
+  if (!Body || Count != 1 || Constructor->getNumParams() != Count ||
+      Constructor->getParamDecl(0)->hasDefaultArg() ||
+      Constructor->isCopyOrMoveConstructor() || Constructor->isDelegatingConstructor() ||
+      Constructor->getParent()->isUnion() || Constructor->getParent()->getNumBases() ||
+      !llvm::all_of(Constructor->getParent()->fields(), [](const FieldDecl *Field) {
+        return Field->getType()->isScalarType() && !Field->isBitField();
+      }))
+    return false;
+  for (const auto *Statement : Body->body()) {
+    const auto *Conditional = dyn_cast<IfStmt>(Statement);
+    if (!Conditional || Conditional->isConstexpr())
+      continue;
+    const Stmt *Arm = Conditional->getThen();
+    if (const auto *Block = dyn_cast<CompoundStmt>(Arm))
+      Arm = Block->size() == 1 ? Block->body_front() : nullptr;
+    const auto *Value = dyn_cast_or_null<Expr>(Arm);
+    const auto *Throw = Value ? dyn_cast<CXXThrowExpr>(Value->IgnoreParens()) : nullptr;
+    if (Throw && Throw->getSubExpr())
+      return true;
+  }
+  return false;
+}
 
 bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const FunctionDecl *Root,
     const CXXNewExpr *Allocation, QualType Element, const ASTContext &Context, LinkedListEmplacement &Selection) {
@@ -62877,7 +62908,9 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   if (!Constructor ||
       Constructor->isDeleted() || Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public ||
       !linkedListNodeConstructor(Constructor) || !Prototype ||
-      isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) || !Prototype->isNothrow() ||
+      isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
+      (!Prototype->isNothrow() && (!Selection.AllowScalarThrow ||
+                                  !linkedListScalarThrowingEmplacement(Constructor, Count))) ||
       Expression->getConstructionKind() != CXXConstructionKind::Complete ||
       Constructor->getParent()->getCanonicalDecl() != Element->getAsCXXRecordDecl()->getCanonicalDecl() ||
       !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
@@ -62894,6 +62927,7 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
     return false;
   if (!Selection.CopyReference.isNull() && !Constructor->isCopyConstructor())
     return false;
+  Selection.NeedsRawNodeRollback = !Prototype->isNothrow();
   if (Constructor->isCopyOrMoveConstructor()) {
     const bool Copy = Constructor->isCopyConstructor();
     auto Input = Selection.CopyReference;
@@ -67176,6 +67210,87 @@ bool listForwardedOrderCopy(const CXXConstructExpr *Construct, const FunctionDec
   return Source && Source->getDecl() == Merge->getParamDecl(1);
 }
 
+// Close the exact default-allocator emplace_back path. The selected element
+// construct runs while an allocation guard owns the unlinked raw node, and
+// linking the node is a later, separate statement in the pinned list member.
+bool listEmplaceBackRawNodeRollback(const State &S, const SourceManager &SM,
+                                    const CXXMethodDecl *Root,
+                                    const UtilityListNodeRecord &Owner,
+                                    const ASTContext &Context) {
+  auto Pinned = [&](const FunctionDecl *F, llvm::StringRef Name, llvm::StringRef Header) {
+    return F && F->getIdentifier() && F->getName() == Name &&
+           approvedStandardSDKDeclaration(S, SM, F) &&
+           cstddefOrigin(S, SM, F->getLocation(), "libcxx", Header);
+  };
+  auto Call = [](const Stmt *E) { return variantVisitCall(dyn_cast_or_null<Expr>(E)); };
+  const auto *Body = Root ? dyn_cast_or_null<CompoundStmt>(Root->getBody()) : nullptr;
+  const auto *Node = Body && Body->size() == 5 ? variantVisitVariable(Body->body_front()) : nullptr;
+  const auto *Link = Node ? Call(Body->body_begin()[2]) : nullptr;
+  if (!Node || !Context.hasSameType(Node->getType(),
+                                   Context.getPointerType(Context.getRecordType(Owner.Record))) ||
+      !Link || !Pinned(Link->getDirectCallee(), "__link_nodes_at_back", "list"))
+    return false;
+  const auto *Create = dyn_cast_or_null<CXXMemberCallExpr>(Call(Node->getInit()));
+  const auto *CreateMethod = Create ? Create->getMethodDecl() : nullptr;
+  const auto *CreateDefinition = CreateMethod ? CreateMethod->getDefinition() : nullptr;
+  const auto *Steps = CreateDefinition ? dyn_cast<CompoundStmt>(CreateDefinition->getBody()) : nullptr;
+  if (!Pinned(CreateDefinition, "__create_node", "list") ||
+      !Create || Create->getNumArgs() != Root->getNumParams() + 2 ||
+      !Steps || Steps->size() != 4)
+    return false;
+
+  const auto *Guard = variantVisitVariable(Steps->body_front());
+  const auto *GuardType = Guard ? definedRecord(Guard->getType()) : nullptr;
+  const auto *GuardInit = Guard ? variantConstruct(Guard->getInit()) : nullptr;
+  const auto *Count = GuardInit && GuardInit->getNumArgs() == 2
+      ? dyn_cast<IntegerLiteral>(GuardInit->getArg(1)->IgnoreParenImpCasts()) : nullptr;
+  if (!GuardType || !GuardType->getIdentifier() || GuardType->getName() != "__allocation_guard" ||
+      !approvedStandardSDKDeclaration(S, SM, GuardType) ||
+      !cstddefOrigin(S, SM, GuardType->getLocation(), "libcxx", "__memory/allocation_guard.h") ||
+      !Count || Count->getValue() != 1)
+    return false;
+  const auto *StartNode = Call(Steps->body_begin()[1]);
+  const auto *Value = Call(Steps->body_begin()[2]);
+  const auto *Return = dyn_cast<ReturnStmt>(Steps->body_back());
+  const auto *Release = Return ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Return->getRetValue())) : nullptr;
+  if (!StartNode || !Pinned(StartNode->getDirectCallee(), "__construct_at", "__memory/construct_at.h") ||
+      !Value || !Pinned(Value->getDirectCallee(), "construct", "__memory/allocator_traits.h") ||
+      Value->getNumArgs() != Root->getNumParams() + 2 || !Release || Release->getNumArgs() ||
+      !Pinned(Release->getMethodDecl(), "__release_ptr", "__memory/allocation_guard.h"))
+    return false;
+  const auto *ReleaseGuard = variantReference(Release->getImplicitObjectArgument());
+  const auto *Address = Call(Value->getArg(1));
+  const auto *Slot = Address && Address->getNumArgs() == 1
+      ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Address->getArg(0))) : nullptr;
+  const auto *Get = Slot ? dyn_cast_or_null<CXXMemberCallExpr>(Call(Slot->getImplicitObjectArgument())) : nullptr;
+  const auto *BorrowedGuard = Get ? variantReference(Get->getImplicitObjectArgument()) : nullptr;
+  if (!ReleaseGuard || ReleaseGuard->getDecl() != Guard ||
+      !Slot || !Pinned(Slot->getMethodDecl(), "__get_value", "list") ||
+      Slot->getMethodDecl()->getParent()->getCanonicalDecl() != Owner.Record->getCanonicalDecl() ||
+      !Get || Get->getNumArgs() ||
+      !Pinned(Get->getMethodDecl(), "__get", "__memory/allocation_guard.h") ||
+      !BorrowedGuard || BorrowedGuard->getDecl() != Guard)
+    return false;
+
+  const auto *Destructor = GuardType->getDestructor();
+  const auto *D = Destructor ? Destructor->getDefinition() : nullptr;
+  const auto *DestructorBody = D ? dyn_cast<CompoundStmt>(D->getBody()) : nullptr;
+  const auto *Cleanup = DestructorBody && DestructorBody->size() == 1
+      ? Call(DestructorBody->body_front()) : nullptr;
+  const auto *Destroy = Cleanup ? Cleanup->getDirectCallee() : nullptr;
+  const auto *Definition = Destroy ? Destroy->getDefinition() : nullptr;
+  const auto *CleanupBody = Definition ? dyn_cast<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Live = CleanupBody && CleanupBody->size() == 1
+      ? dyn_cast<IfStmt>(CleanupBody->body_front()) : nullptr;
+  const auto *Deallocation = Live && !Live->getElse() ? dyn_cast<CompoundStmt>(Live->getThen()) : nullptr;
+  const auto *Free = Deallocation && Deallocation->size() == 1 ? Call(Deallocation->body_front()) : nullptr;
+  return D && approvedStandardSDKDeclaration(S, SM, D) &&
+         cstddefOrigin(S, SM, D->getLocation(), "libcxx", "__memory/allocation_guard.h") &&
+         Pinned(Definition, "__destroy", "__memory/allocation_guard.h") &&
+         Free && Free->getNumArgs() == 3 &&
+         Pinned(Free->getDirectCallee(), "deallocate", "__memory/allocator_traits.h");
+}
+
 bool listSourceGraph(const State &S, const SourceManager &SM,
                          const FunctionDecl *Root, const ASTContext &Context,
                          const UtilityListNodeRecord &Owner, unsigned PredicateCount = 0, QualType Compare = {},
@@ -67501,6 +67616,7 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
+  Emplacement.AllowScalarThrow = *Operation == UtilityListOperation::EmplaceBack;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
@@ -67528,6 +67644,7 @@ std::optional<UtilityListCall> approvedUtilityListCall(
                         SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
+      (Emplacement.NeedsRawNodeRollback && !listEmplaceBackRawNodeRollback(S, SM, Method, *Node, Context)) ||
       ((RecordOrder || RecordEquality) && !DefaultRecordComparison)) return std::nullopt;
   const Expr *Receiver = nullptr;
   unsigned Offset = 0;
