@@ -47665,13 +47665,15 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       return std::nullopt;
     Allocator.Stateless = true;
   }
-  // Preserve the established fill/fallback route. A default-only hook
-  // can also select an owned, noexcept destroy member: the destroy-path
-  // proof verifies its exact allocator_traits dispatch, decrement and
-  // to_address before the lowering calls the hook once per live element.
+  // Keep the existing fill path with traits destruction, including its
+  // checked move overloads. A fill-only construction hook may also select
+  // an owned, noexcept destroy member. The vector operations must still
+  // prove allocator_traits dispatch, decrement and to_address before
+  // destroying each live element.
+  const bool FancyFillCleanup = Allocator.ConstructFill &&
+      (!Allocator.Destroy || (!Allocator.ConstructDefault && !Allocator.ConstructMove));
   const bool FancySourceCleanup = CheckedFancySourceDestructor &&
-      ((Allocator.ConstructFill && !Allocator.Destroy) ||
-       vectorFancyDefaultOnlyConstruction(Allocator));
+      (FancyFillCleanup || vectorFancyDefaultOnlyConstruction(Allocator));
   if (Allocator.PointerStorage &&
       ((CheckedFancySourceDestructor && !FancySourceCleanup) ||
        Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
