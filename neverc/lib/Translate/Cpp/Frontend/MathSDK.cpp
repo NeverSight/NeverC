@@ -49726,10 +49726,14 @@ static bool vectorAllocatorCountConstruction(
          Initialization->requiresZeroInitialization();
 }
 
-static bool utilityAllocatorSafeCount(const Expr *Count, QualType Element,
-                                      const ASTContext &Context,
-                                      bool LimitDifference,
-                                      std::optional<uint64_t> ExplicitMaximum);
+// The general allocator count proof also serves other containers. Only
+// vector count/fill construction opts into this additional input shape.
+enum class AllocatorCountSite { General, VectorConstructor };
+
+static bool utilityAllocatorSafeCount(
+    const Expr *Count, QualType Element, const ASTContext &Context,
+    bool LimitDifference = false, std::optional<uint64_t> ExplicitMaximum = std::nullopt,
+    AllocatorCountSite Site = AllocatorCountSite::General);
 
 std::optional<UtilityVectorConstruction>
 approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
@@ -49768,7 +49772,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Evaluated.Val.isInt())
       return Evaluated.Val.getInt().getLimitedValue(65537) <= Limit;
     return Vector->Allocator &&
-           utilityAllocatorSafeCount(Size, Vector->ElementType, Context, true, Limit);
+           utilityAllocatorSafeCount(Size, Vector->ElementType, Context, true, Limit,
+                                     AllocatorCountSite::VectorConstructor);
   };
   auto CheckedRange = [&] {
     if (Maximum)
@@ -55507,9 +55512,42 @@ utilityAllocatorMemberConstruct(const State &S, const SourceManager &SM,
                                            ArgumentCount, Context);
 }
 
+// Prove the result of the last built-in unsigned operation, not a bound on
+// a variable or on an earlier subexpression. The original count (including
+// any calls) still runs once, even for a zero mask or a remainder modulo one.
+static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maximum,
+                                      const ASTContext &Context) {
+  const auto *Value = Count->IgnoreParens();
+  if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Value)) {
+    if (Cast->getCastKind() != CK_IntegralCast)
+      return false;
+    Value = Cast->getSubExpr()->IgnoreParens();
+  }
+  const auto *Op = dyn_cast<BinaryOperator>(Value);
+  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem) ||
+      !Op->getType()->getAs<BuiltinType>() || !Op->getType()->isUnsignedIntegerType())
+    return false;
+  const auto Bits = Context.getIntWidth(Op->getType());
+  if (!Bits || Bits > 64 || Bits > Maximum.getBitWidth())
+    return false;
+  const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
+  if (!Literal && Op->getOpcode() == BO_And)
+    Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
+  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
+    return false;
+  uint64_t Bound = Literal->getValue().getZExtValue();
+  if (Op->getOpcode() == BO_Rem) {
+    if (!Bound)
+      return false;
+    --Bound;
+  }
+  return Bound <= Maximum.getLimitedValue();
+}
+
 static bool utilityAllocatorSafeCount(
     const Expr *Count, QualType Element, const ASTContext &Context,
-    bool LimitDifference = false, std::optional<uint64_t> ExplicitMaximum = std::nullopt) {
+    bool LimitDifference, std::optional<uint64_t> ExplicitMaximum,
+    AllocatorCountSite Site) {
   if (!Count || Count->isTypeDependent() || Count->isValueDependent() ||
       Count->isInstantiationDependent() || Element.isNull() ||
       Element->isVoidType() ||
@@ -55540,6 +55578,10 @@ static bool utilityAllocatorSafeCount(
   }
   if (auto Value = Count->getIntegerConstantExpr(Context))
     return !Value->isNegative() && Value->extOrTrunc(Bits).ule(Maximum);
+
+  if (Site == AllocatorCountSite::VectorConstructor &&
+      vectorCountExpressionFits(Count, Maximum, Context))
+    return true;
 
   // Inspect only the final implicit conversion to size_t. The immediately
   // preceding unsigned value has a type-wide bound, without tracing earlier
