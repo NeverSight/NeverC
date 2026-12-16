@@ -47836,6 +47836,133 @@ static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager
       Record->hasTrivialDestructor();
 }
 
+// A stored allocator is one typed C23 field. Only extend the layout proof
+// to natural scalar state: reject packed fields, empty bases, unions, and
+// other representations for which the last value bit is not established.
+static std::optional<uint64_t> vectorScalarAllocatorDataBits(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record,
+    const ASTContext &Context) {
+  if (!Record || sourceAllocatorValueType(S, SM, Record).isNull() ||
+      Record->field_empty() || Record->hasAttrs() ||
+      !Record->hasTrivialCopyConstructor() || !Record->hasTrivialDestructor() ||
+      Context.getCharWidth() != 8)
+    return std::nullopt;
+  const auto &Layout = Context.getASTRecordLayout(Record);
+  uint64_t End = 0, Alignment = 8;
+  unsigned Index = 0;
+  for (const auto *Field : Record->fields()) {
+    const auto Type = Field->getType();
+    if (!Field->getIdentifier() || Field->getAccess() != AS_public ||
+        !S.owns(SM, Field->getLocation()) || Field->hasAttrs() ||
+        Field->isMutable() || Field->isBitField() ||
+        Field->hasInClassInitializer() || Type.hasQualifiers())
+      return std::nullopt;
+    const bool Boolean = Context.hasSameType(Type, Context.BoolTy);
+    if (!Boolean && !Context.hasSameType(Type, Context.IntTy) &&
+        !Context.hasSameType(Type, Context.UnsignedIntTy))
+      return std::nullopt;
+    const uint64_t Bits = Boolean ? 8 : 32;
+    if (Context.getTypeSize(Type) != Bits || Context.getTypeAlign(Type) != Bits ||
+        Index >= Layout.getFieldCount() ||
+        Layout.getFieldOffset(Index++) != llvm::alignTo(End, Bits))
+      return std::nullopt;
+    End = llvm::alignTo(End, Bits) + Bits;
+    Alignment = std::max(Alignment, Bits);
+  }
+  if (Index != Layout.getFieldCount() ||
+      uint64_t(Layout.getAlignment().getQuantity()) * 8 != Alignment ||
+      uint64_t(Layout.getSize().getQuantity()) * 8 != llvm::alignTo(End, Alignment))
+    return std::nullopt;
+  return End;
+}
+
+// constructMemoryDefault emits an ordinary call. In the absence of an
+// exception specification, prove that this particular call cannot throw:
+// the body is empty and every field is initialized from a same-type literal.
+static bool vectorLiteralAllocatorDefault(
+    const State &S, const SourceManager &SM, const CXXConstructorDecl *Ctor,
+    const ASTContext &Context) {
+  const auto *Record = Ctor->getParent();
+  if (!Ctor->isUserProvided() || !variantEmptyBody(Ctor) ||
+      !vectorScalarAllocatorDataBits(S, SM, Record, Context))
+    return false;
+  for (const auto *Decl : Ctor->redecls())
+    if (!S.owns(SM, Decl->getLocation()) || Decl->hasAttrs() ||
+        Decl->getType()->castAs<FunctionProtoType>()->getExceptionSpecType() != EST_None)
+      return false;
+  auto Field = Record->field_begin();
+  for (const auto *Init : Ctor->inits()) {
+    if (Field == Record->field_end() || !Init->isMemberInitializer() ||
+        !Init->isWritten() || Init->getMember() != *Field || !Init->getInit())
+      return false;
+    const auto *Value = Init->getInit()->IgnoreParens();
+    if (!isa<IntegerLiteral, CXXBoolLiteralExpr>(Value) ||
+        !S.owns(SM, Value->getExprLoc()) ||
+        !Context.hasSameType(Value->getType(), (*Field)->getType()))
+      return false;
+    ++Field;
+  }
+  return Field == Record->field_end();
+}
+
+// libc++ can occupy a non-POD allocator's tail with the second compressed
+// pair padding field. The C23 allocator already spans these bytes. Check
+// the exact SDK byte array and its offset, never emit a second copy.
+static std::optional<uint64_t> vectorAllocatorTailPadding(
+    const State &S, const SourceManager &SM, const FieldDecl *Storage,
+    const FieldDecl *Padding, const ASTContext &Context) {
+  const auto *Allocator = definedRecord(Storage->getType());
+  const auto End = vectorScalarAllocatorDataBits(S, SM, Allocator, Context);
+  const auto Size = Context.getTypeSize(Storage->getType());
+  if (!End || *End >= Size ||
+      uint64_t(Context.getASTRecordLayout(Allocator).getDataSize().getQuantity()) * 8 != *End ||
+      Context.getTargetInfo().getCXXABI().isMicrosoft() ||
+      !Storage->hasAttr<NoUniqueAddressAttr>() ||
+      !Padding->hasAttr<NoUniqueAddressAttr>() ||
+      !Padding->getLocation().isMacroID() ||
+      !cstddefOrigin(S, SM, SM.getExpansionLoc(Padding->getLocation()),
+                     "libcxx", "__vector/vector.h"))
+    return std::nullopt;
+  const auto *Instance = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      definedRecord(Padding->getType()));
+  const auto *Template = Instance ? Instance->getSpecializedTemplate() : nullptr;
+  auto Pinned = [&](const Decl *D) {
+    return approvedStandardSDKDeclaration(S, SM, D) &&
+           cstddefOrigin(S, SM, D->getLocation(), "libcxx",
+                         "__memory/compressed_pair.h");
+  };
+  if (!Template || Template->getName() != "__compressed_pair_padding" ||
+      Instance->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      Instance->isUnion() || Instance->getNumBases() ||
+      !Instance->hasTrivialDestructor() || Instance->field_empty())
+    return std::nullopt;
+  for (const auto *D : Template->redecls())
+    if (!Pinned(D))
+      return std::nullopt;
+  for (const auto *D : Instance->redecls())
+    if (!Pinned(D))
+      return std::nullopt;
+  const auto &Args = Instance->getTemplateArgs();
+  if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Args[0].getAsType(), Storage->getType()) ||
+      Args[1].getKind() != TemplateArgument::Integral ||
+      !Args[1].getAsIntegral().isZero())
+    return std::nullopt;
+  const auto *Bytes = *Instance->field_begin();
+  const auto *Array = Context.getAsConstantArrayType(Bytes->getType());
+  const auto &Layout = Context.getASTRecordLayout(Instance);
+  if (!Pinned(Bytes) || Bytes->getName() != "__padding_" ||
+      Bytes->getAccess() != AS_private || Bytes->isBitField() ||
+      Bytes->isMutable() || !Bytes->hasInClassInitializer() || !Array ||
+      !Context.hasSameType(Array->getElementType(), Context.CharTy) ||
+      Array->getSize().getLimitedValue() != (Size - *End) / 8 ||
+      Layout.getFieldCount() != 1 || Layout.getFieldOffset(0) != 0 ||
+      Layout.getAlignment().getQuantity() != 1 ||
+      uint64_t(Layout.getSize().getQuantity()) * 8 != Size - *End)
+    return std::nullopt;
+  return End;
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -48107,9 +48234,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
            Layout.getSize().getQuantity() == 1 &&
            Layout.getAlignment().getQuantity() == 1;
   };
-  if (!CompactMicrosoft &&
-      (!Padding(Fields[3], Fields[0]->getType()) ||
-       !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
+  if (!CompactMicrosoft && !Padding(Fields[3], Fields[0]->getType()))
     return std::nullopt;
   const bool CheckedLiveSourceDestructor = SourceOwnedElement &&
       utilityVectorCheckedSourceDestructor(S, SM, ElementRecord);
@@ -48162,6 +48287,17 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto AllocatorBits = StoresAllocator
       ? Context.getTypeSize(Fields[AllocatorIndex]->getType()) : 0;
   const auto AllocatorOffset = StoresAllocator ? 3 * PointerBits : 0;
+  uint64_t PaddingOffset = 0;
+  if (!CompactMicrosoft &&
+      !Padding(Fields[5], Fields[AllocatorIndex]->getType())) {
+    if (!StoresAllocator)
+      return std::nullopt;
+    const auto End = vectorAllocatorTailPadding(
+        S, SM, Fields[AllocatorIndex], Fields[5], Context);
+    if (!End)
+      return std::nullopt;
+    PaddingOffset = AllocatorOffset + *End;
+  }
   const auto NaturalBits = ((3 * PointerBits + AllocatorBits + PointerAlign - 1) /
                             PointerAlign) * PointerAlign;
   if (Layout.getFieldCount() != ExpectedFields || Layout.getFieldOffset(0) != 0 ||
@@ -48171,7 +48307,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (StoresAllocator && Context.getTypeAlign(Fields[AllocatorIndex]->getType()) >
                               PointerAlign) ||
       (!CompactMicrosoft &&
-       (Layout.getFieldOffset(3) != 0 || Layout.getFieldOffset(5) != 0)) ||
+       (Layout.getFieldOffset(3) != 0 ||
+        Layout.getFieldOffset(5) != PaddingOffset)) ||
       uint64_t(Layout.getSize().getQuantity()) * 8 != NaturalBits ||
       uint64_t(Layout.getAlignment().getQuantity()) * 8 != PointerAlign)
     return std::nullopt;
@@ -49694,9 +49831,10 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
             Selected->getNumParams() || Construct->getNumArgs() ||
             Construct->requiresZeroInitialization() ||
             !supportedConstructor(Selected) ||
-            !Selected->getType()->castAs<FunctionProtoType>()->isNothrow() ||
             !S.owns(SM, Selected->getLocation()) || !S.owns(SM, Definition->getLocation()) ||
-            !Context.hasSameType(Construct->getType(), AllocatorType))
+            !Context.hasSameType(Construct->getType(), AllocatorType) ||
+            (!Selected->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+             !vectorLiteralAllocatorDefault(S, SM, Definition, Context)))
           return false;
         if (DefaultAllocator)
           *DefaultAllocator = Definition;
