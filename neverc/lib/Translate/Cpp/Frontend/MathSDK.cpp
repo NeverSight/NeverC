@@ -63038,22 +63038,30 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
-// A throwing linked-node constructor may use one or two exact scalar
-// operands. Copy/move, defaults, and subobjects would require separate
-// partial-construction lifetime proofs.
-bool linkedListScalarThrowingEmplacement(const CXXConstructorDecl *Constructor,
-                                        unsigned Count) {
+// The caller authenticates the selected default arguments and checks each
+// forwarded scalar independently. A supplied operand never evaluates its
+// parameter's default. An omitted one is evaluated with the node allocated,
+// before the call whose exceptional exit releases the raw storage.
+bool linkedListScalarThrowingEmplacement(const CXXConstructExpr *Expression,
+                                        unsigned Count, const ASTContext &Context) {
+  const auto *Constructor = Expression->getConstructor();
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Constructor->getBody());
-  if (!Body || !Count || Count > 2 || Constructor->getNumParams() != Count ||
-      llvm::any_of(Constructor->parameters(), [](const ParmVarDecl *P) {
-        return P->hasDefaultArg();
-      }) ||
+  if (!Body || !Count ||
       Constructor->isCopyOrMoveConstructor() || Constructor->isDelegatingConstructor() ||
       Constructor->getParent()->isUnion() || Constructor->getParent()->getNumBases() ||
       !llvm::all_of(Constructor->getParent()->fields(), [](const FieldDecl *Field) {
         return Field->getType()->isScalarType() && !Field->isBitField();
       }))
     return false;
+  // A same-type scalar literal introduces no intervening call, conversion,
+  // reference binding, or temporary with a separate cleanup obligation.
+  for (unsigned I = Count; I < Expression->getNumArgs(); ++I) {
+    const auto *Default = dyn_cast<CXXDefaultArgExpr>(Expression->getArg(I));
+    const auto *Init = Default ? selectedDefaultArgument(Default, Context) : nullptr;
+    if (!Init || !isa<IntegerLiteral, CXXBoolLiteralExpr>(Init->IgnoreParens()) ||
+        !Context.hasSameType(Init->getType(), Constructor->getParamDecl(I)->getType()))
+      return false;
+  }
   for (const auto *Statement : Body->body()) {
     const auto *Conditional = dyn_cast<IfStmt>(Statement);
     if (!Conditional || Conditional->isConstexpr())
@@ -63081,11 +63089,12 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
       Constructor->isDeleted() || Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public ||
       !linkedListNodeConstructor(Constructor) || !Prototype ||
       isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-      (!Prototype->isNothrow() && (!Selection.AllowScalarThrow ||
-                                  !linkedListScalarThrowingEmplacement(Constructor, Count))) ||
       Expression->getConstructionKind() != CXXConstructionKind::Complete ||
       Constructor->getParent()->getCanonicalDecl() != Element->getAsCXXRecordDecl()->getCanonicalDecl() ||
-      !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
+      !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context) ||
+      (!Prototype->isNothrow() &&
+       (!Selection.AllowScalarThrow ||
+        !linkedListScalarThrowingEmplacement(Expression, Count, Context))))
     return false;
   const FunctionDecl *Definition = nullptr;
   // The selected trivial move of a checked optional uses a typed value
