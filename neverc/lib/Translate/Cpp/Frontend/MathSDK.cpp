@@ -47397,17 +47397,19 @@ static bool checkedOptionalContainerArrayScalar(
       Align == Bits;
 }
 
-enum class OptionalArrayRecordLayout { Dense, NaturallyAligned };
-enum class OptionalArrayRecordUse { Value, Pointee };
+enum class OptionalRecordLayout { Dense, NaturallyAligned };
+enum class OptionalRecordUse { Value, Pointee };
 
 // Deque byte copies require a dense, checked scalar-field layout. Typed
 // linked nodes may use natural field and tail padding. Both must match the
 // C23 offsets and never admit arbitrary alignment, nested or owning fields,
 // or nontrivial lifetime operations.
-static bool checkedOptionalContainerArrayRecord(
+static bool checkedOptionalContainerRecord(
     const State &S, const SourceManager &SM, QualType Type,
-    const ASTContext &Context, OptionalArrayRecordLayout Policy,
-    OptionalArrayRecordUse Use) {
+    const ASTContext &Context, OptionalRecordLayout Policy,
+    OptionalRecordUse Use) {
+  if (Type.isNull() || Type.hasQualifiers())
+    return false;
   const auto *Record = definedRecord(Type);
   if (!Record || Record->isInvalidDecl() || Record->isDependentContext() ||
       !Record->getIdentifier() || !S.owns(SM, Record->getLocation()) ||
@@ -47437,7 +47439,7 @@ static bool checkedOptionalContainerArrayRecord(
         !FieldType->isBooleanType();
     // The scalar check below proves a byte bool or the exact IEC float
     // representation. Keep the independent record-pointee gate unchanged.
-    const bool BoolOrIEEE = Use == OptionalArrayRecordUse::Value &&
+    const bool BoolOrIEEE = Use == OptionalRecordUse::Value &&
         (FieldType->isBooleanType() || Context.hasSameType(FieldType, Context.FloatTy) ||
          Context.hasSameType(FieldType, Context.DoubleTy));
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
@@ -47450,7 +47452,7 @@ static bool checkedOptionalContainerArrayRecord(
     const uint64_t Align = Context.getTypeAlign(FieldType);
     const uint64_t FieldOffset = ((Offset + Align - 1) / Align) * Align;
     if ((!BoolOrIEEE && Bits > 32) || Layout.getFieldOffset(I++) != FieldOffset ||
-        (Policy == OptionalArrayRecordLayout::Dense && FieldOffset != Offset))
+        (Policy == OptionalRecordLayout::Dense && FieldOffset != Offset))
       return false;
     Offset = FieldOffset + Bits;
     Alignment = std::max(Alignment, Align);
@@ -47458,7 +47460,7 @@ static bool checkedOptionalContainerArrayRecord(
   const uint64_t RecordSize = ((Offset + Alignment - 1) / Alignment) * Alignment;
   return Layout.getFieldCount() == I && RecordSize == Context.getTypeSize(Type) &&
       Context.getTypeAlign(Type) == Alignment &&
-      (Policy == OptionalArrayRecordLayout::NaturallyAligned || RecordSize == Offset);
+      (Policy == OptionalRecordLayout::NaturallyAligned || RecordSize == Offset);
 }
 
 static bool checkedOptionalContainerArrayRecordPointer(
@@ -47471,15 +47473,15 @@ static bool checkedOptionalContainerArrayRecordPointer(
   // The materialized array copies addresses, not the pointee or its padding.
   const auto Pointee = Element->getPointeeType();
   return !Pointee.isRestrictQualified() &&
-      checkedOptionalContainerArrayRecord(
+      checkedOptionalContainerRecord(
           S, SM, Pointee.getUnqualifiedType(), Context,
-          OptionalArrayRecordLayout::NaturallyAligned, OptionalArrayRecordUse::Pointee);
+          OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::Pointee);
 }
 
 static bool checkedOptionalContainerArrayLayout(
     const State &S, const SourceManager &SM, const UtilityArrayRecord &Array,
     const ASTContext &Context,
-    OptionalArrayRecordLayout Policy = OptionalArrayRecordLayout::Dense) {
+    OptionalRecordLayout Policy = OptionalRecordLayout::Dense) {
   if (!Array.Elements || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
@@ -47500,8 +47502,8 @@ static bool checkedOptionalContainerArrayLayout(
   if (!Array.Size)
     return RecordPointer;
   if (!RecordPointer &&
-      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy,
-                                          OptionalArrayRecordUse::Value))
+      !checkedOptionalContainerRecord(S, SM, Array.ElementType, Context, Policy,
+                                     OptionalRecordUse::Value))
     return false;
   const auto Type = Context.getRecordType(Array.Record);
   const auto &Layout = Context.getASTRecordLayout(Array.Record);
@@ -47511,9 +47513,9 @@ static bool checkedOptionalContainerArrayLayout(
 }
 
 // An allocator hook may observe either alternative, but optional storage
-// itself must remain a typed trivial transfer. Restrict the extension to
-// pinned checked arrays with the same bound as list and deque storage;
-// any aggregate element must meet the dense layout and lifetime proof.
+// itself must remain a typed trivial transfer. A source record has the
+// same dense layout and lifetime requirements whether stored directly
+// in the optional or inside its pinned array.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -47530,9 +47532,12 @@ bool approvedUtilityTrivialAllocatorOptionalStorage(
     return false;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context))
-    return false;
-  return utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
+  if (!Array)
+    return checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
+                                          OptionalRecordLayout::Dense,
+                                          OptionalRecordUse::Value);
+  return checkedOptionalContainerArrayLayout(S, SM, *Array, Context) &&
+         utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
 }
 
 // A class-template member may have a pattern body while its concrete
@@ -63729,10 +63734,10 @@ const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
   return Record;
 }
 
-const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
+const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context,
-    OptionalArrayRecordLayout Policy = OptionalArrayRecordLayout::Dense) {
+    OptionalRecordLayout Policy = OptionalRecordLayout::Dense) {
   if (const auto *Scalar = pinnedScalarOptionalStorageRecord(S, SM, Type, Context))
     return Scalar;
   if (Type.isNull() || Type.hasLocalQualifiers())
@@ -63747,10 +63752,16 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     return nullptr;
   const auto Array = linkedListPinnedFixedArrayStorage(
       S, SM, Optional->ElementType, Context);
-  // Restrict the payload to bounded arrays with checked element layouts.
-  // The pinned optional layout proves separate value and engagement storage;
-  // deque's segmented byte copy needs an additional data-size proof.
-  if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
+  // The pinned optional already proves the payload and engagement flag
+  // occupy separate storage. Linked nodes transfer a typed value; segmented
+  // deque copies still need a dense payload and the carrier byte-size proof.
+  if (!Array) {
+    if (!checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
+                                        Policy, OptionalRecordUse::Value))
+      return nullptr;
+    return Record;
+  }
+  if (!checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
     return nullptr;
   // Only this optional carrier can use the source-record pointer proof.
   // Standalone linked-list arrays retain their ordinary typed layout gate.
@@ -63764,8 +63775,8 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
 const CXXRecordDecl *linkedListPinnedOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  return pinnedScalarOrIntegralArrayOptionalStorageRecord(
-      S, SM, Type, Context, OptionalArrayRecordLayout::NaturallyAligned);
+  return pinnedContainerOptionalStorageRecord(
+      S, SM, Type, Context, OptionalRecordLayout::NaturallyAligned);
 }
 
 bool pinnedOptionalSpecialMember(const State &S, const SourceManager &SM,
@@ -68052,7 +68063,7 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
   DequeElementLayout Layout{};
   if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context) &&
-      !pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context)) {
+      !pinnedContainerOptionalStorageRecord(S, SM, Element, Context)) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
@@ -68243,7 +68254,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
     const ASTContext &Context) {
   // The storage certificate accepts checked scalars and pinned arrays
   // of at most 64 checked elements, including dense scalar-record layouts.
-  const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
+  const auto *Record = pinnedContainerOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
       Context.getTypeAlign(Context.BoolTy) != 8)
@@ -68555,7 +68566,7 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
     const bool CheckedArray = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context);
-    const bool CheckedOptional = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Owner->ElementType, Context);
+    const bool CheckedOptional = pinnedContainerOptionalStorageRecord(S, SM, Owner->ElementType, Context);
     if (CheckedOptional && C->getParent()->getName() == "deque" && !C->getPrimaryTemplate() &&
         (C->getNumParams() == 1 || C->getNumParams() == 2) &&
         !C->getParamDecl(0)->hasDefaultArg() &&
@@ -68758,7 +68769,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       // object representation and the SDK byte operation are proved.
       const bool OptionalTransfer = ((M->isMoveAssignmentOperator() ||
           (M->getIdentifier() && M->getName() == "resize")) &&
-          pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
+          pinnedContainerOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
           (M->isCopyAssignmentOperator() &&
            approvedUtilityDequeOptionalByteStorage(S, SM, Owner->ElementType, Context));
       if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
@@ -70237,7 +70248,7 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
   // Only the block-map pointer's exact body is proved here. Do not admit
   // the typed element memmove/copy-assignment path for an optional layout.
   if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
-      !pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Value, Context))
+      !pinnedContainerOptionalStorageRecord(S, SM, Value, Context))
     return false;
   if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getName() != "__to_address" ||
       !dequeStd(F->getDeclContext()) || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
@@ -71934,7 +71945,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   // An optional is not a trivial record (its default constructor sets the
   // engagement flag), but its selected endpoint transfers and cleanup are.
   const auto *OptionalElement = (Owner || !ClosedElement.isNull())
-      ? pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+      ? pinnedContainerOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
   const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
       RootMethod->isCopyAssignmentOperator() &&
       approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
