@@ -47344,20 +47344,49 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-// Check the exact arithmetic built-ins shared by typed vector and
-// linked/segmented optional-array storage. Boolean, wide character, enum and
-// source record payloads require different representation proofs.
+// Check exact scalar layouts shared by typed vector and linked/segmented
+// optional-array storage. Extended floating, wide characters, arbitrary
+// pointers and source-record payloads need separate proofs.
 static constexpr uint64_t OptionalArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
-static bool checkedOptionalIntegralArray(
+static bool checkedOptionalContainerArrayLayout(
     const UtilityArrayRecord &Array, const ASTContext &Context) {
   if (!Array.Elements || !Array.Size || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
-  const auto *Builtin = Array.ElementType->getAs<BuiltinType>();
+  if (Array.ElementType->isPointerType()) {
+    // Match the checked scalar object-pointer layout, without treating a
+    // pointer-to-record, function pointer, or address-space conversion as
+    // another trivially copied scalar pointee.
+    return Context.getCharWidth() == 8 &&
+        utilityObjectPointer(Context, Array.ElementType) &&
+        utilityScalar(Context, Array.ElementType->getPointeeType()) &&
+        Context.getTypeSize(Array.ElementType) == 64 &&
+        Context.getTypeAlign(Array.ElementType) == 64;
+  }
+  auto Representation = Array.ElementType;
+  if (const auto *Enum = Representation->getAs<EnumType>()) {
+    if (!fixedScalarEnumLayout(Representation, Context))
+      return false;
+    Representation = Enum->getDecl()->getIntegerType();
+  }
+  const auto *Builtin = Representation->getAs<BuiltinType>();
   if (!Builtin)
     return false;
+  const auto Bits = Context.getTypeSize(Array.ElementType);
+  const auto Align = Context.getTypeAlign(Array.ElementType);
   switch (Builtin->getKind()) {
+  case BuiltinType::Bool:
+    // A pinned std::array<bool, N> has one independently addressable bool
+    // per slot. This does not admit packed vector<bool> storage; the optional
+    // storage proof then checks a distinct byte for its engagement flag.
+    return Context.getCharWidth() == 8 && Bits == 8 && Align == 8;
+  case BuiltinType::Float:
+    return Bits == 32 && Align == Bits &&
+        &Context.getFloatTypeSemantics(Representation) == &llvm::APFloat::IEEEsingle();
+  case BuiltinType::Double:
+    return Bits == 64 && Align == Bits &&
+        &Context.getFloatTypeSemantics(Representation) == &llvm::APFloat::IEEEdouble();
   case BuiltinType::Char_S: case BuiltinType::Char_U:
   case BuiltinType::SChar: case BuiltinType::UChar:
   case BuiltinType::Short: case BuiltinType::UShort:
@@ -47368,15 +47397,14 @@ static bool checkedOptionalIntegralArray(
   default:
     return false;
   }
-  const auto Bits = Context.getTypeSize(Array.ElementType);
   return (Bits == 8 || Bits == 16 || Bits == 32 || Bits == OptionalArrayIntegerBitsLimit) &&
-      Context.getTypeAlign(Array.ElementType) == Bits;
+      Align == Bits;
 }
 
 // An allocator hook may observe either alternative, but optional storage
 // itself must remain a typed trivial transfer. Restrict the extension to
-// pinned nonempty integer arrays with the same width bound as the
-// checked list and deque storage; no source record or owning value enters here.
+// pinned nonempty checked scalar arrays with the same bound as list and
+// deque storage; no source record or owning value enters here.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -47393,7 +47421,7 @@ bool approvedUtilityTrivialAllocatorOptionalStorage(
     return false;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  if (!Array || !checkedOptionalIntegralArray(*Array, Context))
+  if (!Array || !checkedOptionalContainerArrayLayout(*Array, Context))
     return false;
   return utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
 }
@@ -47424,6 +47452,13 @@ static bool vectorAllocatorUninstantiatedMove(const State &S, const SourceManage
 
 static bool vectorAllocatorHasDeferredMove(const UtilityVectorAllocator &Allocator) {
   return Allocator.ConstructMove && !Allocator.ConstructMove->hasBody();
+}
+
+// Keep the default-only fancy path distinct from fill/move overloads.
+static bool vectorFancyDefaultOnlyConstruction(
+    const UtilityVectorAllocator &Allocator) {
+  return Allocator.PointerStorage && Allocator.ConstructDefault &&
+         !Allocator.ConstructFill && !Allocator.ConstructMove;
 }
 
 static std::optional<UtilityVectorAllocator>
@@ -47630,16 +47665,17 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
       return std::nullopt;
     Allocator.Stateless = true;
   }
-  // A nontrivial source destructor with a fancy pointer is admitted only
-  // through the checked fill hook and allocator_traits' destroy fallback.
-  // Cleanup must prove the selected decrement and to_address before calling
-  // the element destructor; merely representing the pointer is not enough.
-  const bool FancyTraitsDestroy = CheckedFancySourceDestructor &&
-      Allocator.ConstructFill && !Allocator.Destroy;
+  // Preserve the established fill/fallback route. A default-only hook
+  // can also select an owned, noexcept destroy member: the destroy-path
+  // proof verifies its exact allocator_traits dispatch, decrement and
+  // to_address before the lowering calls the hook once per live element.
+  const bool FancySourceCleanup = CheckedFancySourceDestructor &&
+      ((Allocator.ConstructFill && !Allocator.Destroy) ||
+       vectorFancyDefaultOnlyConstruction(Allocator));
   if (Allocator.PointerStorage &&
-      ((CheckedFancySourceDestructor && !FancyTraitsDestroy) ||
+      ((CheckedFancySourceDestructor && !FancySourceCleanup) ||
        Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
-       (Allocator.hasLifetimeHook() && !FancyTraitsDestroy && !Element->isScalarType() &&
+       (Allocator.hasLifetimeHook() && !FancySourceCleanup && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
         !utilityVectorTrivialAllocatorArray(S, SM, Element, Context) &&
         !approvedUtilityTrivialAllocatorOptionalStorage(S, SM, Element, Context))))
@@ -47991,7 +48027,9 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   // allocator_traits; do not require a fill hook for this established path.
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor && !CopyOnRelocation &&
-                      !SourceAllocator->ConstructFill && SourceAllocator->hasLifetimeHook()) ||
+                      !SourceAllocator->ConstructFill &&
+                      !vectorFancyDefaultOnlyConstruction(*SourceAllocator) &&
+                      SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
                      (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
@@ -63438,10 +63476,10 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     return nullptr;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  // Restrict the payload to bounded nonempty arrays of checked integers.
+  // Restrict the payload to bounded arrays with checked scalar layouts.
   // The pinned optional layout proves separate value and engagement storage;
   // deque's segmented byte copy needs an additional data-size proof.
-  if (!Array || !checkedOptionalIntegralArray(*Array, Context))
+  if (!Array || !checkedOptionalContainerArrayLayout(*Array, Context))
     return nullptr;
   return Record;
 }
@@ -67860,7 +67898,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   // The storage certificate accepts only checked scalars and nonempty
-  // pinned arrays of at most 64 checked integer elements.
+  // pinned arrays of at most 64 checked scalar elements.
   const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||

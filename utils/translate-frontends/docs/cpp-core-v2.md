@@ -19191,3 +19191,7 @@ Default-allocator list and forward_list admit checked optional integral fixed ar
 ## Checked integer optional array assignment and allocator unwind
 
 The checked default-allocator list, forward_list and deque admit optional fixed arrays of the supported 8-, 16-, 32- and 64-bit arithmetic integer types, with at most 64 elements. Deque copy assignment copies each proved live-prefix byte interval and preserves the final slot padding at either block boundary and at the end of the live prefix. Checked raw and single-field fancy vector allocators preserve their selected copy or move construction hooks for these optionals; their compiled cleanup destroys only completed suffix elements in reverse order. Floating, boolean and arbitrary source-record payloads do not enter this route.
+
+## Checked typed optional arrays and allocator destruction
+
+The checked optional-array paths additionally admit fixed-underlying scalar enums, IEEE binary32/binary64, byte-addressable bool elements and proved scalar object-pointer elements. These paths retain the existing array extent, alignment, engagement and segmented-copy checks. Checked default-only vector construction through an owned single-field fancy allocator can use either the traits destroy fallback or its selected noexcept destroy member; a failure destroys only the completed prefix in reverse order. Other pointer, record and unsupported floating representations remain guarded.

@@ -1,0 +1,346 @@
+{
+  "provisional_local_only": false,
+  "registered_source_sha256": "10ccfaf3efeb501b44eb2f19c9aa7af9fa3ca7121af2943e59ba50dcec909623",
+  "maintained_original_sha256": "232ced0349b2f4523d101060fc579b7d77c3b88b364938b803c3bf2dcf61d159",
+  "current_registry_count": 11327,
+  "current_python_registry_tests": 658,
+  "source_proof_gate_pending": false,
+  "required_published_scope": 20526,
+  "expected_private_source_basis": "b01acde8b7fa80a5d0d79d506ab0e0a39b2c1ee5",
+  "previous_registered_source_sha256": "afe29fe1cd6ee5836dcedd438f06fc53bb78a6871b44ac3bd3ba39a769fe2dab",
+  "expected_stage1_tests": 3539,
+  "expected_native_c23_pairs": 5194,
+  "new_gtest_names": [
+    "TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeOptionalFixedEnumArrayCopyPrefixRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedOptionalFixedEnumArrayLifetimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectListOptionalNonfixedEnumArrayWithoutProofRejected",
+    "TranslateTest.CoreV2VectorOptionalFixedEnumArrayMoveUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeBoolArrayOptionalCopySegmentBoundariesRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeOptionalFloatArrayCopyAndSegmentBoundariesRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequePromotedBoolArrayDefaultValueRunAtBothOptimizations",
+    "TranslateTest.CoreV2ForwardListBoolArrayOptionalMoveLifetimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2LinkedOptionalFloatDoubleArrayNodeLifetimeRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectDequeOptionalBoolArrayOvercheckedWidthRejected",
+    "TranslateTest.CoreV2RejectLinkedOptionalLongDoubleArrayUnprovedLayoutRejected",
+    "TranslateTest.CoreV2VectorOptionalBoolArrayFancyAllocatorUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalDoubleArrayAllocatorMoveUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalFloatArrayConstructOnlyAndAllocationUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2DequeOptionalConstPointerArrayCopyBoundariesRunAtBothOptimizations",
+    "TranslateTest.CoreV2ListForwardListOptionalPointerArrayAliasesRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectDequeOptionalFunctionPointerArrayUnprovedRejected",
+    "TranslateTest.CoreV2RejectFancyDefaultHookEffectfulArrowRejected",
+    "TranslateTest.CoreV2RejectFancyDefaultHookRecordCustomDestroyRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectListOptionalPointerToRecordArrayUnprovedRejected",
+    "TranslateTest.CoreV2VectorFancyDefaultHookRecordClearFallbackRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorFancyDefaultHookRecordPrefixUnwindRunAtBothOptimizations",
+    "TranslateTest.CoreV2VectorOptionalPointerArrayAllocatorFailureRunAtBothOptimizations",
+    "TranslateTest.CoreV2RejectFancyDefaultExplicitDestroyEffectfulArrowRejected",
+    "TranslateTest.CoreV2RejectFancyDefaultHookPotentiallyThrowingDestroyRejected",
+    "TranslateTest.CoreV2VectorFancyDefaultHookExplicitDestroyPrefixUnwindRunAtBothOptimizations"
+  ],
+  "promotion": [
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRunAtBothOptimizations",
+      "gtest_body_sha256": "8ab58d7c534a73bf973802c69e2ea9dada182717e40968e7ca994d5423164591",
+      "name": "reject-linked-optional-bool-array-without-layout-proof",
+      "original_case_source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de",
+      "previous_gtest_body_sha256": "ac26ca3cb255d94f32eec32748f799602947a19e0a38840b8f10306adc223438",
+      "previous_gtest_name": "TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRejected",
+      "source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de"
+    }
+  ],
+  "focused_cases": [
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRunAtBothOptimizations",
+      "gtest_body_sha256": "8ab58d7c534a73bf973802c69e2ea9dada182717e40968e7ca994d5423164591",
+      "name": "reject-linked-optional-bool-array-without-layout-proof",
+      "original_case_source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de",
+      "previous_gtest_body_sha256": "ac26ca3cb255d94f32eec32748f799602947a19e0a38840b8f10306adc223438",
+      "previous_gtest_name": "TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRejected",
+      "source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalFixedEnumArrayCopyPrefixRunAtBothOptimizations",
+      "gtest_body_sha256": "03d343ef0895ceb8cd3e273dfa9652d21a4ddf74e3b73513e3960c65534a6848",
+      "name": "deque-optional-fixed-enum-array-copy-prefix",
+      "original_case_source_sha256": "e9e9a520ec3abd9dec43a427f0896f3f254755bd9519cfd5a0009e8597295926",
+      "source_sha256": "e9e9a520ec3abd9dec43a427f0896f3f254755bd9519cfd5a0009e8597295926"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2LinkedOptionalFixedEnumArrayLifetimeRunAtBothOptimizations",
+      "gtest_body_sha256": "be87bcbbd30c8634c2fcd1ddbd48dec356f70253b81de3b38bdfba28c5697f96",
+      "name": "linked-optional-fixed-enum-array-lifetime",
+      "original_case_source_sha256": "93b93c2df0dfa3ad4fde39c4310be1595387cde4fd1457264044dae7a228e308",
+      "source_sha256": "93b93c2df0dfa3ad4fde39c4310be1595387cde4fd1457264044dae7a228e308"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectListOptionalNonfixedEnumArrayWithoutProofRejected",
+      "gtest_body_sha256": "83e5e2df09179ec2f4916661273ae7e1ad7af92d7ef05763507f50cd890b8eaa",
+      "name": "reject-list-optional-nonfixed-enum-array-without-proof",
+      "original_case_source_sha256": "1e7158fe65c80d7b398a23458e5dbbe772f7fc4f99c838bc0792d879b026f176",
+      "source_sha256": "1e7158fe65c80d7b398a23458e5dbbe772f7fc4f99c838bc0792d879b026f176"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalFixedEnumArrayMoveUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "5c083b090699488922573d826a0667b5f5358304c2489d2377380a5c52a7419d",
+      "name": "vector-optional-fixed-enum-array-move-unwind",
+      "original_case_source_sha256": "ebd8201483d81e99f41fd3d15faf748ea1424af98e490c9f69ad9eaad4e0fa9a",
+      "source_sha256": "ebd8201483d81e99f41fd3d15faf748ea1424af98e490c9f69ad9eaad4e0fa9a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2DequeBoolArrayOptionalCopySegmentBoundariesRunAtBothOptimizations",
+      "gtest_body_sha256": "b297980d079f1ebd9861770b928e88ca6ccdc9c4fa6678a6fee0396447052587",
+      "name": "deque-bool-array-optional-copy-segment-boundaries",
+      "original_case_source_sha256": "d88a9d899e65110f66c73e51c0f9bf8b6351830ca20dadf2e1ca25ecc75f34e9",
+      "source_sha256": "d88a9d899e65110f66c73e51c0f9bf8b6351830ca20dadf2e1ca25ecc75f34e9"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalFloatArrayCopyAndSegmentBoundariesRunAtBothOptimizations",
+      "gtest_body_sha256": "748de8ecac15ef77b94a3910be7ed2c340e8ee5f02fffcc5874ebe7c039b1bb9",
+      "name": "deque-optional-float-array-copy-and-segment-boundaries",
+      "original_case_source_sha256": "484b7f1eb2100162180d6e30b442da859a3f7e1f9ca4e0ea9d73d973f86caef0",
+      "source_sha256": "484b7f1eb2100162180d6e30b442da859a3f7e1f9ca4e0ea9d73d973f86caef0"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2DequePromotedBoolArrayDefaultValueRunAtBothOptimizations",
+      "gtest_body_sha256": "ccdeb8c2e224a419ecfa9187e58efe9c8e8a6240bfbd3f5815e797219ef19f70",
+      "name": "deque-promoted-bool-array-default-value",
+      "original_case_source_sha256": "9226d4442b0016fbe37445cb7e9c02841bb73c97f61e667627811cb300e3cdf3",
+      "source_sha256": "9226d4442b0016fbe37445cb7e9c02841bb73c97f61e667627811cb300e3cdf3"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2ForwardListBoolArrayOptionalMoveLifetimeRunAtBothOptimizations",
+      "gtest_body_sha256": "1ba5d652178958fda36f509db856b0208f6c18364b04d2f93fcd09093897c722",
+      "name": "forward-list-bool-array-optional-move-lifetime",
+      "original_case_source_sha256": "9605f67e68f50e9ef76ab8b4fe56b2e634540d4ed52149ee0c14cb2e8d0a2fc5",
+      "source_sha256": "9605f67e68f50e9ef76ab8b4fe56b2e634540d4ed52149ee0c14cb2e8d0a2fc5"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2LinkedOptionalFloatDoubleArrayNodeLifetimeRunAtBothOptimizations",
+      "gtest_body_sha256": "5e218d0ec1da3883b536d5e273c52b45d5fea5b44a55b78021010a88d6be1acf",
+      "name": "linked-optional-float-double-array-node-lifetime",
+      "original_case_source_sha256": "552cc66c7e23bac5917f1e871a5a42cc3b31058deed7ab32c38d98bee73a928d",
+      "source_sha256": "552cc66c7e23bac5917f1e871a5a42cc3b31058deed7ab32c38d98bee73a928d"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalBoolArrayOvercheckedWidthRejected",
+      "gtest_body_sha256": "b52636e755e4751e7635091b9550687bb3c4ac5638f955b703669c8d50de1923",
+      "name": "reject-deque-optional-bool-array-overchecked-width",
+      "original_case_source_sha256": "26478bbc238cd30a3c67e91bc3d24434f1ecb08b8f8794d446bdbc211e3017fa",
+      "source_sha256": "26478bbc238cd30a3c67e91bc3d24434f1ecb08b8f8794d446bdbc211e3017fa"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectLinkedOptionalLongDoubleArrayUnprovedLayoutRejected",
+      "gtest_body_sha256": "1bffe447c88bbeb82e0d4e59c67540f32b54370ae48df0a5d61fb1e48f135576",
+      "name": "reject-linked-optional-long-double-array-unproved-layout",
+      "original_case_source_sha256": "fe5e4b0ea1a132ce928f2b1a59d3ef7542a06937e159c7f7ba5b460390002c87",
+      "source_sha256": "fe5e4b0ea1a132ce928f2b1a59d3ef7542a06937e159c7f7ba5b460390002c87"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalBoolArrayFancyAllocatorUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "4762b60a522441cab2bf025db28bf8bf2a0fd9e72b1af40f84fdd1fb34d583be",
+      "name": "vector-optional-bool-array-fancy-allocator-unwind",
+      "original_case_source_sha256": "0ff0ce6f2f848fac7ef1e143c2384f9167d983918fb42f163b0101366c656c0c",
+      "source_sha256": "0ff0ce6f2f848fac7ef1e143c2384f9167d983918fb42f163b0101366c656c0c"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalDoubleArrayAllocatorMoveUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "61ba8377a991705013a034d36049da3edd489e9a1f946c8b75a629e9e78805df",
+      "name": "vector-optional-double-array-allocator-move-unwind",
+      "original_case_source_sha256": "bcd0e78123db8be7376cbc148bbcfa2740ef8a01a781a608fa101aeb32800f2d",
+      "source_sha256": "bcd0e78123db8be7376cbc148bbcfa2740ef8a01a781a608fa101aeb32800f2d"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalFloatArrayConstructOnlyAndAllocationUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "d419f9dd8a6e0eb63e5a40fcababadb36baabdfbdb07872e5503525df5ada6a9",
+      "name": "vector-optional-float-array-construct-only-and-allocation-unwind",
+      "original_case_source_sha256": "a11d71085d7413c2016a9301cf2a7ff003b7dd956e42fe32d95a80ca176f5768",
+      "source_sha256": "a11d71085d7413c2016a9301cf2a7ff003b7dd956e42fe32d95a80ca176f5768"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalConstPointerArrayCopyBoundariesRunAtBothOptimizations",
+      "gtest_body_sha256": "2c95397ce76b36c9d7decc88e976cf688c77700e3d5ee1cc1f921a0811e5eaa5",
+      "name": "deque-optional-const-pointer-array-copy-boundaries",
+      "original_case_source_sha256": "109f1696e92d4826a38846c6533655d767cfe7f906454c83849b1d1cbdc73525",
+      "source_sha256": "109f1696e92d4826a38846c6533655d767cfe7f906454c83849b1d1cbdc73525"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2ListForwardListOptionalPointerArrayAliasesRunAtBothOptimizations",
+      "gtest_body_sha256": "88eb1ded49eeea7983fa9f11a031cf715a70e1f3968101ffded56543d5ba0bb7",
+      "name": "list-forward-list-optional-pointer-array-aliases",
+      "original_case_source_sha256": "4416805ea305f3c794f4d0dc75d4b3b3da1ad97a1e94b712c4520cf6c1f625c5",
+      "source_sha256": "4416805ea305f3c794f4d0dc75d4b3b3da1ad97a1e94b712c4520cf6c1f625c5"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalFunctionPointerArrayUnprovedRejected",
+      "gtest_body_sha256": "c9d4f4872e5435d487535183665cfd7eeddab09163e9b55d982b48cee0e00cf0",
+      "name": "reject-deque-optional-function-pointer-array-unproved",
+      "original_case_source_sha256": "2b3f1996a58b148ca36bf846396d4a145510a9908968d11db19dc5bd967b1c60",
+      "source_sha256": "2b3f1996a58b148ca36bf846396d4a145510a9908968d11db19dc5bd967b1c60"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectFancyDefaultHookEffectfulArrowRejected",
+      "gtest_body_sha256": "51213347dade775e45770a5ce04292e6f07cf13179080d097bdf008922ff0fca",
+      "name": "reject-fancy-default-hook-effectful-arrow",
+      "original_case_source_sha256": "909de7e0503fc38e34c60ccf761b02a15495ca4aadfd68acd2b06eac4390cafe",
+      "source_sha256": "909de7e0503fc38e34c60ccf761b02a15495ca4aadfd68acd2b06eac4390cafe"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2RejectFancyDefaultHookRecordCustomDestroyRunAtBothOptimizations",
+      "gtest_body_sha256": "6408b019cebde8c9f944dea314ff9e63b98ffbdbd488f5ce18810e4f46a16c29",
+      "name": "reject-fancy-default-hook-record-custom-destroy",
+      "original_case_source_sha256": "796305bc9f9db45f5d94a493ed08bb7d5adf21964e2e286905a096a98b1d74e1",
+      "source_sha256": "796305bc9f9db45f5d94a493ed08bb7d5adf21964e2e286905a096a98b1d74e1"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectListOptionalPointerToRecordArrayUnprovedRejected",
+      "gtest_body_sha256": "837e2b658e7f71b2fe41f0f2397e84e8fa77eaadf32a601703b52f61a3f530d5",
+      "name": "reject-list-optional-pointer-to-record-array-unproved",
+      "original_case_source_sha256": "b601366a14afb065427beca8e53211fd54515b620eb2e53c59eb20dd136feb2d",
+      "source_sha256": "b601366a14afb065427beca8e53211fd54515b620eb2e53c59eb20dd136feb2d"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyDefaultHookRecordClearFallbackRunAtBothOptimizations",
+      "gtest_body_sha256": "007feca355eb0ca9d6c7ab6335d8f413d57631989a773c4772ca4f2ed88196a2",
+      "name": "vector-fancy-default-hook-record-clear-fallback",
+      "original_case_source_sha256": "479564c64ee0f21967498fdfdf3503bba7bd6cad0695092d51b8c8776bce3651",
+      "source_sha256": "479564c64ee0f21967498fdfdf3503bba7bd6cad0695092d51b8c8776bce3651"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyDefaultHookRecordPrefixUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "7f554c9a5f5858003553ee3ebdf2842b56c992b8ba6c36dc9a1840aebebf7fae",
+      "name": "vector-fancy-default-hook-record-prefix-unwind",
+      "original_case_source_sha256": "ff78ca12c32b90bae2cc2cfa54b0050e364ed1c6037f2c4746cc3c4a4bd5fbef",
+      "source_sha256": "ff78ca12c32b90bae2cc2cfa54b0050e364ed1c6037f2c4746cc3c4a4bd5fbef"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorOptionalPointerArrayAllocatorFailureRunAtBothOptimizations",
+      "gtest_body_sha256": "12e229020aeff94e725e3afc9953d28be550251745a5d67ef406713081784547",
+      "name": "vector-optional-pointer-array-allocator-failure",
+      "original_case_source_sha256": "b07c6134693deed1d7d4b37a627dd3cd6b0950c6b70dd769e0712c27a6316451",
+      "source_sha256": "b07c6134693deed1d7d4b37a627dd3cd6b0950c6b70dd769e0712c27a6316451"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectFancyDefaultExplicitDestroyEffectfulArrowRejected",
+      "gtest_body_sha256": "58c221229d49ec4f3a5536cd5f4d100e2dc505f35b0a77edc2c39210d95289e5",
+      "name": "reject-fancy-default-explicit-destroy-effectful-arrow",
+      "original_case_source_sha256": "36ba0a1def475a1e2cddf83d8c2e6c28c96a2bf2d0766e52549c5ec064484b04",
+      "source_sha256": "36ba0a1def475a1e2cddf83d8c2e6c28c96a2bf2d0766e52549c5ec064484b04"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "formal_test_name": "TranslateTest.CoreV2RejectFancyDefaultHookPotentiallyThrowingDestroyRejected",
+      "gtest_body_sha256": "ceba4dcc36a3089762e626d47e6f4586eddc4d20eb22dfe0650127336ef88be5",
+      "name": "reject-fancy-default-hook-potentially-throwing-destroy",
+      "original_case_source_sha256": "d71f1d17c0fef36182604370d3e7c493da962aa8687549c462bb220f58ee1238",
+      "source_sha256": "d71f1d17c0fef36182604370d3e7c493da962aa8687549c462bb220f58ee1238"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "formal_test_name": "TranslateTest.CoreV2VectorFancyDefaultHookExplicitDestroyPrefixUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "b99096316eb29743adc164bfc42e366e4bc72fbdd37b5fecbfc25aa05e4d6fed",
+      "name": "vector-fancy-default-hook-explicit-destroy-prefix-unwind",
+      "original_case_source_sha256": "28ec970c5955d050a7cf2b157455425b23dd9ea9e4bf84f5a618208ed229a0f3",
+      "source_sha256": "28ec970c5955d050a7cf2b157455425b23dd9ea9e4bf84f5a618208ed229a0f3"
+    }
+  ],
+  "source_proof_sha256": "c78965cf318f3efdbe01e975b5641f8d39143e37f3b095a005735ded109d662a",
+  "original750_proof_sha256": "b44b343ee2f1fa31b2a4c07f4b908c02b0347e541d986cf1788864cf52362459",
+  "native_reference_proofs": {
+    "checked-optional-arrays-and-fancy-lifetimes": "bfb702e687b4de722a980e6a97ec9ac5e0eace891bad46af70fbdf51c426d9ec"
+  },
+  "native_reference_sources": {
+    "reject-linked-optional-bool-array-without-layout-proof": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de",
+    "deque-optional-fixed-enum-array-copy-prefix": "e9e9a520ec3abd9dec43a427f0896f3f254755bd9519cfd5a0009e8597295926",
+    "linked-optional-fixed-enum-array-lifetime": "93b93c2df0dfa3ad4fde39c4310be1595387cde4fd1457264044dae7a228e308",
+    "vector-optional-fixed-enum-array-move-unwind": "ebd8201483d81e99f41fd3d15faf748ea1424af98e490c9f69ad9eaad4e0fa9a",
+    "deque-bool-array-optional-copy-segment-boundaries": "d88a9d899e65110f66c73e51c0f9bf8b6351830ca20dadf2e1ca25ecc75f34e9",
+    "deque-optional-float-array-copy-and-segment-boundaries": "484b7f1eb2100162180d6e30b442da859a3f7e1f9ca4e0ea9d73d973f86caef0",
+    "deque-promoted-bool-array-default-value": "9226d4442b0016fbe37445cb7e9c02841bb73c97f61e667627811cb300e3cdf3",
+    "forward-list-bool-array-optional-move-lifetime": "9605f67e68f50e9ef76ab8b4fe56b2e634540d4ed52149ee0c14cb2e8d0a2fc5",
+    "linked-optional-float-double-array-node-lifetime": "552cc66c7e23bac5917f1e871a5a42cc3b31058deed7ab32c38d98bee73a928d",
+    "vector-optional-bool-array-fancy-allocator-unwind": "0ff0ce6f2f848fac7ef1e143c2384f9167d983918fb42f163b0101366c656c0c",
+    "vector-optional-double-array-allocator-move-unwind": "bcd0e78123db8be7376cbc148bbcfa2740ef8a01a781a608fa101aeb32800f2d",
+    "vector-optional-float-array-construct-only-and-allocation-unwind": "a11d71085d7413c2016a9301cf2a7ff003b7dd956e42fe32d95a80ca176f5768",
+    "deque-optional-const-pointer-array-copy-boundaries": "109f1696e92d4826a38846c6533655d767cfe7f906454c83849b1d1cbdc73525",
+    "list-forward-list-optional-pointer-array-aliases": "4416805ea305f3c794f4d0dc75d4b3b3da1ad97a1e94b712c4520cf6c1f625c5",
+    "reject-fancy-default-hook-record-custom-destroy": "796305bc9f9db45f5d94a493ed08bb7d5adf21964e2e286905a096a98b1d74e1",
+    "vector-fancy-default-hook-record-clear-fallback": "479564c64ee0f21967498fdfdf3503bba7bd6cad0695092d51b8c8776bce3651",
+    "vector-fancy-default-hook-record-prefix-unwind": "ff78ca12c32b90bae2cc2cfa54b0050e364ed1c6037f2c4746cc3c4a4bd5fbef",
+    "vector-optional-pointer-array-allocator-failure": "b07c6134693deed1d7d4b37a627dd3cd6b0950c6b70dd769e0712c27a6316451",
+    "vector-fancy-default-hook-explicit-destroy-prefix-unwind": "28ec970c5955d050a7cf2b157455425b23dd9ea9e4bf84f5a618208ed229a0f3"
+  },
+  "native_reference_authentication_sha256": "537f3e57e0b50b46616d35818eaf78c21ff76035f1c0f8f4f9746f78fe9954bb"
+}

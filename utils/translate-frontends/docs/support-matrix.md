@@ -1626,3 +1626,7 @@ The six 64-bit targets passed 20,460 checked source requests and the original 75
 ## R19 Checked integer optional arrays and allocator unwind
 
 The six 64-bit targets passed 20,526 checked source requests and the original 750-request source regression. Linux x86-64 stage-1 passed 3,513 formal tests and matched 2,578 generated C23 programs with native C++ at each of O0 and O2. These guarantees are limited to checked cpp-core-v2 coverage, not full STL support.
+
+## R19 Checked typed optional arrays and allocator destruction
+
+The six 64-bit targets passed 20,682 checked source requests and the original 750-request source regression. Three Linux x86-64 stage-1 shards passed 3,539 formal tests and matched 2,597 generated C23 programs with native C++ at each of O0 and O2. This verifies the documented cpp-core-v2 cases, not the entire C++ standard library.
