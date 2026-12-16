@@ -44,6 +44,18 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.record_pointer_positional_registered = cls.registered
+        cls.record_pointer_positional_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.record_pointer_positional_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.record_pointer_positional_suffix)
+        cls.record_pointer_positional_predecessor = cls.adapter.restore_record_pointer_positional_predecessor(
+            cls.registered, cls.record_pointer_positional_suffix)
+        cls.registered = cls.record_pointer_positional_predecessor
+        cls.padded_optionals_registered = cls.registered
+        cls.padded_optionals_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.padded_optionals_maintained = cls.adapter.restore_original_gtests(cls.registered, cls.padded_optionals_suffix)
+        cls.padded_optionals_predecessor = cls.adapter.restore_counted_hooks_padded_optionals_history(cls.registered, cls.padded_optionals_suffix)
+        cls.registered = cls.padded_optionals_predecessor
         cls.checked_optional_lifetimes_registered = cls.registered
         cls.checked_optional_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.checked_optional_lifetimes_maintained = cls.adapter.restore_original_gtests(cls.registered, cls.checked_optional_lifetimes_suffix)
@@ -7845,6 +7857,37 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11327)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'b63db278a3a256900bdce7213aad691fc257b9a498b6532b7bb672f4bc900578')
+
+
+    def test_counted_hooks_padded_optionals_preserve_exact_history(self):
+        self.assertEqual(self.padded_optionals_maintained + self.padded_optionals_suffix, self.padded_optionals_registered)
+        self.assertEqual(hashlib.sha256(self.padded_optionals_predecessor).hexdigest(), '10ccfaf3efeb501b44eb2f19c9aa7af9fa3ca7121af2943e59ba50dcec909623')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_counted_hooks_padded_optionals_history(self.padded_optionals_registered + b'!',
+                                                                         self.padded_optionals_suffix)
+
+    def test_counted_hooks_padded_optionals_preserve_every_selected_body(self):
+        source, report = self.extractor.extract(self.padded_optionals_maintained, ['TranslateTest.CoreV2VectorFancyFillExplicitDestroyClearOnceRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyFillExplicitDestroyPrefixBeforeCallerRunAtBothOptimizations', 'TranslateTest.CoreV2RejectFancyFillExplicitDestroyEffectfulDecrementRejected', 'TranslateTest.CoreV2RejectFancyFillPotentiallyThrowingDestroyRejected', 'TranslateTest.CoreV2DequeEmptyArrayOptionalCopySegmentBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedEmptyArrayOptionalNodeLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2VectorEmptyArrayOptionalFancyCopyUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeEmptyOptionalArrayExtendedFloatRejected', 'TranslateTest.CoreV2RejectVectorEmptyArrayOptionalSubscriptRejected', 'TranslateTest.CoreV2DequeDenseRecordArrayOptionalCopySegmentsRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedDenseRecordArrayOptionalLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDenseRecordArrayOptionalFancyCopyUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalArrayOfPaddedSourceRecordRejected', 'TranslateTest.CoreV2DequeEmptyArrayOptionalCopySegmentBoundariesThroughOptionalArrowRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedEmptyArrayOptionalNodeLifetimeThroughOptionalArrowRunAtBothOptimizations', 'TranslateTest.CoreV2OptionalArrayArrowObserversEvaluateReceiverOnceRunAtBothOptimizations', 'TranslateTest.CoreV2VectorEmptyArrayOptionalFancyCopyUnwindThroughOptionalArrowRunAtBothOptimizations', 'TranslateTest.CoreV2RejectArrayCapacityThroughArbitraryArrowRejected', 'TranslateTest.CoreV2VectorFancyDualCountAllocatorPrefixUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDualCountAllocatorClearAndPopRunAtBothOptimizations', 'TranslateTest.CoreV2RejectFancyDualCountAllocatorPossiblyThrowingDestroyRejected', 'TranslateTest.CoreV2RejectFancyDualCountAllocatorEffectfulDecrementRejected', 'TranslateTest.CoreV2LinkedOptionalArrayNaturalFieldPaddingRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalArrayNaturalTailPaddingRunAtBothOptimizations', 'TranslateTest.CoreV2RejectLinkedOptionalArrayExplicitRecordAlignmentRejected', 'TranslateTest.CoreV2RejectLinkedOptionalArrayPackedRecordRejected', 'TranslateTest.CoreV2VectorOptionalRecordArrayFixedEnumFieldAndAllocatorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalRecordArraysWithFixedEnumFieldRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalRecordArrayWithFixedEnumFieldRunAtBothOptimizations', 'TranslateTest.CoreV2RejectLinkedOptionalRecordArrayWithBoolBackedEnumFieldRejected', 'TranslateTest.CoreV2RejectLinkedOptionalRecordArrayWithUnfixedEnumFieldRejected', 'TranslateTest.CoreV2ListEmplaceBackReleasesOnlyFailedNodeBeforeUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceBackExceptionKeepsEmptyOwnerReusableRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceFrontExceptionKeepsEmptyOwnerReusableRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceFrontReleasesOnlyFailedNodeBeforeUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2RejectForwardListEmplaceAfterThrowingNodeRejected'])
+        self.assertEqual(report['selected_count'], 36)
+        self.assertEqual(report['original_test_names'], 11363)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), '20172ca0edfc7f8acd105cae2bfc0ec81597fc79b51e6d9112f0cd6b65948f4f')
+
+
+    def test_record_pointer_positional_preserves_historical_guards(self):
+        self.assertEqual(self.record_pointer_positional_maintained + self.record_pointer_positional_suffix,
+                         self.record_pointer_positional_registered)
+        self.assertEqual(hashlib.sha256(self.record_pointer_positional_predecessor).hexdigest(), 'aa72daaafb88fc666b898e340387068cd5ca9563064c236c562be8a600560dd1')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_record_pointer_positional_predecessor(
+                self.record_pointer_positional_registered + b'!', self.record_pointer_positional_suffix)
+
+    def test_record_pointer_positional_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.record_pointer_positional_maintained, ['TranslateTest.CoreV2DequeOptionalConstRecordPointerArrayTypedCopyRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyArrayOfOwnedRecordPointerRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceAfterFailureKeepsEmptyOwnerReusableRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceAfterPreservesSuccessorRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalEmptyArrayOfConstRecordPointerRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalRecordPointerArrayAliasingRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceFrontReleasesUnlinkedNodeRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceMiddlePreservesIteratorAndLinksRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalOwnedRecordPointerArrayDistinctEngagementRunAtBothOptimizations', 'TranslateTest.CoreV2RejectListOptionalPointerToIncompleteRecordArrayRejected', 'TranslateTest.CoreV2RejectListOptionalRecordPointerToNontrivialElementRejected', 'TranslateTest.CoreV2RejectListRawRecordPointerArrayDoesNotInheritOptionalProofRejected', 'TranslateTest.CoreV2RejectOptionalArrayOfVolatileRecordPointersRejected', 'TranslateTest.CoreV2VectorOptionalRecordPointerArrayAllocatorUnwindRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 14)
+        self.assertEqual(report['original_test_names'], 11375)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'b55ff4366c7b4d505bd4a84a80abdcdeff1f0bd9f9c5ed2c103682b3c2146c46')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

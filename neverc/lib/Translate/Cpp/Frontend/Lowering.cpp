@@ -19044,11 +19044,17 @@ class FunctionLowering {
         return Engaged;
       if (Operation == UtilityOperation::OptionalDereference)
         return Value;
-      if (Operation == UtilityOperation::OptionalArrow)
+      if (Operation == UtilityOperation::OptionalArrow) {
+        auto ValueType = Optional->Value->getType();
+        // A const receiver yields a const payload address. Do not first
+        // fabricate a writable address and then cast the qualifier back.
+        if (Call->getType()->getPointeeType().isConstQualified())
+          ValueType = ValueType.withConst();
         return snapshot(
-            cast(address(std::move(Value), Optional->Value->getType(), L),
+            cast(address(std::move(Value), ValueType, L),
                  type(Call->getType(), L), L),
             L);
+      }
       if (Operation == UtilityOperation::OptionalValueOr) {
         auto Default = snapshot(expression(Call->getArg(0)), L);
         auto Result = Destination ? std::move(*Destination)
@@ -23936,7 +23942,7 @@ class FunctionLowering {
               : nullptr;
       const bool DirectPropagates = DirectConstructor &&
           A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
-      if (DirectPropagates && (!A.VectorEmplacementConstructors.count(Call) ||
+      if (DirectPropagates && (!A.CheckedEmplacementConstructors.count(Call) ||
                                !A.DirectExceptionCalls.count(Call)))
         reject(L, "vector emplace_back", "The selected constructor's exception path was not checked.");
       const auto ReferenceEmplace =
@@ -26729,19 +26735,31 @@ class FunctionLowering {
       ArrayElementFunction &ArrayElement,
       CompareUtilityValuesFunction &CompareUtilityValues,
       UtilityComparisonOperatorFunction &UtilityComparisonOperator) {
+    auto ObserverArray = [&](const Expr *Object) -> std::optional<UtilityArrayRecord> {
+      if (!Object)
+        return std::nullopt;
+      const auto Type = Object->getType();
+      return ArrayFor(Type->isPointerType() ? Type->getPointeeType() : Type);
+    };
+    auto ObserverStorage = [&](const Expr *Object) {
+      // The selector admits pointer receivers here only for the exact
+      // optional arrow. Even a constant result evaluates that base once.
+      return Object->getType()->isPointerType()
+                 ? dereference(snapshot(expression(Object), L), L)
+                 : lvalue(Object);
+    };
     switch (Operation) {
     case UtilityOperation::ArraySize:
     case UtilityOperation::ArrayMaxSize:
     case UtilityOperation::ArrayEmpty: {
       const auto *Object = MemberObject();
-      auto Array = Object ? ArrayFor(Object->getType())
-                          : std::optional<UtilityArrayRecord>();
+      auto Array = ObserverArray(Object);
       if (!Object || !Array)
         reject(L, "utility array capacity",
                "The selected std::array layout is unavailable.");
       // The receiver still evaluates even though these results depend only on
       // the template extent.
-      lvalue(Object);
+      ObserverStorage(Object);
       if (Operation == UtilityOperation::ArrayEmpty)
         return boolean(!Array->Size, L);
       return quantity(Array->Size, type(Call->getType(), L), L);
@@ -26750,16 +26768,15 @@ class FunctionLowering {
     case UtilityOperation::ArrayBegin:
     case UtilityOperation::ArrayEnd: {
       const auto *Object = MemberObject();
-      auto Array = Object ? ArrayFor(Object->getType())
-                          : std::optional<UtilityArrayRecord>();
+      auto Array = ObserverArray(Object);
       if (!Object || !Array)
         reject(L, "utility array iterator",
                "The selected std::array layout is unavailable.");
       if (!Array->Size) {
-        lvalue(Object);
+        ObserverStorage(Object);
         return A.zero(Call->getType(), L);
       }
-      auto Elements = fieldStorage(lvalue(Object), Array->Elements, L);
+      auto Elements = fieldStorage(ObserverStorage(Object), Array->Elements, L);
       auto Pointer = decay(std::move(Elements), type(Call->getType(), L), L);
       if (Operation != UtilityOperation::ArrayEnd)
         return Pointer;
@@ -27970,8 +27987,22 @@ class FunctionLowering {
     return quantity(A.Context.getTypeSizeInChars(A.Context.getRecordType(Node)).getQuantity(),
                     type(A.Context.getSizeType(), L), L);
   }
+  struct UnlinkedListAllocation {
+    Expression Pointer;
+    const CXXRecordDecl *Record;
+  };
+  std::optional<UnlinkedListAllocation> checkedUnlinkedNodeAllocation(
+      Expression Node, const CXXRecordDecl *Record, const CXXConstructExpr *Construction,
+      const CallExpr *EmplaceCall) {
+    const auto *Selected = EmplaceCall ? A.CheckedEmplacementConstructors.lookup(EmplaceCall) : nullptr;
+    if (Construction && Selected && A.DirectExceptionCalls.count(EmplaceCall) &&
+        Selected->getCanonicalDecl() == Construction->getConstructor()->getCanonicalDecl())
+      return UnlinkedListAllocation{std::move(Node), Record};
+    return std::nullopt;
+  }
   void constructLinkedListRecord(Expression Place, QualType T, const CXXConstructorDecl *Constructor,
-      const CXXConstructExpr *Construction, llvm::ArrayRef<Expression> Operands, SourceLocation L) {
+      const CXXConstructExpr *Construction, llvm::ArrayRef<Expression> Operands, SourceLocation L,
+      std::optional<UnlinkedListAllocation> Unlinked = std::nullopt) {
     beginFullExpression();
     json::Array Args;
     Args.push_back(snapshot(address(std::move(Place), T, L), L));
@@ -27997,15 +28028,32 @@ class FunctionLowering {
       auto Source = dereference(std::move(*Args[1].getAsObject()), L);
       assign(std::move(Destination), std::move(Source), L);
     } else {
+      const bool Propagates = A.ExceptionFunctions.count(Constructor->getCanonicalDecl());
+      if (Propagates && !Unlinked)
+        reject(L, "linked-list constructor", "A throwing element needs a proved unlinked node rollback.");
+      auto Outcome = appendCallExceptionResult(Args, Propagates, L);
       chargeCall(Args, L);
       Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Constructor)},
                                   {"args", std::move(Args)}, {"loc", A.loc(L)}});
+      if (Outcome) {
+        const auto Failed = labelName(), Continue = labelName();
+        branch(binary("!=", *Outcome, A.zero(A.Context.VoidPtrTy, L), "bool", L),
+               Failed, Continue, L);
+        label(Failed, L);
+        // The node was never linked and its value lifetime did not start.
+        // Release the raw allocation, then continue the caller's unwind.
+        unorderedHeapRelease(Unlinked->Pointer, A.Context.getRecordType(Unlinked->Record),
+                            linkedListNodeSize(Unlinked->Record, L), L);
+        propagateException(*Outcome, L);
+        label(Continue, L);
+      }
     }
     endFullExpression();
   }
   Expression forwardListCreateNode(std::optional<Expression> ValueReference, Expression Next,
       const UtilityForwardListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
-      const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {}) {
+      const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
+      const CallExpr *EmplaceCall = nullptr) {
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     assign(forwardListNext(Node, L), std::move(Next), L);
@@ -28015,7 +28063,8 @@ class FunctionLowering {
     auto Target = forwardListValue(Node, Element, L);
     if (Construction)
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
-                                Construction, Inputs, L);
+                                Construction, Inputs, L,
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall));
     else if (ValueReference)
       assign(std::move(Target),
              forwardListInputValue(std::move(*ValueReference), InputElement, Element, L), L);
@@ -28848,7 +28897,8 @@ class FunctionLowering {
       auto Next = snapshot(Link, L);
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
       auto Node = forwardListCreateNode(std::move(ValueReference), std::move(Next), Owner->Node, L, InputElement,
-          Proof->EmplacedRecordConstruction, Inputs);
+          Proof->EmplacedRecordConstruction, Inputs,
+          Proof->NeedsRawNodeRollback ? Call : nullptr);
       assign(Link, Node, L);
       auto Inserted = snapshot(Link, L);
       if (EmplaceAfter) return forwardListIterator(Method->getReturnType(), std::move(Inserted), L);
@@ -30081,7 +30131,8 @@ class FunctionLowering {
   }
   Expression listCreateNode(std::optional<Expression> ValueReference,
       const UtilityListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
-      const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {}) {
+      const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
+      const CallExpr *EmplaceCall = nullptr) {
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     initializeZero(listLink(Node, true, L), A.Context.VoidPtrTy, L);
@@ -30090,7 +30141,8 @@ class FunctionLowering {
     auto Target = listValue(Node, Element, false, L);
     if (Construction) {
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
-                                Construction, Inputs, L);
+                                Construction, Inputs, L,
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall));
       return Node;
     }
     if (!ValueReference) {
@@ -30959,7 +31011,8 @@ class FunctionLowering {
       }
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(Offset);
       auto Node = listCreateNode(std::move(Argument), Owner->Node, L, InputElement,
-          Proof->EmplacedRecordConstruction, Inputs);
+          Proof->EmplacedRecordConstruction, Inputs,
+          Proof->NeedsRawNodeRollback ? Call : nullptr);
       if (!Position) Position = Operation == UtilityListOperation::EmplaceFront
           ? snapshot(listMember(Place, "nct_list_next", L), L) : snapshot(listSentinel(Place, L), L);
       listInsertNode(Place, *Position, Node, L);
