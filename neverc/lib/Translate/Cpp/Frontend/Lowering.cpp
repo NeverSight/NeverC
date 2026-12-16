@@ -19,12 +19,13 @@ class FunctionLowering {
   bool SharedConstruction = false;
   std::optional<Expression> BaseConstruction;
   json::Array Parameters, Locals, Body;
-  enum class CleanupKind { Object, Exception };
+  enum class CleanupKind { Object, Exception, UninitializedHeapVector };
   struct OwnedObject {
     Expression Place, Live;
     QualType Type;
     SourceLocation Location;
     CleanupKind Kind;
+    const FunctionDecl *Deallocation = nullptr;
   };
   struct CleanupFrame {
     std::vector<OwnedObject> Objects;
@@ -26790,12 +26791,12 @@ class FunctionLowering {
     case UtilityOperation::ArrayFront:
     case UtilityOperation::ArrayBack: {
       const auto *Object = MemberObject();
-      auto Array = Object ? ArrayFor(Object->getType())
-                          : std::optional<UtilityArrayRecord>();
-      if (!Object || !Array)
+      auto Array = ObserverArray(Object);
+      if (!Object || !Array || !Array->Size)
         reject(L, "utility array element",
-               "The selected std::array layout is unavailable.");
-      auto Base = lvalue(Object);
+               "The selected nonempty std::array layout is unavailable.");
+      // For front/back this may be the checked optional payload address.
+      auto Base = ObserverStorage(Object);
       Expression Position;
       if (Operation == UtilityOperation::ArraySubscript)
         Position = expression(
@@ -40941,8 +40942,20 @@ class FunctionLowering {
     if (N->hasInitializer()) {
       // Initialization gets an internal mutable view; the returned pointer
       // preserves source cv. New storage never acquires lexical ownership.
+      std::optional<Expression> RawAllocationLive;
+      if (const auto *Release = A.HeapVectorExceptionDeallocations.lookup(N)) {
+        if (FullExpressions.empty())
+          reject(L, "vector new exception cleanup", "A checked full-expression is required.");
+        // Own the allocation, not a vector object. The constructor owns its
+        // buffer and constructed element prefix until it returns normally.
+        own(Result, Object, L, FullExpressions.back(),
+            CleanupKind::UninitializedHeapVector, Release);
+        RawAllocationLive = FullExpressions.back().Objects.back().Live;
+      }
       auto Destination = cast(Result, "ptr:" + type(Object.getUnqualifiedType(), L), L);
       initialize(dereference(std::move(Destination), L), N->getInitializer(), L);
+      if (RawAllocationLive)
+        assign(*RawAllocationLive, boolean(false, L), L);
     }
     if (!End.empty()) {
       jump(End, L);
@@ -41016,6 +41029,19 @@ class FunctionLowering {
     deallocateArray(Delete, expression(Delete->getArgument()),
                     Delete->getExprLoc());
   }
+  void releaseSingleAllocation(Expression Pointer, QualType Object,
+                               const FunctionDecl *F, SourceLocation L) {
+    json::Array Args;
+    Args.push_back(cast(std::move(Pointer), type(F->getParamDecl(0)->getType(), L), L));
+    for (unsigned I = 1; I < F->getNumParams(); ++I) {
+      auto Parameter = F->getParamDecl(I)->getType();
+      Args.push_back(allocationExtent(Object, Parameter, Parameter->isAlignValT(), L, true));
+    }
+    chargeCall(Args, L);
+    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(F)},
+                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+  }
+
   void deallocateSingle(Expression Pointer, QualType Object,
                         const FunctionDecl *F, SourceLocation L) {
     Object = Object.getUnqualifiedType();
@@ -41026,15 +41052,7 @@ class FunctionLowering {
     label(Destroy, L);
     auto Receiver = cast(Pointer, "ptr:" + type(Object, L), L);
     destroy(dereference(std::move(Receiver), L), Object, L);
-    json::Array Args;
-    Args.push_back(cast(std::move(Pointer), type(F->getParamDecl(0)->getType(), L), L));
-    for (unsigned I = 1; I < F->getNumParams(); ++I) {
-      auto Parameter = F->getParamDecl(I)->getType();
-      Args.push_back(allocationExtent(Object, Parameter, Parameter->isAlignValT(), L, true));
-    }
-    chargeCall(Args, L);
-    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(F)},
-                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+    releaseSingleAllocation(std::move(Pointer), Object, F, L);
     jump(End, L);
     label(End, L);
   }
@@ -43339,7 +43357,8 @@ class FunctionLowering {
     label(Done, L);
   }
   void own(Expression Place, QualType T, SourceLocation L, CleanupFrame &Frame,
-           CleanupKind Kind = CleanupKind::Object) {
+           CleanupKind Kind = CleanupKind::Object,
+           const FunctionDecl *Deallocation = nullptr) {
     if (!A.S.coreV2() || (Kind == CleanupKind::Object && !needsDestruction(T)))
       return;
     // Register only after initialization completes. A containing temporary's
@@ -43348,7 +43367,7 @@ class FunctionLowering {
     A.chargeExpansion(1 + generatedNodes(Live), L);
     LiveFlags.push_back(Live);
     assign(Live, boolean(true, L), L);
-    Frame.Objects.push_back({std::move(Place), std::move(Live), T, L, Kind});
+    Frame.Objects.push_back({std::move(Place), std::move(Live), T, L, Kind, Deallocation});
   }
   void cleanup(const CleanupFrame &Frame) {
     for (auto I = Frame.Objects.rbegin(); I != Frame.Objects.rend(); ++I) {
@@ -43359,6 +43378,9 @@ class FunctionLowering {
       assign(I->Live, boolean(false, I->Location), I->Location);
       if (I->Kind == CleanupKind::Exception)
         releaseException(I->Place, I->Location);
+      else if (I->Kind == CleanupKind::UninitializedHeapVector)
+        releaseSingleAllocation(I->Place, I->Type.getUnqualifiedType(),
+                                I->Deallocation, I->Location);
       else
         destroy(I->Place, I->Type, I->Location);
       jump(End, I->Location);

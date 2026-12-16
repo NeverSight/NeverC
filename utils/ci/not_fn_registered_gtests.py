@@ -7066,6 +7066,26 @@ def restore_record_pointer_positional_predecessor(source, additions):
     return previous
 
 
+R19_HEAP_OWNER_OPERANDS_REGISTERED_SHA256 = '00570d764da7e97fd49e155bcb1eb3b354b29e1d1096d1af5f3bc486d69b0611'
+R19_HEAP_OWNER_OPERANDS_MAINTAINED_SHA256 = '38792ac30532a2eb74dc12b2d168eb9486fe57e0fb5a67867975187619ab4b7a'
+
+
+def restore_heap_owner_operands_predecessor(source, additions):
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_HEAP_OWNER_OPERANDS_REGISTERED_SHA256
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb' and source.endswith(additions)
+    stop = len(source) - len(additions)
+    start = stop - 30447
+    assert digest(source[start:stop]) == 'e13225511bc5f4dca04f98e29ad504daf3ca325df3684551d07a3e65c25a5b4e'
+    body = source[:start]
+    for left, right, expected, original in [(23066521, 23068224, '9dc5ae1e674bf90f1fb399b8588a13a1ee05bcecf14f1476c79ceabc10dfa49b', b'TEST_F(TranslateTest, CoreV2RejectVectorAllocatorThrowingConstructionDynamicOwnerRejected) {\n  const auto Source = tmpFile("reject-vector-allocator-throwing-construction-dynamic-owner.cpp");\n  writeFile(Source, R"r19containers(#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* attempts;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n\n  void construct(T* address, const T& source) {\n    if (++*attempts == 2)\n      throw 11;\n    ::new (static_cast<void*>(address)) T(source);\n  }\n};\n\nint main() {\n  int attempts = 0;\n  const Arena<int> arena{&attempts};\n  try {\n    auto* values = new std::vector<int, Arena<int>>(3, 1, arena);\n    delete values;\n    return 1;\n  } catch (int reason) {\n    return attempts != 2 || reason != 11;\n  }\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert digest(body[left:right]) == expected
+        body = body[:left] + original + body[right:]
+    previous = body + additions
+    assert digest(previous) == '3a56973bd66c5d93322de3e1b8478ef27dbf0430c27bfaf62bd5ed302623db3b'
+    return previous
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7108,6 +7128,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_HEAP_OWNER_OPERANDS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_HEAP_OWNER_OPERANDS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        result = source[:-len(additions)]
+        assert digest(result) == R19_HEAP_OWNER_OPERANDS_MAINTAINED_SHA256
+        return result
     if source_digest == R19_RECORD_POINTER_POSITIONAL_MAINTAINED_SHA256:
         return source
     if source_digest == R19_RECORD_POINTER_POSITIONAL_REGISTERED_SHA256:

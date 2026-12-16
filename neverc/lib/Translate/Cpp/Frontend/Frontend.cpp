@@ -11011,7 +11011,8 @@ utilityVectorDestructionSource(Adapter &A, const CXXRecordDecl *Record) {
   const auto *Prototype =
       Destructor ? Destructor->getType()->getAs<FunctionProtoType>() : nullptr;
   if (!Vector || !utilityVectorSourceElements(A, *Vector) || !Destructor ||
-      !Prototype || !Prototype->isNothrow() || Destructor->isInvalidDecl() ||
+      !Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
+      !Prototype->isNothrow() || Destructor->isInvalidDecl() ||
       Destructor->isDeleted() || Destructor->isVirtual() ||
       Destructor->isVariadic() || Destructor->getNumParams() ||
       Destructor->getAccess() != AS_public || !Destructor->getDefinition() ||
@@ -33009,6 +33010,31 @@ static void orderCoreV2Records(Adapter &A) {
   A.Records = std::move(Ordered);
 }
 
+// Only a direct initialization of an automatic pointer can bind this
+// ordinary single-object allocation to its checked scalar vector constructor.
+static const CXXConstructExpr *checkedHeapVectorInitializer(
+    const Adapter &A, const VarDecl *Variable, const CXXNewExpr *New) {
+  if (!New || New->isArray() || New->passAlignment() ||
+      New->getNumPlacementArgs() || !New->hasInitializer() ||
+      !A.Context.hasSameType(Variable->getType().getUnqualifiedType(), New->getType()) ||
+      !A.S.owns(A.Sources, New->getExprLoc()))
+    return nullptr;
+  const auto *Allocate = New->getOperatorNew();
+  const auto *Release = New->getOperatorDelete();
+  const auto *Init = dyn_cast_or_null<CXXConstructExpr>(New->getInitializer());
+  if (!Allocate || !Release || isa<CXXMethodDecl>(Allocate) || isa<CXXMethodDecl>(Release) ||
+      Allocate->getNumParams() != 1 || !Init || !A.VectorConstructionHooks.count(Init) ||
+      !A.Context.hasSameType(New->getAllocatedType(), Init->getType()))
+    return nullptr;
+  const auto Vector = approvedUtilityVectorRuntimeRecord(
+      A.S, A.Sources, Init->getConstructor()->getParent(), A.Context);
+  if (!Vector || !Vector->Allocator || !Vector->ElementType->isScalarType())
+    return nullptr;
+  const auto Kind = approvedUtilityVectorConstruction(A.S, A.Sources, Init, A.Context);
+  return (Kind == UtilityVectorConstruction::Count || Kind == UtilityVectorConstruction::CountValue)
+             ? Init : nullptr;
+}
+
 static bool qualifyExceptionCalls(Adapter &A) {
   struct ProtectedRegion {
     const CXXTryStmt *Try;
@@ -33081,6 +33107,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
   };
   llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
   llvm::SmallPtrSet<const CallExpr *, 8> DirectLinkedNodeInitializers;
+  llvm::DenseMap<const CXXConstructExpr *, const CXXNewExpr *> HeapVectors;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
     llvm::SmallPtrSet<const CXXConstructExpr *, 8> LocalVectors;
@@ -33138,8 +33165,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
         const auto Hooks = A.VectorConstructionHooks.find(Construction);
         if (Hooks != A.VectorConstructionHooks.end())
           for (const auto *Hook : Hooks->second)
-            Calls[Hook->getCanonicalDecl()].push_back({{F, Region}, Construction,
-                                                       LocalVectors.contains(Construction)});
+            Calls[Hook->getCanonicalDecl()].push_back(
+                {{F, Region}, Construction,
+                 LocalVectors.contains(Construction) || HeapVectors.count(Construction)});
       }
       if (const auto *Reference = dyn_cast<DeclRefExpr>(Node))
         if (const auto *Target = dyn_cast<FunctionDecl>(Reference->getDecl()))
@@ -33179,6 +33207,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (const auto *Construction = dyn_cast<CXXConstructExpr>(Init);
                 Construction && A.VectorConstructionHooks.count(Construction))
               LocalVectors.insert(Construction);
+            const auto *New = dyn_cast<CXXNewExpr>(Init);
+            if (const auto *Construction = checkedHeapVectorInitializer(A, Variable, New))
+              HeapVectors.try_emplace(Construction, New);
           }
       for (const auto *Child : Node->children()) {
         if (!Child)
@@ -33310,7 +33341,22 @@ static bool qualifyExceptionCalls(Adapter &A) {
         if (Reference)
           Direct.insert(Reference);
       } else {
-        A.ExceptionVectorConstructions.insert(cast<CXXConstructExpr>(Site.Operation));
+        const auto *Init = cast<CXXConstructExpr>(Site.Operation);
+        A.ExceptionVectorConstructions.insert(Init);
+        if (const auto *New = HeapVectors.lookup(Init)) {
+          const auto *Release = A.allocationFunction(New->getOperatorDelete(), false,
+              New->getExprLoc(), false, New->getAllocatedType());
+          const auto *Prototype = Release ? Release->getType()->getAs<FunctionProtoType>() : nullptr;
+          if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
+              !Prototype->isNothrow() || !Release->getNumParams() || Release->getNumParams() > 2 ||
+              (Release->getNumParams() == 2 && !A.Context.hasSameType(
+                  Release->getParamDecl(1)->getType(), A.Context.getSizeType()))) {
+            A.reject(New->getExprLoc(), "vector new exception cleanup",
+                     "A selected nonthrowing ordinary matching deallocation is required.");
+            return false;
+          }
+          A.HeapVectorExceptionDeallocations.try_emplace(New, Release);
+        }
       }
     }
     for (const auto *Use : References[F->getCanonicalDecl()])

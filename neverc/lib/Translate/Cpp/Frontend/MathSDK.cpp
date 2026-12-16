@@ -47398,14 +47398,16 @@ static bool checkedOptionalContainerArrayScalar(
 }
 
 enum class OptionalArrayRecordLayout { Dense, NaturallyAligned };
+enum class OptionalArrayRecordUse { Value, Pointee };
 
-// Deque byte copies require a dense integer-field layout. Typed linked
-// nodes can use ordinary field and tail padding, but must still match
-// the natural C23 offsets and never admit arbitrary alignment, nested
-// or owning fields, or nontrivial lifetime operations.
+// Deque byte copies require a dense, checked scalar-field layout. Typed
+// linked nodes may use natural field and tail padding. Both must match the
+// C23 offsets and never admit arbitrary alignment, nested or owning fields,
+// or nontrivial lifetime operations.
 static bool checkedOptionalContainerArrayRecord(
     const State &S, const SourceManager &SM, QualType Type,
-    const ASTContext &Context, OptionalArrayRecordLayout Policy) {
+    const ASTContext &Context, OptionalArrayRecordLayout Policy,
+    OptionalArrayRecordUse Use) {
   const auto *Record = definedRecord(Type);
   if (!Record || Record->isInvalidDecl() || Record->isDependentContext() ||
       !Record->getIdentifier() || !S.owns(SM, Record->getLocation()) ||
@@ -47433,16 +47435,21 @@ static bool checkedOptionalContainerArrayRecord(
         !Definition->getIntegerType()->isBooleanType();
     const bool IntegerField = FieldType->isBuiltinType() && FieldType->isIntegerType() &&
         !FieldType->isBooleanType();
+    // The scalar check below proves a byte bool or the exact IEC float
+    // representation. Keep the independent record-pointee gate unchanged.
+    const bool BoolOrIEEE = Use == OptionalArrayRecordUse::Value &&
+        (FieldType->isBooleanType() || Context.hasSameType(FieldType, Context.FloatTy) ||
+         Context.hasSameType(FieldType, Context.DoubleTy));
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
         Field->getAccess() != AS_public || Field->isBitField() ||
         Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer() ||
-        (!IntegerField && !FixedEnumField) ||
+        (!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
         !checkedOptionalContainerArrayScalar(FieldType, Context))
       return false;
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
     const uint64_t FieldOffset = ((Offset + Align - 1) / Align) * Align;
-    if (Bits > 32 || Layout.getFieldOffset(I++) != FieldOffset ||
+    if ((!BoolOrIEEE && Bits > 32) || Layout.getFieldOffset(I++) != FieldOffset ||
         (Policy == OptionalArrayRecordLayout::Dense && FieldOffset != Offset))
       return false;
     Offset = FieldOffset + Bits;
@@ -47466,7 +47473,7 @@ static bool checkedOptionalContainerArrayRecordPointer(
   return !Pointee.isRestrictQualified() &&
       checkedOptionalContainerArrayRecord(
           S, SM, Pointee.getUnqualifiedType(), Context,
-          OptionalArrayRecordLayout::NaturallyAligned);
+          OptionalArrayRecordLayout::NaturallyAligned, OptionalArrayRecordUse::Pointee);
 }
 
 static bool checkedOptionalContainerArrayLayout(
@@ -47493,7 +47500,8 @@ static bool checkedOptionalContainerArrayLayout(
   if (!Array.Size)
     return RecordPointer;
   if (!RecordPointer &&
-      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy))
+      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy,
+                                          OptionalArrayRecordUse::Value))
     return false;
   const auto Type = Context.getRecordType(Array.Record);
   const auto &Layout = Context.getASTRecordLayout(Array.Record);
@@ -62887,14 +62895,16 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
-// This first throwing linked-node route admits only an explicitly throwing
-// scalar constructor, not unsupported copy/move, defaults, or subobjects
-// that would need a separate partial-construction lifetime proof.
+// A throwing linked-node constructor may use one or two exact scalar
+// operands. Copy/move, defaults, and subobjects would require separate
+// partial-construction lifetime proofs.
 bool linkedListScalarThrowingEmplacement(const CXXConstructorDecl *Constructor,
                                         unsigned Count) {
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Constructor->getBody());
-  if (!Body || Count != 1 || Constructor->getNumParams() != Count ||
-      Constructor->getParamDecl(0)->hasDefaultArg() ||
+  if (!Body || !Count || Count > 2 || Constructor->getNumParams() != Count ||
+      llvm::any_of(Constructor->parameters(), [](const ParmVarDecl *P) {
+        return P->hasDefaultArg();
+      }) ||
       Constructor->isCopyOrMoveConstructor() || Constructor->isDelegatingConstructor() ||
       Constructor->getParent()->isUnion() || Constructor->getParent()->getNumBases() ||
       !llvm::all_of(Constructor->getParent()->fields(), [](const FieldDecl *Field) {
@@ -140214,18 +140224,18 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
     const bool CapacityMember = Name == "size" || Name == "max_size" ||
                                 Name == "empty";
     const bool SubscriptMember = Method->getOverloadedOperator() == OO_Subscript;
-    const bool ElementMember =
-        SubscriptMember || Name == "front" || Name == "back" || Name == "at";
+    const bool EndpointMember = Name == "front" || Name == "back";
+    const bool ElementMember = SubscriptMember || EndpointMember || Name == "at";
     const auto *MemberReference = dyn_cast_or_null<MemberExpr>(Reference);
     const bool UnevaluatedElement =
         (MemberReference && MemberReference->isNonOdrUse() == NOUR_Unevaluated) ||
         (Operator && S.UnevaluatedArraySubscripts.count(Operator));
-    // An array observer can also use the checked payload address from
-    // optional's pinned operator->. Keep raw pointers and arbitrary
-    // overloaded arrows outside this newly admitted path.
+    // An array observer can use the checked payload address from optional's
+    // pinned operator->, including fixed endpoints of a nonempty array.
+    // Raw pointers and arbitrary overloaded arrows remain separate paths.
     const auto *Arrow =
         Object && MemberReference && MemberReference->isArrow() &&
-                (PointerMember || CapacityMember)
+                (PointerMember || CapacityMember || (Array->Size && EndpointMember))
             ? dyn_cast<CXXOperatorCallExpr>(Object->IgnoreParenImpCasts())
             : nullptr;
     const bool OptionalArrow =
@@ -140268,8 +140278,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
         return Name == "rend" || Name == "crend"
                    ? UtilityOperation::ArrayREnd
                    : UtilityOperation::ArrayRBegin;
-      if ((Array->Size || UnevaluatedElement) &&
-          (Name == "front" || Name == "back") &&
+      if ((Array->Size || UnevaluatedElement) && EndpointMember &&
           ReferenceResult() &&
           utilityArrayElementBody(S, SM, Method, *Array, Context))
         return Name == "front" ? UtilityOperation::ArrayFront
