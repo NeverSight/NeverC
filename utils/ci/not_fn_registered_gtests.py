@@ -7008,6 +7008,27 @@ def restore_bounded_width_optional_containers_history(source, additions):
     return restored
 
 
+R19_OPTIONAL_LIFETIMES_OPTIONALS_REGISTERED_SHA256 = '10ccfaf3efeb501b44eb2f19c9aa7af9fa3ca7121af2943e59ba50dcec909623'
+R19_OPTIONAL_LIFETIMES_OPTIONALS_MAINTAINED_SHA256 = '232ced0349b2f4523d101060fc579b7d77c3b88b364938b803c3bf2dcf61d159'
+
+
+def restore_checked_optional_lifetimes_optionals_history(source, additions):
+    """Recover exactly the prior registry and the retained historical guard."""
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_OPTIONAL_LIFETIMES_OPTIONALS_REGISTERED_SHA256 and source.endswith(additions)
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 74609
+    assert digest(source[start:stop]) == '07f12097a166061055a20d671b35ed7ba87545c2d6bf18679b897ee9ff2d0c2a'
+    restored = source[:start] + source[stop:]
+    active = b'TEST_F(TranslateTest, CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRunAtBothOptimizations) {\n  const auto Source = tmpFile("reject-linked-optional-bool-array-without-layout-proof.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <list>\n#include <optional>\n\nusing Value = std::optional<std::array<bool, 2>>;\nint main() {\n  std::list<Value> values(2);\n  values.push_back(Value(std::array<bool, 2>{true, false}));\n  return values.front().has_value() ? 1 : 0;\n}\n)r19containers");\n  const auto Output = tmpFile("reject-linked-optional-bool-array-without-layout-proof.nc");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});\n  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;\n  for (const std::string &Optimization : {"-O0", "-O2"}) {\n    SCOPED_TRACE(Optimization);\n    const auto Executable = tmpFile("reject-linked-optional-bool-array-without-layout-proof" + Optimization);\n    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);\n    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;\n    auto Run = exec(Executable.string(), {});\n    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;\n  }\n}'
+    historic = b'TEST_F(TranslateTest, CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRejected) {\n  const auto Source = tmpFile("reject-linked-optional-bool-array-without-layout-proof.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <list>\n#include <optional>\n\nusing Value = std::optional<std::array<bool, 2>>;\nint main() {\n  std::list<Value> values(2);\n  values.push_back(Value(std::array<bool, 2>{true, false}));\n  return values.front().has_value() ? 1 : 0;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;\n}'
+    assert restored.count(active) == 1
+    restored = restored.replace(active, historic, 1)
+    assert digest(restored) == 'afe29fe1cd6ee5836dcedd438f06fc53bb78a6871b44ac3bd3ba39a769fe2dab'
+    return restored
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7050,6 +7071,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_OPTIONAL_LIFETIMES_OPTIONALS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_OPTIONAL_LIFETIMES_OPTIONALS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        original = source[:-len(additions)]
+        assert digest(original) == R19_OPTIONAL_LIFETIMES_OPTIONALS_MAINTAINED_SHA256
+        return original
     if source_digest == R19_BOUNDED_WIDTH_OPTIONALS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_BOUNDED_WIDTH_OPTIONALS_REGISTERED_SHA256:

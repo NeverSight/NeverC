@@ -44,6 +44,11 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.checked_optional_lifetimes_registered = cls.registered
+        cls.checked_optional_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.checked_optional_lifetimes_maintained = cls.adapter.restore_original_gtests(cls.registered, cls.checked_optional_lifetimes_suffix)
+        cls.checked_optional_lifetimes_predecessor = cls.adapter.restore_checked_optional_lifetimes_optionals_history(cls.registered, cls.checked_optional_lifetimes_suffix)
+        cls.registered = cls.checked_optional_lifetimes_predecessor
         cls.bounded_width_registered = cls.registered
         cls.bounded_width_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.bounded_width_maintained = cls.adapter.restore_original_gtests(cls.registered, cls.bounded_width_suffix)
@@ -7824,6 +7829,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11301)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), '7046a422aa300c954fe63408e6aebe75a273e1678bb761f91dbbe48c5c3da198')
+
+
+    def test_checked_optional_lifetimes_optionals_preserve_exact_history(self):
+        self.assertEqual(self.checked_optional_lifetimes_maintained + self.checked_optional_lifetimes_suffix, self.checked_optional_lifetimes_registered)
+        self.assertEqual(hashlib.sha256(self.checked_optional_lifetimes_predecessor).hexdigest(), 'afe29fe1cd6ee5836dcedd438f06fc53bb78a6871b44ac3bd3ba39a769fe2dab')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_checked_optional_lifetimes_optionals_history(
+                b'altered' + self.checked_optional_lifetimes_registered, self.checked_optional_lifetimes_suffix)
+
+
+    def test_checked_optional_lifetimes_optionals_extract_all_exact_programs(self):
+        source, report = self.extractor.extract(self.checked_optional_lifetimes_maintained, ['TranslateTest.CoreV2RejectLinkedOptionalBoolArrayWithoutLayoutProofRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalFixedEnumArrayCopyPrefixRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalFixedEnumArrayLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2RejectListOptionalNonfixedEnumArrayWithoutProofRejected', 'TranslateTest.CoreV2VectorOptionalFixedEnumArrayMoveUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeBoolArrayOptionalCopySegmentBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalFloatArrayCopyAndSegmentBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2DequePromotedBoolArrayDefaultValueRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListBoolArrayOptionalMoveLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2LinkedOptionalFloatDoubleArrayNodeLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalBoolArrayOvercheckedWidthRejected', 'TranslateTest.CoreV2RejectLinkedOptionalLongDoubleArrayUnprovedLayoutRejected', 'TranslateTest.CoreV2VectorOptionalBoolArrayFancyAllocatorUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalDoubleArrayAllocatorMoveUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalFloatArrayConstructOnlyAndAllocationUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalConstPointerArrayCopyBoundariesRunAtBothOptimizations', 'TranslateTest.CoreV2ListForwardListOptionalPointerArrayAliasesRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalFunctionPointerArrayUnprovedRejected', 'TranslateTest.CoreV2RejectFancyDefaultHookEffectfulArrowRejected', 'TranslateTest.CoreV2RejectFancyDefaultHookRecordCustomDestroyRunAtBothOptimizations', 'TranslateTest.CoreV2RejectListOptionalPointerToRecordArrayUnprovedRejected', 'TranslateTest.CoreV2VectorFancyDefaultHookRecordClearFallbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorFancyDefaultHookRecordPrefixUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalPointerArrayAllocatorFailureRunAtBothOptimizations', 'TranslateTest.CoreV2RejectFancyDefaultExplicitDestroyEffectfulArrowRejected', 'TranslateTest.CoreV2RejectFancyDefaultHookPotentiallyThrowingDestroyRejected', 'TranslateTest.CoreV2VectorFancyDefaultHookExplicitDestroyPrefixUnwindRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 27)
+        self.assertEqual(report['original_test_names'], 11327)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'b63db278a3a256900bdce7213aad691fc257b9a498b6532b7bb672f4bc900578')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
