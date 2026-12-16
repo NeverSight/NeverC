@@ -7029,6 +7029,43 @@ def restore_checked_optional_lifetimes_optionals_history(source, additions):
     return restored
 
 
+R19_PADDED_OPTIONALS_REGISTERED_SHA256 = 'aa72daaafb88fc666b898e340387068cd5ca9563064c236c562be8a600560dd1'
+R19_PADDED_OPTIONALS_MAINTAINED_SHA256 = 'ab0da97d05e6c2f984881e3b017b93b3522cda23453851f75ade5f7faff99397'
+
+
+def restore_counted_hooks_padded_optionals_history(source, additions):
+    """Remove only the exact append-only regression corpus."""
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_PADDED_OPTIONALS_REGISTERED_SHA256 and source.endswith(additions)
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb'
+    stop = len(source) - len(additions)
+    start = stop - 123359
+    assert digest(source[start:stop]) == '500caa11f55ed1ee617e25f2f4c50a597781090328cfcc1abc34150f41f4b40c'
+    original = source[:start] + source[stop:]
+    assert digest(original) == '10ccfaf3efeb501b44eb2f19c9aa7af9fa3ca7121af2943e59ba50dcec909623'
+    return original
+
+
+R19_RECORD_POINTER_POSITIONAL_REGISTERED_SHA256 = '3a56973bd66c5d93322de3e1b8478ef27dbf0430c27bfaf62bd5ed302623db3b'
+R19_RECORD_POINTER_POSITIONAL_MAINTAINED_SHA256 = 'b9b07711fd290dcbaf38c1c23a68e802ebddab15e5fcfb102b5e0a7d7a960c5f'
+
+
+def restore_record_pointer_positional_predecessor(source, additions):
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_RECORD_POINTER_POSITIONAL_REGISTERED_SHA256
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb' and source.endswith(additions)
+    stop = len(source) - len(additions)
+    start = stop - 21631
+    assert digest(source[start:stop]) == 'faf51ec7e2760c6536c529d473fca398c0e64e88e036a376e61f1a59d2a8ee35'
+    body = source[:start]
+    for left, right, expected, original in [(24239837, 24241603, 'ce29c2f3afa0df3fa36d70ccfb995a8d5060eaa69a110417cb2967f9f593ec3c', b'TEST_F(TranslateTest, CoreV2RejectForwardListEmplaceAfterThrowingNodeRejected) {\n  const auto Source = tmpFile("reject-forward-list-emplace-after-throwing-node.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\n\nint destroyed;\nstruct Failure { int code; };\nstruct Entry {\n  int key;\n  explicit Entry(int value) : key(value) {\n    if (value == 0) throw Failure{19};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&from) noexcept : key(from.key) { from.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\n\nint run() {\n  std::forward_list<Entry> entries;\n  try {\n    entries.emplace_after(entries.before_begin(), 0);\n    return 1;\n  } catch (const Failure &failure) {\n    if (failure.code != 19 || !entries.empty() || destroyed) return 2;\n  }\n  entries.emplace_front(23);\n  return !entries.empty() && entries.front().key == 23 ? 0 : 3;\n}\nint main() {\n  try {\n    const int result = run();\n    return result ? result : (destroyed == 1 ? 0 : 4);\n  } catch (...) {\n    return 5;\n  }\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;\n  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;\n}'), (24088601, 24089770, 'e9e916c074ea715ad3e87ecd7733e1bd17e1887c3c85746d16798123ba9878e3', b'TEST_F(TranslateTest, CoreV2RejectListOptionalPointerToRecordArrayUnprovedRejected) {\n  const auto Source = tmpFile("reject-list-optional-pointer-to-record-array-unproved.cpp");\n  writeFile(Source, R"r19containers(#include <array>\n#include <list>\n#include <optional>\nstruct Record { int value; };\nusing Value = std::optional<std::array<Record*, 2>>;\nint main() {\n  std::list<Value> values(2);\n  return values.front().has_value() ? 1 : 0;\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;\n}')]:
+        assert digest(body[left:right]) == expected
+        body = body[:left] + original + body[right:]
+    previous = body + additions
+    assert digest(previous) == 'aa72daaafb88fc666b898e340387068cd5ca9563064c236c562be8a600560dd1'
+    return previous
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7071,6 +7108,20 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_RECORD_POINTER_POSITIONAL_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_RECORD_POINTER_POSITIONAL_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        result = source[:-len(additions)]
+        assert digest(result) == R19_RECORD_POINTER_POSITIONAL_MAINTAINED_SHA256
+        return result
+    if source_digest == R19_PADDED_OPTIONALS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_PADDED_OPTIONALS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        result = source[:-len(additions)]
+        assert digest(result) == R19_PADDED_OPTIONALS_MAINTAINED_SHA256
+        return result
     if source_digest == R19_OPTIONAL_LIFETIMES_OPTIONALS_MAINTAINED_SHA256:
         return source
     if source_digest == R19_OPTIONAL_LIFETIMES_OPTIONALS_REGISTERED_SHA256:

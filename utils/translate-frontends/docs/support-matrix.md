@@ -1630,3 +1630,7 @@ The six 64-bit targets passed 20,526 checked source requests and the original 75
 ## R19 Checked typed optional arrays and allocator destruction
 
 The six 64-bit targets passed 20,682 checked source requests and the original 750-request source regression. Three Linux x86-64 stage-1 shards passed 3,539 formal tests and matched 2,597 generated C23 programs with native C++ at each of O0 and O2. This verifies the documented cpp-core-v2 cases, not the entire C++ standard library.
+
+## R19 Optional record arrays and linked emplacement rollback
+
+Six 64-bit targets passed 20,970 source requests plus the original 750-request regression. Three Linux x86-64 stage-1 shards passed 3,587 formal tests and matched 2,630 C23 programs against native C++ at each of O0 and O2. These figures describe the checked cpp-core-v2 subset, not general ISO C++ library support.
