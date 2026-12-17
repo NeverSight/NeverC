@@ -19203,3 +19203,9 @@ Checked linked and segmented containers support optional arrays with the selecte
 ## Heap vector cleanup and linked-node arguments
 
 With checked allocator hooks and an ordinary heap allocation, a failed vector constructor cleans up the live prefix in reverse order, releases any allocated buffer, then invokes the matching nonthrowing deallocation for the unfinished owner. A zero count or a failed first element creates no element to destroy. Borrowed placement storage is not covered. Selected two-scalar list and forward_list emplacement now finishes construction before linking a node. Bounded optional arrays also support the checked bool and IEEE field layouts and nonempty arrow front/back access. Segmented transfers still require dense records.
+
+## Stateful vector allocators and direct optional records
+
+The checked vector path can call a source allocator default constructor without an explicit exception specification when its body is empty and every member has an explicit, same-type literal initializer. This extension is limited to naturally laid-out public int, unsigned int and bool fields. Calls, partial initialization, nonempty bodies and explicit noexcept(false) do not satisfy that proof. On targets where the pinned SDK reuses the allocator tail, the translator checks the byte-array length and offset against the allocator layout.
+
+Selected list and forward_list operations also accept optional records with checked trivial value semantics. Segmented deque transfers and checked vector allocator hooks require dense payloads. This does not admit general nontrivial records or arbitrary allocator exceptions.

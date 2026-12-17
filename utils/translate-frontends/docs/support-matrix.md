@@ -1638,3 +1638,7 @@ Six 64-bit targets passed 20,970 source requests plus the original 750-request r
 ## R19 Checked heap vector cleanup, node construction and optional fields
 
 Across the six 64-bit targets, the 21,078 cumulative source checks and original 750 checks passed. Three Linux x86-64 stage-1 groups ran 3,605 formal tests; at each of O0 and O2, 2,640 generated C23 executions matched the corresponding native C++ executions. This result covers the checked cpp-core-v2 subset, not all STL operations.
+
+## R19 Scalar allocator state and direct optional records
+
+The six 64-bit targets passed 21,210 cumulative source checks and the original 750 checks. Three Linux x86-64 stage-1 groups ran 3,627 formal tests, with 2,656 generated C23 programs matching their C++ references at each of O0 and O2. These counts describe the checked cpp-core-v2 subset, not the entire C++ standard library.
