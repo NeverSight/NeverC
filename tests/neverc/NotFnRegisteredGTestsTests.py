@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.conditional_owner_addresses_registered = cls.registered
+        cls.conditional_owner_addresses_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.conditional_owner_addresses_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.conditional_owner_addresses_suffix)
+        cls.conditional_owner_addresses_predecessor = cls.adapter.restore_conditional_owner_addresses_predecessor(
+            cls.registered, cls.conditional_owner_addresses_suffix)
+        cls.registered = cls.conditional_owner_addresses_predecessor
         cls.bounded_linked_arguments_registered = cls.registered
         cls.bounded_linked_arguments_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.bounded_linked_arguments_maintained = cls.adapter.restore_original_gtests(
@@ -7957,6 +7964,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11436)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), '59a7f7325ef3add0290080d9dc9f39bea0478fe20e643c3f7c84bfc80bbdbe67')
+
+
+    def test_conditional_owner_addresses_preserves_historical_guards(self):
+        self.assertEqual(self.conditional_owner_addresses_maintained + self.conditional_owner_addresses_suffix,
+                         self.conditional_owner_addresses_registered)
+        self.assertEqual(hashlib.sha256(self.conditional_owner_addresses_predecessor).hexdigest(), '8c01968740e7eaf65243d73b045857dbc67ccec3950d70b79367510b6d50e098')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_conditional_owner_addresses_predecessor(
+                self.conditional_owner_addresses_registered + b'!', self.conditional_owner_addresses_suffix)
+
+    def test_conditional_owner_addresses_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.conditional_owner_addresses_maintained, ['TranslateTest.CoreV2ConditionalVectorNewAllocatorConstructorRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListConstRecordAddressArrayTypedCopyAndMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ListArrayOfRecordPointersValueInitializationRunAtBothOptimizations', 'TranslateTest.CoreV2ListRecordAddressArrayAtCheckedExtentRunAtBothOptimizations', 'TranslateTest.CoreV2ListRecordAddressArrayTypedCopyGrowthAndAliasRunAtBothOptimizations', 'TranslateTest.CoreV2RejectListRecordAddressArrayAboveCheckedExtentRejected', 'TranslateTest.CoreV2RejectListRecordAddressArrayIncompletePointeeRejected', 'TranslateTest.CoreV2RejectListRecordAddressArrayOwningPointeeRejected', 'TranslateTest.CoreV2RejectListRecordAddressArrayVolatilePointeeRejected', 'TranslateTest.CoreV2RejectVectorAllocatorConditionalCountNegativeRejected', 'TranslateTest.CoreV2RejectVectorAllocatorConditionalCountUncheckedAlternativeRejected', 'TranslateTest.CoreV2RejectVectorAllocatorConditionalCountUnsafeAlternativeRejected', 'TranslateTest.CoreV2RejectVectorAllocatorLiteralPlusMaskAboveMaximumRejected', 'TranslateTest.CoreV2RejectVectorAllocatorOffsetUncheckedSumRejected', 'TranslateTest.CoreV2RejectVectorConditionalHeapOwnerBorrowedAlternativeRejected', 'TranslateTest.CoreV2RejectVectorConditionalHeapOwnerNestedAlternativeRejected', 'TranslateTest.CoreV2RejectVectorConditionalHeapOwnerPlacementStorageRejected', 'TranslateTest.CoreV2VectorAllocatorConditionalBoundsOnlyReadSelectedArmRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorConditionalCountBothFailureStagesRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorConditionalCountLiteralArmsQueryOnceRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorConditionalCountNestedInSelectedArmRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorLiteralPlusMaskAtMaximumRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorMaskPlusLiteralAtMaximumRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorOffsetBoundedCountUnwindsPrefixRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorWideRemainderPlusLiteralRunAtBothOptimizations', 'TranslateTest.CoreV2VectorConditionalHeapOwnerBothArmsUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorConditionalHeapOwnerOneArmUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorConditionalNullAndFailedBufferReleaseRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 28)
+        self.assertEqual(report['original_test_names'], 11462)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'f447c01f167e20e85813b934c9e9051db798348c12dcce1344cd763c45466cfc')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

@@ -19215,3 +19215,11 @@ Selected list and forward_list operations also accept optional records with chec
 For the checked vector count and fill constructors, a count can end in a built-in unsigned mask with a same-type integer literal, or a remainder with a nonzero literal divisor. The largest possible result must fit the allocator and element limits. The translator evaluates the count once, including for a zero mask or a divisor of one. This does not admit arbitrary run-time counts.
 
 List and forward_list now accept additional scalar arguments to checked throwing constructors. Supplied arguments do not evaluate unused defaults. An omitted argument must use a checked same-type integer or boolean literal. If construction throws, the unlinked node is released without damaging the existing chain. Reference arguments, nontrivial temporaries and throwing member subobjects need separate proofs.
+
+## Conditional vector construction and linked pointer arrays
+
+Checked vector count and fill constructors with a source allocator now accept unsigned conditional counts when both arms fit the element and allocator limits. A same-type unsigned literal offset is allowed only when the sum also fits without wrapping. The original condition is evaluated once and the unselected arm is not evaluated.
+
+An automatic pointer can select between two checked scalar vector allocations or between one allocation and nullptr. On failure, only the chosen allocation's live prefix, buffer and raw owner storage are released. Borrowed alternatives, nested owner choices and placement allocations remain outside this rule.
+
+List and forward_list also accept standalone nonempty arrays of up to 64 checked record pointers. Each node owns a separate array; copying its addresses preserves aliasing and never copies or destroys the referenced objects.

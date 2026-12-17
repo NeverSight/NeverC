@@ -1646,3 +1646,7 @@ The six 64-bit targets passed 21,210 cumulative source checks and the original 7
 ## R19 Bounded vector counts and linked constructor arguments
 
 The six 64-bit targets passed 21,336 source requests plus the original 750-request regression. Three Linux x86-64 stage-1 groups passed 3,648 formal tests. At each of O0 and O2, 2,670 generated C23 executions matched their native C++ counterparts. This verifies the listed cpp-core-v2 cases, not the entire ISO C++ library.
+
+## R19 Conditional allocator rollback and linked arrays of record pointers
+
+The six 64-bit source targets passed 21,492 requests and the separate 750-request original regression. Three Linux x86-64 groups passed 3,674 registered tests. Each of O0 and O2 matched 2,686 generated C23 executions to the native C++ references. This covers the checked cpp-core-v2 cases, not the entire ISO C++ library.
