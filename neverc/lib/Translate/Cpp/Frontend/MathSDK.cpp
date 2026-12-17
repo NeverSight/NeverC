@@ -47344,7 +47344,7 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-static constexpr uint64_t OptionalArrayElementLimit = 64;
+static constexpr uint64_t CheckedContainerArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
 static bool checkedOptionalContainerArrayScalar(
     QualType Element, const ASTContext &Context) {
@@ -47463,7 +47463,7 @@ static bool checkedOptionalContainerRecord(
       (Policy == OptionalRecordLayout::NaturallyAligned || RecordSize == Offset);
 }
 
-static bool checkedOptionalContainerArrayRecordPointer(
+static bool checkedContainerArrayRecordPointer(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   if (!utilityObjectPointer(Context, Element) || Element.hasQualifiers() ||
@@ -47478,11 +47478,20 @@ static bool checkedOptionalContainerArrayRecordPointer(
           OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::Pointee);
 }
 
+static bool checkedContainerArrayStorage(const UtilityArrayRecord &Array,
+                                         const ASTContext &Context) {
+  const auto Type = Context.getRecordType(Array.Record);
+  const auto &Layout = Context.getASTRecordLayout(Array.Record);
+  return Layout.getFieldCount() == 1 && Layout.getFieldOffset(0) == 0 &&
+      Context.getTypeSize(Type) == Array.Size * Context.getTypeSize(Array.ElementType) &&
+      Context.getTypeAlign(Type) == Context.getTypeAlign(Array.ElementType);
+}
+
 static bool checkedOptionalContainerArrayLayout(
     const State &S, const SourceManager &SM, const UtilityArrayRecord &Array,
     const ASTContext &Context,
     OptionalRecordLayout Policy = OptionalRecordLayout::Dense) {
-  if (!Array.Elements || Array.Size > OptionalArrayElementLimit ||
+  if (!Array.Elements || Array.Size > CheckedContainerArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
   // The pinned array certificate has already checked the zero-extent
@@ -47497,7 +47506,7 @@ static bool checkedOptionalContainerArrayLayout(
     return false;
   if (checkedOptionalContainerArrayScalar(Array.ElementType, Context))
     return true;
-  const bool RecordPointer = checkedOptionalContainerArrayRecordPointer(
+  const bool RecordPointer = checkedContainerArrayRecordPointer(
       S, SM, Array.ElementType, Context);
   if (!Array.Size)
     return RecordPointer;
@@ -47505,11 +47514,7 @@ static bool checkedOptionalContainerArrayLayout(
       !checkedOptionalContainerRecord(S, SM, Array.ElementType, Context, Policy,
                                      OptionalRecordUse::Value))
     return false;
-  const auto Type = Context.getRecordType(Array.Record);
-  const auto &Layout = Context.getASTRecordLayout(Array.Record);
-  return Layout.getFieldCount() == 1 && Layout.getFieldOffset(0) == 0 &&
-      Context.getTypeSize(Type) == Array.Size * Context.getTypeSize(Array.ElementType) &&
-      Context.getTypeAlign(Type) == Context.getTypeAlign(Array.ElementType);
+  return checkedContainerArrayStorage(Array, Context);
 }
 
 // An allocator hook may observe either alternative, but optional storage
@@ -55512,9 +55517,47 @@ utilityAllocatorMemberConstruct(const State &S, const SourceManager &SM,
                                            ArgumentCount, Context);
 }
 
-// Prove the result of the last built-in unsigned operation, not a bound on
-// a variable or on an earlier subexpression. The original count (including
-// any calls) still runs once, even for a zero mask or a remainder modulo one.
+// Prove a value bound without evaluating calls or inspecting variables.
+// Every checked operand stays in the same unsigned type. Subtract an
+// offset from the remaining budget rather than adding to a possibly full
+// bound: this also rules out wraparound in the source expression.
+static bool vectorCountValueFits(const Expr *Value, uint64_t Limit,
+                                 const ASTContext &Context, unsigned Depth) {
+  if (!Depth)
+    return false;
+  Value = Value->IgnoreParens();
+  if (const auto *Literal = dyn_cast<IntegerLiteral>(Value))
+    return Literal->getValue().getZExtValue() <= Limit;
+  auto Fits = [&](const Expr *Operand, uint64_t Budget) {
+    return Context.hasSameType(Operand->getType(), Value->getType()) &&
+           vectorCountValueFits(Operand, Budget, Context, Depth - 1);
+  };
+  if (const auto *Choice = dyn_cast<ConditionalOperator>(Value))
+    return Choice->isPRValue() && Fits(Choice->getTrueExpr(), Limit) &&
+           Fits(Choice->getFalseExpr(), Limit);
+
+  const auto *Op = dyn_cast<BinaryOperator>(Value);
+  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem &&
+              Op->getOpcode() != BO_Add))
+    return false;
+  const auto *Other = Op->getLHS();
+  const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
+  if (!Literal && Op->getOpcode() != BO_Rem) {
+    Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
+    Other = Op->getRHS();
+  }
+  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
+    return false;
+  const uint64_t Number = Literal->getValue().getZExtValue();
+  if (Op->getOpcode() == BO_Add)
+    return Number <= Limit && Fits(Other, Limit - Number);
+  if (Op->getOpcode() == BO_Rem)
+    return Number && Number - 1 <= Limit;
+  return Number <= Limit;
+}
+
+// Leave the actual count expression intact, including the side effects of
+// a zero mask, a remainder modulo one, or the selected conditional arm.
 static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maximum,
                                       const ASTContext &Context) {
   const auto *Value = Count->IgnoreParens();
@@ -55523,25 +55566,14 @@ static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maxi
       return false;
     Value = Cast->getSubExpr()->IgnoreParens();
   }
-  const auto *Op = dyn_cast<BinaryOperator>(Value);
-  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem) ||
-      !Op->getType()->getAs<BuiltinType>() || !Op->getType()->isUnsignedIntegerType())
+  const auto Type = Value->getType();
+  if (!Type->getAs<BuiltinType>() || !Type->isUnsignedIntegerType())
     return false;
-  const auto Bits = Context.getIntWidth(Op->getType());
+  const auto Bits = Context.getIntWidth(Type);
   if (!Bits || Bits > 64 || Bits > Maximum.getBitWidth())
     return false;
-  const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
-  if (!Literal && Op->getOpcode() == BO_And)
-    Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
-  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
-    return false;
-  uint64_t Bound = Literal->getValue().getZExtValue();
-  if (Op->getOpcode() == BO_Rem) {
-    if (!Bound)
-      return false;
-    --Bound;
-  }
-  return Bound <= Maximum.getLimitedValue();
+  const auto Limit = Maximum.getLimitedValue(llvm::APInt::getMaxValue(Bits).getZExtValue());
+  return vectorCountValueFits(Value, Limit, Context, /*Depth=*/8);
 }
 
 static bool utilityAllocatorSafeCount(
@@ -63898,9 +63930,14 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
   const auto Array = linkedListPinnedFixedArrayStorage(S, SM, Type, Context);
   if (!Array)
     return nullptr;
-  // Nonempty arrays still use the ordinary typed member layout proof.
   // The empty specialization has a pinned aligned __empty storage field.
-  if (Array->Size && linkedListRecordElement(Type, Context) != Array->Record)
+  if (!Array->Size || linkedListRecordElement(Type, Context) == Array->Record)
+    return Array->Record;
+  // A standalone array of source record pointers needs its own storage
+  // proof. Nodes copy addresses, not the referenced objects or their padding.
+  if (Array->Size > CheckedContainerArrayElementLimit ||
+      !checkedContainerArrayRecordPointer(S, SM, Array->ElementType, Context) ||
+      !checkedContainerArrayStorage(*Array, Context))
     return nullptr;
   return Array->Record;
 }
@@ -63952,11 +63989,10 @@ const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
   }
   if (!checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
     return nullptr;
-  // Only this optional carrier can use the source-record pointer proof.
-  // Standalone linked-list arrays retain their ordinary typed layout gate.
+  // Check this payload independently of the optional carrier's layout.
   if (Array->Size &&
       linkedListRecordElement(Optional->ElementType, Context) != Array->Record &&
-      !checkedOptionalContainerArrayRecordPointer(S, SM, Array->ElementType, Context))
+      !checkedContainerArrayRecordPointer(S, SM, Array->ElementType, Context))
     return nullptr;
   return Record;
 }
@@ -68458,7 +68494,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
   const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
   const auto PayloadAlign = Context.getTypeAlign(Optional->ElementType);
   const auto MaximumPayloadBits = Optional->ElementType->isRecordType()
-      ? OptionalArrayElementLimit * OptionalArrayIntegerBitsLimit : 64;
+      ? CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit : 64;
   if (!PayloadBits || PayloadBits > MaximumPayloadBits || PayloadBits % 8 ||
       PayloadAlign < 8 || PayloadAlign > 64)
     return false;
@@ -69503,7 +69539,7 @@ std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
   const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
   const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
   constexpr uint64_t MaxCarrierBytes =
-      (OptionalArrayElementLimit * OptionalArrayIntegerBitsLimit / 8) + 8;
+      (CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit / 8) + 8;
   if (Width <= 0 || static_cast<uint64_t>(Width) > MaxCarrierBytes)
     return std::nullopt;
   const auto DataBytes = Value.Val.getInt().getLimitedValue(uint64_t(Width) + 1);
