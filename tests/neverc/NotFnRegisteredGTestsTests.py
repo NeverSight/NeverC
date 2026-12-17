@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.heap_owner_operands_registered = cls.registered
+        cls.heap_owner_operands_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.heap_owner_operands_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.heap_owner_operands_suffix)
+        cls.heap_owner_operands_predecessor = cls.adapter.restore_heap_owner_operands_predecessor(
+            cls.registered, cls.heap_owner_operands_suffix)
+        cls.registered = cls.heap_owner_operands_predecessor
         cls.record_pointer_positional_registered = cls.registered
         cls.record_pointer_positional_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.record_pointer_positional_maintained = cls.adapter.restore_original_gtests(
@@ -7888,6 +7895,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11375)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'b55ff4366c7b4d505bd4a84a80abdcdeff1f0bd9f9c5ed2c103682b3c2146c46')
+
+
+    def test_heap_owner_operands_preserves_historical_guards(self):
+        self.assertEqual(self.heap_owner_operands_maintained + self.heap_owner_operands_suffix,
+                         self.heap_owner_operands_registered)
+        self.assertEqual(hashlib.sha256(self.heap_owner_operands_predecessor).hexdigest(), '3a56973bd66c5d93322de3e1b8478ef27dbf0430c27bfaf62bd5ed302623db3b')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_heap_owner_operands_predecessor(
+                self.heap_owner_operands_registered + b'!', self.heap_owner_operands_suffix)
+
+    def test_heap_owner_operands_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.heap_owner_operands_maintained, ['TranslateTest.CoreV2DequeOptionalDenseDoubleRecordArrayRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalDenseIeeeAndBoolFieldArrayCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceAfterTwoScalarsRollsBackRunAtBothOptimizations', 'TranslateTest.CoreV2HeapVectorSelectedAllocatorConstructorRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceTwoScalarsRollsBackBeforeLinkRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalPaddedArrayIeeeFieldRecordsRunAtBothOptimizations', 'TranslateTest.CoreV2OptionalArrowArrayEndpointsAliasAndEvaluateOnceRunAtBothOptimizations', 'TranslateTest.CoreV2RejectArbitraryArrowArrayEndpointRejected', 'TranslateTest.CoreV2RejectDequeOptionalArrayWithIeeeRecordPaddingRejected', 'TranslateTest.CoreV2RejectForwardListThrowingConstructorWithThreeScalarsRejected', 'TranslateTest.CoreV2RejectListOptionalArrayWithBoolBitfieldRejected', 'TranslateTest.CoreV2RejectListOptionalArrayWithExtendedFloatFieldRejected', 'TranslateTest.CoreV2RejectListTwoScalarThrowingEmplacementWithDefaultRejected', 'TranslateTest.CoreV2RejectOptionalArrowEmptyArrayEndpointRejected', 'TranslateTest.CoreV2RejectThrowingVectorInBorrowedPlacementStorageRejected', 'TranslateTest.CoreV2RejectThrowingVectorNewInsideConditionalRejected', 'TranslateTest.CoreV2VectorHeapOwnerAllocatorAllocateThrowsBeforeBufferRunAtBothOptimizations', 'TranslateTest.CoreV2VectorHeapOwnerAllocatorConstructUnwindsPrefixAndRawOwnerRunAtBothOptimizations', 'TranslateTest.CoreV2VectorHeapOwnerZeroCountAndFailedFirstElementRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 19)
+        self.assertEqual(report['original_test_names'], 11393)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), '7865e29878d33ea5e7931785dce42e297538f73139bb986f35754e03d8835515')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

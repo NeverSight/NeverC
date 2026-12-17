@@ -456020,7 +456020,7 @@ int main() {
               Result.err.find("TR0203") != std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectVectorAllocatorThrowingConstructionDynamicOwnerRejected) {
+TEST_F(TranslateTest, CoreV2HeapVectorSelectedAllocatorConstructorRollbackRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-vector-allocator-throwing-construction-dynamic-owner.cpp");
   writeFile(Source, R"r19containers(#include <cstdlib>
 #include <new>
@@ -456056,10 +456056,17 @@ int main() {
   }
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||
-              Result.err.find("TR0203") != std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-vector-allocator-throwing-construction-dynamic-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-vector-allocator-throwing-construction-dynamic-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectVectorSourceAllocatorOwningDestructionHookRunAtBothOptimizations) {
@@ -488447,6 +488454,834 @@ int main() {
   for (const std::string &Optimization : {"-O0", "-O2"}) {
     SCOPED_TRACE(Optimization);
     const auto Executable = tmpFile("vector-optional-record-pointer-array-allocator-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalDenseDoubleRecordArrayRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-dense-double-record-array.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <deque>
+#include <optional>
+
+struct Reading { double value; };
+using Payload = std::array<Reading, 2>;
+using Value = std::optional<Payload>;
+static_assert(sizeof(Reading) == 8);
+static_assert(alignof(Reading) == 8);
+
+int main() {
+  Value on(Payload{Reading{0.5}, Reading{-4.25}});
+  std::deque<Value> source(345, on);
+  source[169] = Value{};
+  source[170] = Value(Payload{Reading{-1.125}, Reading{3.5}});
+  source[339] = Value{};
+  source[340] = source[170];
+  std::deque<Value> copy(source);
+  std::deque<Value> dest(340);
+  dest = copy;
+  if (dest.size() != 345 || dest[169].has_value() || dest[339].has_value() ||
+      dest[170]->front().value != -1.125 || dest[340]->back().value != 3.5)
+    return 1;
+  for (unsigned n = 0; n != 170; ++n) dest.pop_front();
+  return dest.size() == 175 && dest.front()->back().value == 3.5 &&
+      dest.back()->front().value == 0.5 && dest.back()->back().value == -4.25 ? 0 : 2;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-dense-double-record-array.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-dense-double-record-array" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalDenseIeeeAndBoolFieldArrayCopyRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-dense-ieee-and-bool-field-array-copy.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <deque>
+#include <optional>
+
+struct Reading { float value; bool live; unsigned char region; unsigned short channel; };
+using Payload = std::array<Reading, 2>;
+using Value = std::optional<Payload>;
+static_assert(sizeof(Reading) == 8);
+static_assert(sizeof(Value) == 20);
+
+int main() {
+  const Value on(Payload{Reading{2.75f, true, 5, 302}, Reading{-0.5f, false, 7, 905}});
+  std::deque<Value> start(207, on);
+  start[101] = Value{};
+  start[102] = Value(Payload{Reading{-3.75f, false, 6, 236}, Reading{0.5f, true, 8, 716}});
+  start[203] = Value{};
+  start[204] = start[102];
+  std::deque<Value> copy(start);
+  std::deque<Value> out(212);
+  out = copy;
+  if (out.size() != 207 || out[101].has_value() || out[203].has_value() ||
+      !out[102].has_value() || !out[204].has_value() ||
+      out[102]->front().value != -3.75f || out[204]->front().live ||
+      out[102]->back().value != 0.5f || !out[204]->back().live ||
+      out[204]->front().region != 6 || out[204]->front().channel != 236 ||
+      out[102]->back().region != 8 || out[102]->back().channel != 716)
+    return 1;
+  for (unsigned n = 0; n != 102; ++n) out.pop_front();
+  return out.size() == 105 && out.front()->front().value == -3.75f &&
+     out.back()->front().value == 2.75f && out.back()->back().channel == 905 ? 0 : 2;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-dense-ieee-and-bool-field-array-copy.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-dense-ieee-and-bool-field-array-copy" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListOptionalPaddedArrayIeeeFieldRecordsRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-optional-padded-array-ieee-field-records.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <forward_list>
+#include <list>
+#include <optional>
+
+struct Reading { bool live; float value; };
+using Payload = std::array<Reading, 2>;
+using Value = std::optional<Payload>;
+static_assert(sizeof(Reading) == 8);
+static_assert(alignof(Reading) == 4);
+
+int main() {
+  const Value on(Payload{Reading{true, 1.5f}, Reading{false, -0.25f}});
+  std::list<Value> rows(2);
+  rows.push_back(on);
+  std::list<Value> copy(rows);
+  rows.clear();
+  if (copy.size() != 3 || copy.front().has_value() ||
+      !copy.back()->front().live || copy.back()->front().value != 1.5f ||
+      copy.back()->back().live || copy.back()->back().value != -0.25f)
+    return 1;
+  std::forward_list<Value> chain(1);
+  chain.push_front(copy.back());
+  if (!chain.front()->front().live || chain.front()->back().value != -0.25f) return 2;
+  chain.pop_front();
+  return chain.front().has_value() ? 3 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("list-optional-padded-array-ieee-field-records.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-optional-padded-array-ieee-field-records" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2OptionalArrowArrayEndpointsAliasAndEvaluateOnceRunAtBothOptimizations) {
+  const auto Source = tmpFile("optional-arrow-array-endpoints-alias-and-evaluate-once.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <optional>
+
+using Payload = std::array<int, 3>;
+using Value = std::optional<Payload>;
+
+Value& mutate(Value& object, int& count) {
+  ++count;
+  return object;
+}
+const Value& observe(const Value& object, int& count) {
+  ++count;
+  return object;
+}
+
+int main() {
+  Value value(Payload{5, 8, 13});
+  int views = 0;
+  mutate(value, views)->front() = 21;
+  mutate(value, views)->back() = 34;
+  const int* first = &observe(value, views)->front();
+  const int* last = &observe(value, views)->back();
+  return views == 4 && first == value->data() && last == value->data() + 2 &&
+       *first == 21 && *last == 34 && (*value)[1] == 8 ? 0 : 1;
+}
+)r19containers");
+  const auto Output = tmpFile("optional-arrow-array-endpoints-alias-and-evaluate-once.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("optional-arrow-array-endpoints-alias-and-evaluate-once" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectArbitraryArrowArrayEndpointRejected) {
+  const auto Source = tmpFile("reject-arbitrary-arrow-array-endpoint.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+struct Alternate {
+  std::array<int, 2>* storage;
+  std::array<int, 2>* operator->() const noexcept { return storage; }
+};
+int main() {
+  std::array<int, 2> value{4, 5};
+  return Alternate{&value}->back() != 5;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeOptionalArrayWithIeeeRecordPaddingRejected) {
+  const auto Source = tmpFile("reject-deque-optional-array-with-ieee-record-padding.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <deque>
+#include <optional>
+struct Reading { bool live; float value; };
+using Value = std::optional<std::array<Reading, 2>>;
+int main() {
+  std::deque<Value> rows(3);
+  return rows.front().has_value() ? 1 : 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectListOptionalArrayWithBoolBitfieldRejected) {
+  const auto Source = tmpFile("reject-list-optional-array-with-bool-bitfield.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <list>
+#include <optional>
+struct Reading { bool live : 1; char value; };
+using Value = std::optional<std::array<Reading, 2>>;
+int main() {
+  std::list<Value> rows(3);
+  return rows.front().has_value() ? 1 : 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectListOptionalArrayWithExtendedFloatFieldRejected) {
+  const auto Source = tmpFile("reject-list-optional-array-with-extended-float-field.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <list>
+#include <optional>
+struct Reading { long double value; };
+using Value = std::optional<std::array<Reading, 2>>;
+int main() {
+  std::list<Value> rows(3);
+  return rows.front().has_value() ? 1 : 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectOptionalArrowEmptyArrayEndpointRejected) {
+  const auto Source = tmpFile("reject-optional-arrow-empty-array-endpoint.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+#include <optional>
+using Value = std::optional<std::array<int, 0>>;
+int main() {
+  Value value(std::array<int, 0>{});
+  return value->front();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListEmplaceAfterTwoScalarsRollsBackRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-emplace-after-two-scalars-rolls-back.cpp");
+  writeFile(Source, R"r19containers(using Size = decltype(sizeof(0));
+extern "C" void *malloc(Size);
+extern "C" void free(void *);
+#include <forward_list>
+
+static bool recording;
+static unsigned allocations, releases, caller_releases, created, destroyed, evaluated;
+void *operator new(Size bytes) {
+  if (recording) ++allocations;
+  return ::malloc(bytes);
+}
+void operator delete(void *value) noexcept {
+  if (recording) ++releases;
+  ::free(value);
+}
+int evaluated_key(int key) {
+  ++evaluated;
+  return key;
+}
+struct Fault { int key; unsigned tag; };
+struct Entry {
+  int key;
+  unsigned tag;
+  Entry(int a, const unsigned &b) : key(a), tag(b) {
+    if (a < 0) throw Fault{key, tag};
+    ++created;
+  }
+  Entry(const Entry &) = delete;
+  Entry &operator=(const Entry &) = delete;
+  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }
+  ~Entry() noexcept { ++destroyed; }
+};
+struct Caller {
+  ~Caller() noexcept { caller_releases = releases; }
+};
+
+int run() {
+  std::forward_list<Entry> entries;
+  const unsigned first_tag = 37;
+  const unsigned last_tag = 72;
+  recording = true;
+  entries.emplace_front(evaluated_key(4), first_tag);
+  auto position = entries.cbefore_begin();
+  try {
+    Caller outer;
+    auto invalid = entries.emplace_after(position, evaluated_key(-5), last_tag);
+    return invalid->key == 99 ? 9 : 1;
+  } catch (const Fault &error) {
+    if (error.key != -5 || error.tag != 72 || allocations != 2 || releases != 1 ||
+        caller_releases != 1 || created != 1 || destroyed != 0 ||
+        entries.empty() || entries.front().key != 4 || entries.front().tag != 37 || evaluated != 2)
+      return 2;
+  }
+  auto new_first = entries.emplace_after(position, evaluated_key(62), last_tag);
+  if (new_first->key != 62 || new_first->tag != 72 || entries.front().key != 62)
+    return 3;
+  ++new_first;
+  if (new_first->key != 4 || new_first->tag != 37) return 4;
+  entries.clear();
+  recording = false;
+  return allocations == 3 && releases == 3 && created == 2 &&
+         destroyed == 2 && evaluated == 3 ? 0 : 5;
+}
+
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-emplace-after-two-scalars-rolls-back.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-emplace-after-two-scalars-rolls-back" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListEmplaceTwoScalarsRollsBackBeforeLinkRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-emplace-two-scalars-rolls-back-before-link.cpp");
+  writeFile(Source, R"r19containers(using Size = decltype(sizeof(0));
+extern "C" void *malloc(Size);
+extern "C" void free(void *);
+#include <list>
+
+static bool recording;
+static unsigned allocations, releases, caller_releases, created, destroyed, evaluated;
+void *operator new(Size bytes) {
+  if (recording) ++allocations;
+  return ::malloc(bytes);
+}
+void operator delete(void *value) noexcept {
+  if (recording) ++releases;
+  ::free(value);
+}
+int evaluated_key(int key) {
+  ++evaluated;
+  return key;
+}
+struct Fault { int key; unsigned tag; };
+struct Entry {
+  int key;
+  unsigned tag;
+  Entry(int a, const unsigned &b) : key(a), tag(b) {
+    if (a < 0) throw Fault{key, tag};
+    ++created;
+  }
+  Entry(const Entry &) = delete;
+  Entry &operator=(const Entry &) = delete;
+  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }
+  ~Entry() noexcept { ++destroyed; }
+};
+struct Caller {
+  ~Caller() noexcept { caller_releases = releases; }
+};
+
+int run() {
+  std::list<Entry> entries;
+  const unsigned first_tag = 37;
+  const unsigned last_tag = 72;
+  recording = true;
+  entries.emplace_back(evaluated_key(4), first_tag);
+  auto before = entries.cbegin();
+  try {
+    Caller outer;
+    auto invalid = entries.emplace(before, evaluated_key(-5), last_tag);
+    return invalid->key == 99 ? 9 : 1;
+  } catch (const Fault &error) {
+    if (error.key != -5 || error.tag != 72 || allocations != 2 || releases != 1 ||
+        caller_releases != 1 || created != 1 || destroyed != 0 ||
+        entries.size() != 1 || before->key != 4 || before->tag != 37 || evaluated != 2)
+      return 2;
+  }
+  auto new_first = entries.emplace(before, evaluated_key(62), last_tag);
+  if (new_first->key != 62 || new_first->tag != 72 || entries.size() != 2 ||
+      entries.back().key != 4 || entries.back().tag != 37)
+    return 3;
+  entries.clear();
+  recording = false;
+  return allocations == 3 && releases == 3 && created == 2 &&
+         destroyed == 2 && evaluated == 3 ? 0 : 4;
+}
+
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("list-emplace-two-scalars-rolls-back-before-link.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-emplace-two-scalars-rolls-back-before-link" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectForwardListThrowingConstructorWithThreeScalarsRejected) {
+  const auto Source = tmpFile("reject-forward-list-throwing-constructor-with-three-scalars.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+struct Fault {};
+struct Entry {
+  int value;
+  explicit Entry(int a, int b, int c) : value(a + b + c) {
+    if (a < 0) throw Fault{};
+  }
+  Entry(const Entry &) = delete;
+  Entry &operator=(const Entry &) = delete;
+  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }
+  ~Entry() noexcept {}
+};
+int run() {
+  std::forward_list<Entry> values;
+  try {
+    values.emplace_front(-1, 3, 4);
+    return 1;
+  } catch (const Fault &) { return values.empty() ? 0 : 2; }
+}
+int main() { try { return run(); } catch (...) { return 3; } }
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectListTwoScalarThrowingEmplacementWithDefaultRejected) {
+  const auto Source = tmpFile("reject-list-two-scalar-throwing-emplacement-with-default.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+struct Fault {};
+struct Entry {
+  int value;
+  explicit Entry(int first, int second = 12) : value(first + second) {
+    if (first < 0) throw Fault{};
+  }
+  Entry(const Entry &) = delete;
+  Entry &operator=(const Entry &) = delete;
+  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }
+  ~Entry() noexcept {}
+};
+int run() {
+  std::list<Entry> values;
+  try {
+    values.emplace_back(-1, 62);
+    return 1;
+  } catch (const Fault &) { return values.empty() ? 0 : 2; }
+}
+int main() { try { return run(); } catch (...) { return 3; } }
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorHeapOwnerAllocatorAllocateThrowsBeforeBufferRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-heap-owner-allocator-allocate-throws-before-buffer.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+using Size = decltype(sizeof(0));
+static bool recording;
+static unsigned raw_owners, released_owners, caller_seen;
+void *operator new(Size size) {
+  if (recording) ++raw_owners;
+  return std::malloc(size);
+}
+void operator delete(void *p) noexcept {
+  if (recording) ++released_owners;
+  std::free(p);
+}
+void operator delete(void *p, Size) noexcept {
+  if (recording) ++released_owners;
+  std::free(p);
+}
+
+struct Failure { unsigned phase; };
+struct Ledger { unsigned allocations, frees; bool fail; };
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Ledger* p;
+  T* allocate(size_type n) {
+    ++p->allocations;
+    if (p->fail) throw Failure{p->allocations};
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* data, size_type) noexcept {
+    ++p->frees;
+    std::free(data);
+  }
+};
+struct Caller { ~Caller() noexcept { caller_seen = released_owners; } };
+int run() {
+  Ledger ledger{0, 0, true};
+  const Arena<int> arena{&ledger};
+  recording = true;
+  try {
+    Caller guard;
+    auto* object = new std::vector<int, Arena<int>>(3, arena);
+    delete object;
+    return 1;
+  } catch (const Failure& error) {
+    if (error.phase != 1 || ledger.allocations != 1 || ledger.frees ||
+         raw_owners != 1 || released_owners != 1 || caller_seen != 1)
+      return 2;
+  }
+  ledger.fail = false;
+  auto* object = new std::vector<int, Arena<int>>(3, arena);
+  bool ok = (*object).size() == 3 && (*object)[0] == 0 && (*object)[2] == 0;
+  delete object;
+  recording = false;
+  return ok && ledger.allocations == 2 && ledger.frees == 1 &&
+      raw_owners == 2 && released_owners == 2 ? 0 : 3;
+}
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-heap-owner-allocator-allocate-throws-before-buffer.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-heap-owner-allocator-allocate-throws-before-buffer" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorHeapOwnerAllocatorConstructUnwindsPrefixAndRawOwnerRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-heap-owner-allocator-construct-unwinds-prefix-and-raw-owner.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+static bool recording;
+static int owners_new, owners_delete, caller_release;
+void *operator new(Size size) {
+  if (recording) ++owners_new;
+  return std::malloc(size);
+}
+void operator delete(void *p) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+void operator delete(void *p, Size) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+
+struct Failure { int step; };
+struct Counts { int attempts, live, destroyed, alloc, free, stop, values; };
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counts* state;
+  T* allocate(size_type count) {
+    ++state->alloc;
+    return static_cast<T*>(std::malloc(sizeof(T) * count));
+  }
+  void deallocate(T* raw, size_type) noexcept {
+    ++state->free;
+    std::free(raw);
+  }
+  void construct(T* raw, const T& source) {
+    ++state->attempts;
+    if (state->attempts == state->stop) throw Failure{state->attempts};
+    ::new (static_cast<void*>(raw)) T(source);
+    ++state->live;
+  }
+  void destroy(T* raw) noexcept {
+    state->values += *raw;
+    ++state->destroyed;
+    --state->live;
+    raw->~T();
+  }
+};
+struct Caller {
+  ~Caller() noexcept { caller_release = owners_delete; }
+};
+int run() {
+  Counts counts{};
+  counts.stop = 3;
+  const Arena<int> arena{&counts};
+  recording = true;
+  try {
+    Caller guard;
+    auto* values = new std::vector<int, Arena<int>>(4, 7, arena);
+    delete values;
+    return 1;
+  } catch (const Failure& reason) {
+    if (reason.step != 3 || counts.attempts != 3 || counts.live ||
+        counts.destroyed != 2 || counts.alloc != 1 || counts.free != 1 ||
+        counts.values != 14 || owners_new != 1 || owners_delete != 1 || caller_release != 1)
+      return 2;
+  }
+  counts.stop = 0;
+  auto* values = new std::vector<int, Arena<int>>(4, 6, arena);
+  const bool correct = (*values).size() == 4 && (*values)[0] == 6 && (*values)[3] == 6;
+  delete values;
+  recording = false;
+  return correct && owners_new == 2 && owners_delete == 2 &&
+      counts.attempts == 7 && counts.live == 0 && counts.destroyed == 6 &&
+      counts.values == 38 && counts.alloc == 2 && counts.free == 2 ? 0 : 3;
+}
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-heap-owner-allocator-construct-unwinds-prefix-and-raw-owner.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-heap-owner-allocator-construct-unwinds-prefix-and-raw-owner" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectThrowingVectorInBorrowedPlacementStorageRejected) {
+  const auto Source = tmpFile("reject-throwing-vector-in-borrowed-placement-storage.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int* attempts;
+
+  T* allocate(size_type count) noexcept {
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* address, size_type) noexcept { std::free(address); }
+
+  void construct(T* address, const T& source) {
+    if (++*attempts == 2)
+      throw 11;
+    ::new (static_cast<void*>(address)) T(source);
+  }
+};
+
+int main() {
+  int attempts = 0;
+  const Arena<int> arena{&attempts};
+  using Vector = std::vector<int, Arena<int>>;
+  void* bytes = std::malloc(sizeof(Vector));
+  try {
+    auto* values = new (bytes) Vector(3, 1, arena);
+    (void)values;
+    return 1;
+  } catch (int reason) {
+    std::free(bytes);
+    return attempts != 2 || reason != 11;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectThrowingVectorNewInsideConditionalRejected) {
+  const auto Source = tmpFile("reject-throwing-vector-new-inside-conditional.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int* attempts;
+
+  T* allocate(size_type count) noexcept {
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* address, size_type) noexcept { std::free(address); }
+
+  void construct(T* address, const T& source) {
+    if (++*attempts == 2)
+      throw 11;
+    ::new (static_cast<void*>(address)) T(source);
+  }
+};
+
+int main() {
+  int attempts = 0;
+  const Arena<int> arena{&attempts};
+  try {
+    const bool conditional = attempts == 0;
+    auto* values = conditional ? new std::vector<int, Arena<int>>(3, 1, arena) : nullptr;
+    delete values;
+    return 1;
+  } catch (int reason) {
+    return attempts != 2 || reason != 11;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorHeapOwnerZeroCountAndFailedFirstElementRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-heap-owner-zero-count-and-failed-first-element.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+using Size = decltype(sizeof(0));
+static unsigned owners, releases, observed;
+static bool recording;
+void* operator new(Size bytes) {
+  if (recording) ++owners;
+  return std::malloc(bytes);
+}
+void operator delete(void* p) noexcept {
+  if (recording) ++releases;
+  std::free(p);
+}
+void operator delete(void* p, Size) noexcept {
+  if (recording) ++releases;
+  std::free(p);
+}
+struct State { unsigned alloc, freed, attempts, destroyed; bool fail; };
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = Size;
+  State* s;
+  T* allocate(size_type count) {
+    ++s->alloc;
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* ptr, size_type) noexcept {
+    ++s->freed;
+    std::free(ptr);
+  }
+  void construct(T* ptr, const T& seed) {
+    ++s->attempts;
+    if (s->fail) throw 37;
+    ::new (static_cast<void*>(ptr)) T(seed);
+  }
+  void destroy(T* ptr) noexcept {
+    ++s->destroyed;
+    ptr->~T();
+  }
+};
+struct Outer { ~Outer() noexcept { observed = releases; } };
+int exercise() {
+  State s{};
+  const Arena<int> a{&s};
+  s.fail = true;
+  recording = true;
+  auto* empty = new std::vector<int, Arena<int>>(0, 5, a);
+  if ((*empty).size() || s.alloc || s.attempts || releases || owners != 1) return 1;
+  delete empty;
+  if (s.destroyed || s.freed || releases != 1) return 2;
+  try {
+    Outer guard;
+    auto* failed = new std::vector<int, Arena<int>>(2, 6, a);
+    delete failed;
+    return 3;
+  } catch (int reason) {
+    if (reason != 37 || s.alloc != 1 || s.freed != 1 || s.attempts != 1 ||
+        s.destroyed || owners != 2 || releases != 2 || observed != 2) return 4;
+  }
+  s.fail = false;
+  auto* good = new std::vector<int, Arena<int>>(1, 7, a);
+  bool correct = (*good).size() == 1 && (*good)[0] == 7;
+  delete good;
+  recording = false;
+  return correct && owners == 3 && releases == 3 && s.alloc == 2 &&
+      s.freed == 2 && s.attempts == 2 && s.destroyed == 1 ? 0 : 5;
+}
+int main() {
+  try { return exercise(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-heap-owner-zero-count-and-failed-first-element.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-heap-owner-zero-count-and-failed-first-element" + Optimization);
     auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
     ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
     auto Run = exec(Executable.string(), {});
