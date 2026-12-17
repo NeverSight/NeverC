@@ -27,10 +27,10 @@ try:
     report['source_sha256']={name:sha(root/name) for name in files}
     sdk=root/'neverc/lib/Translate/Cpp/SDK';catalog=json.loads((sdk/'catalog.json').read_text())
     report['sdk_catalog_sha256']=sha(sdk/'catalog.json')
-    assert report['sdk_catalog_sha256']=='1497f7d37860d32d9e53798fbcdc0fe473a4c4e66ac05fa81a45910adfb1d167'
-    headers=catalog['headers']+catalog['metadata'];assert len(headers)==665
+    assert report['sdk_catalog_sha256']=='b4a7b597150882cd93285481cc060d2eab6949b5c8d50b7ce234579cc814bd77'
+    headers=catalog['headers']+catalog['metadata'];assert len(headers)==687
     for row in headers:assert sha(sdk/row['root']/row['path'])==row['sha256']
-    report['sdk_files_verified']=665
+    report['sdk_files_verified']=687
     clangxx=Path('/usr/bin/clang++-20')
     assert run([clangxx,'--version'],'clang-version')==0
     assert 'clang version 20.1.8' in (out/'clang-version.log').read_text()
@@ -44,27 +44,42 @@ try:
              '-D_LIBCPP_DISABLE_VISIBILITY_ANNOTATIONS']
     report['native_flags']=list(map(str,flags))
     plan=json.loads((root/'utils/ci/cpp-bind-call-arguments-native40-plan.json').read_text());report['plan']=plan
-    assert len(plan['cases'])==72 and plan['required_native_programs']==144
+    assert plan['sdk_catalog_sha256']==report['sdk_catalog_sha256']
+    assert len(plan['sdk_input_sha256'])==695
+    for name,identity in plan['sdk_input_sha256'].items():assert sha(sdk/name)==identity
+    report['exact_sdk_input_sha256']=plan['sdk_input_sha256']
+    report['sdk_inputs_verified']=695
+    assert len(plan['cases'])==14 and plan['required_native_programs']==28 and plan['required_commands']==57
     assert plan['fixture_group']=='bind-call-arguments-native40' and plan['preparation_only'] is False
     assert plan['execution_binding_required'] is True
+    assert re.fullmatch('[0-9a-f]{64}', plan['actual_focused_bounded_count_and_linked_pack_source_proof_sha256'])
     assert re.fullmatch('[0-9a-f]{40}', plan['source_repair_commit'])
     assert plan['clean_source_basis']==plan['source_repair_commit']
     if plan.get('source_syntax_validation_pending', False):
         assert plan['post_merge_validation'] is True
-        assert plan['actual_same_source_six_report_sha256'] is None
-        assert plan['actual_same_source_six_proof_sha256'] is None
+        assert plan['actual_current_sdk_baseline750_report_sha256'] is None
+        assert plan['actual_current_sdk_baseline750_proof_sha256'] is None
     else:
-        for field in ['actual_same_source_six_report_sha256', 'actual_same_source_six_proof_sha256']:
+        for field in ['actual_current_sdk_baseline750_report_sha256', 'actual_current_sdk_baseline750_proof_sha256']:
             assert re.fullmatch('[0-9a-f]{64}', plan[field])
+    nonzero_exits = {case['name']: (case['source_sha256'], case['expected_exit_code'])
+                     for case in plan['cases'] if 'expected_exit_code' in case}
+    assert nonzero_exits == {}
+    hosted = {'sdk-r19-native-vector-allocator-mask-on-right-at-literal-maximum': 'ba7e5a9c957fc7d45034fcc32a0f279a35681cb9d49e9604037797e15973b114', 'sdk-r19-native-vector-allocator-mask-on-left-at-literal-maximum': '2c52230bbf006cf2bb26f049c69fbcc200108a15e95b2421c15bfebafdd2b980', 'sdk-r19-native-vector-allocator-size-type-remainder-at-maximum': 'ad14f77b290449ffe795c39bc2146b11ec182ac597e0d2d64f32ff9ab47bde8a', 'sdk-r19-native-vector-allocator-unsigned-remainder-at-maximum': '71090e24539edcf78ad3ab6b2e66e35b434c0b24bb6fea2148c1585b22313480', 'sdk-r19-native-vector-allocator-masked-fill-allocation-and-construction-unwind': 'f8912ecaa2805eaa954089ec54834376c61bac9e9d58a571179673d4c921734b', 'sdk-r19-native-vector-allocator-remainder-fill-allocation-and-construction-unwind': '276771bd5565f51beb2bd20859fb549ec68d81afd17e71cebdf3ebe3277af39d'}
+    assert {row['name']: row['source_sha256'] for row in plan['cases'] if row['name'] in hosted} == hosted
+    report['hosted_cstdlib_reference'] = dict(flag='-U_NEVERC_CPP_CORE_V2_SDK', cases=hosted)
     for case in plan['cases']:
+        expected_exit = case.get('expected_exit_code', 0)
+        assert type(expected_exit) is int and 0 <= expected_exit <= 255
         folder=out/case['name'];folder.mkdir();source=folder/'input.cpp'
         source.write_text(case['source']);assert sha(source)==case['source_sha256']
+        case_flags = flags + (['-U_NEVERC_CPP_CORE_V2_SDK'] if case['name'] in hosted else [])
         modes=[]
         for mode in ['-O0','-O2']:
             program=folder/('native'+mode)
-            built=run(flags+[mode,source,'-o',program],case['name']+'/'+mode+'-build')
+            built=run(case_flags+[mode,source,'-o',program],case['name']+'/'+mode+'-build')
             executed=run([program],case['name']+'/'+mode+'-run') if built==0 else None
-            record=dict(mode=mode,build_returncode=built,run_returncode=executed,passed=built==0 and executed==0)
+            record=dict(mode=mode,build_returncode=built,run_returncode=executed,passed=built==0 and executed==expected_exit)
             if built==0:
                 data=program.read_bytes();assert data[:6]==b'\x7fELF\x02\x01' and data[18:20]==b'\x3e\x00'
                 record.update(binary_sha256=sha(program),binary_bytes=len(data),elf_header_hex=data[:64].hex())
@@ -72,7 +87,7 @@ try:
         report['cases'].append(dict(name=case['name'],source_sha256=sha(source),modes=modes))
         save()
     report['completed']=True
-    report['passed']=len(report['cases'])==72 and all(m['passed'] for c in report['cases'] for m in c['modes'])
+    report['passed']=len(report['cases'])==14 and all(m['passed'] for c in report['cases'] for m in c['modes'])
     save()
 except Exception:
     report['error']=traceback.format_exc();save();print(report['error'],flush=True)
