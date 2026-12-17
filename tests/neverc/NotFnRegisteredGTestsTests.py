@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.typed_allocator_state_registered = cls.registered
+        cls.typed_allocator_state_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.typed_allocator_state_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.typed_allocator_state_suffix)
+        cls.typed_allocator_state_predecessor = cls.adapter.restore_typed_allocator_state_predecessor(
+            cls.registered, cls.typed_allocator_state_suffix)
+        cls.registered = cls.typed_allocator_state_predecessor
         cls.heap_owner_operands_registered = cls.registered
         cls.heap_owner_operands_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.heap_owner_operands_maintained = cls.adapter.restore_original_gtests(
@@ -7911,6 +7918,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11393)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), '7865e29878d33ea5e7931785dce42e297538f73139bb986f35754e03d8835515')
+
+
+    def test_typed_allocator_state_preserves_historical_guards(self):
+        self.assertEqual(self.typed_allocator_state_maintained + self.typed_allocator_state_suffix,
+                         self.typed_allocator_state_registered)
+        self.assertEqual(hashlib.sha256(self.typed_allocator_state_predecessor).hexdigest(), '00570d764da7e97fd49e155bcb1eb3b354b29e1d1096d1af5f3bc486d69b0611')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_typed_allocator_state_predecessor(
+                self.typed_allocator_state_registered + b'!', self.typed_allocator_state_suffix)
+
+    def test_typed_allocator_state_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.typed_allocator_state_maintained, ['TranslateTest.CoreV2DequeOptionalDirectRecordEngagementRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalRecordCountRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalRecordPushRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOptionalRecordDisengagedNodesRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalDirectRecordReverseRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalRecordCopyAndReverseRunAtBothOptimizations', 'TranslateTest.CoreV2OptionalDenseRecordPlainControlRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeDirectRecordBitfieldRejected', 'TranslateTest.CoreV2RejectDequeDirectRecordMutableRejected', 'TranslateTest.CoreV2RejectDequeDirectRecordNestedRejected', 'TranslateTest.CoreV2RejectDequeDirectRecordOversizeRejected', 'TranslateTest.CoreV2RejectDequeDirectRecordPaddingRejected', 'TranslateTest.CoreV2RejectListDirectRecordEffectfulDestructorRejected', 'TranslateTest.CoreV2RejectVectorDefaultAllocatorCtorThrowsRejected', 'TranslateTest.CoreV2RejectVectorDefaultAllocatorExplicitPotentialThrowRejected', 'TranslateTest.CoreV2RejectVectorDefaultAllocatorNonemptyBodyRejected', 'TranslateTest.CoreV2RejectVectorDefaultAllocatorObservableInitCallRejected', 'TranslateTest.CoreV2RejectVectorDefaultAllocatorPartiallyInitializedRejected', 'TranslateTest.CoreV2RejectVectorOptionalDirectRecordPaddingRejected', 'TranslateTest.CoreV2VectorCountAndEmptyStatefulDefaultAllocatorLiteralsRunAtBothOptimizations', 'TranslateTest.CoreV2VectorLiteralAllocatorNoexceptIntCountRunAtBothOptimizations', 'TranslateTest.CoreV2VectorLiteralAllocatorNoexceptIntEmptyCountRunAtBothOptimizations', 'TranslateTest.CoreV2VectorLiteralAllocatorNoexceptIntUintBoolCountRunAtBothOptimizations', 'TranslateTest.CoreV2VectorLiteralAllocatorNoexceptIntUintBoolEmptyCountRunAtBothOptimizations', 'TranslateTest.CoreV2VectorLiteralAllocatorNoexceptIntUintEmptyCountRunAtBothOptimizations', 'TranslateTest.CoreV2VectorLiteralDefaultAllocatorStateRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalDirectRecordFancyCopyUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalRecordAllocatorHooksRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 28)
+        self.assertEqual(report['original_test_names'], 11415)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'dec5d40b669e41434d95140aa164467122c73eb29987fbe6ac8922e6aa5f85a0')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

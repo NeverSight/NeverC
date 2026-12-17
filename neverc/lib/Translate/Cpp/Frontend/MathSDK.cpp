@@ -47397,17 +47397,19 @@ static bool checkedOptionalContainerArrayScalar(
       Align == Bits;
 }
 
-enum class OptionalArrayRecordLayout { Dense, NaturallyAligned };
-enum class OptionalArrayRecordUse { Value, Pointee };
+enum class OptionalRecordLayout { Dense, NaturallyAligned };
+enum class OptionalRecordUse { Value, Pointee };
 
 // Deque byte copies require a dense, checked scalar-field layout. Typed
 // linked nodes may use natural field and tail padding. Both must match the
 // C23 offsets and never admit arbitrary alignment, nested or owning fields,
 // or nontrivial lifetime operations.
-static bool checkedOptionalContainerArrayRecord(
+static bool checkedOptionalContainerRecord(
     const State &S, const SourceManager &SM, QualType Type,
-    const ASTContext &Context, OptionalArrayRecordLayout Policy,
-    OptionalArrayRecordUse Use) {
+    const ASTContext &Context, OptionalRecordLayout Policy,
+    OptionalRecordUse Use) {
+  if (Type.isNull() || Type.hasQualifiers())
+    return false;
   const auto *Record = definedRecord(Type);
   if (!Record || Record->isInvalidDecl() || Record->isDependentContext() ||
       !Record->getIdentifier() || !S.owns(SM, Record->getLocation()) ||
@@ -47437,7 +47439,7 @@ static bool checkedOptionalContainerArrayRecord(
         !FieldType->isBooleanType();
     // The scalar check below proves a byte bool or the exact IEC float
     // representation. Keep the independent record-pointee gate unchanged.
-    const bool BoolOrIEEE = Use == OptionalArrayRecordUse::Value &&
+    const bool BoolOrIEEE = Use == OptionalRecordUse::Value &&
         (FieldType->isBooleanType() || Context.hasSameType(FieldType, Context.FloatTy) ||
          Context.hasSameType(FieldType, Context.DoubleTy));
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
@@ -47450,7 +47452,7 @@ static bool checkedOptionalContainerArrayRecord(
     const uint64_t Align = Context.getTypeAlign(FieldType);
     const uint64_t FieldOffset = ((Offset + Align - 1) / Align) * Align;
     if ((!BoolOrIEEE && Bits > 32) || Layout.getFieldOffset(I++) != FieldOffset ||
-        (Policy == OptionalArrayRecordLayout::Dense && FieldOffset != Offset))
+        (Policy == OptionalRecordLayout::Dense && FieldOffset != Offset))
       return false;
     Offset = FieldOffset + Bits;
     Alignment = std::max(Alignment, Align);
@@ -47458,7 +47460,7 @@ static bool checkedOptionalContainerArrayRecord(
   const uint64_t RecordSize = ((Offset + Alignment - 1) / Alignment) * Alignment;
   return Layout.getFieldCount() == I && RecordSize == Context.getTypeSize(Type) &&
       Context.getTypeAlign(Type) == Alignment &&
-      (Policy == OptionalArrayRecordLayout::NaturallyAligned || RecordSize == Offset);
+      (Policy == OptionalRecordLayout::NaturallyAligned || RecordSize == Offset);
 }
 
 static bool checkedOptionalContainerArrayRecordPointer(
@@ -47471,15 +47473,15 @@ static bool checkedOptionalContainerArrayRecordPointer(
   // The materialized array copies addresses, not the pointee or its padding.
   const auto Pointee = Element->getPointeeType();
   return !Pointee.isRestrictQualified() &&
-      checkedOptionalContainerArrayRecord(
+      checkedOptionalContainerRecord(
           S, SM, Pointee.getUnqualifiedType(), Context,
-          OptionalArrayRecordLayout::NaturallyAligned, OptionalArrayRecordUse::Pointee);
+          OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::Pointee);
 }
 
 static bool checkedOptionalContainerArrayLayout(
     const State &S, const SourceManager &SM, const UtilityArrayRecord &Array,
     const ASTContext &Context,
-    OptionalArrayRecordLayout Policy = OptionalArrayRecordLayout::Dense) {
+    OptionalRecordLayout Policy = OptionalRecordLayout::Dense) {
   if (!Array.Elements || Array.Size > OptionalArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
@@ -47500,8 +47502,8 @@ static bool checkedOptionalContainerArrayLayout(
   if (!Array.Size)
     return RecordPointer;
   if (!RecordPointer &&
-      !checkedOptionalContainerArrayRecord(S, SM, Array.ElementType, Context, Policy,
-                                          OptionalArrayRecordUse::Value))
+      !checkedOptionalContainerRecord(S, SM, Array.ElementType, Context, Policy,
+                                     OptionalRecordUse::Value))
     return false;
   const auto Type = Context.getRecordType(Array.Record);
   const auto &Layout = Context.getASTRecordLayout(Array.Record);
@@ -47511,9 +47513,9 @@ static bool checkedOptionalContainerArrayLayout(
 }
 
 // An allocator hook may observe either alternative, but optional storage
-// itself must remain a typed trivial transfer. Restrict the extension to
-// pinned checked arrays with the same bound as list and deque storage;
-// any aggregate element must meet the dense layout and lifetime proof.
+// itself must remain a typed trivial transfer. A source record has the
+// same dense layout and lifetime requirements whether stored directly
+// in the optional or inside its pinned array.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -47530,9 +47532,12 @@ bool approvedUtilityTrivialAllocatorOptionalStorage(
     return false;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context))
-    return false;
-  return utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
+  if (!Array)
+    return checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
+                                          OptionalRecordLayout::Dense,
+                                          OptionalRecordUse::Value);
+  return checkedOptionalContainerArrayLayout(S, SM, *Array, Context) &&
+         utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
 }
 
 // A class-template member may have a pattern body while its concrete
@@ -47831,6 +47836,133 @@ static bool utilityVectorTrivialSourceRecord(const State &S, const SourceManager
       Record->hasTrivialDestructor();
 }
 
+// A stored allocator is one typed C23 field. Only extend the layout proof
+// to natural scalar state: reject packed fields, empty bases, unions, and
+// other representations for which the last value bit is not established.
+static std::optional<uint64_t> vectorScalarAllocatorDataBits(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record,
+    const ASTContext &Context) {
+  if (!Record || sourceAllocatorValueType(S, SM, Record).isNull() ||
+      Record->field_empty() || Record->hasAttrs() ||
+      !Record->hasTrivialCopyConstructor() || !Record->hasTrivialDestructor() ||
+      Context.getCharWidth() != 8)
+    return std::nullopt;
+  const auto &Layout = Context.getASTRecordLayout(Record);
+  uint64_t End = 0, Alignment = 8;
+  unsigned Index = 0;
+  for (const auto *Field : Record->fields()) {
+    const auto Type = Field->getType();
+    if (!Field->getIdentifier() || Field->getAccess() != AS_public ||
+        !S.owns(SM, Field->getLocation()) || Field->hasAttrs() ||
+        Field->isMutable() || Field->isBitField() ||
+        Field->hasInClassInitializer() || Type.hasQualifiers())
+      return std::nullopt;
+    const bool Boolean = Context.hasSameType(Type, Context.BoolTy);
+    if (!Boolean && !Context.hasSameType(Type, Context.IntTy) &&
+        !Context.hasSameType(Type, Context.UnsignedIntTy))
+      return std::nullopt;
+    const uint64_t Bits = Boolean ? 8 : 32;
+    if (Context.getTypeSize(Type) != Bits || Context.getTypeAlign(Type) != Bits ||
+        Index >= Layout.getFieldCount() ||
+        Layout.getFieldOffset(Index++) != llvm::alignTo(End, Bits))
+      return std::nullopt;
+    End = llvm::alignTo(End, Bits) + Bits;
+    Alignment = std::max(Alignment, Bits);
+  }
+  if (Index != Layout.getFieldCount() ||
+      uint64_t(Layout.getAlignment().getQuantity()) * 8 != Alignment ||
+      uint64_t(Layout.getSize().getQuantity()) * 8 != llvm::alignTo(End, Alignment))
+    return std::nullopt;
+  return End;
+}
+
+// constructMemoryDefault emits an ordinary call. In the absence of an
+// exception specification, prove that this particular call cannot throw:
+// the body is empty and every field is initialized from a same-type literal.
+static bool vectorLiteralAllocatorDefault(
+    const State &S, const SourceManager &SM, const CXXConstructorDecl *Ctor,
+    const ASTContext &Context) {
+  const auto *Record = Ctor->getParent();
+  if (!Ctor->isUserProvided() || !variantEmptyBody(Ctor) ||
+      !vectorScalarAllocatorDataBits(S, SM, Record, Context))
+    return false;
+  for (const auto *Decl : Ctor->redecls())
+    if (!S.owns(SM, Decl->getLocation()) || Decl->hasAttrs() ||
+        Decl->getType()->castAs<FunctionProtoType>()->getExceptionSpecType() != EST_None)
+      return false;
+  auto Field = Record->field_begin();
+  for (const auto *Init : Ctor->inits()) {
+    if (Field == Record->field_end() || !Init->isMemberInitializer() ||
+        !Init->isWritten() || Init->getMember() != *Field || !Init->getInit())
+      return false;
+    const auto *Value = Init->getInit()->IgnoreParens();
+    if (!isa<IntegerLiteral, CXXBoolLiteralExpr>(Value) ||
+        !S.owns(SM, Value->getExprLoc()) ||
+        !Context.hasSameType(Value->getType(), (*Field)->getType()))
+      return false;
+    ++Field;
+  }
+  return Field == Record->field_end();
+}
+
+// libc++ can occupy a non-POD allocator's tail with the second compressed
+// pair padding field. The C23 allocator already spans these bytes. Check
+// the exact SDK byte array and its offset, never emit a second copy.
+static std::optional<uint64_t> vectorAllocatorTailPadding(
+    const State &S, const SourceManager &SM, const FieldDecl *Storage,
+    const FieldDecl *Padding, const ASTContext &Context) {
+  const auto *Allocator = definedRecord(Storage->getType());
+  const auto End = vectorScalarAllocatorDataBits(S, SM, Allocator, Context);
+  const auto Size = Context.getTypeSize(Storage->getType());
+  if (!End || *End >= Size ||
+      uint64_t(Context.getASTRecordLayout(Allocator).getDataSize().getQuantity()) * 8 != *End ||
+      Context.getTargetInfo().getCXXABI().isMicrosoft() ||
+      !Storage->hasAttr<NoUniqueAddressAttr>() ||
+      !Padding->hasAttr<NoUniqueAddressAttr>() ||
+      !Padding->getLocation().isMacroID() ||
+      !cstddefOrigin(S, SM, SM.getExpansionLoc(Padding->getLocation()),
+                     "libcxx", "__vector/vector.h"))
+    return std::nullopt;
+  const auto *Instance = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      definedRecord(Padding->getType()));
+  const auto *Template = Instance ? Instance->getSpecializedTemplate() : nullptr;
+  auto Pinned = [&](const Decl *D) {
+    return approvedStandardSDKDeclaration(S, SM, D) &&
+           cstddefOrigin(S, SM, D->getLocation(), "libcxx",
+                         "__memory/compressed_pair.h");
+  };
+  if (!Template || Template->getName() != "__compressed_pair_padding" ||
+      Instance->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      Instance->isUnion() || Instance->getNumBases() ||
+      !Instance->hasTrivialDestructor() || Instance->field_empty())
+    return std::nullopt;
+  for (const auto *D : Template->redecls())
+    if (!Pinned(D))
+      return std::nullopt;
+  for (const auto *D : Instance->redecls())
+    if (!Pinned(D))
+      return std::nullopt;
+  const auto &Args = Instance->getTemplateArgs();
+  if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Args[0].getAsType(), Storage->getType()) ||
+      Args[1].getKind() != TemplateArgument::Integral ||
+      !Args[1].getAsIntegral().isZero())
+    return std::nullopt;
+  const auto *Bytes = *Instance->field_begin();
+  const auto *Array = Context.getAsConstantArrayType(Bytes->getType());
+  const auto &Layout = Context.getASTRecordLayout(Instance);
+  if (!Pinned(Bytes) || Bytes->getName() != "__padding_" ||
+      Bytes->getAccess() != AS_private || Bytes->isBitField() ||
+      Bytes->isMutable() || !Bytes->hasInClassInitializer() || !Array ||
+      !Context.hasSameType(Array->getElementType(), Context.CharTy) ||
+      Array->getSize().getLimitedValue() != (Size - *End) / 8 ||
+      Layout.getFieldCount() != 1 || Layout.getFieldOffset(0) != 0 ||
+      Layout.getAlignment().getQuantity() != 1 ||
+      uint64_t(Layout.getSize().getQuantity()) * 8 != Size - *End)
+    return std::nullopt;
+  return End;
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -48102,9 +48234,7 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
            Layout.getSize().getQuantity() == 1 &&
            Layout.getAlignment().getQuantity() == 1;
   };
-  if (!CompactMicrosoft &&
-      (!Padding(Fields[3], Fields[0]->getType()) ||
-       !Padding(Fields[5], Fields[AllocatorIndex]->getType())))
+  if (!CompactMicrosoft && !Padding(Fields[3], Fields[0]->getType()))
     return std::nullopt;
   const bool CheckedLiveSourceDestructor = SourceOwnedElement &&
       utilityVectorCheckedSourceDestructor(S, SM, ElementRecord);
@@ -48157,6 +48287,17 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto AllocatorBits = StoresAllocator
       ? Context.getTypeSize(Fields[AllocatorIndex]->getType()) : 0;
   const auto AllocatorOffset = StoresAllocator ? 3 * PointerBits : 0;
+  uint64_t PaddingOffset = 0;
+  if (!CompactMicrosoft &&
+      !Padding(Fields[5], Fields[AllocatorIndex]->getType())) {
+    if (!StoresAllocator)
+      return std::nullopt;
+    const auto End = vectorAllocatorTailPadding(
+        S, SM, Fields[AllocatorIndex], Fields[5], Context);
+    if (!End)
+      return std::nullopt;
+    PaddingOffset = AllocatorOffset + *End;
+  }
   const auto NaturalBits = ((3 * PointerBits + AllocatorBits + PointerAlign - 1) /
                             PointerAlign) * PointerAlign;
   if (Layout.getFieldCount() != ExpectedFields || Layout.getFieldOffset(0) != 0 ||
@@ -48166,7 +48307,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (StoresAllocator && Context.getTypeAlign(Fields[AllocatorIndex]->getType()) >
                               PointerAlign) ||
       (!CompactMicrosoft &&
-       (Layout.getFieldOffset(3) != 0 || Layout.getFieldOffset(5) != 0)) ||
+       (Layout.getFieldOffset(3) != 0 ||
+        Layout.getFieldOffset(5) != PaddingOffset)) ||
       uint64_t(Layout.getSize().getQuantity()) * 8 != NaturalBits ||
       uint64_t(Layout.getAlignment().getQuantity()) * 8 != PointerAlign)
     return std::nullopt;
@@ -49689,9 +49831,10 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
             Selected->getNumParams() || Construct->getNumArgs() ||
             Construct->requiresZeroInitialization() ||
             !supportedConstructor(Selected) ||
-            !Selected->getType()->castAs<FunctionProtoType>()->isNothrow() ||
             !S.owns(SM, Selected->getLocation()) || !S.owns(SM, Definition->getLocation()) ||
-            !Context.hasSameType(Construct->getType(), AllocatorType))
+            !Context.hasSameType(Construct->getType(), AllocatorType) ||
+            (!Selected->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+             !vectorLiteralAllocatorDefault(S, SM, Definition, Context)))
           return false;
         if (DefaultAllocator)
           *DefaultAllocator = Definition;
@@ -63729,10 +63872,10 @@ const CXXRecordDecl *pinnedScalarOptionalStorageRecord(
   return Record;
 }
 
-const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
+const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context,
-    OptionalArrayRecordLayout Policy = OptionalArrayRecordLayout::Dense) {
+    OptionalRecordLayout Policy = OptionalRecordLayout::Dense) {
   if (const auto *Scalar = pinnedScalarOptionalStorageRecord(S, SM, Type, Context))
     return Scalar;
   if (Type.isNull() || Type.hasLocalQualifiers())
@@ -63747,10 +63890,16 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
     return nullptr;
   const auto Array = linkedListPinnedFixedArrayStorage(
       S, SM, Optional->ElementType, Context);
-  // Restrict the payload to bounded arrays with checked element layouts.
-  // The pinned optional layout proves separate value and engagement storage;
-  // deque's segmented byte copy needs an additional data-size proof.
-  if (!Array || !checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
+  // The pinned optional already proves the payload and engagement flag
+  // occupy separate storage. Linked nodes transfer a typed value; segmented
+  // deque copies still need a dense payload and the carrier byte-size proof.
+  if (!Array) {
+    if (!checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
+                                        Policy, OptionalRecordUse::Value))
+      return nullptr;
+    return Record;
+  }
+  if (!checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
     return nullptr;
   // Only this optional carrier can use the source-record pointer proof.
   // Standalone linked-list arrays retain their ordinary typed layout gate.
@@ -63764,8 +63913,8 @@ const CXXRecordDecl *pinnedScalarOrIntegralArrayOptionalStorageRecord(
 const CXXRecordDecl *linkedListPinnedOptionalStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
-  return pinnedScalarOrIntegralArrayOptionalStorageRecord(
-      S, SM, Type, Context, OptionalArrayRecordLayout::NaturallyAligned);
+  return pinnedContainerOptionalStorageRecord(
+      S, SM, Type, Context, OptionalRecordLayout::NaturallyAligned);
 }
 
 bool pinnedOptionalSpecialMember(const State &S, const SourceManager &SM,
@@ -68052,7 +68201,7 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Context.hasSameType(Element, Context.getPointerType(Context.VoidTy.withConst()));
   DequeElementLayout Layout{};
   if (!Scalar && !dequeTrivialRecordElement(S, SM, Element, Context) &&
-      !pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context)) {
+      !pinnedContainerOptionalStorageRecord(S, SM, Element, Context)) {
     const auto *Record = dequeRecordType(Element);
     if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
@@ -68243,7 +68392,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
     const ASTContext &Context) {
   // The storage certificate accepts checked scalars and pinned arrays
   // of at most 64 checked elements, including dense scalar-record layouts.
-  const auto *Record = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Element, Context);
+  const auto *Record = pinnedContainerOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
       Context.getTypeAlign(Context.BoolTy) != 8)
@@ -68555,7 +68704,7 @@ std::optional<UtilityDequeConstruction> dequeConstructorSignature(const State &S
   if (!C || !dequeFunctionDeclarations(S, SM, C)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, C->getParent(), Context)) {
     const bool CheckedArray = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context);
-    const bool CheckedOptional = pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Owner->ElementType, Context);
+    const bool CheckedOptional = pinnedContainerOptionalStorageRecord(S, SM, Owner->ElementType, Context);
     if (CheckedOptional && C->getParent()->getName() == "deque" && !C->getPrimaryTemplate() &&
         (C->getNumParams() == 1 || C->getNumParams() == 2) &&
         !C->getParamDecl(0)->hasDefaultArg() &&
@@ -68758,7 +68907,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       // object representation and the SDK byte operation are proved.
       const bool OptionalTransfer = ((M->isMoveAssignmentOperator() ||
           (M->getIdentifier() && M->getName() == "resize")) &&
-          pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
+          pinnedContainerOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
           (M->isCopyAssignmentOperator() &&
            approvedUtilityDequeOptionalByteStorage(S, SM, Owner->ElementType, Context));
       if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
@@ -70237,7 +70386,7 @@ bool dequeMapAddressSubgraph(const State &S, const SourceManager &SM,
   // Only the block-map pointer's exact body is proved here. Do not admit
   // the typed element memmove/copy-assignment path for an optional layout.
   if (!Context.hasSameType(Value, Context.IntTy) && !dequeTrivialArrayElement(S, SM, Value, Context) &&
-      !pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, Value, Context))
+      !pinnedContainerOptionalStorageRecord(S, SM, Value, Context))
     return false;
   if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || F->getName() != "__to_address" ||
       !dequeStd(F->getDeclContext()) || F->isInvalidDecl() || F->isDeleted() || F->isVariadic() ||
@@ -71934,7 +72083,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   // An optional is not a trivial record (its default constructor sets the
   // engagement flag), but its selected endpoint transfers and cleanup are.
   const auto *OptionalElement = (Owner || !ClosedElement.isNull())
-      ? pinnedScalarOrIntegralArrayOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
+      ? pinnedContainerOptionalStorageRecord(S, SM, BlockElement, Context) : nullptr;
   const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
       RootMethod->isCopyAssignmentOperator() &&
       approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
