@@ -47398,12 +47398,12 @@ static bool checkedOptionalContainerArrayScalar(
 }
 
 enum class OptionalRecordLayout { Dense, NaturallyAligned };
-enum class OptionalRecordUse { Value, Pointee };
+enum class OptionalRecordUse { Value, Pointee, DirectPayload };
 
-// Deque byte copies require a dense, checked scalar-field layout. Typed
-// linked nodes may use natural field and tail padding. Both must match the
-// C23 offsets and never admit arbitrary alignment, nested or owning fields,
-// or nontrivial lifetime operations.
+// Deque byte copies require a dense layout. Typed linked nodes may use
+// natural field and tail padding. A direct payload can contain one more
+// level of scalar records; check its offsets under the same policy. Never
+// relax the independent proofs for arrays, allocator hooks or pointees.
 static bool checkedOptionalContainerRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context, OptionalRecordLayout Policy,
@@ -47439,14 +47439,19 @@ static bool checkedOptionalContainerRecord(
         !FieldType->isBooleanType();
     // The scalar check below proves a byte bool or the exact IEC float
     // representation. Keep the independent record-pointee gate unchanged.
-    const bool BoolOrIEEE = Use == OptionalRecordUse::Value &&
+    const bool BoolOrIEEE = Use != OptionalRecordUse::Pointee &&
         (FieldType->isBooleanType() || Context.hasSameType(FieldType, Context.FloatTy) ||
          Context.hasSameType(FieldType, Context.DoubleTy));
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
         Field->getAccess() != AS_public || Field->isBitField() ||
-        Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer() ||
-        (!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
-        !checkedOptionalContainerArrayScalar(FieldType, Context))
+        Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer())
+      return false;
+    if (Use == OptionalRecordUse::DirectPayload && FieldType->isRecordType()) {
+      if (!checkedOptionalContainerRecord(S, SM, FieldType, Context, Policy,
+                                          OptionalRecordUse::Value))
+        return false;
+    } else if ((!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
+               !checkedOptionalContainerArrayScalar(FieldType, Context))
       return false;
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
@@ -63983,7 +63988,7 @@ const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
   // deque copies still need a dense payload and the carrier byte-size proof.
   if (!Array) {
     if (!checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
-                                        Policy, OptionalRecordUse::Value))
+                                        Policy, OptionalRecordUse::DirectPayload))
       return nullptr;
     return Record;
   }
