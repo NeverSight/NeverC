@@ -47344,7 +47344,7 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-static constexpr uint64_t OptionalArrayElementLimit = 64;
+static constexpr uint64_t CheckedContainerArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
 static bool checkedOptionalContainerArrayScalar(
     QualType Element, const ASTContext &Context) {
@@ -47463,7 +47463,7 @@ static bool checkedOptionalContainerRecord(
       (Policy == OptionalRecordLayout::NaturallyAligned || RecordSize == Offset);
 }
 
-static bool checkedOptionalContainerArrayRecordPointer(
+static bool checkedContainerArrayRecordPointer(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
   if (!utilityObjectPointer(Context, Element) || Element.hasQualifiers() ||
@@ -47478,11 +47478,20 @@ static bool checkedOptionalContainerArrayRecordPointer(
           OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::Pointee);
 }
 
+static bool checkedContainerArrayStorage(const UtilityArrayRecord &Array,
+                                         const ASTContext &Context) {
+  const auto Type = Context.getRecordType(Array.Record);
+  const auto &Layout = Context.getASTRecordLayout(Array.Record);
+  return Layout.getFieldCount() == 1 && Layout.getFieldOffset(0) == 0 &&
+      Context.getTypeSize(Type) == Array.Size * Context.getTypeSize(Array.ElementType) &&
+      Context.getTypeAlign(Type) == Context.getTypeAlign(Array.ElementType);
+}
+
 static bool checkedOptionalContainerArrayLayout(
     const State &S, const SourceManager &SM, const UtilityArrayRecord &Array,
     const ASTContext &Context,
     OptionalRecordLayout Policy = OptionalRecordLayout::Dense) {
-  if (!Array.Elements || Array.Size > OptionalArrayElementLimit ||
+  if (!Array.Elements || Array.Size > CheckedContainerArrayElementLimit ||
       Array.ElementType.hasQualifiers())
     return false;
   // The pinned array certificate has already checked the zero-extent
@@ -47497,7 +47506,7 @@ static bool checkedOptionalContainerArrayLayout(
     return false;
   if (checkedOptionalContainerArrayScalar(Array.ElementType, Context))
     return true;
-  const bool RecordPointer = checkedOptionalContainerArrayRecordPointer(
+  const bool RecordPointer = checkedContainerArrayRecordPointer(
       S, SM, Array.ElementType, Context);
   if (!Array.Size)
     return RecordPointer;
@@ -47505,11 +47514,7 @@ static bool checkedOptionalContainerArrayLayout(
       !checkedOptionalContainerRecord(S, SM, Array.ElementType, Context, Policy,
                                      OptionalRecordUse::Value))
     return false;
-  const auto Type = Context.getRecordType(Array.Record);
-  const auto &Layout = Context.getASTRecordLayout(Array.Record);
-  return Layout.getFieldCount() == 1 && Layout.getFieldOffset(0) == 0 &&
-      Context.getTypeSize(Type) == Array.Size * Context.getTypeSize(Array.ElementType) &&
-      Context.getTypeAlign(Type) == Context.getTypeAlign(Array.ElementType);
+  return checkedContainerArrayStorage(Array, Context);
 }
 
 // An allocator hook may observe either alternative, but optional storage
@@ -63898,9 +63903,14 @@ const CXXRecordDecl *linkedListPinnedFixedArrayRecord(const State &S, const Sour
   const auto Array = linkedListPinnedFixedArrayStorage(S, SM, Type, Context);
   if (!Array)
     return nullptr;
-  // Nonempty arrays still use the ordinary typed member layout proof.
   // The empty specialization has a pinned aligned __empty storage field.
-  if (Array->Size && linkedListRecordElement(Type, Context) != Array->Record)
+  if (!Array->Size || linkedListRecordElement(Type, Context) == Array->Record)
+    return Array->Record;
+  // A standalone array of source record pointers needs its own storage
+  // proof. Nodes copy addresses, not the referenced objects or their padding.
+  if (Array->Size > CheckedContainerArrayElementLimit ||
+      !checkedContainerArrayRecordPointer(S, SM, Array->ElementType, Context) ||
+      !checkedContainerArrayStorage(*Array, Context))
     return nullptr;
   return Array->Record;
 }
@@ -63952,11 +63962,10 @@ const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
   }
   if (!checkedOptionalContainerArrayLayout(S, SM, *Array, Context, Policy))
     return nullptr;
-  // Only this optional carrier can use the source-record pointer proof.
-  // Standalone linked-list arrays retain their ordinary typed layout gate.
+  // Check this payload independently of the optional carrier's layout.
   if (Array->Size &&
       linkedListRecordElement(Optional->ElementType, Context) != Array->Record &&
-      !checkedOptionalContainerArrayRecordPointer(S, SM, Array->ElementType, Context))
+      !checkedContainerArrayRecordPointer(S, SM, Array->ElementType, Context))
     return nullptr;
   return Record;
 }
@@ -68458,7 +68467,7 @@ static bool approvedUtilityDequeOptionalByteStorage(
   const auto PayloadBits = Context.getTypeSize(Optional->ElementType);
   const auto PayloadAlign = Context.getTypeAlign(Optional->ElementType);
   const auto MaximumPayloadBits = Optional->ElementType->isRecordType()
-      ? OptionalArrayElementLimit * OptionalArrayIntegerBitsLimit : 64;
+      ? CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit : 64;
   if (!PayloadBits || PayloadBits > MaximumPayloadBits || PayloadBits % 8 ||
       PayloadAlign < 8 || PayloadAlign > 64)
     return false;
@@ -69503,7 +69512,7 @@ std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
   const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
   const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
   constexpr uint64_t MaxCarrierBytes =
-      (OptionalArrayElementLimit * OptionalArrayIntegerBitsLimit / 8) + 8;
+      (CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit / 8) + 8;
   if (Width <= 0 || static_cast<uint64_t>(Width) > MaxCarrierBytes)
     return std::nullopt;
   const auto DataBytes = Value.Val.getInt().getLimitedValue(uint64_t(Width) + 1);

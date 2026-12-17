@@ -33010,8 +33010,8 @@ static void orderCoreV2Records(Adapter &A) {
   A.Records = std::move(Ordered);
 }
 
-// Only a direct initialization of an automatic pointer can bind this
-// ordinary single-object allocation to its checked scalar vector constructor.
+// An ordinary single-object allocation must match the destination pointer
+// and the exact scalar vector constructor whose hooks may throw.
 static const CXXConstructExpr *checkedHeapVectorInitializer(
     const Adapter &A, const VarDecl *Variable, const CXXNewExpr *New) {
   if (!New || New->isArray() || New->passAlignment() ||
@@ -33033,6 +33033,43 @@ static const CXXConstructExpr *checkedHeapVectorInitializer(
   const auto Kind = approvedUtilityVectorConstruction(A.S, A.Sources, Init, A.Context);
   return (Kind == UtilityVectorConstruction::Count || Kind == UtilityVectorConstruction::CountValue)
              ? Init : nullptr;
+}
+
+using HeapVectorInitializers =
+    llvm::DenseMap<const CXXConstructExpr *, const CXXNewExpr *>;
+
+static void collectHeapVectorInitializers(const Adapter &A, const VarDecl *Variable,
+                                          const Expr *Init, HeapVectorInitializers &Owners) {
+  if (const auto *New = dyn_cast<CXXNewExpr>(Init)) {
+    if (const auto *Construction = checkedHeapVectorInitializer(A, Variable, New))
+      Owners.try_emplace(Construction, New);
+    return;
+  }
+
+  // The scalar conditional evaluates only its selected arm. The existing
+  // full-expression cleanup flag belongs to that arm's allocation, never to
+  // the merged pointer. Do not register either owner until both arms pass.
+  const auto *Choice = dyn_cast<ConditionalOperator>(Init);
+  if (!Choice || !Choice->isPRValue() || !Choice->getType()->isPointerType() ||
+      !A.Context.hasSameType(Variable->getType().getUnqualifiedType(), Choice->getType()))
+    return;
+  llvm::SmallVector<std::pair<const CXXConstructExpr *, const CXXNewExpr *>, 2> Pending;
+  for (const Expr *Arm : {Choice->getTrueExpr(), Choice->getFalseExpr()}) {
+    Arm = Arm->IgnoreParens();
+    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Arm)) {
+      if (Cast->getCastKind() == CK_NullToPointer &&
+          isa<CXXNullPtrLiteralExpr>(Cast->getSubExpr()->IgnoreParens()))
+        continue;
+      return;
+    }
+    const auto *New = dyn_cast<CXXNewExpr>(Arm);
+    const auto *Construction = checkedHeapVectorInitializer(A, Variable, New);
+    if (!Construction)
+      return;
+    Pending.emplace_back(Construction, New);
+  }
+  for (const auto &[Construction, New] : Pending)
+    Owners.try_emplace(Construction, New);
 }
 
 static bool qualifyExceptionCalls(Adapter &A) {
@@ -33107,7 +33144,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
   };
   llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
   llvm::SmallPtrSet<const CallExpr *, 8> DirectLinkedNodeInitializers;
-  llvm::DenseMap<const CXXConstructExpr *, const CXXNewExpr *> HeapVectors;
+  HeapVectorInitializers HeapVectors;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
     llvm::SmallPtrSet<const CXXConstructExpr *, 8> LocalVectors;
@@ -33207,9 +33244,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (const auto *Construction = dyn_cast<CXXConstructExpr>(Init);
                 Construction && A.VectorConstructionHooks.count(Construction))
               LocalVectors.insert(Construction);
-            const auto *New = dyn_cast<CXXNewExpr>(Init);
-            if (const auto *Construction = checkedHeapVectorInitializer(A, Variable, New))
-              HeapVectors.try_emplace(Construction, New);
+            collectHeapVectorInitializers(A, Variable, Init, HeapVectors);
           }
       for (const auto *Child : Node->children()) {
         if (!Child)
