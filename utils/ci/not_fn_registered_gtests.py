@@ -7106,6 +7106,26 @@ def restore_typed_allocator_state_predecessor(source, additions):
     return previous
 
 
+R19_BOUNDED_LINKED_ARGUMENTS_REGISTERED_SHA256 = '8c01968740e7eaf65243d73b045857dbc67ccec3950d70b79367510b6d50e098'
+R19_BOUNDED_LINKED_ARGUMENTS_MAINTAINED_SHA256 = 'b50b3ed316f1faeb4e6093bf8e33dffd45a1fac2ffaa876a2402d70c7fe30561'
+
+
+def restore_bounded_linked_arguments_predecessor(source, additions):
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_BOUNDED_LINKED_ARGUMENTS_REGISTERED_SHA256
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb' and source.endswith(additions)
+    stop = len(source) - len(additions)
+    start = stop - 42621
+    assert digest(source[start:stop]) == 'b04e195a3f1b28570f6a12bc21e7da5f72b2ec844a1446f2962ae1432bd75cbd'
+    body = source[:start]
+    for left, right, expected, original in [(24284285, 24285790, 'a8a358fa389205fe226770c4ef67a38931577811257d5f7bfce432f74ea66063', b'TEST_F(TranslateTest, CoreV2RejectListTwoScalarThrowingEmplacementWithDefaultRejected) {\n  const auto Source = tmpFile("reject-list-two-scalar-throwing-emplacement-with-default.cpp");\n  writeFile(Source, R"r19containers(#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 12) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1, 62);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;\n  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;\n}'), (24282763, 24284283, '3c5e54ec464fdd981fc3f1169aaab1b40fcad44eb0322fe675474e7791a16a31', b'TEST_F(TranslateTest, CoreV2RejectForwardListThrowingConstructorWithThreeScalarsRejected) {\n  const auto Source = tmpFile("reject-forward-list-throwing-constructor-with-three-scalars.cpp");\n  writeFile(Source, R"r19containers(#include <forward_list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int a, int b, int c) : value(a + b + c) {\n    if (a < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::forward_list<Entry> values;\n  try {\n    values.emplace_front(-1, 3, 4);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;\n  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;\n}')]:
+        assert digest(body[left:right]) == expected
+        body = body[:left] + original + body[right:]
+    previous = body + additions
+    assert digest(previous) == '1e3aa7a7074883c68dc78a68faa41ec38412a2cc677df9adf6baba83905592f7'
+    return previous
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7148,6 +7168,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_BOUNDED_LINKED_ARGUMENTS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_BOUNDED_LINKED_ARGUMENTS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        result = source[:-len(additions)]
+        assert digest(result) == R19_BOUNDED_LINKED_ARGUMENTS_MAINTAINED_SHA256
+        return result
     if source_digest == R19_TYPED_ALLOCATOR_STATE_MAINTAINED_SHA256:
         return source
     if source_digest == R19_TYPED_ALLOCATOR_STATE_REGISTERED_SHA256:
