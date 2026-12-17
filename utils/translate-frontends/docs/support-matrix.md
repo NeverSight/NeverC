@@ -1642,3 +1642,7 @@ Across the six 64-bit targets, the 21,078 cumulative source checks and original 
 ## R19 Scalar allocator state and direct optional records
 
 The six 64-bit targets passed 21,210 cumulative source checks and the original 750 checks. Three Linux x86-64 stage-1 groups ran 3,627 formal tests, with 2,656 generated C23 programs matching their C++ references at each of O0 and O2. These counts describe the checked cpp-core-v2 subset, not the entire C++ standard library.
+
+## R19 Bounded vector counts and linked constructor arguments
+
+The six 64-bit targets passed 21,336 source requests plus the original 750-request regression. Three Linux x86-64 stage-1 groups passed 3,648 formal tests. At each of O0 and O2, 2,670 generated C23 executions matched their native C++ counterparts. This verifies the listed cpp-core-v2 cases, not the entire ISO C++ library.

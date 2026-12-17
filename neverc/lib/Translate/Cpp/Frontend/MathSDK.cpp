@@ -49726,10 +49726,14 @@ static bool vectorAllocatorCountConstruction(
          Initialization->requiresZeroInitialization();
 }
 
-static bool utilityAllocatorSafeCount(const Expr *Count, QualType Element,
-                                      const ASTContext &Context,
-                                      bool LimitDifference,
-                                      std::optional<uint64_t> ExplicitMaximum);
+// The general allocator count proof also serves other containers. Only
+// vector count/fill construction opts into this additional input shape.
+enum class AllocatorCountSite { General, VectorConstructor };
+
+static bool utilityAllocatorSafeCount(
+    const Expr *Count, QualType Element, const ASTContext &Context,
+    bool LimitDifference = false, std::optional<uint64_t> ExplicitMaximum = std::nullopt,
+    AllocatorCountSite Site = AllocatorCountSite::General);
 
 std::optional<UtilityVectorConstruction>
 approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
@@ -49768,7 +49772,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
         Evaluated.Val.isInt())
       return Evaluated.Val.getInt().getLimitedValue(65537) <= Limit;
     return Vector->Allocator &&
-           utilityAllocatorSafeCount(Size, Vector->ElementType, Context, true, Limit);
+           utilityAllocatorSafeCount(Size, Vector->ElementType, Context, true, Limit,
+                                     AllocatorCountSite::VectorConstructor);
   };
   auto CheckedRange = [&] {
     if (Maximum)
@@ -55507,9 +55512,42 @@ utilityAllocatorMemberConstruct(const State &S, const SourceManager &SM,
                                            ArgumentCount, Context);
 }
 
+// Prove the result of the last built-in unsigned operation, not a bound on
+// a variable or on an earlier subexpression. The original count (including
+// any calls) still runs once, even for a zero mask or a remainder modulo one.
+static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maximum,
+                                      const ASTContext &Context) {
+  const auto *Value = Count->IgnoreParens();
+  if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Value)) {
+    if (Cast->getCastKind() != CK_IntegralCast)
+      return false;
+    Value = Cast->getSubExpr()->IgnoreParens();
+  }
+  const auto *Op = dyn_cast<BinaryOperator>(Value);
+  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem) ||
+      !Op->getType()->getAs<BuiltinType>() || !Op->getType()->isUnsignedIntegerType())
+    return false;
+  const auto Bits = Context.getIntWidth(Op->getType());
+  if (!Bits || Bits > 64 || Bits > Maximum.getBitWidth())
+    return false;
+  const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
+  if (!Literal && Op->getOpcode() == BO_And)
+    Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
+  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
+    return false;
+  uint64_t Bound = Literal->getValue().getZExtValue();
+  if (Op->getOpcode() == BO_Rem) {
+    if (!Bound)
+      return false;
+    --Bound;
+  }
+  return Bound <= Maximum.getLimitedValue();
+}
+
 static bool utilityAllocatorSafeCount(
     const Expr *Count, QualType Element, const ASTContext &Context,
-    bool LimitDifference = false, std::optional<uint64_t> ExplicitMaximum = std::nullopt) {
+    bool LimitDifference, std::optional<uint64_t> ExplicitMaximum,
+    AllocatorCountSite Site) {
   if (!Count || Count->isTypeDependent() || Count->isValueDependent() ||
       Count->isInstantiationDependent() || Element.isNull() ||
       Element->isVoidType() ||
@@ -55540,6 +55578,10 @@ static bool utilityAllocatorSafeCount(
   }
   if (auto Value = Count->getIntegerConstantExpr(Context))
     return !Value->isNegative() && Value->extOrTrunc(Bits).ule(Maximum);
+
+  if (Site == AllocatorCountSite::VectorConstructor &&
+      vectorCountExpressionFits(Count, Maximum, Context))
+    return true;
 
   // Inspect only the final implicit conversion to size_t. The immediately
   // preceding unsigned value has a type-wide bound, without tracing earlier
@@ -63038,22 +63080,30 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
-// A throwing linked-node constructor may use one or two exact scalar
-// operands. Copy/move, defaults, and subobjects would require separate
-// partial-construction lifetime proofs.
-bool linkedListScalarThrowingEmplacement(const CXXConstructorDecl *Constructor,
-                                        unsigned Count) {
+// The caller authenticates the selected default arguments and checks each
+// forwarded scalar independently. A supplied operand never evaluates its
+// parameter's default. An omitted one is evaluated with the node allocated,
+// before the call whose exceptional exit releases the raw storage.
+bool linkedListScalarThrowingEmplacement(const CXXConstructExpr *Expression,
+                                        unsigned Count, const ASTContext &Context) {
+  const auto *Constructor = Expression->getConstructor();
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Constructor->getBody());
-  if (!Body || !Count || Count > 2 || Constructor->getNumParams() != Count ||
-      llvm::any_of(Constructor->parameters(), [](const ParmVarDecl *P) {
-        return P->hasDefaultArg();
-      }) ||
+  if (!Body || !Count ||
       Constructor->isCopyOrMoveConstructor() || Constructor->isDelegatingConstructor() ||
       Constructor->getParent()->isUnion() || Constructor->getParent()->getNumBases() ||
       !llvm::all_of(Constructor->getParent()->fields(), [](const FieldDecl *Field) {
         return Field->getType()->isScalarType() && !Field->isBitField();
       }))
     return false;
+  // A same-type scalar literal introduces no intervening call, conversion,
+  // reference binding, or temporary with a separate cleanup obligation.
+  for (unsigned I = Count; I < Expression->getNumArgs(); ++I) {
+    const auto *Default = dyn_cast<CXXDefaultArgExpr>(Expression->getArg(I));
+    const auto *Init = Default ? selectedDefaultArgument(Default, Context) : nullptr;
+    if (!Init || !isa<IntegerLiteral, CXXBoolLiteralExpr>(Init->IgnoreParens()) ||
+        !Context.hasSameType(Init->getType(), Constructor->getParamDecl(I)->getType()))
+      return false;
+  }
   for (const auto *Statement : Body->body()) {
     const auto *Conditional = dyn_cast<IfStmt>(Statement);
     if (!Conditional || Conditional->isConstexpr())
@@ -63081,11 +63131,12 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
       Constructor->isDeleted() || Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public ||
       !linkedListNodeConstructor(Constructor) || !Prototype ||
       isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-      (!Prototype->isNothrow() && (!Selection.AllowScalarThrow ||
-                                  !linkedListScalarThrowingEmplacement(Constructor, Count))) ||
       Expression->getConstructionKind() != CXXConstructionKind::Complete ||
       Constructor->getParent()->getCanonicalDecl() != Element->getAsCXXRecordDecl()->getCanonicalDecl() ||
-      !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
+      !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context) ||
+      (!Prototype->isNothrow() &&
+       (!Selection.AllowScalarThrow ||
+        !linkedListScalarThrowingEmplacement(Expression, Count, Context))))
     return false;
   const FunctionDecl *Definition = nullptr;
   // The selected trivial move of a checked optional uses a typed value

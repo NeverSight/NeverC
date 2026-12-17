@@ -19209,3 +19209,9 @@ With checked allocator hooks and an ordinary heap allocation, a failed vector co
 The checked vector path can call a source allocator default constructor without an explicit exception specification when its body is empty and every member has an explicit, same-type literal initializer. This extension is limited to naturally laid-out public int, unsigned int and bool fields. Calls, partial initialization, nonempty bodies and explicit noexcept(false) do not satisfy that proof. On targets where the pinned SDK reuses the allocator tail, the translator checks the byte-array length and offset against the allocator layout.
 
 Selected list and forward_list operations also accept optional records with checked trivial value semantics. Segmented deque transfers and checked vector allocator hooks require dense payloads. This does not admit general nontrivial records or arbitrary allocator exceptions.
+
+## Source allocator bounds and linked emplacement rollback
+
+For the checked vector count and fill constructors, a count can end in a built-in unsigned mask with a same-type integer literal, or a remainder with a nonzero literal divisor. The largest possible result must fit the allocator and element limits. The translator evaluates the count once, including for a zero mask or a divisor of one. This does not admit arbitrary run-time counts.
+
+List and forward_list now accept additional scalar arguments to checked throwing constructors. Supplied arguments do not evaluate unused defaults. An omitted argument must use a checked same-type integer or boolean literal. If construction throws, the unlinked node is released without damaging the existing chain. Reference arguments, nontrivial temporaries and throwing member subobjects need separate proofs.

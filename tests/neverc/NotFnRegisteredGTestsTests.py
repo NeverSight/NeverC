@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.bounded_linked_arguments_registered = cls.registered
+        cls.bounded_linked_arguments_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.bounded_linked_arguments_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.bounded_linked_arguments_suffix)
+        cls.bounded_linked_arguments_predecessor = cls.adapter.restore_bounded_linked_arguments_predecessor(
+            cls.registered, cls.bounded_linked_arguments_suffix)
+        cls.registered = cls.bounded_linked_arguments_predecessor
         cls.typed_allocator_state_registered = cls.registered
         cls.typed_allocator_state_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.typed_allocator_state_maintained = cls.adapter.restore_original_gtests(
@@ -7934,6 +7941,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11415)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'dec5d40b669e41434d95140aa164467122c73eb29987fbe6ac8922e6aa5f85a0')
+
+
+    def test_bounded_linked_arguments_preserves_historical_guards(self):
+        self.assertEqual(self.bounded_linked_arguments_maintained + self.bounded_linked_arguments_suffix,
+                         self.bounded_linked_arguments_registered)
+        self.assertEqual(hashlib.sha256(self.bounded_linked_arguments_predecessor).hexdigest(), '1e3aa7a7074883c68dc78a68faa41ec38412a2cc677df9adf6baba83905592f7')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_bounded_linked_arguments_predecessor(
+                self.bounded_linked_arguments_registered + b'!', self.bounded_linked_arguments_suffix)
+
+    def test_bounded_linked_arguments_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.bounded_linked_arguments_maintained, ['TranslateTest.CoreV2ForwardListEmplaceAfterFiveScalarsUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceAfterTrailingLiteralsUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListThreeScalarConstructorRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceBackExplicitUnusedDefaultRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceBackThrowOmittedLiteralRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceFiveScalarsUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceTrailingLiteralsUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2ListSuppliedDefaultedParameterRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2RejectForwardListThrowingEmplaceWithBaseRejected', 'TranslateTest.CoreV2RejectListThrowingEmplaceDefaultCallsHelperRejected', 'TranslateTest.CoreV2RejectListThrowingEmplaceDefaultConversionRejected', 'TranslateTest.CoreV2RejectListThrowingEmplaceDefaultReferenceRejected', 'TranslateTest.CoreV2RejectVectorAllocatorCountAddAfterMaskRejected', 'TranslateTest.CoreV2RejectVectorAllocatorCountMaskAboveLimitRejected', 'TranslateTest.CoreV2RejectVectorAllocatorCountRemainderAboveLimitRejected', 'TranslateTest.CoreV2RejectVectorAllocatorCountSignedRemainderRejected', 'TranslateTest.CoreV2RejectVectorAllocatorCountUnprovedDivisorRejected', 'TranslateTest.CoreV2VectorAllocatorMaskOnLeftAtLiteralMaximumRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorMaskOnRightAtLiteralMaximumRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorMaskedFillAllocationAndConstructionUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorRemainderFillAllocationAndConstructionUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorSizeTypeRemainderAtMaximumRunAtBothOptimizations', 'TranslateTest.CoreV2VectorAllocatorUnsignedRemainderAtMaximumRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 23)
+        self.assertEqual(report['original_test_names'], 11436)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), '59a7f7325ef3add0290080d9dc9f39bea0478fe20e643c3f7c84bfc80bbdbe67')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

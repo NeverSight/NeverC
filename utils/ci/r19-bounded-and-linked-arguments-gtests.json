@@ -1,0 +1,512 @@
+{
+  "actual_cpp_runs": 0,
+  "actual_generated_C23_runs": 0,
+  "baseline_only_sha256": "a51b72153a41d0ec02172862caa2ab46bdcce063b1df7f9a8cc81254b593321e",
+  "current_python_registry_tests": 668,
+  "current_registry_count": 11436,
+  "exact_predecessor_registered_sha256": "1e3aa7a7074883c68dc78a68faa41ec38412a2cc677df9adf6baba83905592f7",
+  "expected_exact_prior_scope": 21210,
+  "expected_private_source_basis": "a819631cfa46526158f067359eefefaeb0036e97",
+  "focused_cases": [
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-forward-list-throwing-constructor-with-three-scalars",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int a, int b, int c) : value(a + b + c) {\n    if (a < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::forward_list<Entry> values;\n  try {\n    values.emplace_front(-1, 3, 4);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "408205b31b6d1782c22a48be7b9fc3a635685d64484170d2427d7eaea5732d40"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-list-two-scalar-throwing-emplacement-with-default",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 12) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1, 62);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "acbcc8a2bf71a3f78056f7f04367a5d8c0e3bb701c712dedce9ab5aedc544a10"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-back-explicit-unused-default",
+      "public_header": "list",
+      "source": "#include <list>\nstatic int calls;\nint next() { ++calls; return 12; }\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = next()) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1, 62);\n    return 1;\n  } catch (const Fault &) { return !calls && values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "2eadce79cca89bdd17d893f9424bede1c1b8e2af0723c2951bdfa27abdf5c628"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-back-throw-omitted-literal",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 12) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "1bcb06dc4e453218a4290635dfef82e35d0d35deeec9377223a232cf82f76bd0"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-emplace-after-five-scalars-unwind",
+      "public_header": "forward_list",
+      "source": "using Size = decltype(sizeof(0));\nextern \"C\" void *malloc(Size);\nextern \"C\" void free(void *);\n#include <forward_list>\n\nstatic bool recording;\nstatic unsigned allocations, releases, caller_releases, created, destroyed, evaluated;\nvoid *operator new(Size bytes) {\n  if (recording) ++allocations;\n  return ::malloc(bytes);\n}\nvoid operator delete(void *value) noexcept {\n  if (recording) ++releases;\n  ::free(value);\n}\nint evaluated_key(int key) {\n  ++evaluated;\n  return key;\n}\nstruct Fault { int key; unsigned tag; };\nstruct Entry {\n  int key;\n  unsigned tag;\n  Entry(int a, const unsigned &b, int factor, unsigned offset, bool add)\n      : key(a * factor), tag(add ? b + offset : b) {\n    if (a < 0) throw Fault{key, tag};\n    ++created;\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\nstruct Caller {\n  ~Caller() noexcept { caller_releases = releases; }\n};\n\nint run() {\n  std::forward_list<Entry> entries;\n  const unsigned first_tag = 37;\n  const unsigned last_tag = 72;\n  recording = true;\n  entries.emplace_front(evaluated_key(2), first_tag, 2, 17u, false);\n  auto position = entries.cbefore_begin();\n  try {\n    Caller outer;\n    auto invalid = entries.emplace_after(position, evaluated_key(-5), last_tag, 3, 7u, true);\n    return invalid->key == 99 ? 9 : 1;\n  } catch (const Fault &error) {\n    if (error.key != -15 || error.tag != 79 || allocations != 2 || releases != 1 ||\n        caller_releases != 1 || created != 1 || destroyed != 0 ||\n        entries.empty() || entries.front().key != 4 || entries.front().tag != 37 || evaluated != 2)\n      return 2;\n  }\n  auto new_first = entries.emplace_after(position, evaluated_key(31), last_tag, 2, 1u, false);\n  if (new_first->key != 62 || new_first->tag != 72 || entries.front().key != 62)\n    return 3;\n  ++new_first;\n  if (new_first->key != 4 || new_first->tag != 37) return 4;\n  entries.clear();\n  recording = false;\n  return allocations == 3 && releases == 3 && created == 2 &&\n         destroyed == 2 && evaluated == 3 ? 0 : 5;\n}\n\nint main() {\n  try { return run(); }\n  catch (...) { return 9; }\n}\n",
+      "source_sha256": "5bf7e65c584d4c45edbd9b27f89fd8677052b2ee977648098dd36275ab771496"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-five-scalars-unwind",
+      "public_header": "list",
+      "source": "using Size = decltype(sizeof(0));\nextern \"C\" void *malloc(Size);\nextern \"C\" void free(void *);\n#include <list>\n\nstatic bool recording;\nstatic unsigned allocations, releases, caller_releases, created, destroyed, evaluated;\nvoid *operator new(Size bytes) {\n  if (recording) ++allocations;\n  return ::malloc(bytes);\n}\nvoid operator delete(void *value) noexcept {\n  if (recording) ++releases;\n  ::free(value);\n}\nint evaluated_key(int key) {\n  ++evaluated;\n  return key;\n}\nstruct Fault { int key; unsigned tag; };\nstruct Entry {\n  int key;\n  unsigned tag;\n  Entry(int a, const unsigned &b, int factor, unsigned offset, bool add)\n      : key(a * factor), tag(add ? b + offset : b) {\n    if (a < 0) throw Fault{key, tag};\n    ++created;\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\nstruct Caller {\n  ~Caller() noexcept { caller_releases = releases; }\n};\n\nint run() {\n  std::list<Entry> entries;\n  const unsigned first_tag = 37;\n  const unsigned last_tag = 72;\n  recording = true;\n  entries.emplace_back(evaluated_key(2), first_tag, 2, 17u, false);\n  auto before = entries.cbegin();\n  try {\n    Caller outer;\n    auto invalid = entries.emplace(before, evaluated_key(-5), last_tag, 3, 7u, true);\n    return invalid->key == 99 ? 9 : 1;\n  } catch (const Fault &error) {\n    if (error.key != -15 || error.tag != 79 || allocations != 2 || releases != 1 ||\n        caller_releases != 1 || created != 1 || destroyed != 0 ||\n        entries.size() != 1 || before->key != 4 || before->tag != 37 || evaluated != 2)\n      return 2;\n  }\n  auto new_first = entries.emplace(before, evaluated_key(31), last_tag, 2, 1u, false);\n  if (new_first->key != 62 || new_first->tag != 72 || entries.size() != 2 ||\n      entries.back().key != 4 || entries.back().tag != 37)\n    return 3;\n  entries.clear();\n  recording = false;\n  return allocations == 3 && releases == 3 && created == 2 &&\n         destroyed == 2 && evaluated == 3 ? 0 : 4;\n}\n\nint main() {\n  try { return run(); }\n  catch (...) { return 9; }\n}\n",
+      "source_sha256": "ccb93ef18cc8f50d100a8f222c38e3d37389734f7aa5733e7b7323cd1a42f918"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-emplace-after-trailing-literals-unwind",
+      "public_header": "forward_list",
+      "source": "using Size = decltype(sizeof(0));\nextern \"C\" void *malloc(Size);\nextern \"C\" void free(void *);\n#include <forward_list>\n\nstatic bool recording;\nstatic unsigned allocations, releases, caller_releases, created, destroyed, evaluated;\nvoid *operator new(Size bytes) {\n  if (recording) ++allocations;\n  return ::malloc(bytes);\n}\nvoid operator delete(void *value) noexcept {\n  if (recording) ++releases;\n  ::free(value);\n}\nint evaluated_key(int key) {\n  ++evaluated;\n  return key;\n}\nstruct Fault { int key; unsigned tag; };\nstruct Entry {\n  int key;\n  unsigned tag;\n  Entry(int a, const unsigned &b, int factor = 2, unsigned offset = 1u)\n      : key(a * factor), tag(b + offset) {\n    if (a < 0) throw Fault{key, tag};\n    ++created;\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\nstruct Caller {\n  ~Caller() noexcept { caller_releases = releases; }\n};\n\nint run() {\n  std::forward_list<Entry> entries;\n  const unsigned first_tag = 37;\n  const unsigned last_tag = 72;\n  recording = true;\n  entries.emplace_front(evaluated_key(2), first_tag, 2, 0u);\n  auto position = entries.cbefore_begin();\n  try {\n    Caller outer;\n    auto invalid = entries.emplace_after(position, evaluated_key(-5), last_tag);\n    return invalid->key == 99 ? 9 : 1;\n  } catch (const Fault &error) {\n    if (error.key != -10 || error.tag != 73 || allocations != 2 || releases != 1 ||\n        caller_releases != 1 || created != 1 || destroyed != 0 ||\n        entries.empty() || entries.front().key != 4 || entries.front().tag != 37 || evaluated != 2)\n      return 2;\n  }\n  auto new_first = entries.emplace_after(position, evaluated_key(31), last_tag, 2);\n  if (new_first->key != 62 || new_first->tag != 73 || entries.front().key != 62)\n    return 3;\n  ++new_first;\n  if (new_first->key != 4 || new_first->tag != 37) return 4;\n  entries.clear();\n  recording = false;\n  return allocations == 3 && releases == 3 && created == 2 &&\n         destroyed == 2 && evaluated == 3 ? 0 : 5;\n}\n\nint main() {\n  try { return run(); }\n  catch (...) { return 9; }\n}\n",
+      "source_sha256": "e863820606fd8a4160cee7207ba1ccd766b38b2b4da72e0eef183a5d72db9d1b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-trailing-literals-unwind",
+      "public_header": "list",
+      "source": "using Size = decltype(sizeof(0));\nextern \"C\" void *malloc(Size);\nextern \"C\" void free(void *);\n#include <list>\n\nstatic bool recording;\nstatic unsigned allocations, releases, caller_releases, created, destroyed, evaluated;\nvoid *operator new(Size bytes) {\n  if (recording) ++allocations;\n  return ::malloc(bytes);\n}\nvoid operator delete(void *value) noexcept {\n  if (recording) ++releases;\n  ::free(value);\n}\nint evaluated_key(int key) {\n  ++evaluated;\n  return key;\n}\nstruct Fault { int key; unsigned tag; };\nstruct Entry {\n  int key;\n  unsigned tag;\n  Entry(int a, const unsigned &b, int factor = 2, unsigned offset = 1u)\n      : key(a * factor), tag(b + offset) {\n    if (a < 0) throw Fault{key, tag};\n    ++created;\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\nstruct Caller {\n  ~Caller() noexcept { caller_releases = releases; }\n};\n\nint run() {\n  std::list<Entry> entries;\n  const unsigned first_tag = 37;\n  const unsigned last_tag = 72;\n  recording = true;\n  entries.emplace_back(evaluated_key(2), first_tag, 2, 0u);\n  auto before = entries.cbegin();\n  try {\n    Caller outer;\n    auto invalid = entries.emplace(before, evaluated_key(-5), last_tag);\n    return invalid->key == 99 ? 9 : 1;\n  } catch (const Fault &error) {\n    if (error.key != -10 || error.tag != 73 || allocations != 2 || releases != 1 ||\n        caller_releases != 1 || created != 1 || destroyed != 0 ||\n        entries.size() != 1 || before->key != 4 || before->tag != 37 || evaluated != 2)\n      return 2;\n  }\n  auto new_first = entries.emplace(before, evaluated_key(31), last_tag, 2);\n  if (new_first->key != 62 || new_first->tag != 73 || entries.size() != 2 ||\n      entries.back().key != 4 || entries.back().tag != 37)\n    return 3;\n  entries.clear();\n  recording = false;\n  return allocations == 3 && releases == 3 && created == 2 &&\n         destroyed == 2 && evaluated == 3 ? 0 : 4;\n}\n\nint main() {\n  try { return run(); }\n  catch (...) { return 9; }\n}\n",
+      "source_sha256": "69f3c5fb91214769cd690ae1fe52084e697660b397587e24cf0114ef1c36bdc8"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-throwing-emplace-default-calls-helper",
+      "public_header": "list",
+      "source": "#include <list>\nstatic int calls;\nint next() { ++calls; return 12; }\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = next()) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return !calls && values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "58191056447e461e7a33d4dc1fdcf416b1e772516f9507d60f14087bc3f7aeff"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-throwing-emplace-default-reference",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, const int &second = 12) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "eb7a347cfba06ab0463c6161c2085ccc40d994775386c97632077b2a210c1a07"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-throwing-emplace-default-conversion",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 12u) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-forward-list-throwing-emplace-with-base",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\nstruct Fault {};\nstruct Base { int other; };\nstruct Entry : Base {\n  int value;\n  explicit Entry(int a, int b, int c) : value(a + b + c) {\n    if (a < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::forward_list<Entry> values;\n  try {\n    values.emplace_front(-1, 3, 4);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "3a694f42581d676c5255cd9e6fe626de8badd28f84dc0cd1259989289300d691"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-allocator-mask-on-right-at-literal-maximum",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) & 7u), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) & 7u), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "ba7e5a9c957fc7d45034fcc32a0f279a35681cb9d49e9604037797e15973b114"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-allocator-mask-on-left-at-literal-maximum",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((7u & selected_count(counts)), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((7u & selected_count(counts)), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "2c52230bbf006cf2bb26f049c69fbcc200108a15e95b2421c15bfebafdd2b980"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-allocator-size-type-remainder-at-maximum",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned long long selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) % 8ull), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) % 8ull), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "ad14f77b290449ffe795c39bc2146b11ec182ac597e0d2d64f32ff9ab47bde8a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-allocator-unsigned-remainder-at-maximum",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) % 8u), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) % 8u), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "71090e24539edcf78ad3ab6b2e66e35b434c0b24bb6fea2148c1585b22313480"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-allocator-masked-fill-allocation-and-construction-unwind",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n#include <vector>\n\nstruct AllocationFault { int extent; };\nstruct ConstructionFault { int attempt; };\nstruct State {\n  int count_queries;\n  int allocations;\n  int constructs;\n  int buffers;\n  int releases;\n  int fail_construct;\n  bool fail_allocate;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(decltype(sizeof(0)) n) {\n    ++state->allocations;\n    if (state->fail_allocate)\n      throw AllocationFault{static_cast<int>(n)};\n    ++state->buffers;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, decltype(sizeof(0)) n) noexcept {\n    --state->buffers;\n    state->releases = state->releases * 10 + n;\n    std::free(p);\n  }\n  void construct(T* p, const T& value) {\n    const int attempt = ++state->constructs;\n    if (attempt == state->fail_construct)\n      throw ConstructionFault{attempt};\n    ::new (static_cast<void*>(p)) T(value);\n  }\n  void destroy(T* p) noexcept {\n    state->releases = state->releases * 10 + *p;\n    std::destroy_at(p);\n  }\n};\n\nunsigned request_count(State& state, unsigned short count) {\n  ++state.count_queries;\n  return count;\n}\n\nint main() {\n  State state{};\n  const Arena<int> arena{&state};\n  state.fail_allocate = true;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 11) & 7u, 7, arena);\n    return 1;\n  } catch (const AllocationFault& fault) {\n    if (state.count_queries != 1 || fault.extent != 3 || state.allocations != 1 || state.constructs != 0 ||\n        state.buffers != 0 || state.releases != 0)\n      return 2;\n  } catch (...) {\n    return 7;\n  }\n  state.fail_allocate = false;\n  state.fail_construct = 2;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 11) & 7u, 7, arena);\n    return 3;\n  } catch (const ConstructionFault& fault) {\n    if (state.count_queries != 2 || fault.attempt != 2 || state.allocations != 2 || state.constructs != 2 ||\n        state.buffers != 0 || state.releases != 73)\n      return 4;\n  } catch (...) {\n    return 8;\n  }\n  state.fail_construct = 0;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 10) & 7u, 3, arena);\n    if (state.count_queries != 3 || values.size() != 2 || values[0] != 3 || values[1] != 3 ||\n        state.allocations != 3 || state.constructs != 4 || state.buffers != 1)\n      return 5;\n  } catch (...) {\n    return 6;\n  }\n  return state.buffers != 0 || state.releases != 73332;\n}\n",
+      "source_sha256": "f8912ecaa2805eaa954089ec54834376c61bac9e9d58a571179673d4c921734b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-allocator-remainder-fill-allocation-and-construction-unwind",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <memory>\n#include <new>\n#include <vector>\n\nstruct AllocationFault { int extent; };\nstruct ConstructionFault { int attempt; };\nstruct State {\n  int count_queries;\n  int allocations;\n  int constructs;\n  int buffers;\n  int releases;\n  int fail_construct;\n  bool fail_allocate;\n};\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  State* state;\n  T* allocate(decltype(sizeof(0)) n) {\n    ++state->allocations;\n    if (state->fail_allocate)\n      throw AllocationFault{static_cast<int>(n)};\n    ++state->buffers;\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, decltype(sizeof(0)) n) noexcept {\n    --state->buffers;\n    state->releases = state->releases * 10 + n;\n    std::free(p);\n  }\n  void construct(T* p, const T& value) {\n    const int attempt = ++state->constructs;\n    if (attempt == state->fail_construct)\n      throw ConstructionFault{attempt};\n    ::new (static_cast<void*>(p)) T(value);\n  }\n  void destroy(T* p) noexcept {\n    state->releases = state->releases * 10 + *p;\n    std::destroy_at(p);\n  }\n};\n\nunsigned request_count(State& state, unsigned short count) {\n  ++state.count_queries;\n  return count;\n}\n\nint main() {\n  State state{};\n  const Arena<int> arena{&state};\n  state.fail_allocate = true;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 11) % 8u, 7, arena);\n    return 1;\n  } catch (const AllocationFault& fault) {\n    if (state.count_queries != 1 || fault.extent != 3 || state.allocations != 1 || state.constructs != 0 ||\n        state.buffers != 0 || state.releases != 0)\n      return 2;\n  } catch (...) {\n    return 7;\n  }\n  state.fail_allocate = false;\n  state.fail_construct = 2;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 11) % 8u, 7, arena);\n    return 3;\n  } catch (const ConstructionFault& fault) {\n    if (state.count_queries != 2 || fault.attempt != 2 || state.allocations != 2 || state.constructs != 2 ||\n        state.buffers != 0 || state.releases != 73)\n      return 4;\n  } catch (...) {\n    return 8;\n  }\n  state.fail_construct = 0;\n  try {\n    std::vector<int, Arena<int>> values(request_count(state, 10) % 8u, 3, arena);\n    if (state.count_queries != 3 || values.size() != 2 || values[0] != 3 || values[1] != 3 ||\n        state.allocations != 3 || state.constructs != 4 || state.buffers != 1)\n      return 5;\n  } catch (...) {\n    return 6;\n  }\n  return state.buffers != 0 || state.releases != 73332;\n}\n",
+      "source_sha256": "276771bd5565f51beb2bd20859fb549ec68d81afd17e71cebdf3ebe3277af39d"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-allocator-count-mask-above-limit",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) & 15u), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) & 15u), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "1852461db1f95ce37ae3302df0abfa78847dcbeb4673b410580688749ffc70e7"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-allocator-count-remainder-above-limit",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) % 9u), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) % 9u), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "ecce7b0af2ec84d155fb9211f8bb53c17bff05f975badef63260929764b4b319"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-allocator-count-signed-remainder",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nint selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) % 8), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) % 8), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "ccb96981a3368981da493d5ac9666186f54464f1838c189b58b714a122fb1b2b"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-allocator-count-unproved-divisor",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty((selected_count(counts) % counts.count), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values((selected_count(counts) % counts.count), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "cc42ce8075cf0dd662424aedeb4f006602d9bffd4311550d89bb6f14ab5d4f20"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-allocator-count-add-after-mask",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nstruct Counters {\n  unsigned char count;\n  int queries, allocated, released;\n};\n\nunsigned selected_count(Counters& counts) {\n  ++counts.queries;\n  return counts.count;\n}\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  Counters* counts;\n\n  size_type max_size() const noexcept { return 7; }\n  T* allocate(size_type n) noexcept {\n    counts->allocated += static_cast<int>(n);\n    return static_cast<T*>(std::malloc(n * sizeof(T)));\n  }\n  void deallocate(T* p, size_type n) noexcept {\n    counts->released += static_cast<int>(n);\n    std::free(p);\n  }\n};\n\nint main() {\n  Counters counts{};\n  counts.count = 8;\n  const Arena<int> arena{&counts};\n  std::vector<int, Arena<int>> empty(((selected_count(counts) & 7u) + 1u), arena);\n  if (!empty.empty() || counts.queries != 1 || counts.allocated)\n    return 1;\n  counts.count = 11;\n  {\n    std::vector<int, Arena<int>> values(((selected_count(counts) & 7u) + 1u), arena);\n    if (values.size() != 3 || values.back() != 0 ||\n        counts.queries != 2 || counts.allocated != 3)\n      return 2;\n  }\n  return counts.released != 3;\n}\n",
+      "source_sha256": "84d55b30147349285070aaf1483452ed1e09538e1a0fa8984ec8189da415748f"
+    }
+  ],
+  "focused_source_sha256": "dc34eb2d3130584abc06b7af8f63da29347876ddeb18e4c79ef3fd16e2a7b848",
+  "full_stl_complete": false,
+  "linked_proposal_sha256": "937f57f6de8fc408cee0c9b6b2a0f5a72c4285ab97140bc55381781e9feaa0e9",
+  "maintained_original_sha256": "b50b3ed316f1faeb4e6093bf8e33dffd45a1fac2ffaa876a2402d70c7fe30561",
+  "native_reference_authentication_sha256": "80bfc91c216667df20f0cca7fbbea7c59ba4b7b65d25a9f47f5db7bab032a5b5",
+  "native_reference_proofs": {
+    "bounded-and-linked-arguments": "56436df0e42fb1e0a1ba9a2c2ec6ec0d7b03412917869ea1ff6d472d19db963b"
+  },
+  "native_reference_sources": {
+    "forward-list-emplace-after-five-scalars-unwind": "5bf7e65c584d4c45edbd9b27f89fd8677052b2ee977648098dd36275ab771496",
+    "forward-list-emplace-after-trailing-literals-unwind": "e863820606fd8a4160cee7207ba1ccd766b38b2b4da72e0eef183a5d72db9d1b",
+    "list-emplace-back-explicit-unused-default": "2eadce79cca89bdd17d893f9424bede1c1b8e2af0723c2951bdfa27abdf5c628",
+    "list-emplace-back-throw-omitted-literal": "1bcb06dc4e453218a4290635dfef82e35d0d35deeec9377223a232cf82f76bd0",
+    "list-emplace-five-scalars-unwind": "ccb93ef18cc8f50d100a8f222c38e3d37389734f7aa5733e7b7323cd1a42f918",
+    "list-emplace-trailing-literals-unwind": "69f3c5fb91214769cd690ae1fe52084e697660b397587e24cf0114ef1c36bdc8",
+    "reject-forward-list-throwing-constructor-with-three-scalars": "408205b31b6d1782c22a48be7b9fc3a635685d64484170d2427d7eaea5732d40",
+    "reject-list-two-scalar-throwing-emplacement-with-default": "acbcc8a2bf71a3f78056f7f04367a5d8c0e3bb701c712dedce9ab5aedc544a10",
+    "vector-allocator-mask-on-left-at-literal-maximum": "2c52230bbf006cf2bb26f049c69fbcc200108a15e95b2421c15bfebafdd2b980",
+    "vector-allocator-mask-on-right-at-literal-maximum": "ba7e5a9c957fc7d45034fcc32a0f279a35681cb9d49e9604037797e15973b114",
+    "vector-allocator-masked-fill-allocation-and-construction-unwind": "f8912ecaa2805eaa954089ec54834376c61bac9e9d58a571179673d4c921734b",
+    "vector-allocator-remainder-fill-allocation-and-construction-unwind": "276771bd5565f51beb2bd20859fb549ec68d81afd17e71cebdf3ebe3277af39d",
+    "vector-allocator-size-type-remainder-at-maximum": "ad14f77b290449ffe795c39bc2146b11ec182ac597e0d2d64f32ff9ab47bde8a",
+    "vector-allocator-unsigned-remainder-at-maximum": "71090e24539edcf78ad3ab6b2e66e35b434c0b24bb6fea2148c1585b22313480"
+  },
+  "original750_proof_sha256": "68a1c55749d2d99b74be2f81420d0014dfd4e26c2b0d467c2d754722b7910433",
+  "passed": true,
+  "post_change_source_proof_pending": false,
+  "previous_published_registered_sha256": "1e3aa7a7074883c68dc78a68faa41ec38412a2cc677df9adf6baba83905592f7",
+  "provisional_local_only": false,
+  "published_to_dev": false,
+  "registered_source_sha256": "8c01968740e7eaf65243d73b045857dbc67ccec3950d70b79367510b6d50e098",
+  "runtime": {
+    "historical_nonzero": 19,
+    "paired_executions": 5340,
+    "source_only": 22,
+    "tests": 3648
+  },
+  "selected": {
+    "forward-list-emplace-after-five-scalars-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEmplaceAfterFiveScalarsUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "9abea709e4c97e957959a23541cc429acaf7ac47da15c49a7f6b3e018436bc1f",
+      "source_sha256": "5bf7e65c584d4c45edbd9b27f89fd8677052b2ee977648098dd36275ab771496"
+    },
+    "forward-list-emplace-after-trailing-literals-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEmplaceAfterTrailingLiteralsUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "581cce9630431f8e9cc80eabf6ae67ef5afde99529c022fb53606bc3292e15c4",
+      "source_sha256": "e863820606fd8a4160cee7207ba1ccd766b38b2b4da72e0eef183a5d72db9d1b"
+    },
+    "list-emplace-back-explicit-unused-default": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceBackExplicitUnusedDefaultRunAtBothOptimizations",
+      "gtest_body_sha256": "08a9325d381874f9a64510f1a9aba0c34f2e86f20368d82ba7c5a1f119c58a56",
+      "source_sha256": "2eadce79cca89bdd17d893f9424bede1c1b8e2af0723c2951bdfa27abdf5c628"
+    },
+    "list-emplace-back-throw-omitted-literal": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceBackThrowOmittedLiteralRunAtBothOptimizations",
+      "gtest_body_sha256": "44f856bf209e73922fb7d731abaad207d4066cc7f99f352dac1802ac90e29df9",
+      "source_sha256": "1bcb06dc4e453218a4290635dfef82e35d0d35deeec9377223a232cf82f76bd0"
+    },
+    "list-emplace-five-scalars-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceFiveScalarsUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "653d63cd52c31872327e7b2da2e1415bbc7d9f3c9ffa757a16a2cbe4f0c3c60d",
+      "source_sha256": "ccb93ef18cc8f50d100a8f222c38e3d37389734f7aa5733e7b7323cd1a42f918"
+    },
+    "list-emplace-trailing-literals-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceTrailingLiteralsUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "999ace0be6ed69033ac79f2df49d8ea6bac9998c27cb437fa1af761b09542b40",
+      "source_sha256": "69f3c5fb91214769cd690ae1fe52084e697660b397587e24cf0114ef1c36bdc8"
+    },
+    "reject-forward-list-throwing-constructor-with-three-scalars": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListThreeScalarConstructorRollbackRunAtBothOptimizations",
+      "gtest_body_sha256": "07d743625fef7fc54c98bc6099e25839c6416ef255f01e9efa0fa0f0f89e58d9",
+      "source_sha256": "408205b31b6d1782c22a48be7b9fc3a635685d64484170d2427d7eaea5732d40"
+    },
+    "reject-forward-list-throwing-emplace-with-base": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectForwardListThrowingEmplaceWithBaseRejected",
+      "gtest_body_sha256": "763b7d4ab6d8c8ab018fe313b91a0852a7abe25b302d82c941cd81b5149e36fa",
+      "source_sha256": "3a694f42581d676c5255cd9e6fe626de8badd28f84dc0cd1259989289300d691"
+    },
+    "reject-list-throwing-emplace-default-calls-helper": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListThrowingEmplaceDefaultCallsHelperRejected",
+      "gtest_body_sha256": "03e80abb671567e70b249d9f6e82966c16fd4f062012a84d7ecd1d861d04aec2",
+      "source_sha256": "58191056447e461e7a33d4dc1fdcf416b1e772516f9507d60f14087bc3f7aeff"
+    },
+    "reject-list-throwing-emplace-default-conversion": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListThrowingEmplaceDefaultConversionRejected",
+      "gtest_body_sha256": "ffc0216ecbe24642726c2f51f249c39bdf474ee4db618ada08b29e0f1812fe94",
+      "source_sha256": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d"
+    },
+    "reject-list-throwing-emplace-default-reference": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListThrowingEmplaceDefaultReferenceRejected",
+      "gtest_body_sha256": "3c75ba260a55caea50ad7fdb000b9ca96a95934a37dd2e71c321f7bc816989e5",
+      "source_sha256": "eb7a347cfba06ab0463c6161c2085ccc40d994775386c97632077b2a210c1a07"
+    },
+    "reject-list-two-scalar-throwing-emplacement-with-default": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListSuppliedDefaultedParameterRollbackRunAtBothOptimizations",
+      "gtest_body_sha256": "c465ad71867fadcc6e8b1a4ac435c7da898d0d470899636feeb977e8486b62e8",
+      "source_sha256": "acbcc8a2bf71a3f78056f7f04367a5d8c0e3bb701c712dedce9ab5aedc544a10"
+    },
+    "reject-vector-allocator-count-add-after-mask": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorCountAddAfterMaskRejected",
+      "gtest_body_sha256": "47db288e0e03b7a3454e5552a808b57adff4a3bca7e3213b064af52a3dd47c48",
+      "source_sha256": "84d55b30147349285070aaf1483452ed1e09538e1a0fa8984ec8189da415748f"
+    },
+    "reject-vector-allocator-count-mask-above-limit": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorCountMaskAboveLimitRejected",
+      "gtest_body_sha256": "df96bab29ea88bb09d9e2db136086e3253e238e172c601cd55315755d86a032b",
+      "source_sha256": "1852461db1f95ce37ae3302df0abfa78847dcbeb4673b410580688749ffc70e7"
+    },
+    "reject-vector-allocator-count-remainder-above-limit": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorCountRemainderAboveLimitRejected",
+      "gtest_body_sha256": "1211687a89fc7ccd17ff972521d8ca132445759eee6181823081e5ce5ab02046",
+      "source_sha256": "ecce7b0af2ec84d155fb9211f8bb53c17bff05f975badef63260929764b4b319"
+    },
+    "reject-vector-allocator-count-signed-remainder": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorCountSignedRemainderRejected",
+      "gtest_body_sha256": "0c23b41a5e6f705ec220b64f1d066e67363a8e44e4f293d771d2b56a5ee2440f",
+      "source_sha256": "ccb96981a3368981da493d5ac9666186f54464f1838c189b58b714a122fb1b2b"
+    },
+    "reject-vector-allocator-count-unproved-divisor": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorAllocatorCountUnprovedDivisorRejected",
+      "gtest_body_sha256": "ccac2210e9c443c4780d14ca2918ac4216c6a63c07090af1361929a491f25410",
+      "source_sha256": "cc42ce8075cf0dd662424aedeb4f006602d9bffd4311550d89bb6f14ab5d4f20"
+    },
+    "vector-allocator-mask-on-left-at-literal-maximum": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorMaskOnLeftAtLiteralMaximumRunAtBothOptimizations",
+      "gtest_body_sha256": "135c387585a0dc873e188ca7c929f5286946b17d591a61bc603dde9bdc31e86f",
+      "source_sha256": "2c52230bbf006cf2bb26f049c69fbcc200108a15e95b2421c15bfebafdd2b980"
+    },
+    "vector-allocator-mask-on-right-at-literal-maximum": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorMaskOnRightAtLiteralMaximumRunAtBothOptimizations",
+      "gtest_body_sha256": "afb17726a518a6622bc60f5afe10e683c1ff5506ee0ad2aca35c6433c0d3c4de",
+      "source_sha256": "ba7e5a9c957fc7d45034fcc32a0f279a35681cb9d49e9604037797e15973b114"
+    },
+    "vector-allocator-masked-fill-allocation-and-construction-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorMaskedFillAllocationAndConstructionUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "822e2b80cc67133fcbe9bdca3c60df9f52298a9ef38391e679e4091cb7c444b9",
+      "source_sha256": "f8912ecaa2805eaa954089ec54834376c61bac9e9d58a571179673d4c921734b"
+    },
+    "vector-allocator-remainder-fill-allocation-and-construction-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorRemainderFillAllocationAndConstructionUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "6042b10b7b7bb69551f70aea51888de9bc373f064b7fc6536e1e4ec17231d329",
+      "source_sha256": "276771bd5565f51beb2bd20859fb549ec68d81afd17e71cebdf3ebe3277af39d"
+    },
+    "vector-allocator-size-type-remainder-at-maximum": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorSizeTypeRemainderAtMaximumRunAtBothOptimizations",
+      "gtest_body_sha256": "a1acd107bbcac624941deb26abeda838ad064af52bf13cc8b4e311e172645973",
+      "source_sha256": "ad14f77b290449ffe795c39bc2146b11ec182ac597e0d2d64f32ff9ab47bde8a"
+    },
+    "vector-allocator-unsigned-remainder-at-maximum": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorAllocatorUnsignedRemainderAtMaximumRunAtBothOptimizations",
+      "gtest_body_sha256": "81d26b3605b46dcea403226c25903901dcf704915caf90b8cca971d06d553a0f",
+      "source_sha256": "71090e24539edcf78ad3ab6b2e66e35b434c0b24bb6fea2148c1585b22313480"
+    }
+  },
+  "source_promotions": [
+    {
+      "case": "reject-vector-at-explicit-std-out-of-range",
+      "from": "reject",
+      "source_sha256": "2e623e3e310ceb34dc8c2ee59e40f9790303809f1c917f12e20a6a62f08b5ef4",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-source-allocator-copy-with-lifetime-hooks",
+      "from": "reject",
+      "source_sha256": "04c2df4d6ec11c1d4289fb191bb70e30f83f62cf31e5ce4e32942c415a6c9782",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-small-array-copy-assignment-without-byte-proof",
+      "from": "reject",
+      "source_sha256": "c7b43343311c1e61a69d5aba79fe609f5b877736de46886dfcf52060a7b8a840",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-wide-array-copy-assignment-without-byte-proof",
+      "from": "reject",
+      "source_sha256": "00dd325fad5150668bf3e0aeb5c6fa1eda9bb56eac2f0b9b9058ca0a9d6a0ec8",
+      "to": "accept"
+    },
+    {
+      "case": "reject-linked-optional-bool-array-without-layout-proof",
+      "from": "reject",
+      "source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-optional-pointer-to-record-array-unproved",
+      "from": "reject",
+      "source_sha256": "b601366a14afb065427beca8e53211fd54515b620eb2e53c59eb20dd136feb2d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-allocator-throwing-construction-dynamic-owner",
+      "from": "reject",
+      "source_sha256": "088b052fb6f6483672af8bf1bd7fe0d032fd1c31acedfa9c53243a0afe8ccf8b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-optional-record-element",
+      "from": "reject",
+      "source_sha256": "5d03ba6035ef7ae0999db718e475ff152640141394a38bb6d381c4b5f24e1625",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-default-optional-record-payload",
+      "from": "reject",
+      "source_sha256": "c64fcab002d26bbb59dd369954f0e8d033e4183d059fe984cb47a74b7b2c405c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-count-source-record",
+      "from": "reject",
+      "source_sha256": "79d99e8b8db6fe6eeea3cb6b8fa10b1b917df0a4b30354d6917af8f0c6d99e20",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-source-record",
+      "from": "reject",
+      "source_sha256": "2fdf577417ff15e9fd4717801e916ea5c25c75a4191bc3a73307d4887e5436d2",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-optional-record-allocator-hooks",
+      "from": "reject",
+      "source_sha256": "1ec90a9b27931bd5917f8f950d6ec2f69a736a373d35282c52b0c1cbd1894a39",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-potentially-throwing-source-allocator",
+      "from": "reject",
+      "source_sha256": "88f130257e8f05a349caf580970723c1729b645f42bc14a3ba494dc55886c551",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-throwing-constructor-with-three-scalars",
+      "from": "reject",
+      "source_sha256": "408205b31b6d1782c22a48be7b9fc3a635685d64484170d2427d7eaea5732d40",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-two-scalar-throwing-emplacement-with-default",
+      "from": "reject",
+      "source_sha256": "acbcc8a2bf71a3f78056f7f04367a5d8c0e3bb701c712dedce9ab5aedc544a10",
+      "to": "accept"
+    }
+  ],
+  "source_proof_gate_pending": false,
+  "source_proof_sha256": "1cae30140cd952212abfb854ffe3b5e8d4f9891c744d9e0fb4a1eb7c65117c97",
+  "unverified_proposal_sha256": "95e16ce590cf2ce4d54e2d577665b5cfc6bcefe3adad2b792865dc448930c8c9"
+}
