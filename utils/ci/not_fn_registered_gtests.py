@@ -7146,6 +7146,26 @@ def restore_conditional_owner_addresses_predecessor(source, additions):
     return previous
 
 
+R19_GROWTH_NESTED_OWNERS_REGISTERED_SHA256 = '93740f3d37058a146904e82f4a1216f428c6dff485ab068c83d3ae23ce47ed82'
+R19_GROWTH_NESTED_OWNERS_MAINTAINED_SHA256 = '957d2a2a064bceaa84642699daa2a43cee801105c74a2d81e8f39828c7287984'
+
+
+def restore_growth_nested_owners_predecessor(source, additions):
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_GROWTH_NESTED_OWNERS_REGISTERED_SHA256
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb' and source.endswith(additions)
+    stop = len(source) - len(additions)
+    start = stop - 53352
+    assert digest(source[start:stop]) == '42c6fdc4c0df5e911352c1b122c4b3b7795389624f03f91ffc6a94c51a65d4dc'
+    body = source[:start]
+    for left, right, expected, original in [(24394353, 24396160, '863a453ed6759e8ab997cd1eabc3d8a4fdba6cfcd0b47e8f3b38252fea4dba69', b'TEST_F(TranslateTest, CoreV2RejectVectorConditionalHeapOwnerNestedAlternativeRejected) {\n  const auto Source = tmpFile("reject-vector-conditional-heap-owner-nested-alternative.cpp");\n  writeFile(Source, R"r19containers(#include <cstdlib>\n#include <new>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int* attempts;\n\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept { std::free(address); }\n\n  void construct(T* address, const T& source) {\n    if (++*attempts == 2)\n      throw 11;\n    ::new (static_cast<void*>(address)) T(source);\n  }\n};\n\nint main() {\n  int attempts = 0;\n  const Arena<int> arena{&attempts};\n  try {\n    const bool conditional = attempts == 0;\n    auto* values = conditional ? new std::vector<int, Arena<int>>(3, 1, arena) : (conditional ? new std::vector<int, Arena<int>>(2, 1, arena) : nullptr);\n    delete values;\n    return 1;\n  } catch (int reason) {\n    return attempts != 2 || reason != 11;\n  }\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;\n}'), (24303423, 24304473, 'd9ae0896f228d50cc4c2442b09045533a0d3d973e01c8e36ca36abf64038e812', b'TEST_F(TranslateTest, CoreV2RejectDequeDirectRecordNestedRejected) {\n  const auto Source = tmpFile("reject-deque-direct-record-nested.cpp");\n  writeFile(Source, R"r19containers(#include <deque>\n#include <optional>\n\nstruct Item { struct Inner { int id; } key; unsigned count; };\n\nint main() {\n  std::deque<std::optional<Item>> values(6);\n  return values.empty();\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;\n}')]:
+        assert digest(body[left:right]) == expected
+        body = body[:left] + original + body[right:]
+    previous = body + additions
+    assert digest(previous) == '310f5a4e94939d5d5765bf9e08a1af2c914961f929c35be9c9c4511c13ddf005'
+    return previous
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7188,6 +7208,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_GROWTH_NESTED_OWNERS_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_GROWTH_NESTED_OWNERS_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        result = source[:-len(additions)]
+        assert digest(result) == R19_GROWTH_NESTED_OWNERS_MAINTAINED_SHA256
+        return result
     if source_digest == R19_CONDITIONAL_OWNER_ADDRESSES_MAINTAINED_SHA256:
         return source
     if source_digest == R19_CONDITIONAL_OWNER_ADDRESSES_REGISTERED_SHA256:

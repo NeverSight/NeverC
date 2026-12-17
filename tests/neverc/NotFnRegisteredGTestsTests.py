@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.growth_nested_owners_registered = cls.registered
+        cls.growth_nested_owners_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.growth_nested_owners_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.growth_nested_owners_suffix)
+        cls.growth_nested_owners_predecessor = cls.adapter.restore_growth_nested_owners_predecessor(
+            cls.registered, cls.growth_nested_owners_suffix)
+        cls.registered = cls.growth_nested_owners_predecessor
         cls.conditional_owner_addresses_registered = cls.registered
         cls.conditional_owner_addresses_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.conditional_owner_addresses_maintained = cls.adapter.restore_original_gtests(
@@ -7980,6 +7987,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11462)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'f447c01f167e20e85813b934c9e9051db798348c12dcce1344cd763c45466cfc')
+
+
+    def test_growth_nested_owners_preserves_historical_guards(self):
+        self.assertEqual(self.growth_nested_owners_maintained + self.growth_nested_owners_suffix,
+                         self.growth_nested_owners_registered)
+        self.assertEqual(hashlib.sha256(self.growth_nested_owners_predecessor).hexdigest(), '310f5a4e94939d5d5765bf9e08a1af2c914961f929c35be9c9c4511c13ddf005')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_growth_nested_owners_predecessor(
+                self.growth_nested_owners_registered + b'!', self.growth_nested_owners_suffix)
+
+    def test_growth_nested_owners_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.growth_nested_owners_maintained, ['TranslateTest.CoreV2DequeDirectNestedRecordEngagementRunAtBothOptimizations', 'TranslateTest.CoreV2DequeNestedKeyOptionalCopyAndResetRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListNestedKeyOptionalRepeatRunAtBothOptimizations', 'TranslateTest.CoreV2ListNestedKeyOptionalTypedLifetimeRunAtBothOptimizations', 'TranslateTest.CoreV2NestedVectorAllocationRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeNestedKeyInnerPaddingRejected', 'TranslateTest.CoreV2RejectDequeNestedKeyMutableChildRejected', 'TranslateTest.CoreV2RejectDequeNestedKeyTooDeepRejected', 'TranslateTest.CoreV2RejectVectorNestedChoiceOverDepthRejected', 'TranslateTest.CoreV2RejectVectorNestedChoicePlacementNewRejected', 'TranslateTest.CoreV2RejectVectorNestedChoiceUnknownBorrowRejected', 'TranslateTest.CoreV2RejectVectorReserveDynamicMaskTooLargeRejected', 'TranslateTest.CoreV2RejectVectorReserveUnboundedAlternativeRejected', 'TranslateTest.CoreV2RejectVectorReserveUnsafeConditionalSizeRejected', 'TranslateTest.CoreV2RejectVectorResizeOverflowOffsetRejected', 'TranslateTest.CoreV2RejectVectorResizeUnsafeRemainderRejected', 'TranslateTest.CoreV2RejectVectorResizeVariableDivisorRejected', 'TranslateTest.CoreV2VectorNestedChoiceLeftArmFailureRunAtBothOptimizations', 'TranslateTest.CoreV2VectorNestedChoiceRightArmFailureRunAtBothOptimizations', 'TranslateTest.CoreV2VectorNestedChoiceUnselectedBranchesRunAtBothOptimizations', 'TranslateTest.CoreV2VectorReserveBoundedRelocationRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorReserveOffsetRollsBackPrefixRunAtBothOptimizations', 'TranslateTest.CoreV2VectorResizeBoundedDefaultRelocationRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorResizeCheckedFillAliasRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceReserveCountChoiceNoOpRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceReserveSmallMaskOnceRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceResizeExactRemainderRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSourceResizeTwoCheckedArmsRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 28)
+        self.assertEqual(report['original_test_names'], 11488)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'e2ce34cce6831401255c5c1c91db9b6a74fd230ea1f6e89761c3fa1dcf459903')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

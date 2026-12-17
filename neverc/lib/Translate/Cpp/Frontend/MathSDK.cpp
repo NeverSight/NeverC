@@ -47398,12 +47398,12 @@ static bool checkedOptionalContainerArrayScalar(
 }
 
 enum class OptionalRecordLayout { Dense, NaturallyAligned };
-enum class OptionalRecordUse { Value, Pointee };
+enum class OptionalRecordUse { Value, Pointee, DirectPayload };
 
-// Deque byte copies require a dense, checked scalar-field layout. Typed
-// linked nodes may use natural field and tail padding. Both must match the
-// C23 offsets and never admit arbitrary alignment, nested or owning fields,
-// or nontrivial lifetime operations.
+// Deque byte copies require a dense layout. Typed linked nodes may use
+// natural field and tail padding. A direct payload can contain one more
+// level of scalar records; check its offsets under the same policy. Never
+// relax the independent proofs for arrays, allocator hooks or pointees.
 static bool checkedOptionalContainerRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context, OptionalRecordLayout Policy,
@@ -47439,14 +47439,19 @@ static bool checkedOptionalContainerRecord(
         !FieldType->isBooleanType();
     // The scalar check below proves a byte bool or the exact IEC float
     // representation. Keep the independent record-pointee gate unchanged.
-    const bool BoolOrIEEE = Use == OptionalRecordUse::Value &&
+    const bool BoolOrIEEE = Use != OptionalRecordUse::Pointee &&
         (FieldType->isBooleanType() || Context.hasSameType(FieldType, Context.FloatTy) ||
          Context.hasSameType(FieldType, Context.DoubleTy));
     if (!Field->getIdentifier() || !S.owns(SM, Field->getLocation()) ||
         Field->getAccess() != AS_public || Field->isBitField() ||
-        Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer() ||
-        (!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
-        !checkedOptionalContainerArrayScalar(FieldType, Context))
+        Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer())
+      return false;
+    if (Use == OptionalRecordUse::DirectPayload && FieldType->isRecordType()) {
+      if (!checkedOptionalContainerRecord(S, SM, FieldType, Context, Policy,
+                                          OptionalRecordUse::Value))
+        return false;
+    } else if ((!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
+               !checkedOptionalContainerArrayScalar(FieldType, Context))
       return false;
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
@@ -49731,9 +49736,9 @@ static bool vectorAllocatorCountConstruction(
          Initialization->requiresZeroInitialization();
 }
 
-// The general allocator count proof also serves other containers. Only
-// vector count/fill construction opts into this additional input shape.
-enum class AllocatorCountSite { General, VectorConstructor };
+// Only checked vector operations opt into bounded expression proofs.
+// Other allocator calls retain the general count policy.
+enum class AllocatorCountSite { General, BoundedVector };
 
 static bool utilityAllocatorSafeCount(
     const Expr *Count, QualType Element, const ASTContext &Context,
@@ -49778,7 +49783,7 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       return Evaluated.Val.getInt().getLimitedValue(65537) <= Limit;
     return Vector->Allocator &&
            utilityAllocatorSafeCount(Size, Vector->ElementType, Context, true, Limit,
-                                     AllocatorCountSite::VectorConstructor);
+                                     AllocatorCountSite::BoundedVector);
   };
   auto CheckedRange = [&] {
     if (Maximum)
@@ -55611,7 +55616,7 @@ static bool utilityAllocatorSafeCount(
   if (auto Value = Count->getIntegerConstantExpr(Context))
     return !Value->isNegative() && Value->extOrTrunc(Bits).ule(Maximum);
 
-  if (Site == AllocatorCountSite::VectorConstructor &&
+  if (Site == AllocatorCountSite::BoundedVector &&
       vectorCountExpressionFits(Count, Maximum, Context))
     return true;
 
@@ -63983,7 +63988,7 @@ const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
   // deque copies still need a dense payload and the carrier byte-size proof.
   if (!Array) {
     if (!checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
-                                        Policy, OptionalRecordUse::Value))
+                                        Policy, OptionalRecordUse::DirectPayload))
       return nullptr;
     return Record;
   }
@@ -140134,14 +140139,24 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
       if (Name == "shrink_to_fit" && !Method->getNumParams() &&
           !Call->getNumArgs() && Prototype->isNothrow())
         return UtilityOperation::VectorShrinkToFit;
+      // A runtime max_size query belongs to the existing length-error
+      // path. For a scalar vector with a fixed bound the same proof as
+      // construction suffices. Lowering still snapshots the request once.
+      auto SafeGrowthCount = [&] {
+        if (!Allocator)
+          return true;
+        const auto Site = !MaximumMethod && Vector->ElementType->isScalarType()
+                              ? AllocatorCountSite::BoundedVector
+                              : AllocatorCountSite::General;
+        return utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true,
+                                         MaximumMethod ? Allocator->MinimumCount : Maximum, Site);
+      };
       if (Name == "reserve" && Method->getNumParams() == 1 &&
           Call->getNumArgs() == 1 &&
           Context.hasSameType(Method->getParamDecl(0)->getType(),
                               Context.getSizeType()) &&
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
-          (!Vector->Allocator ||
-           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true,
-                                     MaximumMethod ? Vector->Allocator->MinimumCount : Maximum) ||
+          (SafeGrowthCount() ||
            approvedUtilityVectorReserveLengthError(S, SM, *Vector, Call, Context)))
         return UtilityOperation::VectorReserve;
       if (Name == "resize" &&
@@ -140150,9 +140165,7 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
           Context.hasSameType(Method->getParamDecl(0)->getType(),
                               Context.getSizeType()) &&
           Context.hasSameType(Call->getArg(0)->getType(), Context.getSizeType()) &&
-          (!Vector->Allocator ||
-           utilityAllocatorSafeCount(Call->getArg(0), Vector->ElementType, Context, true,
-                                     MaximumMethod ? Vector->Allocator->MinimumCount : Maximum) ||
+          (SafeGrowthCount() ||
            approvedUtilityVectorResizeLengthError(S, SM, *Vector, Call, Context))) {
         if (Method->getNumParams() == 1) {
           if (!Vector->MoveElementConstructor ||
