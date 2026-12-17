@@ -55517,9 +55517,47 @@ utilityAllocatorMemberConstruct(const State &S, const SourceManager &SM,
                                            ArgumentCount, Context);
 }
 
-// Prove the result of the last built-in unsigned operation, not a bound on
-// a variable or on an earlier subexpression. The original count (including
-// any calls) still runs once, even for a zero mask or a remainder modulo one.
+// Prove a value bound without evaluating calls or inspecting variables.
+// Every checked operand stays in the same unsigned type. Subtract an
+// offset from the remaining budget rather than adding to a possibly full
+// bound: this also rules out wraparound in the source expression.
+static bool vectorCountValueFits(const Expr *Value, uint64_t Limit,
+                                 const ASTContext &Context, unsigned Depth) {
+  if (!Depth)
+    return false;
+  Value = Value->IgnoreParens();
+  if (const auto *Literal = dyn_cast<IntegerLiteral>(Value))
+    return Literal->getValue().getZExtValue() <= Limit;
+  auto Fits = [&](const Expr *Operand, uint64_t Budget) {
+    return Context.hasSameType(Operand->getType(), Value->getType()) &&
+           vectorCountValueFits(Operand, Budget, Context, Depth - 1);
+  };
+  if (const auto *Choice = dyn_cast<ConditionalOperator>(Value))
+    return Choice->isPRValue() && Fits(Choice->getTrueExpr(), Limit) &&
+           Fits(Choice->getFalseExpr(), Limit);
+
+  const auto *Op = dyn_cast<BinaryOperator>(Value);
+  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem &&
+              Op->getOpcode() != BO_Add))
+    return false;
+  const auto *Other = Op->getLHS();
+  const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
+  if (!Literal && Op->getOpcode() != BO_Rem) {
+    Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
+    Other = Op->getRHS();
+  }
+  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
+    return false;
+  const uint64_t Number = Literal->getValue().getZExtValue();
+  if (Op->getOpcode() == BO_Add)
+    return Number <= Limit && Fits(Other, Limit - Number);
+  if (Op->getOpcode() == BO_Rem)
+    return Number && Number - 1 <= Limit;
+  return Number <= Limit;
+}
+
+// Leave the actual count expression intact, including the side effects of
+// a zero mask, a remainder modulo one, or the selected conditional arm.
 static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maximum,
                                       const ASTContext &Context) {
   const auto *Value = Count->IgnoreParens();
@@ -55528,25 +55566,14 @@ static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maxi
       return false;
     Value = Cast->getSubExpr()->IgnoreParens();
   }
-  const auto *Op = dyn_cast<BinaryOperator>(Value);
-  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem) ||
-      !Op->getType()->getAs<BuiltinType>() || !Op->getType()->isUnsignedIntegerType())
+  const auto Type = Value->getType();
+  if (!Type->getAs<BuiltinType>() || !Type->isUnsignedIntegerType())
     return false;
-  const auto Bits = Context.getIntWidth(Op->getType());
+  const auto Bits = Context.getIntWidth(Type);
   if (!Bits || Bits > 64 || Bits > Maximum.getBitWidth())
     return false;
-  const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
-  if (!Literal && Op->getOpcode() == BO_And)
-    Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
-  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
-    return false;
-  uint64_t Bound = Literal->getValue().getZExtValue();
-  if (Op->getOpcode() == BO_Rem) {
-    if (!Bound)
-      return false;
-    --Bound;
-  }
-  return Bound <= Maximum.getLimitedValue();
+  const auto Limit = Maximum.getLimitedValue(llvm::APInt::getMaxValue(Bits).getZExtValue());
+  return vectorCountValueFits(Value, Limit, Context, /*Depth=*/8);
 }
 
 static bool utilityAllocatorSafeCount(
