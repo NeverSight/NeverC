@@ -19223,3 +19223,11 @@ Checked vector count and fill constructors with a source allocator now accept un
 An automatic pointer can select between two checked scalar vector allocations or between one allocation and nullptr. On failure, only the chosen allocation's live prefix, buffer and raw owner storage are released. Borrowed alternatives, nested owner choices and placement allocations remain outside this rule.
 
 List and forward_list also accept standalone nonempty arrays of up to 64 checked record pointers. Each node owns a separate array; copying its addresses preserves aliasing and never copies or destroys the referenced objects.
+
+## Bounded vector growth and nested ownership
+
+With a source allocator and a scalar element, reserve and both forms of resize accept the same bounded unsigned requests as count construction when the limit is fixed. A request is evaluated once, including when no storage is needed. The dynamic max_size and length_error checks are unchanged. If construction throws, the existing relocation and tail cleanup rules still apply.
+
+For an automatic vector pointer, up to two nested conditional operators on each path are supported. Each leaf must be an ordinary checked allocation or nullptr. Only the selected path evaluates its conditions and arms. Borrowed pointers and placement allocation are not covered.
+
+A direct optional record in deque, list or forward_list may itself have trivial record fields up to 32 bits wide, with one level of nesting. Each field must meet the same layout policy as its enclosing object: dense for deque, natural offsets for typed linked nodes. The complete payload remains limited to 64 bits.

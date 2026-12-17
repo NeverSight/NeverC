@@ -489485,7 +489485,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectDequeDirectRecordNestedRejected) {
+TEST_F(TranslateTest, CoreV2DequeDirectNestedRecordEngagementRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-deque-direct-record-nested.cpp");
   writeFile(Source, R"r19containers(#include <deque>
 #include <optional>
@@ -489497,9 +489497,17 @@ int main() {
   return values.empty();
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-deque-direct-record-nested.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-deque-direct-record-nested" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectDequeDirectRecordMutableRejected) {
@@ -492058,7 +492066,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectVectorConditionalHeapOwnerNestedAlternativeRejected) {
+TEST_F(TranslateTest, CoreV2NestedVectorAllocationRollbackRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-vector-conditional-heap-owner-nested-alternative.cpp");
   writeFile(Source, R"r19containers(#include <cstdlib>
 #include <new>
@@ -492095,9 +492103,17 @@ int main() {
   }
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-vector-conditional-heap-owner-nested-alternative.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-vector-conditional-heap-owner-nested-alternative" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectVectorConditionalHeapOwnerPlacementStorageRejected) {
@@ -492979,6 +492995,1607 @@ int main() {
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
   ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceReserveSmallMaskOnceRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-reserve-small-mask-once.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.reserve(selected_count(counts) & 7ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.reserve(selected_count(counts) & 7ull);
+    if (!values.empty() || values.capacity() != 3 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-reserve-small-mask-once.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-reserve-small-mask-once" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceReserveCountChoiceNoOpRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-reserve-count-choice-no-op.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.reserve(counts.count ? selected_count(counts) % 8ull : (selected_count(counts) & 0ull));
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.reserve(counts.count ? selected_count(counts) % 8ull : (selected_count(counts) & 0ull));
+    if (!values.empty() || values.capacity() != 3 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-reserve-count-choice-no-op.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-reserve-count-choice-no-op" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceResizeExactRemainderRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-resize-exact-remainder.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.resize(selected_count(counts) % 8ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.resize(selected_count(counts) % 8ull);
+    if (values.size() != 3 || values.back() != 0 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-resize-exact-remainder.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-resize-exact-remainder" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSourceResizeTwoCheckedArmsRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-source-resize-two-checked-arms.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.resize(counts.count ? selected_count(counts) & 3ull : selected_count(counts) % 4ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.resize(counts.count ? selected_count(counts) & 3ull : selected_count(counts) % 4ull);
+    if (values.size() != 3 || values.back() != 0 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-source-resize-two-checked-arms.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-source-resize-two-checked-arms" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorReserveBoundedRelocationRollbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-reserve-bounded-relocation-rollback.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <new>
+#include <vector>
+
+struct RelocationFault { int attempt; };
+struct State {
+  int attempts;
+  int fail;
+  int live;
+  unsigned long long trace;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  State* state;
+
+  T* allocate(size_type n) noexcept {
+    ++state->live;
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+
+  void deallocate(T* p, size_type n) noexcept {
+    --state->live;
+    state->trace = state->trace * 10 + n;
+    std::free(p);
+  }
+
+  void construct(T* p, const T& value) {
+    const int attempt = ++state->attempts;
+    if (attempt == state->fail)
+      throw RelocationFault{attempt};
+    ::new (static_cast<void*>(p)) T(value + 10);
+  }
+
+  void destroy(T* p) noexcept {
+    state->trace = state->trace * 10 + (*p % 10);
+    std::destroy_at(p);
+  }
+};
+
+unsigned long long requested(int& calls, unsigned long long n) noexcept {
+  ++calls;
+  return n;
+}
+
+int main() {
+  int calls = 0;
+  State state{};
+  const Arena<int> allocator{&state};
+  try {
+    std::vector<int, Arena<int>> values(3, 0, allocator);
+    values[0] = 1;
+    values[1] = 2;
+    values[2] = 3;
+    const int* original = values.data();
+    state.fail = 6;
+    try {
+      values.reserve((requested(calls, 6) & 7ull));
+      return 1;
+    } catch (const RelocationFault& fault) {
+      if (fault.attempt != 6 || state.live != 1 || state.trace != 216 ||
+          values.data() != original || values.capacity() != 3 ||
+          values[0] != 1 || values[1] != 2 || values[2] != 3)
+        return 2;
+    }
+    state.fail = 0;
+    values.reserve((requested(calls, 6) & 7ull));
+    if (state.live != 1 || state.attempts != 9 || state.trace != 2161233 ||
+        values.capacity() != 6 || values.size() != 3 ||
+        values[0] != 11 || values[1] != 12 || values[2] != 13)
+      return 3;
+  } catch (const RelocationFault&) {
+    return 4;
+  }
+  return calls != 2 || state.live != 0 || state.trace != 21612333216ULL;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-reserve-bounded-relocation-rollback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-reserve-bounded-relocation-rollback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorReserveOffsetRollsBackPrefixRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-reserve-offset-rolls-back-prefix.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <new>
+#include <vector>
+
+struct RelocationFault { int attempt; };
+struct State {
+  int attempts;
+  int fail;
+  int live;
+  unsigned long long trace;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  State* state;
+
+  T* allocate(size_type n) noexcept {
+    ++state->live;
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+
+  void deallocate(T* p, size_type n) noexcept {
+    --state->live;
+    state->trace = state->trace * 10 + n;
+    std::free(p);
+  }
+
+  void construct(T* p, const T& value) {
+    const int attempt = ++state->attempts;
+    if (attempt == state->fail)
+      throw RelocationFault{attempt};
+    ::new (static_cast<void*>(p)) T(value + 10);
+  }
+
+  void destroy(T* p) noexcept {
+    state->trace = state->trace * 10 + (*p % 10);
+    std::destroy_at(p);
+  }
+};
+
+unsigned long long requested(int& calls, unsigned long long n) noexcept {
+  ++calls;
+  return n;
+}
+
+int main() {
+  int calls = 0;
+  State state{};
+  const Arena<int> allocator{&state};
+  try {
+    std::vector<int, Arena<int>> values(3, 0, allocator);
+    values[0] = 1;
+    values[1] = 2;
+    values[2] = 3;
+    const int* original = values.data();
+    state.fail = 6;
+    try {
+      values.reserve(((requested(calls, 6) % 5ull) + 5ull));
+      return 1;
+    } catch (const RelocationFault& fault) {
+      if (fault.attempt != 6 || state.live != 1 || state.trace != 216 ||
+          values.data() != original || values.capacity() != 3 ||
+          values[0] != 1 || values[1] != 2 || values[2] != 3)
+        return 2;
+    }
+    state.fail = 0;
+    values.reserve(((requested(calls, 6) % 5ull) + 5ull));
+    if (state.live != 1 || state.attempts != 9 || state.trace != 2161233 ||
+        values.capacity() != 6 || values.size() != 3 ||
+        values[0] != 11 || values[1] != 12 || values[2] != 13)
+      return 3;
+  } catch (const RelocationFault&) {
+    return 4;
+  }
+  return calls != 2 || state.live != 0 || state.trace != 21612333216ULL;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-reserve-offset-rolls-back-prefix.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-reserve-offset-rolls-back-prefix" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorResizeCheckedFillAliasRollbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-resize-checked-fill-alias-rollback.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <new>
+#include <vector>
+
+struct Fault { int attempt; };
+struct State {
+  int attempts;
+  int fail;
+  int live;
+  unsigned long long trace;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  State* state;
+  T* allocate(decltype(sizeof(0)) n) noexcept {
+    ++state->live;
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, decltype(sizeof(0)) n) noexcept {
+    --state->live;
+    state->trace = state->trace * 10 + n;
+    std::free(p);
+  }
+  void construct(T* p, const T& value) {
+    const int attempt = ++state->attempts;
+    if (attempt == state->fail)
+      throw Fault{attempt};
+    ::new (static_cast<void*>(p)) T(value);
+  }
+  void destroy(T* p) noexcept {
+    state->trace = state->trace * 10 + *p;
+    std::destroy_at(p);
+  }
+};
+
+unsigned long long requested(int& calls, unsigned long long n) noexcept {
+  ++calls;
+  return n;
+}
+
+int main() {
+  int calls = 0;
+  State state{};
+  const Arena<int> arena{&state};
+  try {
+    std::vector<int, Arena<int>> values(2, 0, arena);
+    values[0] = 1;
+    values[1] = 2;
+    const int* original = values.data();
+    state.fail = 4;
+    try {
+      values.resize((requested(calls, 4) % 8ull), values[0]);
+      return 1;
+    } catch (const Fault& fault) {
+      if (fault.attempt != 4 || values.data() != original || values.size() != 2 ||
+          values.capacity() != 2 || state.live != 1 || state.trace != 14)
+        return 2;
+    }
+    state.fail = 8;
+    try {
+      values.resize((requested(calls, 4) % 8ull), values[1]);
+      return 3;
+    } catch (const Fault& fault) {
+      if (fault.attempt != 8 || values.data() != original || values.size() != 2 ||
+          values[0] != 1 || values[1] != 2 || state.live != 1 || state.trace != 141224)
+        return 4;
+    }
+    state.fail = 0;
+    values.resize((requested(calls, 5) % 8ull), values[0]);
+    if (values.capacity() != 5 || values.size() != 5 || values[4] != 1 ||
+        state.attempts != 13 || state.live != 1 || state.trace != 141224122)
+      return 5;
+    values.resize((requested(calls, 2) % 8ull), values[0]);
+    state.fail = 15;
+    try {
+      values.resize((requested(calls, 5) % 8ull), values[1]);
+      return 6;
+    } catch (const Fault& fault) {
+      if (fault.attempt != 15 || values.size() != 3 || values[2] != 2 ||
+          values.capacity() != 5 || state.live != 1 || state.trace != 141224122111ULL)
+        return 7;
+    }
+    state.fail = 0;
+    values.resize((requested(calls, 4) % 8ull), values[2]);
+    if (values.size() != 4 || values[3] != 2 || state.attempts != 16)
+      return 8;
+  } catch (...) {
+    return 9;
+  }
+  return calls != 6 || state.live != 0 || state.trace != 14122412211122215ULL;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-resize-checked-fill-alias-rollback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-resize-checked-fill-alias-rollback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorResizeBoundedDefaultRelocationRollbackRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-resize-bounded-default-relocation-rollback.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <memory>
+#include <new>
+#include <vector>
+
+struct DefaultFault { int attempt; };
+struct CopyFault { int attempt; };
+struct State {
+  int defaults;
+  int copies;
+  int fail_default;
+  int fail_copy;
+  int buffers;
+  unsigned long long trace;
+};
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  State* state;
+  T* allocate(decltype(sizeof(0)) n) noexcept {
+    ++state->buffers;
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, decltype(sizeof(0)) n) noexcept {
+    --state->buffers;
+    state->trace = state->trace * 10 + n;
+    std::free(p);
+  }
+  void construct(T* p) {
+    const int attempt = ++state->defaults;
+    if (attempt == state->fail_default)
+      throw DefaultFault{attempt};
+    ::new (static_cast<void*>(p)) T(3);
+  }
+  void construct(T* p, const T& value) {
+    const int attempt = ++state->copies;
+    if (attempt == state->fail_copy)
+      throw CopyFault{attempt};
+    ::new (static_cast<void*>(p)) T(value);
+  }
+  void destroy(T* p) noexcept {
+    state->trace = state->trace * 10 + *p;
+    std::destroy_at(p);
+  }
+};
+
+unsigned long long requested(int& calls, unsigned long long n) noexcept {
+  ++calls;
+  return n;
+}
+
+int main() {
+  int calls = 0;
+  State state{};
+  const Arena<int> arena{&state};
+  try {
+    std::vector<int, Arena<int>> values(2, 0, arena);
+    values[0] = 1;
+    values[1] = 2;
+    const int* original = values.data();
+
+    state.fail_default = 2;
+    try {
+      values.resize((7ull & requested(calls, 4)));
+      return 1;
+    } catch (const DefaultFault& fault) {
+      if (fault.attempt != 2 || values.data() != original || values.size() != 2 ||
+          values.capacity() != 2 || state.copies != 2 || state.trace != 34 ||
+          state.buffers != 1)
+        return 2;
+    }
+
+    state.fail_default = 0;
+    state.fail_copy = 4;
+    try {
+      values.resize((7ull & requested(calls, 4)));
+      return 3;
+    } catch (const CopyFault& fault) {
+      if (fault.attempt != 4 || values.data() != original || values.size() != 2 ||
+          values[0] != 1 || values[1] != 2 || values.capacity() != 2 ||
+          state.defaults != 4 || state.trace != 341334 || state.buffers != 1)
+        return 4;
+    }
+
+    state.fail_copy = 0;
+    values.resize((7ull & requested(calls, 5)));
+    if (values.size() != 5 || values.capacity() != 5 ||
+        values[0] != 1 || values[1] != 2 || values[4] != 3 ||
+        state.defaults != 7 || state.copies != 6 ||
+        state.trace != 341334122 || state.buffers != 1)
+      return 5;
+    values.resize((7ull & requested(calls, 2)));
+    state.fail_default = 9;
+    try {
+      values.resize((7ull & requested(calls, 5)));
+      return 6;
+    } catch (const DefaultFault& fault) {
+      if (fault.attempt != 9 || values.size() != 3 || values[2] != 3 ||
+          values.capacity() != 5 || state.trace != 341334122333ULL ||
+          state.buffers != 1)
+        return 7;
+    }
+    state.fail_default = 0;
+    values.resize((7ull & requested(calls, 4)));
+    if (values.size() != 4 || values[3] != 3 || state.defaults != 10)
+      return 8;
+  } catch (...) {
+    return 9;
+  }
+  return calls != 6 || state.buffers != 0 || state.trace != 34133412233333215ULL;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-resize-bounded-default-relocation-rollback.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-resize-bounded-default-relocation-rollback" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorReserveDynamicMaskTooLargeRejected) {
+  const auto Source = tmpFile("reject-vector-reserve-dynamic-mask-too-large.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.reserve(selected_count(counts) & 15ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.reserve(selected_count(counts) & 15ull);
+    if (!values.empty() || values.capacity() != 3 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorReserveUnsafeConditionalSizeRejected) {
+  const auto Source = tmpFile("reject-vector-reserve-unsafe-conditional-size.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.reserve(counts.count ? (selected_count(counts) & 7ull) : 8ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.reserve(counts.count ? (selected_count(counts) & 7ull) : 8ull);
+    if (!values.empty() || values.capacity() != 3 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorReserveUnboundedAlternativeRejected) {
+  const auto Source = tmpFile("reject-vector-reserve-unbounded-alternative.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.reserve(counts.count ? (selected_count(counts) & 7ull) : selected_count(counts));
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.reserve(counts.count ? (selected_count(counts) & 7ull) : selected_count(counts));
+    if (!values.empty() || values.capacity() != 3 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorResizeUnsafeRemainderRejected) {
+  const auto Source = tmpFile("reject-vector-resize-unsafe-remainder.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.resize(selected_count(counts) % 9ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.resize(selected_count(counts) % 9ull);
+    if (values.size() != 3 || values.back() != 0 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorResizeOverflowOffsetRejected) {
+  const auto Source = tmpFile("reject-vector-resize-overflow-offset.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.resize((selected_count(counts) & 3ull) + 18446744073709551615ull);
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.resize((selected_count(counts) & 3ull) + 18446744073709551615ull);
+    if (values.size() != 3 || values.back() != 0 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorResizeVariableDivisorRejected) {
+  const auto Source = tmpFile("reject-vector-resize-variable-divisor.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+struct Counters {
+  unsigned char count;
+  int queries, allocated, released;
+};
+
+unsigned long long selected_count(Counters& counts) {
+  ++counts.queries;
+  return counts.count;
+}
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counters* counts;
+
+  size_type max_size() const noexcept { return 7; }
+  T* allocate(size_type n) noexcept {
+    counts->allocated += static_cast<int>(n);
+    return static_cast<T*>(std::malloc(n * sizeof(T)));
+  }
+  void deallocate(T* p, size_type n) noexcept {
+    counts->released += static_cast<int>(n);
+    std::free(p);
+  }
+};
+
+int main() {
+  Counters counts{};
+  const Arena<int> arena{&counts};
+  std::vector<int, Arena<int>> empty(arena);
+  empty.resize(selected_count(counts) % (1ull + counts.count));
+  if (!empty.empty() || counts.queries != 1 || counts.allocated)
+    return 1;
+  counts.count = 3;
+  {
+    std::vector<int, Arena<int>> values(arena);
+    values.resize(selected_count(counts) % (1ull + counts.count));
+    if (values.size() != 3 || values.back() != 0 ||
+        counts.queries != 2 || counts.allocated != 3)
+      return 2;
+  }
+  return counts.released != 3;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2DequeNestedKeyOptionalCopyAndResetRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-nested-key-optional-copy-and-reset.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <optional>
+struct Key { int id; };
+struct Pair { Key key; unsigned count; };
+using Opt = std::optional<Pair>;
+int main() {
+  Opt full{Pair{Key{17},2u}}, empty;
+  std::deque<Opt> items;
+  items.push_front(empty);
+  items.push_front(full);
+  full.reset();
+  const Pair fallback{Key{0},9u};
+  const Pair found = items.front().value_or(fallback);
+  if (found.key.id!=17 || found.count!=2u) return 1;
+  items.pop_front();
+  return items.front().has_value() || items.front().value_or(fallback).count != 9u;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-nested-key-optional-copy-and-reset.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-nested-key-optional-copy-and-reset" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ListNestedKeyOptionalTypedLifetimeRunAtBothOptimizations) {
+  const auto Source = tmpFile("list-nested-key-optional-typed-lifetime.cpp");
+  writeFile(Source, R"r19containers(#include <list>
+#include <optional>
+struct Key { unsigned short id; };
+struct Pair { Key key; unsigned count; };
+using Opt = std::optional<Pair>;
+int main() {
+  Opt full{Pair{Key{17},2u}}, empty;
+  std::list<Opt> items;
+  items.push_front(empty);
+  items.push_front(full);
+  full.reset();
+  const Pair fallback{Key{0},9u};
+  const Pair found = items.front().value_or(fallback);
+  if (found.key.id!=17 || found.count!=2u) return 1;
+  items.pop_front();
+  return items.front().has_value() || items.front().value_or(fallback).count != 9u;
+}
+)r19containers");
+  const auto Output = tmpFile("list-nested-key-optional-typed-lifetime.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("list-nested-key-optional-typed-lifetime" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2ForwardListNestedKeyOptionalRepeatRunAtBothOptimizations) {
+  const auto Source = tmpFile("forward-list-nested-key-optional-repeat.cpp");
+  writeFile(Source, R"r19containers(#include <forward_list>
+#include <optional>
+struct Key { int id; };
+struct Pair { Key key; unsigned count; };
+using Opt = std::optional<Pair>;
+int main() {
+  Opt full{Pair{Key{17},2u}}, empty;
+  std::forward_list<Opt> items;
+  items.push_front(empty);
+  items.push_front(full);
+  full.reset();
+  const Pair fallback{Key{0},9u};
+  const Pair found = items.front().value_or(fallback);
+  if (found.key.id!=17 || found.count!=2u) return 1;
+  items.pop_front();
+  return items.front().has_value() || items.front().value_or(fallback).count != 9u;
+}
+)r19containers");
+  const auto Output = tmpFile("forward-list-nested-key-optional-repeat.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("forward-list-nested-key-optional-repeat" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorNestedChoiceRightArmFailureRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-nested-choice-right-arm-failure.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+static bool recording;
+static int queries;
+bool select_arm(bool value) {
+  ++queries;
+  return value;
+}
+static int owners_new, owners_delete, caller_release;
+void *operator new(Size size) {
+  if (recording) ++owners_new;
+  return std::malloc(size);
+}
+void operator delete(void *p) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+void operator delete(void *p, Size) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+
+struct Failure { int step; };
+struct Counts { int attempts, live, destroyed, alloc, free, stop, values; };
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counts* state;
+  T* allocate(size_type count) {
+    ++state->alloc;
+    return static_cast<T*>(std::malloc(sizeof(T) * count));
+  }
+  void deallocate(T* raw, size_type) noexcept {
+    ++state->free;
+    std::free(raw);
+  }
+  void construct(T* raw, const T& source) {
+    ++state->attempts;
+    if (state->attempts == state->stop) throw Failure{state->attempts};
+    ::new (static_cast<void*>(raw)) T(source);
+    ++state->live;
+  }
+  void destroy(T* raw) noexcept {
+    state->values += *raw;
+    ++state->destroyed;
+    --state->live;
+    raw->~T();
+  }
+};
+struct Caller {
+  ~Caller() noexcept { caller_release = owners_delete; }
+};
+int run() {
+  Counts counts{};
+  counts.stop = 3;
+  const Arena<int> arena{&counts};
+  recording = true;
+  auto* absent = select_arm(false) ? new std::vector<int, Arena<int>>(4, 8, arena) : nullptr;
+  if (absent || queries != 1 || owners_new || owners_delete || counts.attempts || counts.alloc)
+    return 4;
+  delete absent;
+  try {
+    Caller guard;
+    auto* values = (select_arm(false) ? new std::vector<int, Arena<int>>(2, 1, arena) : (select_arm(true) ? new std::vector<int, Arena<int>>(4, 7, arena) : new std::vector<int, Arena<int>>(2, 1, arena)));
+    delete values;
+    return 1;
+  } catch (const Failure& reason) {
+    if (queries != 3 || reason.step != 3 || counts.attempts != 3 || counts.live ||
+        counts.destroyed != 2 || counts.alloc != 1 || counts.free != 1 ||
+        counts.values != 14 || owners_new != 1 || owners_delete != 1 || caller_release != 1)
+      return 2;
+  }
+  counts.stop = 0;
+  auto* values = (select_arm(true) ? (select_arm(false) ? new std::vector<int, Arena<int>>(2, 1, arena) : new std::vector<int, Arena<int>>(4, 6, arena)) : nullptr);
+  const bool correct = (*values).size() == 4 && (*values)[0] == 6 && (*values)[3] == 6;
+  delete values;
+  recording = false;
+  return correct && queries == 5 && owners_new == 2 && owners_delete == 2 &&
+      counts.attempts == 7 && counts.live == 0 && counts.destroyed == 6 &&
+      counts.values == 38 && counts.alloc == 2 && counts.free == 2 ? 0 : 3;
+}
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-nested-choice-right-arm-failure.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-nested-choice-right-arm-failure" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorNestedChoiceLeftArmFailureRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-nested-choice-left-arm-failure.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+static bool recording;
+static int queries;
+bool select_arm(bool value) {
+  ++queries;
+  return value;
+}
+static int owners_new, owners_delete, caller_release;
+void *operator new(Size size) {
+  if (recording) ++owners_new;
+  return std::malloc(size);
+}
+void operator delete(void *p) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+void operator delete(void *p, Size) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+
+struct Failure { int step; };
+struct Counts { int attempts, live, destroyed, alloc, free, stop, values; };
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counts* state;
+  T* allocate(size_type count) {
+    ++state->alloc;
+    return static_cast<T*>(std::malloc(sizeof(T) * count));
+  }
+  void deallocate(T* raw, size_type) noexcept {
+    ++state->free;
+    std::free(raw);
+  }
+  void construct(T* raw, const T& source) {
+    ++state->attempts;
+    if (state->attempts == state->stop) throw Failure{state->attempts};
+    ::new (static_cast<void*>(raw)) T(source);
+    ++state->live;
+  }
+  void destroy(T* raw) noexcept {
+    state->values += *raw;
+    ++state->destroyed;
+    --state->live;
+    raw->~T();
+  }
+};
+struct Caller {
+  ~Caller() noexcept { caller_release = owners_delete; }
+};
+int run() {
+  Counts counts{};
+  counts.stop = 3;
+  const Arena<int> arena{&counts};
+  recording = true;
+  auto* absent = select_arm(false) ? new std::vector<int, Arena<int>>(4, 8, arena) : nullptr;
+  if (absent || queries != 1 || owners_new || owners_delete || counts.attempts || counts.alloc)
+    return 4;
+  delete absent;
+  try {
+    Caller guard;
+    auto* values = (select_arm(true) ? (select_arm(false) ? nullptr : new std::vector<int, Arena<int>>(4, 7, arena)) : new std::vector<int, Arena<int>>(2, 1, arena));
+    delete values;
+    return 1;
+  } catch (const Failure& reason) {
+    if (queries != 3 || reason.step != 3 || counts.attempts != 3 || counts.live ||
+        counts.destroyed != 2 || counts.alloc != 1 || counts.free != 1 ||
+        counts.values != 14 || owners_new != 1 || owners_delete != 1 || caller_release != 1)
+      return 2;
+  }
+  counts.stop = 0;
+  auto* values = (select_arm(false) ? nullptr : (select_arm(false) ? new std::vector<int, Arena<int>>(2, 1, arena) : new std::vector<int, Arena<int>>(4, 6, arena)));
+  const bool correct = (*values).size() == 4 && (*values)[0] == 6 && (*values)[3] == 6;
+  delete values;
+  recording = false;
+  return correct && queries == 5 && owners_new == 2 && owners_delete == 2 &&
+      counts.attempts == 7 && counts.live == 0 && counts.destroyed == 6 &&
+      counts.values == 38 && counts.alloc == 2 && counts.free == 2 ? 0 : 3;
+}
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-nested-choice-left-arm-failure.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-nested-choice-left-arm-failure" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorNestedChoiceUnselectedBranchesRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-nested-choice-unselected-branches.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+using Size = decltype(sizeof(0));
+static bool recording;
+static int queries;
+bool select_arm(bool value) {
+  ++queries;
+  return value;
+}
+static int owners_new, owners_delete, caller_release;
+void *operator new(Size size) {
+  if (recording) ++owners_new;
+  return std::malloc(size);
+}
+void operator delete(void *p) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+void operator delete(void *p, Size) noexcept {
+  if (recording) ++owners_delete;
+  std::free(p);
+}
+
+struct Failure { int step; };
+struct Counts { int attempts, live, destroyed, alloc, free, stop, values; };
+template<class T> struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  Counts* state;
+  T* allocate(size_type count) {
+    ++state->alloc;
+    return static_cast<T*>(std::malloc(sizeof(T) * count));
+  }
+  void deallocate(T* raw, size_type) noexcept {
+    ++state->free;
+    std::free(raw);
+  }
+  void construct(T* raw, const T& source) {
+    ++state->attempts;
+    if (state->attempts == state->stop) throw Failure{state->attempts};
+    ::new (static_cast<void*>(raw)) T(source);
+    ++state->live;
+  }
+  void destroy(T* raw) noexcept {
+    state->values += *raw;
+    ++state->destroyed;
+    --state->live;
+    raw->~T();
+  }
+};
+struct Caller {
+  ~Caller() noexcept { caller_release = owners_delete; }
+};
+int run() {
+  Counts counts{};
+  counts.stop = 3;
+  const Arena<int> arena{&counts};
+  recording = true;
+  auto* absent = select_arm(false) ? new std::vector<int, Arena<int>>(4, 8, arena) : nullptr;
+  if (absent || queries != 1 || owners_new || owners_delete || counts.attempts || counts.alloc)
+    return 4;
+  delete absent;
+  try {
+    Caller guard;
+    auto* values = (select_arm(false) ? (select_arm(false) ? new std::vector<int, Arena<int>>(2, 1, arena) : new std::vector<int, Arena<int>>(4, 6, arena)) : (select_arm(true) ? new std::vector<int, Arena<int>>(4, 7, arena) : new std::vector<int, Arena<int>>(2, 1, arena)));
+    delete values;
+    return 1;
+  } catch (const Failure& reason) {
+    if (queries != 3 || reason.step != 3 || counts.attempts != 3 || counts.live ||
+        counts.destroyed != 2 || counts.alloc != 1 || counts.free != 1 ||
+        counts.values != 14 || owners_new != 1 || owners_delete != 1 || caller_release != 1)
+      return 2;
+  }
+  counts.stop = 0;
+  auto* values = (select_arm(true) ? (select_arm(false) ? new std::vector<int, Arena<int>>(2, 1, arena) : new std::vector<int, Arena<int>>(4, 6, arena)) : (select_arm(true) ? new std::vector<int, Arena<int>>(4, 7, arena) : new std::vector<int, Arena<int>>(2, 1, arena)));
+  const bool correct = (*values).size() == 4 && (*values)[0] == 6 && (*values)[3] == 6;
+  delete values;
+  recording = false;
+  return correct && queries == 5 && owners_new == 2 && owners_delete == 2 &&
+      counts.attempts == 7 && counts.live == 0 && counts.destroyed == 6 &&
+      counts.values == 38 && counts.alloc == 2 && counts.free == 2 ? 0 : 3;
+}
+int main() {
+  try { return run(); }
+  catch (...) { return 9; }
+}
+)r19containers");
+  const auto Output = tmpFile("vector-nested-choice-unselected-branches.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-nested-choice-unselected-branches" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeNestedKeyInnerPaddingRejected) {
+  const auto Source = tmpFile("reject-deque-nested-key-inner-padding.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <optional>
+
+struct Item { struct Inner { unsigned short id; char value; } key; unsigned count; };
+
+int main() {
+  std::deque<std::optional<Item>> values(6);
+  return values.empty();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeNestedKeyMutableChildRejected) {
+  const auto Source = tmpFile("reject-deque-nested-key-mutable-child.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <optional>
+
+struct Item { struct Inner { mutable int id; } key; unsigned count; };
+
+int main() {
+  std::deque<std::optional<Item>> values(6);
+  return values.empty();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeNestedKeyTooDeepRejected) {
+  const auto Source = tmpFile("reject-deque-nested-key-too-deep.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <optional>
+
+struct Item { struct Inner { struct Deep { int id; } d; } key; unsigned count; };
+
+int main() {
+  std::deque<std::optional<Item>> values(6);
+  return values.empty();
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorNestedChoiceUnknownBorrowRejected) {
+  const auto Source = tmpFile("reject-vector-nested-choice-unknown-borrow.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int* attempts;
+
+  T* allocate(size_type count) noexcept {
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* address, size_type) noexcept { std::free(address); }
+
+  void construct(T* address, const T& source) {
+    if (++*attempts == 2)
+      throw 11;
+    ::new (static_cast<void*>(address)) T(source);
+  }
+};
+
+int main() {
+  int attempts = 0;
+  const Arena<int> arena{&attempts};
+  try {
+    std::vector<int, Arena<int>>* borrowed = nullptr;
+    const bool conditional = attempts == 0;
+    auto* values = conditional ? new std::vector<int, Arena<int>>(3, 1, arena) : (conditional ? borrowed : nullptr);
+    delete values;
+    return 1;
+  } catch (int reason) {
+    return attempts != 2 || reason != 11;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorNestedChoicePlacementNewRejected) {
+  const auto Source = tmpFile("reject-vector-nested-choice-placement-new.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int* attempts;
+
+  T* allocate(size_type count) noexcept {
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* address, size_type) noexcept { std::free(address); }
+
+  void construct(T* address, const T& source) {
+    if (++*attempts == 2)
+      throw 11;
+    ::new (static_cast<void*>(address)) T(source);
+  }
+};
+
+int main() {
+  int attempts = 0;
+  const Arena<int> arena{&attempts};
+  using Vector = std::vector<int, Arena<int>>;
+  void* bytes = std::malloc(sizeof(Vector));
+  try {
+    auto* values = attempts == 1 ? new Vector(2, 1, arena) : (attempts == 0 ? new (bytes) Vector(3, 1, arena) : nullptr);
+    (void)values;
+    return 1;
+  } catch (int reason) {
+    std::free(bytes);
+    return attempts != 2 || reason != 11;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorNestedChoiceOverDepthRejected) {
+  const auto Source = tmpFile("reject-vector-nested-choice-over-depth.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <new>
+#include <vector>
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int* attempts;
+
+  T* allocate(size_type count) noexcept {
+    return static_cast<T*>(std::malloc(count * sizeof(T)));
+  }
+  void deallocate(T* address, size_type) noexcept { std::free(address); }
+
+  void construct(T* address, const T& source) {
+    if (++*attempts == 2)
+      throw 11;
+    ::new (static_cast<void*>(address)) T(source);
+  }
+};
+
+int main() {
+  int attempts = 0;
+  const Arena<int> arena{&attempts};
+  try {
+    const bool conditional = attempts == 0;
+    auto* values = conditional ? new std::vector<int, Arena<int>>(3, 1, arena) : (conditional ? new std::vector<int, Arena<int>>(2, 1, arena) : (conditional ? nullptr : new std::vector<int, Arena<int>>(3, 2, arena)));
+    delete values;
+    return 1;
+  } catch (int reason) {
+    return attempts != 2 || reason != 11;
+  }
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
 }
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {

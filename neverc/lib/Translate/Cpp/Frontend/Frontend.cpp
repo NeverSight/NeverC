@@ -33040,34 +33040,30 @@ using HeapVectorInitializers =
 
 static void collectHeapVectorInitializers(const Adapter &A, const VarDecl *Variable,
                                           const Expr *Init, HeapVectorInitializers &Owners) {
-  if (const auto *New = dyn_cast<CXXNewExpr>(Init)) {
-    if (const auto *Construction = checkedHeapVectorInitializer(A, Variable, New))
-      Owners.try_emplace(Construction, New);
-    return;
-  }
-
-  // The scalar conditional evaluates only its selected arm. The existing
-  // full-expression cleanup flag belongs to that arm's allocation, never to
-  // the merged pointer. Do not register either owner until both arms pass.
-  const auto *Choice = dyn_cast<ConditionalOperator>(Init);
-  if (!Choice || !Choice->isPRValue() || !Choice->getType()->isPointerType() ||
-      !A.Context.hasSameType(Variable->getType().getUnqualifiedType(), Choice->getType()))
-    return;
-  llvm::SmallVector<std::pair<const CXXConstructExpr *, const CXXNewExpr *>, 2> Pending;
-  for (const Expr *Arm : {Choice->getTrueExpr(), Choice->getFalseExpr()}) {
+  // Evaluate only the selected arm. Register no owners until every leaf
+  // in this two-level choice is either an ordinary, checked allocation or
+  // nullptr. The allocation's own cleanup flag tracks partial construction.
+  llvm::SmallVector<std::pair<const CXXConstructExpr *, const CXXNewExpr *>, 4> Pending;
+  auto Collect = [&](auto &&Self, const Expr *Arm, unsigned Depth) -> bool {
     Arm = Arm->IgnoreParens();
-    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Arm)) {
-      if (Cast->getCastKind() == CK_NullToPointer &&
-          isa<CXXNullPtrLiteralExpr>(Cast->getSubExpr()->IgnoreParens()))
-        continue;
-      return;
+    if (const auto *Choice = dyn_cast<ConditionalOperator>(Arm)) {
+      return Depth && Choice->isPRValue() && Choice->getType()->isPointerType() &&
+             A.Context.hasSameType(Variable->getType().getUnqualifiedType(), Choice->getType()) &&
+             Self(Self, Choice->getTrueExpr(), Depth - 1) &&
+             Self(Self, Choice->getFalseExpr(), Depth - 1);
     }
+    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Arm))
+      return Cast->getCastKind() == CK_NullToPointer &&
+             isa<CXXNullPtrLiteralExpr>(Cast->getSubExpr()->IgnoreParens());
     const auto *New = dyn_cast<CXXNewExpr>(Arm);
     const auto *Construction = checkedHeapVectorInitializer(A, Variable, New);
     if (!Construction)
-      return;
+      return false;
     Pending.emplace_back(Construction, New);
-  }
+    return true;
+  };
+  if (!Collect(Collect, Init, /*Depth=*/2))
+    return;
   for (const auto &[Construction, New] : Pending)
     Owners.try_emplace(Construction, New);
 }
