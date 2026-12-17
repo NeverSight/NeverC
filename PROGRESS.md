@@ -1,5 +1,19 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-17T01:03:40Z
+
+- Static sample: [d6447851](https://github.com/NeverSight/NeverC/commit/d644785101702fae37f54e3cba2fb323559fdda1), checked optional record-array layout rules and linked emplacement rollback in the C++ translator's lowering and MathSDK, plus final manifest acceptance and rejection cases. The repository reports 20,970 source requests across six targets, 3,587 tests in three Linux x86-64 shards, and 2,630 generated programs compared with native C++ separately at O0 and O2. This is a reported subset, not an independent rerun or cross-host runtime parity. No new product source change in this review.
+- GitHub search indexed ten open issues, no new or closed issues and no product PR openings or merges since 2026-12-16T00:58:23Z. [#48](https://github.com/NeverSight/NeverC/pull/48) is an open documentation-only draft with no requested reviewers. Search can lag; direct dev commits are not PRs.
+- Exact dev's existing [HTTP/WebSocket](https://github.com/NeverSight/NeverC/actions/runs/49879280355), [HTTP/2 and gRPC](https://github.com/NeverSight/NeverC/actions/runs/49882176118), and [QUIC/HTTP/3](https://github.com/NeverSight/NeverC/actions/runs/49886225527) interoperability jobs passed. At earlier 6b108be2, [ASan/UBSan](https://github.com/NeverSight/NeverC/actions/runs/49859210874/job/153639116285) compiled but failed in the plugin/conformance test step; the diagnostic was unavailable. [TSan](https://github.com/NeverSight/NeverC/actions/runs/49859210874/job/153639116642) passed plugin and resource-budget tests with its fuzz step skipped. No sanitizer result for current dev; no build, tests, or benchmarks in this static review.
+- Suggested priorities: (1) retain the first ASan/UBSan failure diagnostic on an exact-head run; (2) check accepted optional-record and rejected raw-pointer sentinels with pinned C++ references at O0/O2; (3) verify the rollback case leaves the list reusable and preserves iterator/link invariants.
+
+## Current snapshot — 2026-12-16T00:58:23Z
+
+- Static sample: [`a2353c4b…7efa9cd9`](https://github.com/NeverSight/NeverC/compare/a2353c4bf8711f137a98e8319bfbf38a5f7082bb...7efa9cd96e70bab36f9e2c5e7d720e5c41044361), specifically the published bounded optional-array translation, allocator exception cleanup, plain/fancy address lifetime and generated-test registry changes. The latest patch adds ten positive definitions tested at O0/O2 by design and three explicit rejection definitions. The repository reports 2,578 matched generated programs per optimization in the bounded profile; no independent rerun or claim about the broader compiler.
+- Since 2026-12-14T01:00:32Z, GitHub search indexed ten open issues, no openings or closures, and no open dev-targeting PRs or requested reviewers. The sole indexed opened/merged dev-targeting PR in that window was progress-only [#47](https://github.com/NeverSight/NeverC/pull/47); excluding it leaves zero indexed product PR openings, merges or unmerged closures. Direct source integrations are not PRs. Search indexing can lag.
+- No exact-head push, pull-request or dispatch run was listed for [`7efa9cd9`](https://github.com/NeverSight/NeverC/commit/7efa9cd96e70bab36f9e2c5e7d720e5c41044361). An [earlier plugin sanitizer run](https://github.com/NeverSight/NeverC/actions/runs/49446212543) passed its selected TSan job but failed during the ASan/UBSan CTest step; no first failing case or diagnostic artifact was available. This does not establish current compiler or sanitizer status. No local execution or source fix in this review.
+- Suggested priorities: (1) validate the exact dev revision against its native C++ reference at O0/O2, including rejection cases; (2) recover the first ASan/UBSan failure from a diagnostic receipt when available; (3) preserve separate evidence for bounded registry, portable SDK and sanitizer coverage. No completion claimed.
+
 ## Current snapshot — 2026-12-14T01:00:32Z
 
 - Static sample: [3bb88112…a2353c4b](https://github.com/NeverSight/NeverC/compare/3bb88112b25e416b724e3a23195f012c12dc6d26...a2353c4bf8711f137a98e8319bfbf38a5f7082bb), 39 commits and 123 changed paths. Reviewed the vector-assignment lowering's range-construction callback gate, no-hook fallback, live-end tracking and exception result path, the registry-restoration diff, and the published manifest's 19 accepted and five rejection cases. The repository reports 3,375 Linux x64 tests and 2,480 generated C23 programs matching the native C++ reference at each of O0 and O2; these are repository-reported figures, not an independent rerun. The general compiler, private inputs, and other runtime paths were not audited. No new product source change was made in this review.
@@ -1818,3 +1832,11 @@ See the 2026-12-06T01:03:10Z static review and existing CI snapshot above. No pr
 ## 2026-12-07 — static review
 
 - 2026-12-07T01:05:04Z: Added the bounded source and existing-CI snapshot above. No product code change or local execution.
+
+## 2026-12-16 — static review
+
+- 2026-12-16T00:58:23Z: Added the bounded source and existing-CI snapshot above. No project build, test, benchmark or manual CI was run for this review.
+
+## 2026-12-17 — static review
+
+- Reviewed R19 optional record layout and rollback boundaries. Previous sanitizer failure remains open; exact-head protocol passes are not translation or sanitizer evidence.
