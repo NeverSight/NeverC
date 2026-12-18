@@ -64470,6 +64470,24 @@ std::optional<LinkedAllocator> linkedAllocatorRecord(
   return LinkedAllocator{Family->getCanonicalDecl(), Element};
 }
 
+// A rebound allocator need not flatten the value into its own state.
+// Reuse the value proofs from the node, including source ownership for a
+// user-defined record. Never infer a payload from a matching size alone.
+bool linkedAllocatorValue(const State &S, const SourceManager &SM,
+                          QualType Value, const ASTContext &Context) {
+  if (Value.isNull() || Value.hasQualifiers() || Value->isDependentType() ||
+      Value->isIncompleteType())
+    return false;
+  if (Value->isIntegerType() || linkedListFloatingElement(Value, Context) ||
+      fixedScalarEnumLayout(Value, Context) || linkedListObjectPointerElement(Value, Context) ||
+      linkedListFunctionPointerElement(Value, Context))
+    return true;
+  if (!Value->isRecordType()) return false;
+  const LinkedListRecordSource Source{S, SM};
+  return linkedListRecordElement(Value, Context, &Source) ||
+         linkedListPinnedStorageRecord(S, SM, Value, Context);
+}
+
 struct LinkedAllocatorStorage {
   const FieldDecl *Empty = nullptr;
   QualType Node;
@@ -64481,7 +64499,7 @@ bool linkedListAllocatorStorage(const State &S, const SourceManager &SM,
   const auto *Record = Requested->getAsCXXRecordDecl();
   if (const auto Standard = approvedUtilityAllocatorRecord(S, SM, Record, Context))
     return Context.hasSameType(Standard->ElementType, Element);
-  if (Requested.hasQualifiers() || !Element->isIntegerType()) return false;
+  if (Requested.hasQualifiers() || !linkedAllocatorValue(S, SM, Element, Context)) return false;
   const auto Value = linkedAllocatorRecord(S, SM, Record, Context);
   if (!Value || !Context.hasSameType(Value->Element, Element)) return false;
   for (const auto *Field : Storage->fields()) {
@@ -64501,10 +64519,11 @@ bool linkedListAllocatorStorage(const State &S, const SourceManager &SM,
 bool linkedAllocatorLifetime(const State &S, const SourceManager &SM, const FunctionDecl *F,
     const CXXRecordDecl *Node, QualType Value, const ASTContext &Context) {
   const auto *Method = dyn_cast<CXXMethodDecl>(F);
-  if (!Method || !S.owns(SM, Method->getLocation()) || !Value->isIntegerType()) return false;
+  if (!Method || !S.owns(SM, Method->getLocation())) return false;
   const auto A = linkedAllocatorRecord(S, SM, Method->getParent(), Context);
   if (!A || (!Context.hasSameType(A->Element, Value) &&
-             !Context.hasSameType(A->Element, Context.getRecordType(Node))))
+             !Context.hasSameType(A->Element, Context.getRecordType(Node))) ||
+      !linkedAllocatorValue(S, SM, Value, Context))
     return false;
   if (Method->isDefaulted())
     return isa<CXXConstructorDecl, CXXDestructorDecl>(Method) ||
@@ -67106,7 +67125,7 @@ bool approvedUtilityLinkedListAllocator(
   };
   auto Matches = [&](QualType Storage, const FieldDecl *Value, const CXXRecordDecl *Link) {
     const auto Payload = Value->getType();
-    if (Payload.hasQualifiers() || !Payload->isIntegerType()) return false;
+    if (!linkedAllocatorValue(S, SM, Payload, Context)) return false;
     const auto Sentinel = Context.getRecordType(Link);
     return (Context.hasSameType(A->Element, Payload) || Context.hasSameType(A->Element, Storage) ||
             Context.hasSameType(A->Element, Sentinel)) && Contains(Payload) && Contains(Sentinel);
