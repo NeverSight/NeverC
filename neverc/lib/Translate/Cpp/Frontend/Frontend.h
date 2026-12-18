@@ -4347,6 +4347,9 @@ struct UtilityVectorAllocator {
   const clang::CXXMethodDecl *ConstructMove = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
+  // Keep the exact selected definition even when its literal can be folded.
+  // Only MaximumMethod denotes a callback which must run at the SDK site.
+  const clang::CXXMethodDecl *LiteralMaximumMethod = nullptr;
   const clang::CXXMethodDecl *MaximumMethod = nullptr;
   std::optional<uint64_t> MinimumCount = std::nullopt;
   const clang::FieldDecl *PointerStorage = nullptr;

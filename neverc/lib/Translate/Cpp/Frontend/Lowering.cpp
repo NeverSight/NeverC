@@ -24178,7 +24178,11 @@ class FunctionLowering {
       jump(Sized, L);
       label(Sized, L);
       auto NewCapacity = temporary(SizeType, L);
-      if (Allocator && Allocator->MaximumMethod) {
+      if (Allocator && (Allocator->MaximumMethod ||
+                        (Operation == UtilityOperation::VectorPushBack &&
+                         Allocator->MaximumCount))) {
+        if (Allocator->MaximumCount && !A.ContainerExceptionSources.count(Call))
+          reject(L, "vector growth", "Expected the selected allocator length check.");
         auto Requested = snapshot(binary("+", json::Object(Count),
                                          quantity(1, SizeType, L), SizeType, L), L);
         assign(NewCapacity, recommendVectorCapacity(
@@ -24569,7 +24573,7 @@ class FunctionLowering {
                       "bool", L), Grow, Done, L);
         label(Grow, L);
         if (A.ContainerExceptionSources.count(Call)) {
-          auto Maximum = Allocator
+          auto Maximum = Allocator && Allocator->MaximumMethod
               ? vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L)
               : quantity(vectorConstantMaximum(*Vector), SizeType, L);
           checkVectorLength(Call, Requested, std::move(Maximum), L);

@@ -47690,11 +47690,15 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
           Value->EvaluateAsInt(Evaluated, Context) && Evaluated.Val.isInt() &&
           Evaluated.Val.getInt().getLimitedValue(65537) <= 65536) {
         const auto Maximum = Evaluated.Val.getInt().getZExtValue();
-        if (Allocator.MaximumCount && *Allocator.MaximumCount != Maximum)
+        if (Allocator.MaximumMethod ||
+            (Allocator.LiteralMaximumMethod && Allocator.LiteralMaximumMethod != Definition) ||
+            (Allocator.MaximumCount && *Allocator.MaximumCount != Maximum))
           return std::nullopt;
         Allocator.MaximumCount = Maximum;
+        Allocator.LiteralMaximumMethod = Definition;
       } else {
-        if (Allocator.MaximumMethod && Allocator.MaximumMethod != Definition)
+        if (Allocator.LiteralMaximumMethod ||
+            (Allocator.MaximumMethod && Allocator.MaximumMethod != Definition))
           return std::nullopt;
         Allocator.MaximumMethod = Definition;
         Allocator.MinimumCount = sourceAllocatorMinimumCount(Value, Context);
@@ -49440,9 +49444,9 @@ static bool vectorAllocatorMaximumQuery(const State &S, const SourceManager &SM,
     return false;
   const auto Selected = sourceAllocatorTraitsCall(
       S, SM, Forward, Context, SourceAllocatorCallSite::VectorMaximum);
-  if (!Selected || Selected->Member != Allocator.MaximumMethod)
-    return false;
-  return true;
+  const auto *Expected = Allocator.MaximumCount ? Allocator.LiteralMaximumMethod
+                                                 : Allocator.MaximumMethod;
+  return Expected && Selected && Selected->Member == Expected;
 }
 
 static const FieldDecl *vectorAllocatorField(const UtilityVectorRecord &Vector) {
@@ -51788,15 +51792,44 @@ static const CXXMethodDecl *vectorAllocatorCountQuery(
              ? Method : nullptr;
 }
 
+// A folded max_size still has to come from the selected allocator_traits
+// member. Until an arbitrary source count is proved, keep dynamic expressions
+// on the bounded-count path. A literal limit also bounds size()+1 on append.
+static bool vectorLiteralGrowthLimit(const UtilityVectorRecord &Vector) {
+  const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
+  return Allocator && Allocator->MaximumCount && Allocator->LiteralMaximumMethod &&
+         !Allocator->MaximumMethod && !Allocator->PointerStorage &&
+         !Vector.OwningElement && Vector.ElementType->isScalarType();
+}
+
+static bool vectorLengthRequest(const UtilityVectorRecord &Vector, const Expr *Count,
+                                const ASTContext &Context) {
+  if (vectorLiteralGrowthLimit(Vector)) {
+    if (!Count || Count->isTypeDependent() || Count->isValueDependent() ||
+        Count->isInstantiationDependent() ||
+        !Context.hasSameType(Count->getType(), Context.getSizeType()))
+      return false;
+    const auto Value = Count->getIntegerConstantExpr(Context);
+    return Value && Value->ugt(*Vector.Allocator->MaximumCount);
+  }
+  if (Vector.Allocator &&
+      (!Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount))
+    return false;
+  return !utilityAllocatorSafeCount(Count, Vector.ElementType, Context, true,
+                                   Vector.Allocator ? Vector.Allocator->MinimumCount
+                                                    : std::nullopt);
+}
+
 static bool vectorAllocatorReserveRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Reserve,
-    const UtilityVectorRecord &Vector, const ASTContext &Context) {
+    const UtilityVectorRecord &Vector, const ASTContext &Context,
+    bool CheckLiteralLimit = false) {
   const auto *Body = dyn_cast<CompoundStmt>(Reserve->getBody());
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
   const auto *Grow = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
-  if (Vector.Allocator && Vector.Allocator->MaximumMethod) {
-    if (!Vector.Allocator->MinimumCount || Reserve->getNumParams() != 1 ||
-        !Grow || Grow->size() != 3)
+  if (Vector.Allocator && (Vector.Allocator->MaximumMethod || CheckLiteralLimit)) {
+    if ((!Vector.Allocator->MinimumCount && !vectorLiteralGrowthLimit(Vector)) ||
+        Reserve->getNumParams() != 1 || !Grow || Grow->size() != 3)
       return false;
     auto Query = [&](const IfStmt *Check, llvm::StringRef Name) -> const CXXMethodDecl * {
       const auto *Comparison = Check && !Check->getElse()
@@ -52032,14 +52065,14 @@ static bool vectorExceptionSource(
 bool approvedUtilityVectorReserveLengthError(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
-  if ((Vector.Allocator && (!Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount)) ||
-      !Call || Call->getNumArgs() != 1 ||
-      utilityAllocatorSafeCount(Call->getArg(0), Vector.ElementType, Context, true,
-                               Vector.Allocator ? Vector.Allocator->MinimumCount : std::nullopt))
+  if (!Call || Call->getNumArgs() != 1 ||
+      !vectorLengthRequest(Vector, Call->getArg(0), Context))
     return false;
   const auto *Reserve = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   if (!Reserve || !Reserve->getIdentifier() || Reserve->getName() != "reserve" ||
-      (Vector.Allocator && !vectorAllocatorReserveRelocation(S, SM, Reserve, Vector, Context)))
+      (Vector.Allocator &&
+       !vectorAllocatorReserveRelocation(S, SM, Reserve, Vector, Context,
+                                         vectorLiteralGrowthLimit(Vector))))
     return false;
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Reserve->getBody());
   const auto *Space = Body && Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
@@ -52553,7 +52586,9 @@ static bool vectorAllocatorResizeRelocation(
        !vectorAllocatorBufferAllocation(S, SM, Grow->body_front(), Vector, Context)))
     return false;
   if (LengthFailure || (Vector.Allocator && Vector.Allocator->MaximumMethod)) {
-    if (!Grow || Grow->size() != 3 || (Vector.Allocator && !Vector.Allocator->MinimumCount))
+    if (!Grow || Grow->size() != 3 ||
+        (Vector.Allocator && !Vector.Allocator->MinimumCount &&
+         !vectorLiteralGrowthLimit(Vector)))
       return false;
     const auto *Size = variantVisitVariable(Body->body_front());
     const auto *Expand = dyn_cast<BinaryOperator>(Compare->getCond()->IgnoreParenImpCasts());
@@ -52647,7 +52682,8 @@ bool approvedUtilityVectorPushBackLengthError(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
   if (!Call || Call->getNumArgs() != 1 || !Vector.Allocator ||
-      !Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount ||
+      ((!Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount) &&
+       !vectorLiteralGrowthLimit(Vector)) ||
       Vector.Allocator->PointerStorage)
     return false;
   const auto *Push = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
@@ -52660,10 +52696,8 @@ bool approvedUtilityVectorPushBackLengthError(
 bool approvedUtilityVectorResizeLengthError(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
-  if ((Vector.Allocator && (!Vector.Allocator->MaximumMethod || !Vector.Allocator->MinimumCount)) ||
-      !Call || !Call->getNumArgs() ||
-      utilityAllocatorSafeCount(Call->getArg(0), Vector.ElementType, Context, true,
-                               Vector.Allocator ? Vector.Allocator->MinimumCount : std::nullopt))
+  if (!Call || !Call->getNumArgs() ||
+      !vectorLengthRequest(Vector, Call->getArg(0), Context))
     return false;
   const auto *Resize = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const Stmt *Failure = nullptr;
