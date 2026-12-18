@@ -33173,6 +33173,25 @@ static bool qualifyExceptionCalls(Adapter &A) {
   };
   llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
   llvm::SmallPtrSet<const CallExpr *, 8> DirectLinkedNodeInitializers;
+  // A source-defined element constructor can also be called directly to
+  // initialize a named automatic object. Require the same checked overload,
+  // not just the same record. A failed complete-object constructor must not
+  // register its own destructor; scalar members require no partial cleanup.
+  llvm::SmallPtrSet<const FunctionDecl *, 8> CheckedElementConstructors;
+  for (const auto &Entry : A.CheckedEmplacementConstructors) {
+    const auto *Ctor = Entry.second;
+    if (Ctor && !Ctor->isCopyOrMoveConstructor() && !Ctor->isDelegatingConstructor() &&
+        Ctor->getNumParams() && !Ctor->getParent()->getNumBases() &&
+        !Ctor->getParent()->isUnion() &&
+        llvm::all_of(Ctor->parameters(), [](const ParmVarDecl *P) {
+          return !P->hasDefaultArg() && P->getType()->isScalarType();
+        }) &&
+        llvm::all_of(Ctor->getParent()->fields(), [](const FieldDecl *Field) {
+          return Field->getType()->isScalarType();
+        }))
+      CheckedElementConstructors.insert(Ctor->getCanonicalDecl());
+  }
+  llvm::SmallPtrSet<const CXXConstructExpr *, 8> DirectLocalElements;
   HeapVectorInitializers HeapVectors;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
     std::vector<Frame> Pending{{Root, nullptr, nullptr, false}};
@@ -33227,7 +33246,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
       if (const auto *Construction = dyn_cast<CXXConstructExpr>(Node)) {
         const auto *Constructor = Construction->getConstructor();
         if (A.S.owns(A.Sources, Constructor->getLocation()))
-          Calls[Constructor->getCanonicalDecl()].push_back({{F, Region}, Construction, false});
+          Calls[Constructor->getCanonicalDecl()].push_back(
+              {{F, Region}, Construction, DirectLocalElements.contains(Construction)});
         const auto Hooks = A.VectorConstructionHooks.find(Construction);
         if (Hooks != A.VectorConstructionHooks.end())
           for (const auto *Hook : Hooks->second)
@@ -33273,6 +33293,13 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (const auto *Construction = dyn_cast<CXXConstructExpr>(Init);
                 Construction && A.VectorConstructionHooks.count(Construction))
               LocalVectors.insert(Construction);
+            if (const auto *Object = dyn_cast<CXXConstructExpr>(Init);
+                Object && !isa<CXXTemporaryObjectExpr>(Object) &&
+                Object->getConstructionKind() == CXXConstructionKind::Complete &&
+                !Variable->getType().isVolatileQualified() &&
+                A.Context.hasSameUnqualifiedType(Variable->getType(), Object->getType()) &&
+                CheckedElementConstructors.contains(Object->getConstructor()->getCanonicalDecl()))
+              DirectLocalElements.insert(Object);
             collectHeapVectorInitializers(A, Variable, Init, HeapVectors);
           }
       for (const auto *Child : Node->children()) {
@@ -33383,6 +33410,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
       const auto *Emplaced = Call ? A.CheckedEmplacementConstructors.lookup(Call) : nullptr;
       const bool Emplacement = Constructor && Emplaced &&
                                Constructor->getCanonicalDecl() == Emplaced->getCanonicalDecl();
+      const auto *Init = dyn_cast<CXXConstructExpr>(Site.Operation);
+      const bool LocalElement = Constructor && Init && DirectLocalElements.contains(Init) &&
+          Init->getConstructor()->getCanonicalDecl() == Constructor->getCanonicalDecl();
       const bool Forwarded = Call && llvm::any_of(
           A.allocatorCallbacks(Call), [&](const CXXMethodDecl *Callback) {
             return Callback->getCanonicalDecl() == F->getCanonicalDecl();
@@ -33390,7 +33420,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
       const auto *Reference = Call && !Forwarded && !Emplacement
                                   ? directFunctionReference(Call) : nullptr;
       if (!Site.To.Function ||
-          (Constructor && !Emplacement) ||
+          (Constructor && !Emplacement && !LocalElement) ||
           (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
           !(VectorResult ? Call && DirectRecordResults.contains(Call)
                         : Site.CheckedContext) ||
@@ -33404,9 +33434,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
         A.DirectExceptionCalls.insert(Call);
         if (Reference)
           Direct.insert(Reference);
+      } else if (LocalElement) {
+        A.ExceptionLocalElementConstructions.insert(Init);
       } else {
-        const auto *Init = cast<CXXConstructExpr>(Site.Operation);
-        A.ExceptionVectorConstructions.insert(Init);
+        A.ExceptionVectorConstructions.insert(cast<CXXConstructExpr>(Site.Operation));
         if (const auto *New = HeapVectors.lookup(Init)) {
           const auto *Release = A.allocationFunction(New->getOperatorDelete(), false,
               New->getExprLoc(), false, New->getAllocatedType());

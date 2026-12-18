@@ -47321,11 +47321,20 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       Callee = A.name(Constructor) + "_construction";
       Args.push_back(json::Object(*BaseConstruction));
     }
+    const bool Propagates = A.ExceptionFunctions.count(Constructor->getCanonicalDecl());
+    if (Propagates && (BaseObject || Delegating ||
+        A.BaseConstructorRecords.count(Constructor->getParent()->getCanonicalDecl()) ||
+        !A.ExceptionLocalElementConstructions.count(C)))
+      reject(L, "constructor exception", "Expected the exact checked automatic element initializer.");
+    auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
     Body.push_back(json::Object{{"op", "call"},
                                 {"callee", std::move(Callee)},
                                 {"args", std::move(Args)},
                                 {"loc", A.loc(L)}});
+    // declaration() calls own() only after initialize() returns. Branch
+    // before that point, unwinding earlier live objects but not this one.
+    checkCallExceptionResult(Outcome, L);
   }
   void constructorInitializers(const CXXConstructorDecl *C) {
     auto SavedReceiver = DefaultReceiver;

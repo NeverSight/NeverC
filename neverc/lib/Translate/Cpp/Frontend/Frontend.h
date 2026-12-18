@@ -5295,6 +5295,7 @@ public:
     return It->second;
   }
   std::set<const clang::CXXConstructExpr *> ExceptionVectorConstructions;
+  std::set<const clang::CXXConstructExpr *> ExceptionLocalElementConstructions;
   llvm::DenseMap<const clang::CXXNewExpr *, const clang::FunctionDecl *>
       HeapVectorExceptionDeallocations;
   bool checkVectorFancyPointerSources();
