@@ -1658,3 +1658,7 @@ Six 64-bit targets passed 21,648 source checks and a separate 750-check original
 ## R19 Nested optional aggregates and vector allocation rollback
 
 Six 64-bit targets passed 21,804 source checks and a separate 750-check original regression. The Linux x86-64 suite passed 3,726 registered tests in three groups and compared generated C23 with native C++ in 2,718 executions at each of O0 and O2. These results cover the registered cases, not the entire ISO C++ library.
+
+## R19 Linked allocators, record transfers and emplacement rollback
+
+Across six 64-bit targets, 21,960 source checks passed (16,440 translations and 5,520 expected rejections), plus the original 750 checks. The focused suite includes 21 unchanged inputs that now translate instead of being rejected. On Linux x86-64, three shards passed 3,752 registered tests and compared generated C23 against native C++ for 2,753 programs at both -O0 and -O2. These counts apply to the registered cases, not the full ISO C++ library.

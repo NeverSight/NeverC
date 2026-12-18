@@ -1,0 +1,1062 @@
+{
+  "actual_cpp_runs": 0,
+  "actual_generated_C23_runs": 0,
+  "baseline_only_sha256": "972eac212e28827afd547a10c57e0627da298f1f966959c92e1a31386729521b",
+  "current_python_registry_tests": 676,
+  "current_registry_count": 11540,
+  "exact_predecessor_registered_sha256": "1a299ff19370ffc7e4224df218639b26959d801ce47160036888849c24628410",
+  "expected_exact_prior_scope": 21804,
+  "expected_private_source_basis": "f965e1495ea9a8f5b4630ed602c1c9105eb48bf3",
+  "focused_cases": [
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-push-front-potentially-throwing-record-copy",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry& source) : key(source.key + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  rows.push_front(rows.front());\n  return rows.front().key != 4;\n}\n",
+      "source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-resize-fill-potentially-throwing-record-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) : key(source.key + 3) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 10;\n}\n",
+      "source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-insert-count-potentially-throwing-record-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) : value(source.value + 3) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  return rows.insert(rows.begin(), 2, rows.front())->value != 7;\n}\n",
+      "source_sha256": "18177cc472cfbeeb7cfed11c2a37e59a77fc8b564c9998173245bea90147a529"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-insert-pointer-range-potentially-throwing-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(3) {}\n  Entry(const Entry& from) : value(from.value + 2) {}\n};\nint main() {\n  Entry source[2];\n  std::list<Entry> rows;\n  return rows.insert(rows.end(), source, source + 2)->value != 5;\n}\n",
+      "source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-insert-iterator-range-potentially-throwing-copy",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) : value(source.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> source(2), destination;\n  return destination.insert_after(destination.before_begin(), source.begin(), source.end())->value != 6;\n}\n",
+      "source_sha256": "0809619d5cbbf151e2d84428647fcda5e7e1ca4539ed457ccde8cf17214ebb0a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-insert-initializer-list-potentially-throwing-copy",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) : value(source.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows;\n  return rows.insert_after(rows.before_begin(), {Entry(), Entry()})->value != 6;\n}\n",
+      "source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-initializer-list-construction-potentially-throwing-copy",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int value;\n  Entry() noexcept : value(4) {}\n  Entry(const Entry& source) : value(source.value + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows{Entry(), Entry()};\n  return rows.front().value != 6;\n}\n",
+      "source_sha256": "aebdc5f011081d4e57186c198f16e3c984e86e7bd599b69607cc7d633c3f5ff3"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-count-construction-potentially-throwing-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) : key(source.key + 1) {}\n};\nint main() {\n  Entry source;\n  std::list<Entry> rows(2, source);\n  return rows.front().key != 4;\n}\n",
+      "source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-count-construction-potentially-throwing-copy",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) : key(source.key + 1) {}\n};\nint main() {\n  Entry source;\n  std::forward_list<Entry> rows(2, source);\n  return rows.front().key != 4;\n}\n",
+      "source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-range-construction-potentially-throwing-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(4) {}\n  Entry(const Entry& source) : key(source.key + 1) {}\n};\nint main() {\n  Entry source[2];\n  std::list<Entry> rows(source, source + 2);\n  return rows.front().key != 5;\n}\n",
+      "source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-count-assignment-potentially-throwing-growth-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& from) : key(from.key) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  Entry value;\n  rows.assign(2, value);\n  return rows.back().key != 3;\n}\n",
+      "source_sha256": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-range-assignment-potentially-throwing-growth-copy",
+      "section": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(3) {}\n  Entry(const Entry& source) : key(source.key) {}\n};\nint main() {\n  Entry values[2];\n  std::list<Entry> rows(1);\n  rows.assign(values, values + 2);\n  return rows.back().key != 3;\n}\n",
+      "source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-emplace-potentially-throwing-record-move",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(1) {}\n  Entry(const Entry&) = default;\n  Entry(Entry&& source) : key(source.key + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  return rows.emplace_front(static_cast<Entry&&>(rows.front())).key != 3;\n}\n",
+      "source_sha256": "3f986a90f03fa283b843818d71ab1df3b6e25eefd3b9fce34a92aa8c815c745f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-push-front-potentially-throwing-record-move",
+      "section": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(2) {}\n  Entry(const Entry&) = default;\n  Entry(Entry&& initial) : key(initial.key + 2) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  rows.push_front(static_cast<Entry&&>(rows.front()));\n  return rows.front().key != 4;\n}\n",
+      "source_sha256": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-list-throwing-emplace-default-conversion",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 12u) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-copy-plain-fields-self-aliased-fill",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  unsigned mask;\n  Entry() noexcept : key(5), mask(11u) {}\n  Entry(const Entry& other) : key(other.key + 4), mask(other.mask ^ 6u) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  auto* original = &rows.front();\n  rows.resize(4, *original);\n  return &rows.front() != original || original->key != 5 || rows.size() != 4 ||\n         rows.back().key != 9 || rows.back().mask != 13u;\n}\n",
+      "source_sha256": "85028ff2aa6e77cefd517d39e8efbc5c341f6cdbcbde3a02a4e90ae2464e3544"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-copy-plain-fields-count-and-insert",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  unsigned mask;\n  Entry() noexcept : key(5), mask(11u) {}\n  Entry(const Entry& other) : key(other.key + 4), mask(other.mask ^ 6u) {}\n};\nint main() {\n  Entry e;\n  std::list<Entry> rows(2, e);\n  auto pos = rows.insert(rows.begin(), 3, rows.back());\n  return rows.size() != 5 || pos->key != 13 || pos->mask != 11u ||\n         rows.back().key != 9 || rows.back().mask != 13u;\n}\n",
+      "source_sha256": "9543865999996631fc4d12535b3870554794430480f03fa3ea924f730785bc51"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-copy-plain-fields-self-push",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  unsigned mask;\n  Entry() noexcept : key(5), mask(11u) {}\n  Entry(const Entry& other) : key(other.key + 4), mask(other.mask ^ 6u) {}\n};\nint main() {\n  std::forward_list<Entry> rows(1);\n  auto before = rows.begin();\n  rows.push_front(rows.front());\n  return rows.front().mask != 13u || rows.front().key != 9 ||\n         before->key != 5 || before->mask != 11u;\n}\n",
+      "source_sha256": "ab2cf617c6c2454b67964d9d69df2541d050d0aeefc3f30e5c0f5c23d4582440"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-copy-plain-fields-detached-range",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\nstruct Entry {\n  int key;\n  unsigned mask;\n  Entry() noexcept : key(5), mask(11u) {}\n  Entry(const Entry& other) : key(other.key + 4), mask(other.mask ^ 6u) {}\n};\nint main() {\n  Entry values[3];\n  values[1].key = 17;\n  std::forward_list<Entry> rows(values, values + 3);\n  auto p = rows.begin();\n  if (p->key != 9 || p->mask != 13u) return 1;\n  ++p;\n  return p->key != 21 || p->mask != 13u || values[1].key != 17;\n}\n",
+      "source_sha256": "dbc26c4cbd0af8d52c45e6d24b8956d5ca834185222a61d0b9f353f31722a3e5"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-checked-integer-default-rollback",
+      "public_header": "list",
+      "source": "using Size = decltype(sizeof(0));\nextern \"C\" void *malloc(Size);\nextern \"C\" void free(void *);\n#include <list>\n\nstatic bool recording;\nstatic unsigned allocations, releases, caller_releases, created, destroyed, evaluated;\nvoid *operator new(Size bytes) {\n  if (recording) ++allocations;\n  return ::malloc(bytes);\n}\nvoid operator delete(void *value) noexcept {\n  if (recording) ++releases;\n  ::free(value);\n}\nint evaluated_key(int key) {\n  ++evaluated;\n  return key;\n}\nstruct Fault { int key; unsigned tag; };\nstruct Entry {\n  int key;\n  unsigned tag;\n  Entry(int a, const unsigned &b, int factor = 2u, unsigned offset = 1)\n      : key(a * factor), tag(b + offset) {\n    if (a < 0) throw Fault{key, tag};\n    ++created;\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\nstruct Caller {\n  ~Caller() noexcept { caller_releases = releases; }\n};\n\nint run() {\n  std::list<Entry> entries;\n  const unsigned first_tag = 37;\n  const unsigned last_tag = 72;\n  recording = true;\n  entries.emplace_back(evaluated_key(2), first_tag, 2, 0u);\n  auto before = entries.cbegin();\n  try {\n    Caller outer;\n    auto invalid = entries.emplace(before, evaluated_key(-5), last_tag);\n    return invalid->key == 99 ? 9 : 1;\n  } catch (const Fault &error) {\n    if (error.key != -10 || error.tag != 73 || allocations != 2 || releases != 1 ||\n        caller_releases != 1 || created != 1 || destroyed != 0 ||\n        entries.size() != 1 || before->key != 4 || before->tag != 37 || evaluated != 2)\n      return 2;\n  }\n  auto new_first = entries.emplace(before, evaluated_key(31), last_tag, 2);\n  if (new_first->key != 62 || new_first->tag != 73 || entries.size() != 2 ||\n      entries.back().key != 4 || entries.back().tag != 37)\n    return 3;\n  entries.clear();\n  recording = false;\n  return allocations == 3 && releases == 3 && created == 2 &&\n         destroyed == 2 && evaluated == 3 ? 0 : 4;\n}\n\nint main() {\n  try { return run(); }\n  catch (...) { return 9; }\n}\n",
+      "source_sha256": "a138475fbac6df18ad4d79d7c259d166b4b03227a077733f8c44874796471017"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-emplace-checked-integer-default-rollback",
+      "public_header": "forward_list",
+      "source": "using Size = decltype(sizeof(0));\nextern \"C\" void *malloc(Size);\nextern \"C\" void free(void *);\n#include <forward_list>\n\nstatic bool recording;\nstatic unsigned allocations, releases, caller_releases, created, destroyed, evaluated;\nvoid *operator new(Size bytes) {\n  if (recording) ++allocations;\n  return ::malloc(bytes);\n}\nvoid operator delete(void *value) noexcept {\n  if (recording) ++releases;\n  ::free(value);\n}\nint evaluated_key(int key) {\n  ++evaluated;\n  return key;\n}\nstruct Fault { int key; unsigned tag; };\nstruct Entry {\n  int key;\n  unsigned tag;\n  Entry(int a, const unsigned &b, int factor = 2LL, unsigned offset = 1LL)\n      : key(a * factor), tag(b + offset) {\n    if (a < 0) throw Fault{key, tag};\n    ++created;\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : key(other.key), tag(other.tag) { other.key = -1; }\n  ~Entry() noexcept { ++destroyed; }\n};\nstruct Caller {\n  ~Caller() noexcept { caller_releases = releases; }\n};\n\nint run() {\n  std::forward_list<Entry> entries;\n  const unsigned first_tag = 37;\n  const unsigned last_tag = 72;\n  recording = true;\n  entries.emplace_front(evaluated_key(2), first_tag, 2, 0u);\n  auto position = entries.cbefore_begin();\n  try {\n    Caller outer;\n    auto invalid = entries.emplace_after(position, evaluated_key(-5), last_tag);\n    return invalid->key == 99 ? 9 : 1;\n  } catch (const Fault &error) {\n    if (error.key != -10 || error.tag != 73 || allocations != 2 || releases != 1 ||\n        caller_releases != 1 || created != 1 || destroyed != 0 ||\n        entries.empty() || entries.front().key != 4 || entries.front().tag != 37 || evaluated != 2)\n      return 2;\n  }\n  auto new_first = entries.emplace_after(position, evaluated_key(31), last_tag, 2);\n  if (new_first->key != 62 || new_first->tag != 73 || entries.front().key != 62)\n    return 3;\n  ++new_first;\n  if (new_first->key != 4 || new_first->tag != 37) return 4;\n  entries.clear();\n  recording = false;\n  return allocations == 3 && releases == 3 && created == 2 &&\n         destroyed == 2 && evaluated == 3 ? 0 : 5;\n}\n\nint main() {\n  try { return run(); }\n  catch (...) { return 9; }\n}\n",
+      "source_sha256": "a82eaa42734c4b82cb2790328fd93956daa2715eddcae616ce4c259fe6ec1d1d"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-representable-short-default",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, short second = 12ULL) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "89427a22f5de3be50694bde9847a618b766026b6701b97f147a36bb78631f36f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-emplace-representable-int-maximum-default",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 2147483647u) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "03fcc45af30736d17f2e34915e66f1b395cd9877fe87baab713de4a8a5ecd986"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-copy-nonempty-body-throw",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) : key(source.key + 3) { if (source.key == 7) throw 9; }\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 10;\n}\n",
+      "source_sha256": "1e18480df31be7fec9452fb5d2f4584c83e7ed6e1a7f108425499d03b0e6e11e"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-copy-calls-owned-helper-in-field",
+      "public_header": "list",
+      "source": "#include <list>\nint adjust(int n) { return n+3; }\nstruct Entry {\n  int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) : key(adjust(source.key)) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 10;\n}\n",
+      "source_sha256": "8605ecc48adb7e62cb50f7dfaf2c312ac3d455c668053189c9ece5890b8587cf"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-copy-mutating-member-read",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Entry {\n  mutable int key;\n  Entry() noexcept : key(7) {}\n  Entry(const Entry& source) : key(++source.key) {}\n};\nint main() {\n  std::list<Entry> rows(1);\n  rows.resize(3, rows.front());\n  return rows.back().key != 10;\n}\n",
+      "source_sha256": "81c84102c4dfa8077ba42766edbabc77eac15be0eaa46caa6ac0c057c1b873e3"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-emplace-lossy-default-narrowing",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, unsigned char second = 257u) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "60048cc78af6f43ddd06cd8cae0f9975d67ec0b74af8a4062ad8efa1b7bec340"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-emplace-signed-default-out-of-range",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 2147483648u) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "b84005c8878b63b46f5f6c1d5af2834d614c3554676ff0aa13a0377a7c3b80d6"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-emplace-integer-default-expression",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, int second = 8u+4u) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "27db84b7969646dcdbcb02ad50c340d92243e3161d17e20d618ad86e93191b7d"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201",
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-emplace-bool-default-through-conversion",
+      "public_header": "list",
+      "source": "#include <list>\nstruct Fault {};\nstruct Entry {\n  int value;\n  explicit Entry(int first, bool second = 1) : value(first + second) {\n    if (first < 0) throw Fault{};\n  }\n  Entry(const Entry &) = delete;\n  Entry &operator=(const Entry &) = delete;\n  Entry(Entry &&other) noexcept : value(other.value) { other.value = -1; }\n  ~Entry() noexcept {}\n};\nint run() {\n  std::list<Entry> values;\n  try {\n    values.emplace_back(-1);\n    return 1;\n  } catch (const Fault &) { return values.empty() ? 0 : 2; }\n}\nint main() { try { return run(); } catch (...) { return 3; } }\n",
+      "source_sha256": "e4d4157765c8357ed5c2cc93bf8190af1af46cb106f47cf1a0cb6fb90751aff0"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-user-defined-integer-allocator-guard",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n  LocalAllocator() noexcept = default;\n  template <class U> LocalAllocator(const LocalAllocator<U>&) noexcept {}\n};\nint main() {\n  std::list<long, LocalAllocator<long>> items{3L, 7L};\n  items.reverse();\n  return items.front() != 7L;\n}\n",
+      "source_sha256": "c5787342500a0eb9d8d937f12456c0b1a3cafa080be89ff226f3fef2947bdd7f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-long-source-allocator-guard",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n};\nint main() {\n  std::forward_list<long, LocalAllocator<long>> values{3L};\n  return values.front() != 3L;\n}\n",
+      "source_sha256": "db046815229f40625a3e7d3a930114b3045c0bcd4aa8eafe78d572fbb29cb347"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-copy-source-allocator-guard",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  LocalAllocator() = default;\n  template <class U> LocalAllocator(const LocalAllocator<U> &) {}\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n};\nint main() {\n  std::forward_list<int, LocalAllocator<int>> source{7};\n  std::forward_list<int, LocalAllocator<int>> copy(source);\n  return copy.front() != 7;\n}\n",
+      "source_sha256": "0e03829cafb7fbe90b5c25870ef2697f5d8ca335470f12cd148867348e7a6def"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-erase-range-source-allocator-guard",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  LocalAllocator() = default;\n  template <class U> LocalAllocator(const LocalAllocator<U> &) {}\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n};\nint main() {\n  std::forward_list<int, LocalAllocator<int>> values{2, 3};\n  auto result = values.erase_after(values.cbefore_begin(), values.cend());\n  return result != values.end();\n}\n",
+      "source_sha256": "bb700fc4f2bc544d9accf9d9ebf7a38eae22879cf5de7707f2cc099d0c1784c9"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-splice-single-source-allocator-guard",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  LocalAllocator() = default;\n  template <class U> LocalAllocator(const LocalAllocator<U> &) {}\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n};\nint main() {\n  std::forward_list<int, LocalAllocator<int>> source{2, 3};\n  std::forward_list<int, LocalAllocator<int>> destination;\n  destination.splice_after(destination.before_begin(), source, source.before_begin());\n  return destination.front() != 2;\n}\n",
+      "source_sha256": "2bcf6058aff3a5085417a2d814ca29a1ff429d3d584c3651a56be0931e64f94d"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-free-swap-source-allocator-guard",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\n#include <utility>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  LocalAllocator() = default;\n  template <class U> LocalAllocator(const LocalAllocator<U> &) {}\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n};\nint main() {\n  std::forward_list<int, LocalAllocator<int>> first{5};\n  std::forward_list<int, LocalAllocator<int>> second{7};\n  std::swap(first, second);\n  return first.front() != 7;\n}\n",
+      "source_sha256": "025437d088c0898613655dc71829321f281999f6548ec64aae3c68c3f592e186"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-stateless-rebind-reverse-stable-node",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\ntemplate <class T> struct NodePool : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = NodePool<U>; };\n  NodePool() noexcept = default;\n  template <class U> NodePool(const NodePool<U>&) noexcept {}\n};\nint main() {\n  std::list<long, NodePool<long>> rows{17L, 21L, 29L};\n  auto *saved = &rows.front();\n  rows.reverse();\n  return rows.front() != 29L || rows.back() != 17L || &rows.back() != saved;\n}\n",
+      "source_sha256": "b6435d0679096cf8b9763b9f717d708eaab7a1c10afc96e5946d7e91535a924b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-stateless-rebind-copy-grows-independent-chain",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\ntemplate <class T> struct NodePool : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = NodePool<U>; };\n  NodePool() noexcept = default;\n  template <class U> NodePool(const NodePool<U>&) noexcept {}\n};\nint main() {\n  std::list<int, NodePool<int>> rows{2, 7};\n  std::list<int, NodePool<int>> copy(rows);\n  copy.push_back(5);\n  rows.front() = 19;\n  return copy.front() != 2 || copy.size() != 3 || copy.back() != 5 || rows.size() != 2;\n}\n",
+      "source_sha256": "d87e75a6fe8536099c2b6c3a8b048908f6734626f505ec63fc3fccd8812af073"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "list-stateless-rebind-count-insert-and-erase",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\ntemplate <class T> struct NodePool : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = NodePool<U>; };\n  NodePool() noexcept = default;\n  template <class U> NodePool(const NodePool<U>&) noexcept {}\n};\nint main() {\n  std::list<int, NodePool<int>> rows{13, 17};\n  auto p = rows.insert(rows.begin(), 3, 9);\n  auto q = rows.erase(p);\n  return *q != 9 || rows.size() != 4 || rows.back() != 17;\n}\n",
+      "source_sha256": "78f33aead6fc86a5e1769e02b871fab071c3b086ab9b1248bc23c2df25c27e63"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-stateless-rebind-reverse-and-erase",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct NodePool : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = NodePool<U>; };\n};\nint main() {\n  std::forward_list<long, NodePool<long>> rows{1L, 3L, 5L};\n  auto *saved = &rows.front();\n  rows.reverse();\n  auto p = rows.erase_after(rows.begin());\n  return rows.front() != 5L || &*p != saved || *p != 1L;\n}\n",
+      "source_sha256": "a085254b64fa21a6e7f8182490805cec6905e22ba52f5b78475ec5247aed6743"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-stateless-rebind-range-assignment",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct NodePool : std::allocator<T> {\n  using value_type = T;\n  NodePool() = default;\n  template <class U> NodePool(const NodePool<U> &) {}\n  template <class U> struct rebind { using other = NodePool<U>; };\n};\nint main() {\n  std::forward_list<int, NodePool<int>> rows{11, 5};\n  int source[] = {3, 4, 9};\n  rows.assign(source, source + 3);\n  auto i = rows.begin();\n  if (*i != 3) return 1;\n  ++i;\n  if (*i != 4) return 2;\n  ++i;\n  return *i != 9;\n}\n",
+      "source_sha256": "39b7a370c847cab178aea4d0432232490abdc7586859469540cffcc9a844e52f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "forward-list-stateless-rebind-splice-preserves-address",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\ntemplate <class T> struct NodePool : std::allocator<T> {\n  using value_type = T;\n  NodePool() = default;\n  template <class U> NodePool(const NodePool<U> &) {}\n  template <class U> struct rebind { using other = NodePool<U>; };\n};\nint main() {\n  std::forward_list<int, NodePool<int>> other{1, 2};\n  std::forward_list<int, NodePool<int>> rows{3};\n  int *moved = &other.front();\n  rows.splice_after(rows.before_begin(), other, other.before_begin());\n  return rows.front() != 1 || other.front() != 2 || &rows.front() != moved;\n}\n",
+      "source_sha256": "6710e2e942bc26719cdaf87b0642d903b2b6f8e0e125760c5e5239c36148f0a1"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-rebind-stateful-storage",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  int id = 0;\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n  LocalAllocator() noexcept = default;\n  template <class U> LocalAllocator(const LocalAllocator<U>&) noexcept {}\n};\nint main() {\n  std::list<long, LocalAllocator<long>> items{3L, 7L};\n  items.reverse();\n  return items.front() != 7L;\n}\n",
+      "source_sha256": "f18f5a81073b7f7e8a2d3f4a217b11048d585e44c92ab8160793d3f0b2842622"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-rebind-effectful-deallocate",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\nint releases;\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  void deallocate(T* p, decltype(sizeof(0)) count) noexcept { ++releases; std::allocator<T>::deallocate(p, count); }\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n  LocalAllocator() noexcept = default;\n  template <class U> LocalAllocator(const LocalAllocator<U>&) noexcept {}\n};\nint main() {\n  std::list<long, LocalAllocator<long>> items{3L, 7L};\n  items.reverse();\n  return items.front() != 7L;\n}\n",
+      "source_sha256": "e9a1d1479c65474686f537cbbd119063b74e4f780123be9e1feec7a63ecc25af"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-rebind-explicit-construction-hook",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  void construct(T *p, const T& v) { ::new ((void*)p) T(v); }\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n  LocalAllocator() noexcept = default;\n  template <class U> LocalAllocator(const LocalAllocator<U>&) noexcept {}\n};\nint main() {\n  std::list<long, LocalAllocator<long>> items{3L, 7L};\n  items.reverse();\n  return items.front() != 7L;\n}\n",
+      "source_sha256": "6db3a1e9e99225f5643b22a8a0d4a856a2694a8723e301c6b19e85bff45896c8"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-list-rebind-effectful-default",
+      "public_header": "list",
+      "source": "#include <list>\n#include <memory>\nint calls;\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n  LocalAllocator() noexcept { ++calls; }\n  template <class U> LocalAllocator(const LocalAllocator<U>&) noexcept {}\n};\nint main() {\n  std::list<long, LocalAllocator<long>> items{3L, 7L};\n  items.reverse();\n  return items.front() != 7L;\n}\n",
+      "source_sha256": "fb70f3da950d7f3e5a4c9bd7614c038a75d31cf7cb254dd3f79fd61c51b16180"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-forward-list-rebind-effectful-conversion",
+      "public_header": "forward_list",
+      "source": "#include <forward_list>\n#include <memory>\nint calls;\ntemplate <class T> struct LocalAllocator : std::allocator<T> {\n  using value_type = T;\n  LocalAllocator() = default;\n  template <class U> LocalAllocator(const LocalAllocator<U> &) { ++calls; }\n  template <class U> struct rebind { using other = LocalAllocator<U>; };\n};\nint main() {\n  std::forward_list<int, LocalAllocator<int>> source{7};\n  std::forward_list<int, LocalAllocator<int>> copy(source);\n  return copy.front() != 7;\n}\n",
+      "source_sha256": "b944a551dc3e661fb62672e630a7e8bd719da45477dc7ca283146f4124c4ea06"
+    }
+  ],
+  "focused_source_sha256": "4bab1fb129cdf7a513cfcf856d74eeacc78c0748e85d8d812c735e7cd4496a92",
+  "full_stl_complete": false,
+  "linked_proposal_sha256": "499607e5c5e494386c5dcc478fd364f70d9cbe73c9770a84b8238941e51c4995",
+  "maintained_original_sha256": "5e2555bf19943e5aa9208887448d6a97d2def36e3b24b049277d7c47b2850026",
+  "native_reference_authentication_sha256": "e5851c5581b9a289018c51312f86cfc3d427daee75f88f93bd9989eee83b2d35",
+  "native_reference_proofs": {
+    "linked-rebind": "88280449d7ae52b52575ee40eba343119070c72c786645b3a6a643bb512fd941"
+  },
+  "native_reference_sources": {
+    "forward-list-copy-plain-fields-detached-range": "dbc26c4cbd0af8d52c45e6d24b8956d5ca834185222a61d0b9f353f31722a3e5",
+    "forward-list-copy-plain-fields-self-push": "ab2cf617c6c2454b67964d9d69df2541d050d0aeefc3f30e5c0f5c23d4582440",
+    "forward-list-copy-source-allocator-guard": "0e03829cafb7fbe90b5c25870ef2697f5d8ca335470f12cd148867348e7a6def",
+    "forward-list-count-construction-potentially-throwing-copy": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a",
+    "forward-list-emplace-checked-integer-default-rollback": "a82eaa42734c4b82cb2790328fd93956daa2715eddcae616ce4c259fe6ec1d1d",
+    "forward-list-emplace-potentially-throwing-record-move": "3f986a90f03fa283b843818d71ab1df3b6e25eefd3b9fce34a92aa8c815c745f",
+    "forward-list-erase-range-source-allocator-guard": "bb700fc4f2bc544d9accf9d9ebf7a38eae22879cf5de7707f2cc099d0c1784c9",
+    "forward-list-free-swap-source-allocator-guard": "025437d088c0898613655dc71829321f281999f6548ec64aae3c68c3f592e186",
+    "forward-list-initializer-list-construction-potentially-throwing-copy": "aebdc5f011081d4e57186c198f16e3c984e86e7bd599b69607cc7d633c3f5ff3",
+    "forward-list-insert-initializer-list-potentially-throwing-copy": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba",
+    "forward-list-insert-iterator-range-potentially-throwing-copy": "0809619d5cbbf151e2d84428647fcda5e7e1ca4539ed457ccde8cf17214ebb0a",
+    "forward-list-long-source-allocator-guard": "db046815229f40625a3e7d3a930114b3045c0bcd4aa8eafe78d572fbb29cb347",
+    "forward-list-push-front-potentially-throwing-record-copy": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81",
+    "forward-list-push-front-potentially-throwing-record-move": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef",
+    "forward-list-splice-single-source-allocator-guard": "2bcf6058aff3a5085417a2d814ca29a1ff429d3d584c3651a56be0931e64f94d",
+    "forward-list-stateless-rebind-range-assignment": "39b7a370c847cab178aea4d0432232490abdc7586859469540cffcc9a844e52f",
+    "forward-list-stateless-rebind-reverse-and-erase": "a085254b64fa21a6e7f8182490805cec6905e22ba52f5b78475ec5247aed6743",
+    "forward-list-stateless-rebind-splice-preserves-address": "6710e2e942bc26719cdaf87b0642d903b2b6f8e0e125760c5e5239c36148f0a1",
+    "list-copy-plain-fields-count-and-insert": "9543865999996631fc4d12535b3870554794430480f03fa3ea924f730785bc51",
+    "list-copy-plain-fields-self-aliased-fill": "85028ff2aa6e77cefd517d39e8efbc5c341f6cdbcbde3a02a4e90ae2464e3544",
+    "list-count-assignment-potentially-throwing-growth-copy": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66",
+    "list-count-construction-potentially-throwing-copy": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018",
+    "list-emplace-checked-integer-default-rollback": "a138475fbac6df18ad4d79d7c259d166b4b03227a077733f8c44874796471017",
+    "list-emplace-representable-int-maximum-default": "03fcc45af30736d17f2e34915e66f1b395cd9877fe87baab713de4a8a5ecd986",
+    "list-emplace-representable-short-default": "89427a22f5de3be50694bde9847a618b766026b6701b97f147a36bb78631f36f",
+    "list-insert-count-potentially-throwing-record-copy": "18177cc472cfbeeb7cfed11c2a37e59a77fc8b564c9998173245bea90147a529",
+    "list-insert-pointer-range-potentially-throwing-copy": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62",
+    "list-range-assignment-potentially-throwing-growth-copy": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8",
+    "list-range-construction-potentially-throwing-copy": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec",
+    "list-resize-fill-potentially-throwing-record-copy": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc",
+    "list-stateless-rebind-copy-grows-independent-chain": "d87e75a6fe8536099c2b6c3a8b048908f6734626f505ec63fc3fccd8812af073",
+    "list-stateless-rebind-count-insert-and-erase": "78f33aead6fc86a5e1769e02b871fab071c3b086ab9b1248bc23c2df25c27e63",
+    "list-stateless-rebind-reverse-stable-node": "b6435d0679096cf8b9763b9f717d708eaab7a1c10afc96e5946d7e91535a924b",
+    "list-user-defined-integer-allocator-guard": "c5787342500a0eb9d8d937f12456c0b1a3cafa080be89ff226f3fef2947bdd7f",
+    "reject-list-throwing-emplace-default-conversion": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d"
+  },
+  "original750_proof_sha256": "c6bed4655992ec12b613fb35e0805b5fdbd55fb3bb32e8be65c46e3d1bedfe27",
+  "passed": true,
+  "post_change_source_proof_pending": false,
+  "previous_published_registered_sha256": "1a299ff19370ffc7e4224df218639b26959d801ce47160036888849c24628410",
+  "provisional_local_only": false,
+  "published_to_dev": false,
+  "registered_source_sha256": "57a5b2b5fc221cd42546c49962625b16a1fa20b0e924bce3ececdf1f83d8a43d",
+  "runtime": {
+    "historical_nonzero": 19,
+    "paired_executions": 5506,
+    "source_only": 22,
+    "tests": 3752
+  },
+  "selected": {
+    "forward-list-copy-plain-fields-detached-range": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCopyPlainFieldsDetachedRangeRunAtBothOptimizations",
+      "gtest_body_sha256": "0a9c10753062557d2abc632422153b3f44567197a35ce3575dd12563070a7a46",
+      "source_sha256": "dbc26c4cbd0af8d52c45e6d24b8956d5ca834185222a61d0b9f353f31722a3e5"
+    },
+    "forward-list-copy-plain-fields-self-push": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCopyPlainFieldsSelfPushRunAtBothOptimizations",
+      "gtest_body_sha256": "8432c2a57b6cc31e3311e86c154a6f199ec431021bb2c7f65186d5a43099392e",
+      "source_sha256": "ab2cf617c6c2454b67964d9d69df2541d050d0aeefc3f30e5c0f5c23d4582440"
+    },
+    "forward-list-copy-source-allocator-guard": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCopySourceAllocatorRunAtBothOptimizations",
+      "gtest_body_sha256": "277efd9c6eb67d25c4e62d293fe2403b0e1e2494272082b19c150177784988cf",
+      "source_sha256": "0e03829cafb7fbe90b5c25870ef2697f5d8ca335470f12cd148867348e7a6def"
+    },
+    "forward-list-count-construction-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListCountConstructionProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "f7bb49882841118ec1c965da7f08e6bd8f893d898dc998349ec329775e5f82cb",
+      "source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a"
+    },
+    "forward-list-emplace-checked-integer-default-rollback": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEmplaceCheckedIntegerDefaultRollbackRunAtBothOptimizations",
+      "gtest_body_sha256": "27e01fd40eea6cf2b98441c983b2662f7836717b54b85f3afa37d223bd37e51d",
+      "source_sha256": "a82eaa42734c4b82cb2790328fd93956daa2715eddcae616ce4c259fe6ec1d1d"
+    },
+    "forward-list-emplace-potentially-throwing-record-move": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEmplaceProvedPlainRecordMoveRunAtBothOptimizations",
+      "gtest_body_sha256": "772afa54371ae8426ab55083f536622163bb0f8bc1a794032591980646642ebe",
+      "source_sha256": "3f986a90f03fa283b843818d71ab1df3b6e25eefd3b9fce34a92aa8c815c745f"
+    },
+    "forward-list-erase-range-source-allocator-guard": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListEraseRangeSourceAllocatorRunAtBothOptimizations",
+      "gtest_body_sha256": "4f7860af77edf2dc455bc114fe0dc21a30f794183520b49240a2ae40e0f1f445",
+      "source_sha256": "bb700fc4f2bc544d9accf9d9ebf7a38eae22879cf5de7707f2cc099d0c1784c9"
+    },
+    "forward-list-free-swap-source-allocator-guard": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListFreeSwapSourceAllocatorRunAtBothOptimizations",
+      "gtest_body_sha256": "7d05ffb5b9e30ef334d59258f624833f87b05be1fedb80da14a14616674155bd",
+      "source_sha256": "025437d088c0898613655dc71829321f281999f6548ec64aae3c68c3f592e186"
+    },
+    "forward-list-initializer-list-construction-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInitializerListConstructionProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "f1141612bae34fd75b012abdf6ce1e051c5304cfdc35bef347e27259756f5cc5",
+      "source_sha256": "aebdc5f011081d4e57186c198f16e3c984e86e7bd599b69607cc7d633c3f5ff3"
+    },
+    "forward-list-insert-initializer-list-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInsertInitializerListProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "0cfcc3ac7b7e15203e36a820bce02c8719d6dacc59a2512dfc5feb084da20fff",
+      "source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba"
+    },
+    "forward-list-insert-iterator-range-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListInsertIteratorRangeProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "1f0fe8067285f96dcb818ccfd003e36b61d4a12f68340f2b6e6e2fa4259e1f1f",
+      "source_sha256": "0809619d5cbbf151e2d84428647fcda5e7e1ca4539ed457ccde8cf17214ebb0a"
+    },
+    "forward-list-long-source-allocator-guard": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListLongSourceAllocatorRunAtBothOptimizations",
+      "gtest_body_sha256": "d56cdcf8b29b46ff9c8e0d4981e84b3531e0b0ccb5a624ed199769c6324ad7b0",
+      "source_sha256": "db046815229f40625a3e7d3a930114b3045c0bcd4aa8eafe78d572fbb29cb347"
+    },
+    "forward-list-push-front-potentially-throwing-record-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListPushFrontProvedPlainRecordCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "9b7e5e80747e55e3f316fa1d9765428231198bbe8326240a203a306ab823d973",
+      "source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81"
+    },
+    "forward-list-push-front-potentially-throwing-record-move": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListPushFrontProvedPlainRecordMoveRunAtBothOptimizations",
+      "gtest_body_sha256": "f5270cedd13c7aaed35d58c7828a4213e2eabd3748090d7eca7e0ba83e3c73c1",
+      "source_sha256": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef"
+    },
+    "forward-list-splice-single-source-allocator-guard": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListSpliceSingleSourceAllocatorRunAtBothOptimizations",
+      "gtest_body_sha256": "5c337bdc530c9eb325c65c4bfb045d7f776603547d4ae8b2196f81bd98376121",
+      "source_sha256": "2bcf6058aff3a5085417a2d814ca29a1ff429d3d584c3651a56be0931e64f94d"
+    },
+    "forward-list-stateless-rebind-range-assignment": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListStatelessRebindRangeAssignmentRunAtBothOptimizations",
+      "gtest_body_sha256": "df1a1a02e1e4f661d6d354fffda45b1b366b6a6f5ebd14725ef1973376b21607",
+      "source_sha256": "39b7a370c847cab178aea4d0432232490abdc7586859469540cffcc9a844e52f"
+    },
+    "forward-list-stateless-rebind-reverse-and-erase": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListStatelessRebindReverseAndEraseRunAtBothOptimizations",
+      "gtest_body_sha256": "8a38c5ada1e001e33b0db68bef06af6f7cb662f256037ad4740c6ee89f1f8a7a",
+      "source_sha256": "a085254b64fa21a6e7f8182490805cec6905e22ba52f5b78475ec5247aed6743"
+    },
+    "forward-list-stateless-rebind-splice-preserves-address": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ForwardListStatelessRebindSplicePreservesAddressRunAtBothOptimizations",
+      "gtest_body_sha256": "c69dc39062d377acd5d8462a04142c0447ade3887a1972363f9e8af6ddc8c4e6",
+      "source_sha256": "6710e2e942bc26719cdaf87b0642d903b2b6f8e0e125760c5e5239c36148f0a1"
+    },
+    "list-copy-plain-fields-count-and-insert": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListCopyPlainFieldsCountAndInsertRunAtBothOptimizations",
+      "gtest_body_sha256": "0e59b57584b7ddd68f94ccfd12e97b0fa973663aa082a5c929dfcd02cef1974b",
+      "source_sha256": "9543865999996631fc4d12535b3870554794430480f03fa3ea924f730785bc51"
+    },
+    "list-copy-plain-fields-self-aliased-fill": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListCopyPlainFieldsSelfAliasedFillRunAtBothOptimizations",
+      "gtest_body_sha256": "4f067ae56f7602d2edb2b62ea3a5269e9d34aa6227fc6516830020cf51d302a9",
+      "source_sha256": "85028ff2aa6e77cefd517d39e8efbc5c341f6cdbcbde3a02a4e90ae2464e3544"
+    },
+    "list-count-assignment-potentially-throwing-growth-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListCountAssignmentProvedPlainGrowthCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "f97b247e7e4bce155e905a6994be607391cbfe7ff3a02bb9f261b8258e7440a7",
+      "source_sha256": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66"
+    },
+    "list-count-construction-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListCountConstructionProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "16922be6904f9b5fb5dc9a2de4e15935c9b0eb35d34bd6e5860395c92ad70867",
+      "source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018"
+    },
+    "list-emplace-checked-integer-default-rollback": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceCheckedIntegerDefaultRollbackRunAtBothOptimizations",
+      "gtest_body_sha256": "a221177d2c206c83c4e46b9412f504d20039d52f41e162843a4b15797f741da7",
+      "source_sha256": "a138475fbac6df18ad4d79d7c259d166b4b03227a077733f8c44874796471017"
+    },
+    "list-emplace-representable-int-maximum-default": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceRepresentableIntMaximumDefaultRunAtBothOptimizations",
+      "gtest_body_sha256": "0d1e149d1733f421a482705083f2c6848ea370a024bdc552d6225a73cb7ca0f2",
+      "source_sha256": "03fcc45af30736d17f2e34915e66f1b395cd9877fe87baab713de4a8a5ecd986"
+    },
+    "list-emplace-representable-short-default": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListEmplaceRepresentableShortDefaultRunAtBothOptimizations",
+      "gtest_body_sha256": "c7def3bbc695a16a5731502a18f2c1322213bd38b81a622eb0676564aa91e0bf",
+      "source_sha256": "89427a22f5de3be50694bde9847a618b766026b6701b97f147a36bb78631f36f"
+    },
+    "list-insert-count-potentially-throwing-record-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertCountProvedPlainRecordCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "4cfbfc38359f0690b44ed2c482191c8861f665e87d7101716cfa3d2b8f0bfed4",
+      "source_sha256": "18177cc472cfbeeb7cfed11c2a37e59a77fc8b564c9998173245bea90147a529"
+    },
+    "list-insert-pointer-range-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListInsertPointerRangeProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "97a1ceb900ae71db02913970f6f693f09cb619d670c23183f7f40d729e51506b",
+      "source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62"
+    },
+    "list-range-assignment-potentially-throwing-growth-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListRangeAssignmentProvedPlainGrowthCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "936c39c223ef8ab41a9b8218f7941d7e01d1945f701d316da4858bfd64ca55b5",
+      "source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8"
+    },
+    "list-range-construction-potentially-throwing-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListRangeConstructionProvedPlainCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "c49322788fb3439e76f1881e3162798adafed0dde7bf144f64356ab06fe87b50",
+      "source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec"
+    },
+    "list-resize-fill-potentially-throwing-record-copy": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListResizeFillProvedPlainRecordCopyRunAtBothOptimizations",
+      "gtest_body_sha256": "ac37c76dd31b568495829d875fc0706098a105ef537523ca4d77de7e2b96fb62",
+      "source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc"
+    },
+    "list-stateless-rebind-copy-grows-independent-chain": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListStatelessRebindCopyGrowsIndependentChainRunAtBothOptimizations",
+      "gtest_body_sha256": "5e16f99b8d245e3b5898e20f36e08686316d2ab236263539b35b272f6f522148",
+      "source_sha256": "d87e75a6fe8536099c2b6c3a8b048908f6734626f505ec63fc3fccd8812af073"
+    },
+    "list-stateless-rebind-count-insert-and-erase": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListStatelessRebindCountInsertAndEraseRunAtBothOptimizations",
+      "gtest_body_sha256": "de7150c3116099a4785e4ef04682a5a48d279d5d8b8429ded4d4b2c95b54d439",
+      "source_sha256": "78f33aead6fc86a5e1769e02b871fab071c3b086ab9b1248bc23c2df25c27e63"
+    },
+    "list-stateless-rebind-reverse-stable-node": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListStatelessRebindReverseStableNodeRunAtBothOptimizations",
+      "gtest_body_sha256": "4f663ee27a365ddfabd558814aca242b18aa752b3282293b140913f90fac9d36",
+      "source_sha256": "b6435d0679096cf8b9763b9f717d708eaab7a1c10afc96e5946d7e91535a924b"
+    },
+    "list-user-defined-integer-allocator-guard": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListUserDefinedIntegerAllocatorRunAtBothOptimizations",
+      "gtest_body_sha256": "ab2662129152ad6c59b18dd9cf0060bb7b227ca70673199eccc3ea52b5e5de29",
+      "source_sha256": "c5787342500a0eb9d8d937f12456c0b1a3cafa080be89ff226f3fef2947bdd7f"
+    },
+    "reject-forward-list-rebind-effectful-conversion": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectForwardListRebindEffectfulConversionRejected",
+      "gtest_body_sha256": "ca5e60d36fdae0166e3a04e4afa20d09ef668e3901d295f3f330762878cbd2e3",
+      "source_sha256": "b944a551dc3e661fb62672e630a7e8bd719da45477dc7ca283146f4124c4ea06"
+    },
+    "reject-list-copy-calls-owned-helper-in-field": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListCopyCallsOwnedHelperInFieldRejected",
+      "gtest_body_sha256": "79c64e025fca3976d24ce6c9905045402b4bd2858cc45644d68797387e579212",
+      "source_sha256": "8605ecc48adb7e62cb50f7dfaf2c312ac3d455c668053189c9ece5890b8587cf"
+    },
+    "reject-list-copy-mutating-member-read": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListCopyMutatingMemberReadRejected",
+      "gtest_body_sha256": "9b3dbc61d52d6dbc9e447cf25a06cdfa37083234a809c27d8d61adb24e152a15",
+      "source_sha256": "81c84102c4dfa8077ba42766edbabc77eac15be0eaa46caa6ac0c057c1b873e3"
+    },
+    "reject-list-copy-nonempty-body-throw": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListCopyNonemptyBodyThrowRejected",
+      "gtest_body_sha256": "0fb36a033c41344895b961a3224dc40c4e431d18f2971620273df0f5a641bff5",
+      "source_sha256": "1e18480df31be7fec9452fb5d2f4584c83e7ed6e1a7f108425499d03b0e6e11e"
+    },
+    "reject-list-emplace-bool-default-through-conversion": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListEmplaceBoolDefaultThroughConversionRejected",
+      "gtest_body_sha256": "23eb1b79ab59c32b60608f0a3e12d689a4b355f24ff31c5c6f5a864c21884514",
+      "source_sha256": "e4d4157765c8357ed5c2cc93bf8190af1af46cb106f47cf1a0cb6fb90751aff0"
+    },
+    "reject-list-emplace-integer-default-expression": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListEmplaceIntegerDefaultExpressionRejected",
+      "gtest_body_sha256": "24dad963b6beb941dd1185ac88864ac4adbc8f874c4bac7decb643278c011955",
+      "source_sha256": "27db84b7969646dcdbcb02ad50c340d92243e3161d17e20d618ad86e93191b7d"
+    },
+    "reject-list-emplace-lossy-default-narrowing": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListEmplaceLossyDefaultNarrowingRejected",
+      "gtest_body_sha256": "44c69ac9c9daf29b94a652afe8e47e130bdba1d9d8493bef8f5f6ac5dcc57e59",
+      "source_sha256": "60048cc78af6f43ddd06cd8cae0f9975d67ec0b74af8a4062ad8efa1b7bec340"
+    },
+    "reject-list-emplace-signed-default-out-of-range": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListEmplaceSignedDefaultOutOfRangeRejected",
+      "gtest_body_sha256": "2221935e9b7ed85a53ed81fcda9ff47217c4c45b39e85c7592c00c639c841907",
+      "source_sha256": "b84005c8878b63b46f5f6c1d5af2834d614c3554676ff0aa13a0377a7c3b80d6"
+    },
+    "reject-list-rebind-effectful-deallocate": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListRebindEffectfulDeallocateRejected",
+      "gtest_body_sha256": "105dd3f0d155f76ab64382bfb3e31c0dfe9f490473c495cbc0537bb105a2efd0",
+      "source_sha256": "e9a1d1479c65474686f537cbbd119063b74e4f780123be9e1feec7a63ecc25af"
+    },
+    "reject-list-rebind-effectful-default": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListRebindEffectfulDefaultRejected",
+      "gtest_body_sha256": "a0075a87284d1fb8ad2d631bd3a6b570edf6839c91b08876a279d4a4b992043f",
+      "source_sha256": "fb70f3da950d7f3e5a4c9bd7614c038a75d31cf7cb254dd3f79fd61c51b16180"
+    },
+    "reject-list-rebind-explicit-construction-hook": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListRebindExplicitConstructionHookRejected",
+      "gtest_body_sha256": "1c820f8d76c4e6cee3204da67803c232693cc40a3a9e23672de712db6d6211ae",
+      "source_sha256": "6db3a1e9e99225f5643b22a8a0d4a856a2694a8723e301c6b19e85bff45896c8"
+    },
+    "reject-list-rebind-stateful-storage": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectListRebindStatefulStorageRejected",
+      "gtest_body_sha256": "8ebe89574d212ce4bcbfa0c32c670e8e3ebb237d800f7ed6ce18e5e6eeb32095",
+      "source_sha256": "f18f5a81073b7f7e8a2d3f4a217b11048d585e44c92ab8160793d3f0b2842622"
+    },
+    "reject-list-throwing-emplace-default-conversion": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2ListThrowingEmplaceDefaultConversionRunAtBothOptimizations",
+      "gtest_body_sha256": "417f3a5b54fbf392d223148dab6b929446c5c58740d4c9f526c21290f05eba4c",
+      "source_sha256": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d"
+    }
+  },
+  "source_promotions": [
+    {
+      "case": "reject-vector-at-explicit-std-out-of-range",
+      "from": "reject",
+      "source_sha256": "2e623e3e310ceb34dc8c2ee59e40f9790303809f1c917f12e20a6a62f08b5ef4",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-source-allocator-copy-with-lifetime-hooks",
+      "from": "reject",
+      "source_sha256": "04c2df4d6ec11c1d4289fb191bb70e30f83f62cf31e5ce4e32942c415a6c9782",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-small-array-copy-assignment-without-byte-proof",
+      "from": "reject",
+      "source_sha256": "c7b43343311c1e61a69d5aba79fe609f5b877736de46886dfcf52060a7b8a840",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-wide-array-copy-assignment-without-byte-proof",
+      "from": "reject",
+      "source_sha256": "00dd325fad5150668bf3e0aeb5c6fa1eda9bb56eac2f0b9b9058ca0a9d6a0ec8",
+      "to": "accept"
+    },
+    {
+      "case": "reject-linked-optional-bool-array-without-layout-proof",
+      "from": "reject",
+      "source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-optional-pointer-to-record-array-unproved",
+      "from": "reject",
+      "source_sha256": "b601366a14afb065427beca8e53211fd54515b620eb2e53c59eb20dd136feb2d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-allocator-throwing-construction-dynamic-owner",
+      "from": "reject",
+      "source_sha256": "088b052fb6f6483672af8bf1bd7fe0d032fd1c31acedfa9c53243a0afe8ccf8b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-optional-record-element",
+      "from": "reject",
+      "source_sha256": "5d03ba6035ef7ae0999db718e475ff152640141394a38bb6d381c4b5f24e1625",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-default-optional-record-payload",
+      "from": "reject",
+      "source_sha256": "c64fcab002d26bbb59dd369954f0e8d033e4183d059fe984cb47a74b7b2c405c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-count-source-record",
+      "from": "reject",
+      "source_sha256": "79d99e8b8db6fe6eeea3cb6b8fa10b1b917df0a4b30354d6917af8f0c6d99e20",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-source-record",
+      "from": "reject",
+      "source_sha256": "2fdf577417ff15e9fd4717801e916ea5c25c75a4191bc3a73307d4887e5436d2",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-optional-record-allocator-hooks",
+      "from": "reject",
+      "source_sha256": "1ec90a9b27931bd5917f8f950d6ec2f69a736a373d35282c52b0c1cbd1894a39",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-potentially-throwing-source-allocator",
+      "from": "reject",
+      "source_sha256": "88f130257e8f05a349caf580970723c1729b645f42bc14a3ba494dc55886c551",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-throwing-constructor-with-three-scalars",
+      "from": "reject",
+      "source_sha256": "408205b31b6d1782c22a48be7b9fc3a635685d64484170d2427d7eaea5732d40",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-two-scalar-throwing-emplacement-with-default",
+      "from": "reject",
+      "source_sha256": "acbcc8a2bf71a3f78056f7f04367a5d8c0e3bb701c712dedce9ab5aedc544a10",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-raw-record-pointer-array-does-not-inherit-optional-proof",
+      "from": "reject",
+      "source_sha256": "a25cbc63aa981734e56c23eb827a095947601c3c4e38ba582c4c35c75b9d7190",
+      "to": "accept"
+    },
+    {
+      "case": "reject-throwing-vector-new-inside-conditional",
+      "from": "reject",
+      "source_sha256": "84a439f5bac0aaf1fa3c689d851edafbac70f307ad8031f86c8dda3ece6d2a82",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-direct-record-nested",
+      "from": "reject",
+      "source_sha256": "c0a26e90b336fe6bb009113fc5585c95e91060ff4983eb4dc4202e26f8929e01",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-conditional-heap-owner-nested-alternative",
+      "from": "reject",
+      "source_sha256": "5f1b4b8d8d9df5c3dd214dc5c4b3fa5847eb41c08e3ac58ddd19d825a17e47dd",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-nested-key-too-deep",
+      "from": "reject",
+      "source_sha256": "b5e980635e9e3b844d632507cb136ced8fb83b5f9b1646225ad1a07a3f4e91ba",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-nested-choice-over-depth",
+      "from": "reject",
+      "source_sha256": "ba2cebe513ae4302f2cfa771fa2c7973883c97858b282620220c1a312d253df7",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-push-front-potentially-throwing-record-copy",
+      "from": "reject",
+      "source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81",
+      "to": "accept"
+    },
+    {
+      "case": "list-resize-fill-potentially-throwing-record-copy",
+      "from": "reject",
+      "source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc",
+      "to": "accept"
+    },
+    {
+      "case": "list-insert-count-potentially-throwing-record-copy",
+      "from": "reject",
+      "source_sha256": "18177cc472cfbeeb7cfed11c2a37e59a77fc8b564c9998173245bea90147a529",
+      "to": "accept"
+    },
+    {
+      "case": "list-insert-pointer-range-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-insert-iterator-range-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "0809619d5cbbf151e2d84428647fcda5e7e1ca4539ed457ccde8cf17214ebb0a",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-insert-initializer-list-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-initializer-list-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "aebdc5f011081d4e57186c198f16e3c984e86e7bd599b69607cc7d633c3f5ff3",
+      "to": "accept"
+    },
+    {
+      "case": "list-count-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-count-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a",
+      "to": "accept"
+    },
+    {
+      "case": "list-range-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec",
+      "to": "accept"
+    },
+    {
+      "case": "list-count-assignment-potentially-throwing-growth-copy",
+      "from": "reject",
+      "source_sha256": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66",
+      "to": "accept"
+    },
+    {
+      "case": "list-range-assignment-potentially-throwing-growth-copy",
+      "from": "reject",
+      "source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-emplace-potentially-throwing-record-move",
+      "from": "reject",
+      "source_sha256": "3f986a90f03fa283b843818d71ab1df3b6e25eefd3b9fce34a92aa8c815c745f",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-push-front-potentially-throwing-record-move",
+      "from": "reject",
+      "source_sha256": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-throwing-emplace-default-conversion",
+      "from": "reject",
+      "source_sha256": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d",
+      "to": "accept"
+    },
+    {
+      "case": "list-user-defined-integer-allocator-guard",
+      "from": "reject",
+      "source_sha256": "c5787342500a0eb9d8d937f12456c0b1a3cafa080be89ff226f3fef2947bdd7f",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-long-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "db046815229f40625a3e7d3a930114b3045c0bcd4aa8eafe78d572fbb29cb347",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-copy-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "0e03829cafb7fbe90b5c25870ef2697f5d8ca335470f12cd148867348e7a6def",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-erase-range-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "bb700fc4f2bc544d9accf9d9ebf7a38eae22879cf5de7707f2cc099d0c1784c9",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-splice-single-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "2bcf6058aff3a5085417a2d814ca29a1ff429d3d584c3651a56be0931e64f94d",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-free-swap-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "025437d088c0898613655dc71829321f281999f6548ec64aae3c68c3f592e186",
+      "to": "accept"
+    }
+  ],
+  "source_proof_gate_pending": false,
+  "source_proof_sha256": "51a552d6d43915d1f7170a73f9e4d0a7a8063690aa309262e60d1a028ba23166",
+  "unverified_proposal_sha256": "edfff88400f27bb5c0cf9c45131b74b5c4da35dbfa78bc77b803902edfa57b0d"
+}

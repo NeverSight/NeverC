@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.linked_rebind_registered = cls.registered
+        cls.linked_rebind_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.linked_rebind_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.linked_rebind_suffix)
+        cls.linked_rebind_predecessor = cls.adapter.restore_linked_rebind_predecessor(
+            cls.registered, cls.linked_rebind_suffix)
+        cls.registered = cls.linked_rebind_predecessor
         cls.aggregate_ownership_registered = cls.registered
         cls.aggregate_ownership_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.aggregate_ownership_maintained = cls.adapter.restore_original_gtests(
@@ -8026,6 +8033,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11514)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'fb58ce7573b97d592bad4039c3ea09ae5065fcf2e3baa3ca2438724290ab064d')
+
+
+    def test_linked_rebind_preserves_historical_guards(self):
+        self.assertEqual(self.linked_rebind_maintained + self.linked_rebind_suffix,
+                         self.linked_rebind_registered)
+        self.assertEqual(hashlib.sha256(self.linked_rebind_predecessor).hexdigest(), '1a299ff19370ffc7e4224df218639b26959d801ce47160036888849c24628410')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_linked_rebind_predecessor(
+                self.linked_rebind_registered + b'!', self.linked_rebind_suffix)
+
+    def test_linked_rebind_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.linked_rebind_maintained, ['TranslateTest.CoreV2ForwardListCopyPlainFieldsDetachedRangeRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCopyPlainFieldsSelfPushRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCopySourceAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListCountConstructionProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceCheckedIntegerDefaultRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEmplaceProvedPlainRecordMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListEraseRangeSourceAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListFreeSwapSourceAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInitializerListConstructionProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInsertInitializerListProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListInsertIteratorRangeProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListLongSourceAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListPushFrontProvedPlainRecordCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListPushFrontProvedPlainRecordMoveRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListSpliceSingleSourceAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListStatelessRebindRangeAssignmentRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListStatelessRebindReverseAndEraseRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListStatelessRebindSplicePreservesAddressRunAtBothOptimizations', 'TranslateTest.CoreV2ListCopyPlainFieldsCountAndInsertRunAtBothOptimizations', 'TranslateTest.CoreV2ListCopyPlainFieldsSelfAliasedFillRunAtBothOptimizations', 'TranslateTest.CoreV2ListCountAssignmentProvedPlainGrowthCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListCountConstructionProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceCheckedIntegerDefaultRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceRepresentableIntMaximumDefaultRunAtBothOptimizations', 'TranslateTest.CoreV2ListEmplaceRepresentableShortDefaultRunAtBothOptimizations', 'TranslateTest.CoreV2ListInsertCountProvedPlainRecordCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListInsertPointerRangeProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListRangeAssignmentProvedPlainGrowthCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListRangeConstructionProvedPlainCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListResizeFillProvedPlainRecordCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListStatelessRebindCopyGrowsIndependentChainRunAtBothOptimizations', 'TranslateTest.CoreV2ListStatelessRebindCountInsertAndEraseRunAtBothOptimizations', 'TranslateTest.CoreV2ListStatelessRebindReverseStableNodeRunAtBothOptimizations', 'TranslateTest.CoreV2ListThrowingEmplaceDefaultConversionRunAtBothOptimizations', 'TranslateTest.CoreV2ListUserDefinedIntegerAllocatorRunAtBothOptimizations', 'TranslateTest.CoreV2RejectForwardListRebindEffectfulConversionRejected', 'TranslateTest.CoreV2RejectListCopyCallsOwnedHelperInFieldRejected', 'TranslateTest.CoreV2RejectListCopyMutatingMemberReadRejected', 'TranslateTest.CoreV2RejectListCopyNonemptyBodyThrowRejected', 'TranslateTest.CoreV2RejectListEmplaceBoolDefaultThroughConversionRejected', 'TranslateTest.CoreV2RejectListEmplaceIntegerDefaultExpressionRejected', 'TranslateTest.CoreV2RejectListEmplaceLossyDefaultNarrowingRejected', 'TranslateTest.CoreV2RejectListEmplaceSignedDefaultOutOfRangeRejected', 'TranslateTest.CoreV2RejectListRebindEffectfulDeallocateRejected', 'TranslateTest.CoreV2RejectListRebindEffectfulDefaultRejected', 'TranslateTest.CoreV2RejectListRebindExplicitConstructionHookRejected', 'TranslateTest.CoreV2RejectListRebindStatefulStorageRejected'])
+        self.assertEqual(report['selected_count'], 47)
+        self.assertEqual(report['original_test_names'], 11540)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), '388589c6dffe6d58f24fff28bec9968cd8aa3a7d1ddc6d838f95d0230e857b69')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):
