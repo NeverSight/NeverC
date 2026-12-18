@@ -47400,14 +47400,13 @@ static bool checkedOptionalContainerArrayScalar(
 enum class OptionalRecordLayout { Dense, NaturallyAligned };
 enum class OptionalRecordUse { Value, Pointee, DirectPayload };
 
-// Deque byte copies require a dense layout. Typed linked nodes may use
-// natural field and tail padding. A direct payload can contain one more
-// level of scalar records; check its offsets under the same policy. Never
-// relax the independent proofs for arrays, allocator hooks or pointees.
-static bool checkedOptionalContainerRecord(
+// Check one aggregate, including the size and offset of every subobject.
+// Only direct payloads can enqueue nested records. Arrays and pointees
+// still need their independent, scalar-field-only layout proofs.
+static bool checkedOptionalContainerRecordFields(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context, OptionalRecordLayout Policy,
-    OptionalRecordUse Use) {
+    OptionalRecordUse Use, llvm::SmallVectorImpl<QualType> &Pending) {
   if (Type.isNull() || Type.hasQualifiers())
     return false;
   const auto *Record = definedRecord(Type);
@@ -47447,9 +47446,7 @@ static bool checkedOptionalContainerRecord(
         Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer())
       return false;
     if (Use == OptionalRecordUse::DirectPayload && FieldType->isRecordType()) {
-      if (!checkedOptionalContainerRecord(S, SM, FieldType, Context, Policy,
-                                          OptionalRecordUse::Value))
-        return false;
+      Pending.push_back(FieldType);
     } else if ((!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
                !checkedOptionalContainerArrayScalar(FieldType, Context))
       return false;
@@ -47466,6 +47463,22 @@ static bool checkedOptionalContainerRecord(
   return Layout.getFieldCount() == I && RecordSize == Context.getTypeSize(Type) &&
       Context.getTypeAlign(Type) == Alignment &&
       (Policy == OptionalRecordLayout::NaturallyAligned || RecordSize == Offset);
+}
+
+static bool checkedOptionalContainerRecord(
+    const State &S, const SourceManager &SM, QualType Type,
+    const ASTContext &Context, OptionalRecordLayout Policy,
+    OptionalRecordUse Use) {
+  // By-value fields of complete C++ records are acyclic. Keep the same
+  // padding policy down to every leaf, without recursing on the host.
+  llvm::SmallVector<QualType, 4> Pending{Type};
+  while (!Pending.empty()) {
+    const QualType Current = Pending.pop_back_val();
+    if (!checkedOptionalContainerRecordFields(S, SM, Current, Context, Policy,
+                                              Use, Pending))
+      return false;
+  }
+  return true;
 }
 
 static bool checkedContainerArrayRecordPointer(
@@ -47522,10 +47535,9 @@ static bool checkedOptionalContainerArrayLayout(
   return checkedContainerArrayStorage(Array, Context);
 }
 
-// An allocator hook may observe either alternative, but optional storage
-// itself must remain a typed trivial transfer. A source record has the
-// same dense layout and lifetime requirements whether stored directly
-// in the optional or inside its pinned array.
+// An allocator hook may observe either alternative. A direct payload
+// must be dense and trivial throughout. An array retains the separate
+// element and storage checks below.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -47545,7 +47557,7 @@ bool approvedUtilityTrivialAllocatorOptionalStorage(
   if (!Array)
     return checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
                                           OptionalRecordLayout::Dense,
-                                          OptionalRecordUse::Value);
+                                          OptionalRecordUse::DirectPayload);
   return checkedOptionalContainerArrayLayout(S, SM, *Array, Context) &&
          utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
 }
