@@ -63129,6 +63129,68 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
+// A missing noexcept specifier is not proof of an exceptional exit. Prove
+// these transfers from the selected definition, without changing its type
+// or replacing the constructor call with a bitwise copy.
+bool linkedListPlainTransfer(const CXXConstructorDecl *Constructor,
+                             const ASTContext &Context) {
+  if (!Constructor || !Constructor->isCopyOrMoveConstructor() ||
+      Constructor->getNumParams() != 1 || !Constructor->isUserProvided() ||
+      Constructor->getType()->castAs<FunctionProtoType>()->getExceptionSpecType() != EST_None)
+    return false;
+  const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(Constructor->getDefinition());
+  const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Record = Constructor->getParent();
+  if (!Body || !Body->body_empty() || Definition->isDelegatingConstructor() ||
+      Record->isUnion() || Record->getNumBases() || Record->field_empty() ||
+      Definition->getNumCtorInitializers() !=
+          static_cast<unsigned>(std::distance(Record->field_begin(), Record->field_end())))
+    return false;
+  const auto *Input = Definition->getParamDecl(0);
+  const auto Type = Context.getRecordType(Record);
+  const auto Reference = Constructor->isCopyConstructor()
+      ? Context.getLValueReferenceType(Type.withConst()) : Context.getRValueReferenceType(Type);
+  if (!Context.hasSameType(Input->getType(), Reference)) return false;
+  for (const auto *Init : Definition->inits()) {
+    const auto *Field = Init->isMemberInitializer() ? Init->getMember() : nullptr;
+    if (!Field || !Init->getInit() || !Init->isWritten() || Field->isMutable() || Field->isBitField() ||
+        Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
+      return false;
+    const auto *Value = Init->getInit()->IgnoreParens();
+    if (!Context.hasSameType(Value->getType(), Field->getType())) return false;
+    if (const auto *Op = dyn_cast<BinaryOperator>(Value)) {
+      if ((Op->getOpcode() != BO_Add && Op->getOpcode() != BO_Sub && Op->getOpcode() != BO_Xor) ||
+          !isa<IntegerLiteral>(Op->getRHS()->IgnoreParens()))
+        return false;
+      Value = Op->getLHS()->IgnoreParens();
+    }
+    const auto *Load = dyn_cast<ImplicitCastExpr>(Value);
+    const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
+        ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
+    if (!Read || Read->isArrow() || Read->getMemberDecl() != Field) return false;
+    const auto *Base = dyn_cast<DeclRefExpr>(Read->getBase()->IgnoreParens());
+    if (!Base || Base->getDecl() != Input) return false;
+  }
+  return true;
+}
+
+// Defaults run after allocation and before the protected constructor call.
+// One value-preserving conversion of a nonnegative integer literal has no
+// separate call, reference binding, side effect, or temporary to unwind.
+bool linkedListLiteralDefault(const Expr *Init, QualType Parameter, const ASTContext &Context) {
+  if (!Init || !Context.hasSameType(Init->getType(), Parameter)) return false;
+  const auto *Value = Init->IgnoreParens();
+  if (isa<IntegerLiteral, CXXBoolLiteralExpr>(Value)) return true;
+  const auto *Cast = dyn_cast<ImplicitCastExpr>(Value);
+  if (!Cast || Cast->getCastKind() != CK_IntegralCast || !Cast->isPRValue() ||
+      !Parameter->isIntegerType() || Parameter->isBooleanType())
+    return false;
+  const auto *Literal = dyn_cast<IntegerLiteral>(Cast->getSubExpr()->IgnoreParens());
+  if (!Literal || !Literal->getType()->isIntegerType()) return false;
+  const unsigned Width = Context.getIntWidth(Parameter);
+  return Literal->getValue().getActiveBits() <= Width - unsigned(Parameter->isSignedIntegerType());
+}
+
 // The caller authenticates the selected default arguments and checks each
 // forwarded scalar independently. A supplied operand never evaluates its
 // parameter's default. An omitted one is evaluated with the node allocated,
@@ -63144,13 +63206,10 @@ bool linkedListScalarThrowingEmplacement(const CXXConstructExpr *Expression,
         return Field->getType()->isScalarType() && !Field->isBitField();
       }))
     return false;
-  // A same-type scalar literal introduces no intervening call, conversion,
-  // reference binding, or temporary with a separate cleanup obligation.
   for (unsigned I = Count; I < Expression->getNumArgs(); ++I) {
     const auto *Default = dyn_cast<CXXDefaultArgExpr>(Expression->getArg(I));
     const auto *Init = Default ? selectedDefaultArgument(Default, Context) : nullptr;
-    if (!Init || !isa<IntegerLiteral, CXXBoolLiteralExpr>(Init->IgnoreParens()) ||
-        !Context.hasSameType(Init->getType(), Constructor->getParamDecl(I)->getType()))
+    if (!linkedListLiteralDefault(Init, Constructor->getParamDecl(I)->getType(), Context))
       return false;
   }
   for (const auto *Statement : Body->body()) {
@@ -63182,10 +63241,11 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
       isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
       Expression->getConstructionKind() != CXXConstructionKind::Complete ||
       Constructor->getParent()->getCanonicalDecl() != Element->getAsCXXRecordDecl()->getCanonicalDecl() ||
-      !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context) ||
-      (!Prototype->isNothrow() &&
-       (!Selection.AllowScalarThrow ||
-        !linkedListScalarThrowingEmplacement(Expression, Count, Context))))
+      !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
+    return false;
+  const bool MayThrow = !Prototype->isNothrow() && !linkedListPlainTransfer(Constructor, Context);
+  if (MayThrow && (!Selection.AllowScalarThrow ||
+                   !linkedListScalarThrowingEmplacement(Expression, Count, Context)))
     return false;
   const FunctionDecl *Definition = nullptr;
   // The selected trivial move of a checked optional uses a typed value
@@ -63199,7 +63259,7 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
     return false;
   if (!Selection.CopyReference.isNull() && !Constructor->isCopyConstructor())
     return false;
-  Selection.NeedsRawNodeRollback = !Prototype->isNothrow();
+  Selection.NeedsRawNodeRollback = MayThrow;
   if (Constructor->isCopyOrMoveConstructor()) {
     const bool Copy = Constructor->isCopyConstructor();
     auto Input = Selection.CopyReference;
@@ -63616,7 +63676,8 @@ bool linkedListHasCheckedTransferConstructor(const CXXRecordDecl *Record,
       return false;
     const auto *Prototype = Constructor->getType()->getAs<FunctionProtoType>();
     if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-        !Prototype->isNothrow() || (!Trivial && !Constructor->hasBody()))
+        (!Prototype->isNothrow() && !linkedListPlainTransfer(Constructor, Context)) ||
+        (!Trivial && !Constructor->hasBody()))
       return false;
     return !Source || llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
       return Source->Program.owns(Source->Sources, D->getLocation());
