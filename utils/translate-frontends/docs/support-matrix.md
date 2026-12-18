@@ -1654,3 +1654,7 @@ The six 64-bit source targets passed 21,492 requests and the separate 750-reques
 ## R19 Bounded growth, nested record fields and vector cleanup
 
 Six 64-bit targets passed 21,648 source checks and a separate 750-check original regression. Three Linux x86-64 groups passed 3,700 registered tests, with 2,702 C23 versus native C++ execution comparisons at each of O0 and O2. These results cover the checked cpp-core-v2 cases, not the entire ISO C++ library.
+
+## R19 Nested optional aggregates and vector allocation rollback
+
+Six 64-bit targets passed 21,804 source checks and a separate 750-check original regression. The Linux x86-64 suite passed 3,726 registered tests in three groups and compared generated C23 with native C++ in 2,718 executions at each of O0 and O2. These results cover the registered cases, not the entire ISO C++ library.

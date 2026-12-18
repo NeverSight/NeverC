@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.aggregate_ownership_registered = cls.registered
+        cls.aggregate_ownership_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.aggregate_ownership_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.aggregate_ownership_suffix)
+        cls.aggregate_ownership_predecessor = cls.adapter.restore_aggregate_ownership_predecessor(
+            cls.registered, cls.aggregate_ownership_suffix)
+        cls.registered = cls.aggregate_ownership_predecessor
         cls.growth_nested_owners_registered = cls.registered
         cls.growth_nested_owners_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.growth_nested_owners_maintained = cls.adapter.restore_original_gtests(
@@ -8003,6 +8010,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 11488)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'e2ce34cce6831401255c5c1c91db9b6a74fd230ea1f6e89761c3fa1dcf459903')
+
+
+    def test_aggregate_ownership_preserves_historical_guards(self):
+        self.assertEqual(self.aggregate_ownership_maintained + self.aggregate_ownership_suffix,
+                         self.aggregate_ownership_registered)
+        self.assertEqual(hashlib.sha256(self.aggregate_ownership_predecessor).hexdigest(), '93740f3d37058a146904e82f4a1216f428c6dff485ab068c83d3ae23ce47ed82')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_aggregate_ownership_predecessor(
+                self.aggregate_ownership_registered + b'!', self.aggregate_ownership_suffix)
+
+    def test_aggregate_ownership_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.aggregate_ownership_maintained, ['TranslateTest.CoreV2DeepConditionalVectorAllocationRollbackRunAtBothOptimizations', 'TranslateTest.CoreV2DequeDeepOptionalAggregateEngagementRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalDeepKeyEngagementRunAtBothOptimizations', 'TranslateTest.CoreV2ForwardListOptionalDeepKeyCopyRunAtBothOptimizations', 'TranslateTest.CoreV2ListOptionalDeepKeyNaturalPaddingRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeDeepKeyBitfieldRejected', 'TranslateTest.CoreV2RejectDequeDeepKeyInnerPaddingRejected', 'TranslateTest.CoreV2RejectDequeDeepKeyMutableLeafRejected', 'TranslateTest.CoreV2RejectVectorDeepChoiceBorrowedFirstRejected', 'TranslateTest.CoreV2RejectVectorDeepChoiceBorrowedLastRejected', 'TranslateTest.CoreV2RejectVectorDeepChoicePlacementNewRejected', 'TranslateTest.CoreV2RejectVectorOptionalNestedKeyBitfieldRejected', 'TranslateTest.CoreV2RejectVectorOptionalNestedKeyDefaultMemberRejected', 'TranslateTest.CoreV2RejectVectorOptionalNestedKeyMutableRejected', 'TranslateTest.CoreV2RejectVectorOptionalNestedKeyPaddingRejected', 'TranslateTest.CoreV2RejectVectorOptionalNestedKeyTailPaddingRejected', 'TranslateTest.CoreV2RejectVectorOptionalNestedKeyWideRejected', 'TranslateTest.CoreV2VectorDeepBranchAlternateOwnerUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDeepBranchInsideOutOwnerUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDeepBranchLeftOwnerFirstThrowRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDeepBranchLeftStackSpillUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDeepBranchNullAndDelayedUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorDeepBranchRightOwnerLastThrowRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalNestedKeyFancyCopyUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalNestedKeyFancyFailAfterEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalNestedKeyFancyFailAfterValueRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalNestedKeyFancyFailFirstRunAtBothOptimizations', 'TranslateTest.CoreV2VectorOptionalNestedKeyFancyFloatRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 28)
+        self.assertEqual(report['original_test_names'], 11514)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'fb58ce7573b97d592bad4039c3ea09ae5065fcf2e3baa3ca2438724290ab064d')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

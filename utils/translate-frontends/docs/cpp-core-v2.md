@@ -19231,3 +19231,9 @@ With a source allocator and a scalar element, reserve and both forms of resize a
 For an automatic vector pointer, up to two nested conditional operators on each path are supported. Each leaf must be an ordinary checked allocation or nullptr. Only the selected path evaluates its conditions and arms. Borrowed pointers and placement allocation are not covered.
 
 A direct optional record in deque, list or forward_list may itself have trivial record fields up to 32 bits wide, with one level of nesting. Each field must meet the same layout policy as its enclosing object: dense for deque, natural offsets for typed linked nodes. The complete payload remains limited to 64 bits.
+
+## Nested optional payloads and conditional vector ownership
+
+The earlier one-level restriction on direct optional record fields is lifted. The translator now checks every nested record under the same policy: dense layout for deque and allocator-backed vector storage, or natural offsets for typed list and forward_list nodes. The complete record must still be trivial and at most 64 bits, and each embedded record must fit in 32 bits. This does not extend the separate array-element or pointee checks. Allocator copy hooks that throw destroy only the completed suffix, in reverse order.
+
+The earlier two-level restriction on conditional vector allocations is also lifted. Every alternative must be nullptr or an ordinary checked allocation of the exact scalar vector type. Only the selected path runs. If construction throws, the constructed elements and storage are released before the caller unwinds. Borrowed pointers and placement allocation are not covered.
