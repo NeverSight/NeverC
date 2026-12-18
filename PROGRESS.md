@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-18T00:55:48Z
+
+- Static review sampled bounded vector growth, nested optional fields and selected-allocation cleanup in [8106337d](https://github.com/NeverSight/NeverC/commit/8106337df0a1a1680ed05211c8fc25932726e966), plus its focused registry. It describes 28 cases (16 accepted, 12 rejected), including left/right allocation rollback and untouched unselected alternatives. The focused manifest’s direct execution counters are zero; source checks do not establish runtime equivalence. No new product patch in this review; this was not an exhaustive scan of the 16 changed paths.
+- GitHub search indexed ten open issues, no new or closed issues, and no open dev-targeting product PRs, product openings, merges or unmerged closures since 2026-12-17T01:03:40Z. [#48](https://github.com/NeverSight/NeverC/pull/48) was a documentation-only merge and is excluded. Search can lag and does not count direct commits as PRs.
+- Exact dev has no listed CI result. At earlier b2499b3f, [ASan/UBSan](https://github.com/NeverSight/NeverC/actions/runs/50065360771/job/154346547187) compiled but failed in the plugin-test step; the first failing case is unavailable. The separate [TSan job](https://github.com/NeverSight/NeverC/actions/runs/50065360771/job/154346547963) passed plugin and resource-budget steps, with fuzzing skipped. No build, test, benchmark, or CI dispatch in this static review.
+- Suggested priorities: (1) capture the first ASan/UBSan failure on a pinned run; (2) use the existing left/right rollback pair against a pinned native reference and generated C23 at O0/O2; (3) verify bounded reserve/resize and rejection diagnostics independently of network interoperability.
+
 ## Current snapshot — 2026-12-17T01:03:40Z
 
 - Static sample: [d6447851](https://github.com/NeverSight/NeverC/commit/d644785101702fae37f54e3cba2fb323559fdda1), checked optional record-array layout rules and linked emplacement rollback in the C++ translator's lowering and MathSDK, plus final manifest acceptance and rejection cases. The repository reports 20,970 source requests across six targets, 3,587 tests in three Linux x86-64 shards, and 2,630 generated programs compared with native C++ separately at O0 and O2. This is a reported subset, not an independent rerun or cross-host runtime parity. No new product source change in this review.
@@ -1840,3 +1847,7 @@ See the 2026-12-06T01:03:10Z static review and existing CI snapshot above. No pr
 ## 2026-12-17 — static review
 
 - Reviewed R19 optional record layout and rollback boundaries. Previous sanitizer failure remains open; exact-head protocol passes are not translation or sanitizer evidence.
+
+## 2026-12-18 — static review
+
+- Reviewed the bounded-growth and nested selected-allocation additions. Focused native/translated execution and sanitizer diagnosis remain pending.
