@@ -63129,7 +63129,7 @@ struct LinkedListEmplacement {
   unsigned Offset;
   const CXXConstructExpr *Expression = nullptr;
   QualType CopyReference{};
-  bool AllowScalarThrow = false;
+  bool AllowSingleNodeThrow = false;
   bool NeedsRawNodeRollback = false;
 
   unsigned explicitArguments(const FunctionDecl *Root) const {
@@ -63141,49 +63141,69 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
-// A missing noexcept specifier is not proof of an exceptional exit. Prove
-// these transfers from the selected definition, without changing its type
-// or replacing the constructor call with a bitwise copy.
-bool linkedListPlainTransfer(const CXXConstructorDecl *Constructor,
-                             const ASTContext &Context) {
+// The selected constructor must still be called. Only the empty-body case
+// is known not to throw. A guarded transfer needs its own raw node until
+// construction commits and cannot justify a range, fill or assignment path.
+enum class LinkedTransferKind { Unsupported, Plain, Guarded };
+
+LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor,
+                                           const ASTContext &Context) {
   if (!Constructor || !Constructor->isCopyOrMoveConstructor() ||
       Constructor->getNumParams() != 1 || !Constructor->isUserProvided() ||
       Constructor->getType()->castAs<FunctionProtoType>()->getExceptionSpecType() != EST_None)
-    return false;
+    return LinkedTransferKind::Unsupported;
   const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(Constructor->getDefinition());
   const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
   const auto *Record = Constructor->getParent();
-  if (!Body || !Body->body_empty() || Definition->isDelegatingConstructor() ||
+  if (!Body || Definition->isDelegatingConstructor() ||
       Record->isUnion() || Record->getNumBases() || Record->field_empty() ||
       Definition->getNumCtorInitializers() !=
           static_cast<unsigned>(std::distance(Record->field_begin(), Record->field_end())))
-    return false;
+    return LinkedTransferKind::Unsupported;
   const auto *Input = Definition->getParamDecl(0);
   const auto Type = Context.getRecordType(Record);
   const auto Reference = Constructor->isCopyConstructor()
       ? Context.getLValueReferenceType(Type.withConst()) : Context.getRValueReferenceType(Type);
-  if (!Context.hasSameType(Input->getType(), Reference)) return false;
+  if (!Context.hasSameType(Input->getType(), Reference)) return LinkedTransferKind::Unsupported;
   for (const auto *Init : Definition->inits()) {
     const auto *Field = Init->isMemberInitializer() ? Init->getMember() : nullptr;
     if (!Field || !Init->getInit() || !Init->isWritten() || Field->isMutable() || Field->isBitField() ||
         Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
-      return false;
+      return LinkedTransferKind::Unsupported;
     const auto *Value = Init->getInit()->IgnoreParens();
-    if (!Context.hasSameType(Value->getType(), Field->getType())) return false;
+    if (!Context.hasSameType(Value->getType(), Field->getType())) return LinkedTransferKind::Unsupported;
     if (const auto *Op = dyn_cast<BinaryOperator>(Value)) {
       if ((Op->getOpcode() != BO_Add && Op->getOpcode() != BO_Sub && Op->getOpcode() != BO_Xor) ||
           !isa<IntegerLiteral>(Op->getRHS()->IgnoreParens()))
-        return false;
+        return LinkedTransferKind::Unsupported;
       Value = Op->getLHS()->IgnoreParens();
     }
     const auto *Load = dyn_cast<ImplicitCastExpr>(Value);
     const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
         ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
-    if (!Read || Read->isArrow() || Read->getMemberDecl() != Field) return false;
+    if (!Read || Read->isArrow() || Read->getMemberDecl() != Field) return LinkedTransferKind::Unsupported;
     const auto *Base = dyn_cast<DeclRefExpr>(Read->getBase()->IgnoreParens());
-    if (!Base || Base->getDecl() != Input) return false;
+    if (!Base || Base->getDecl() != Input) return LinkedTransferKind::Unsupported;
   }
-  return true;
+  if (Body->body_empty()) return LinkedTransferKind::Plain;
+  const auto *Guard = Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
+  if (!Guard || Guard->isConstexpr() || !Guard->getCond() || Guard->getInit() ||
+      Guard->getConditionVariable() || Guard->getElse())
+    return LinkedTransferKind::Unsupported;
+  const auto *Condition = dyn_cast<BinaryOperator>(Guard->getCond()->IgnoreParens());
+  if (!Condition || Condition->getOpcode() != BO_EQ ||
+      !isa<IntegerLiteral>(Condition->getRHS()->IgnoreParens()))
+    return LinkedTransferKind::Unsupported;
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Condition->getLHS()->IgnoreParens());
+  const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
+      ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
+  const auto *Field = Read ? dyn_cast<FieldDecl>(Read->getMemberDecl()) : nullptr;
+  const auto *Base = Read && !Read->isArrow() ? dyn_cast<DeclRefExpr>(Read->getBase()->IgnoreParens()) : nullptr;
+  if (!Field || Field->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
+      !Base || Base->getDecl() != Input)
+    return LinkedTransferKind::Unsupported;
+  const auto *Throw = dyn_cast<CXXThrowExpr>(Guard->getThen());
+  return Throw && Throw->getSubExpr() ? LinkedTransferKind::Guarded : LinkedTransferKind::Unsupported;
 }
 
 // Defaults run after allocation and before the protected constructor call.
@@ -63255,9 +63275,11 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
       Constructor->getParent()->getCanonicalDecl() != Element->getAsCXXRecordDecl()->getCanonicalDecl() ||
       !utilityConstructorTrailingDefaults(S, SM, Expression, Constructor, Count, Context))
     return false;
-  const bool MayThrow = !Prototype->isNothrow() && !linkedListPlainTransfer(Constructor, Context);
-  if (MayThrow && (!Selection.AllowScalarThrow ||
-                   !linkedListScalarThrowingEmplacement(Expression, Count, Context)))
+  const auto Transfer = linkedListFieldTransfer(Constructor, Context);
+  const bool MayThrow = !Prototype->isNothrow() && Transfer != LinkedTransferKind::Plain;
+  if (MayThrow && (!Selection.AllowSingleNodeThrow ||
+                   (Transfer != LinkedTransferKind::Guarded &&
+                    !linkedListScalarThrowingEmplacement(Expression, Count, Context))))
     return false;
   const FunctionDecl *Definition = nullptr;
   // The selected trivial move of a checked optional uses a typed value
@@ -63389,11 +63411,13 @@ bool forwardListEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
                                       const UtilityForwardListNodeRecord &Owner,
                                       UtilityForwardListOperation Operation,
                                       const ASTContext &Context) {
-  const bool After = Operation == UtilityForwardListOperation::EmplaceAfter;
-  if (!Root || (!After && Operation != UtilityForwardListOperation::EmplaceFront))
+  const bool After = Operation == UtilityForwardListOperation::EmplaceAfter ||
+                     Operation == UtilityForwardListOperation::InsertAfter;
+  const bool Push = Operation == UtilityForwardListOperation::PushFront;
+  if (!Root || (!After && !Push && Operation != UtilityForwardListOperation::EmplaceFront))
     return false;
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Root->getBody());
-  if (!Body || Body->size() != (After ? 3u : 2u))
+  if (!Body || Body->size() != (After ? 3u : Push ? 1u : 2u))
     return false;
   const auto *Link = dyn_cast<BinaryOperator>(Body->body_begin()[After ? 1 : 0]);
   const auto *Field = Link ? dyn_cast<MemberExpr>(Link->getLHS()->IgnoreParenImpCasts()) : nullptr;
@@ -63687,8 +63711,11 @@ bool linkedListHasCheckedTransferConstructor(const CXXRecordDecl *Record,
         (!Trivial && !linkedListNodeConstructor(Constructor)))
       return false;
     const auto *Prototype = Constructor->getType()->getAs<FunctionProtoType>();
+    // This is a layout check, not authorization to invoke a throwing
+    // transfer. bindLinkedListEmplacement checks the actual operation.
     if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-        (!Prototype->isNothrow() && !linkedListPlainTransfer(Constructor, Context)) ||
+        (!Prototype->isNothrow() &&
+         linkedListFieldTransfer(Constructor, Context) == LinkedTransferKind::Unsupported) ||
         (!Trivial && !Constructor->hasBody()))
       return false;
     return !Source || llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
@@ -66733,8 +66760,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
-  Emplacement.AllowScalarThrow = *Operation == UtilityForwardListOperation::EmplaceFront ||
-      *Operation == UtilityForwardListOperation::EmplaceAfter;
+  Emplacement.AllowSingleNodeThrow = Emplace || Insert;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
@@ -67944,11 +67970,17 @@ bool listForwardedOrderCopy(const CXXConstructExpr *Construct, const FunctionDec
 bool listEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
                                const CXXMethodDecl *Root, const UtilityListNodeRecord &Owner,
                                UtilityListOperation Operation, const ASTContext &Context) {
-  const bool Positional = Operation == UtilityListOperation::Emplace;
+  const bool Positional = Operation == UtilityListOperation::Emplace ||
+                          Operation == UtilityListOperation::Insert;
+  const bool Push = Operation == UtilityListOperation::PushFront ||
+                    Operation == UtilityListOperation::PushBack;
   llvm::StringRef LinkName;
   switch (Operation) {
+    case UtilityListOperation::Insert:
     case UtilityListOperation::Emplace: LinkName = "__link_nodes"; break;
+    case UtilityListOperation::PushFront:
     case UtilityListOperation::EmplaceFront: LinkName = "__link_nodes_at_front"; break;
+    case UtilityListOperation::PushBack:
     case UtilityListOperation::EmplaceBack: LinkName = "__link_nodes_at_back"; break;
     default: return false;
   }
@@ -67958,26 +67990,37 @@ bool listEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
            cstddefOrigin(S, SM, F->getLocation(), "libcxx", "list");
   };
   const auto *Body = Root ? dyn_cast_or_null<CompoundStmt>(Root->getBody()) : nullptr;
-  if (!Body || Body->size() != 5)
+  // insert(pos, const T&) converts the same detached node twice in
+  // the link call. Other overloads save that conversion in a local.
+  const bool Direct = Operation == UtilityListOperation::Insert && Root && Root->getNumParams() == 2 &&
+                      Root->getParamDecl(1)->getType()->isLValueReferenceType();
+  if (!Body || Body->size() != (Direct || Push ? 4u : 5u))
     return false;
   const auto *Node = variantVisitVariable(Body->body_front());
-  const auto *LinkNode = variantVisitVariable(Body->body_begin()[1]);
-  const auto *ToLink = LinkNode
-      ? dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(LinkNode->getInit())) : nullptr;
-  const auto *Receiver = ToLink ? variantReference(ToLink->getImplicitObjectArgument()) : nullptr;
-  const auto *Link = variantVisitCall(dyn_cast<Expr>(Body->body_begin()[2]));
-  const unsigned FirstArgument = Positional ? 1u : 0u;
   if (!Node || !Context.hasSameType(Node->getType(),
-                                   Context.getPointerType(Context.getRecordType(Owner.Record))) ||
-      !ToLink || ToLink->getNumArgs() || !Pinned(ToLink->getMethodDecl(), "__as_link") ||
-      !Receiver || Receiver->getDecl() != Node ||
-      !Link || Link->getNumArgs() != FirstArgument + 2 ||
+                                    Context.getPointerType(Context.getRecordType(Owner.Record))))
+    return false;
+  auto FromNode = [&](const Expr *Value) {
+    const auto *ToLink = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Value));
+    const auto *Receiver = ToLink ? variantReference(ToLink->getImplicitObjectArgument()) : nullptr;
+    return Receiver && Receiver->getDecl() == Node && !ToLink->getNumArgs() &&
+           Pinned(ToLink->getMethodDecl(), "__as_link");
+  };
+  const auto *LinkNode = Direct ? nullptr : variantVisitVariable(Body->body_begin()[1]);
+  if (!Direct && (!LinkNode || !LinkNode->getInit() || !FromNode(LinkNode->getInit())))
+    return false;
+  const auto *Link = variantVisitCall(dyn_cast<Expr>(Body->body_begin()[Direct ? 1 : 2]));
+  const unsigned FirstArgument = Positional ? 1u : 0u;
+  if (!Link || Link->getNumArgs() != FirstArgument + 2 ||
       !Pinned(Link->getDirectCallee(), LinkName))
     return false;
   for (unsigned I = FirstArgument; I != Link->getNumArgs(); ++I) {
-    const auto *Ref = variantReference(Link->getArg(I));
-    if (!Ref || Ref->getDecl() != LinkNode)
-      return false;
+    if (Direct) {
+      if (!FromNode(Link->getArg(I))) return false;
+    } else {
+      const auto *Ref = variantReference(Link->getArg(I));
+      if (!Ref || Ref->getDecl() != LinkNode) return false;
+    }
   }
   if (Positional) {
     const auto *Position = dyn_cast<MemberExpr>(Link->getArg(0)->IgnoreParenImpCasts());
@@ -68319,8 +68362,7 @@ std::optional<UtilityListCall> approvedUtilityListCall(
   const bool HasLeadingArgument = ResizeFill || AssignCount ||
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
-  Emplacement.AllowScalarThrow = *Operation == UtilityListOperation::EmplaceFront ||
-      *Operation == UtilityListOperation::EmplaceBack || *Operation == UtilityListOperation::Emplace;
+  Emplacement.AllowSingleNodeThrow = Emplace || Insert;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&

@@ -28947,7 +28947,7 @@ class FunctionLowering {
         const auto *Construction = Proof->EmplacedRecordConstruction;
         const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
         auto Node = forwardListCreateNode(Construction ? std::nullopt : std::optional{Operands[PositionArgs]},
-            Next, Owner->Node, L, {}, Construction, Inputs);
+            Next, Owner->Node, L, {}, Construction, Inputs, Proof->NeedsRawNodeRollback ? Call : nullptr);
         assign(forwardListNext(Parent, L), Node, L);
         return Insert ? forwardListIterator(Method->getReturnType(),
             snapshot(forwardListNext(Parent, L), L), L) : Expression{};
@@ -31042,7 +31042,7 @@ class FunctionLowering {
       const auto *Construction = Proof->EmplacedRecordConstruction;
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
       auto Node = listCreateNode(Construction ? std::nullopt : std::optional{Operands[PositionArgs]},
-          Owner->Node, L, {}, Construction, Inputs);
+          Owner->Node, L, {}, Construction, Inputs, Proof->NeedsRawNodeRollback ? Call : nullptr);
       // push_front/back read current owner links after allocation callbacks.
       // insert keeps its by-value position, but reloads that position's prev.
       if (!Position) Position = Operation == UtilityListOperation::PushFront
