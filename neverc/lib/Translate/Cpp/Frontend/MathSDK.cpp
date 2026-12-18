@@ -48286,16 +48286,21 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                               TrivialSourceRecord || StringElement || UniqueElement ||
                                   OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
                               CheckedRecordElement && CheckedLiveSourceDestructor, Context);
-  // Copy-on-relocation already proves the selected copy construction
-  // and cleanup. Its allocator may provide destroy but leave construct to
-  // allocator_traits; do not require a fill hook for this established path.
+  // A copy-on-relocation vector still has a potentially throwing move.
+  // Admit a source hook only when the same raw-pointer const-reference
+  // overload handles insertion and relocation. Keep traits construction
+  // (including allocator-provided destruction alone) as a distinct path.
+  const bool CheckedCopyHook = SourceAllocator && SourceAllocator->ConstructFill &&
+      !SourceAllocator->PointerStorage && !SourceAllocator->ConstructMove &&
+      !SourceAllocator->ConstructDefault;
   if (!Allocator && (!SourceAllocator ||
                      (CheckedLiveSourceDestructor && !CopyOnRelocation &&
                       !SourceAllocator->ConstructFill &&
                       !vectorFancyDefaultOnlyConstruction(*SourceAllocator) &&
                       SourceAllocator->hasLifetimeHook()) ||
                      (OwningTuple && SourceAllocator->hasLifetimeHook()) ||
-                     (CopyOnRelocation && SourceAllocator->hasConstructionHook()) ||
+                     (CopyOnRelocation && SourceAllocator->hasConstructionHook() &&
+                      !CheckedCopyHook) ||
                      (SourceAllocator->ConstructMove && !Element->isScalarType() &&
                       !TrivialSourceRecord && !CheckedOwnerElement &&
                       !CheckedPinnedAllocatorValue && !CheckedLiveSourceDestructor) ||
@@ -51680,6 +51685,13 @@ static bool vectorCopyRelocation(
   if (Vector.Allocator) {
     const auto Selected = sourceAllocatorTraitsCall(
         S, SM, TraitsCall, Context, SourceAllocatorCallSite::VectorLifetime);
+    // move_if_noexcept must have selected const T& above, and the
+    // allocator_traits call must forward that reference to the exact hook
+    // registered for exception propagation and replacement-buffer rollback.
+    if (const auto *Hook = Vector.Allocator->ConstructFill)
+      return Selected && Selected->Member == Hook && !Selected->Construct &&
+             Hook->getNumParams() == 2 &&
+             Context.hasSameType(Hook->getParamDecl(1)->getType(), CopyReference);
     return Selected && Selected->Construct && Selected->Construct->Constructor &&
            Selected->Construct->Constructor->getCanonicalDecl() ==
                Vector.CopyElementConstructor->getCanonicalDecl();
