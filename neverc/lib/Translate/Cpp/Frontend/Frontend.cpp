@@ -26724,6 +26724,11 @@ public:
       return false;
     if (!A.S.Diagnostics.empty())
       return true;
+    // This adapter is metadata, not a general-purpose class with an
+    // approved base. Its substituted base, rebind and selected node are
+    // checked together; keep all written template-use checks above.
+    if (approvedUtilityLinkedListAllocator(A.S, A.Sources, D, A.Context))
+      return VisitDecl(D);
     // Traverse the concrete record without enabling all implicit AST nodes.
     return RecursiveASTVisitor<Allowlist>::TraverseCXXRecordDecl(D);
   }
