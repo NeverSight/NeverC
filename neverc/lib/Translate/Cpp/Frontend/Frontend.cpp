@@ -33040,30 +33040,32 @@ using HeapVectorInitializers =
 
 static void collectHeapVectorInitializers(const Adapter &A, const VarDecl *Variable,
                                           const Expr *Init, HeapVectorInitializers &Owners) {
-  // Evaluate only the selected arm. Register no owners until every leaf
-  // in this two-level choice is either an ordinary, checked allocation or
-  // nullptr. The allocation's own cleanup flag tracks partial construction.
+  // Validate every possible leaf before registering any owner. Only the
+  // selected allocation executes, with its own partial-construction flag.
   llvm::SmallVector<std::pair<const CXXConstructExpr *, const CXXNewExpr *>, 4> Pending;
-  auto Collect = [&](auto &&Self, const Expr *Arm, unsigned Depth) -> bool {
-    Arm = Arm->IgnoreParens();
+  llvm::SmallVector<const Expr *, 4> Work{Init};
+  while (!Work.empty()) {
+    const Expr *Arm = Work.pop_back_val()->IgnoreParens();
     if (const auto *Choice = dyn_cast<ConditionalOperator>(Arm)) {
-      return Depth && Choice->isPRValue() && Choice->getType()->isPointerType() &&
-             A.Context.hasSameType(Variable->getType().getUnqualifiedType(), Choice->getType()) &&
-             Self(Self, Choice->getTrueExpr(), Depth - 1) &&
-             Self(Self, Choice->getFalseExpr(), Depth - 1);
+      if (!Choice->isPRValue() || !Choice->getType()->isPointerType() ||
+          !A.Context.hasSameType(Variable->getType().getUnqualifiedType(), Choice->getType()))
+        return;
+      Work.push_back(Choice->getFalseExpr());
+      Work.push_back(Choice->getTrueExpr());
+      continue;
     }
-    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Arm))
-      return Cast->getCastKind() == CK_NullToPointer &&
-             isa<CXXNullPtrLiteralExpr>(Cast->getSubExpr()->IgnoreParens());
+    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Arm)) {
+      if (Cast->getCastKind() != CK_NullToPointer ||
+          !isa<CXXNullPtrLiteralExpr>(Cast->getSubExpr()->IgnoreParens()))
+        return;
+      continue;
+    }
     const auto *New = dyn_cast<CXXNewExpr>(Arm);
     const auto *Construction = checkedHeapVectorInitializer(A, Variable, New);
     if (!Construction)
-      return false;
+      return;
     Pending.emplace_back(Construction, New);
-    return true;
-  };
-  if (!Collect(Collect, Init, /*Depth=*/2))
-    return;
+  }
   for (const auto &[Construction, New] : Pending)
     Owners.try_emplace(Construction, New);
 }
