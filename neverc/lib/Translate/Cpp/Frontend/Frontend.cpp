@@ -32180,6 +32180,7 @@ public:
               RegisterAllocatorCallback(Vector->Allocator->MaximumMethod);
             break;
           }
+          case UtilityOperation::VectorEmplace:
           case UtilityOperation::VectorEmplaceBack: {
             const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
             const auto Vector = approvedUtilityVectorRecord(
@@ -33172,7 +33173,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     }
   };
   llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
-  llvm::SmallPtrSet<const CallExpr *, 8> DirectLinkedNodeInitializers;
+  llvm::SmallPtrSet<const CallExpr *, 8> DirectEmplacementInitializers;
   // A source-defined element constructor can also be called directly to
   // initialize a named automatic object. Require the same checked overload,
   // not just the same record. A failed complete-object constructor must not
@@ -33238,7 +33239,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         if (const auto *Constructor = A.CheckedEmplacementConstructors.lookup(Call))
           Calls[Constructor->getCanonicalDecl()].push_back(
-              {{F, Region}, Call, CheckedContext || DirectLinkedNodeInitializers.count(Call)});
+              {{F, Region}, Call, CheckedContext || DirectEmplacementInitializers.count(Call)});
         if (const auto *Observer = dyn_cast<CXXMemberCallExpr>(Call); CheckedContext && Observer)
           if (const auto *Result = exceptionVectorObserverResult(A, Observer))
             DirectRecordResults.insert(Result);
@@ -33280,12 +33281,15 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (const auto *Call = directExceptionResultInitializer(
                     Variable->getInit(), Variable->getType(), A.Context)) {
               DirectRecordResults.insert(Call);
-              // The checked positional result is a trivial iterator slot.
-              // It is initialized only after the node has been linked.
-              if (A.CheckedLinkedNodeEmplacements.count(Call) &&
+              // The trivial result slot is initialized only after a node
+              // is linked or the new vector element has been committed.
+              const bool Positional = A.CheckedEmplacementConstructors.count(Call) &&
+                  approvedUtilityWrapIteratorRecord(A.S, A.Sources,
+                      Call->getType()->getAsCXXRecordDecl(), A.Context);
+              if ((A.CheckedLinkedNodeEmplacements.count(Call) || Positional) &&
                   !Variable->getType().isVolatileQualified() &&
                   Variable->getType().isTriviallyCopyableType(A.Context))
-                DirectLinkedNodeInitializers.insert(Call);
+                DirectEmplacementInitializers.insert(Call);
             }
             const Expr *Init = Variable->getInit()->IgnoreParenImpCasts();
             if (const auto *Cleanup = dyn_cast<ExprWithCleanups>(Init))

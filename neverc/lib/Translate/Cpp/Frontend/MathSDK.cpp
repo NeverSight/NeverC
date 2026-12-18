@@ -52216,8 +52216,16 @@ static bool vectorAllocatorAppendRelocation(
 const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
-  const auto *Constructor =
-      approvedUtilityVectorEmplaceConstructor(S, SM, Vector, Call, 0, Context);
+  const auto *Entry = Call ? dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee()) : nullptr;
+  if (!Entry || !Entry->getIdentifier() ||
+      (Entry->getName() != "emplace_back" && Entry->getName() != "emplace") ||
+      Entry->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+      Entry->getNumParams() != Call->getNumArgs() ||
+      !scopedAllocatorFunction(S, SM, Entry, false))
+    return nullptr;
+  const bool Positional = Entry->getName() == "emplace";
+  const auto *Constructor = approvedUtilityVectorEmplaceConstructor(
+      S, SM, Vector, Call, Positional ? 1 : 0, Context);
   if (!Constructor || Vector.Allocator || Vector.CopyOnRelocation ||
       Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
     return nullptr;
@@ -52231,43 +52239,24 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
         return Field->getType()->isScalarType();
       }))
     return nullptr;
-  const auto *Entry = dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee());
   const auto *Body = Entry ? dyn_cast_or_null<CompoundStmt>(Entry->getBody()) : nullptr;
-  const auto *Space = Body && Body->size() == 4
-      ? dyn_cast<IfStmt>(Body->body_begin()[1]) : nullptr;
-  const auto *InPlace = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
-  const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
-  const auto *Growth = Grow && Grow->size() == 1
-      ? dyn_cast<BinaryOperator>(Grow->body_front()) : nullptr;
-  const auto Count = Call->getNumArgs();
-  const auto *Fast = InPlace && InPlace->size() == 2
-      ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-            S, SM, dyn_cast<Expr>(InPlace->body_front()), "__construct_one_at_end",
-            "__vector/vector.h", Count))
-      : nullptr;
-  const auto *Slow = Growth && Growth->getOpcode() == BO_Assign
-      ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-            S, SM, Growth->getRHS(), "__emplace_back_slow_path", "__vector/vector.h", Count))
-      : nullptr;
-  for (const auto *Path : {Fast, Slow}) {
-    if (!Path || Path->getNumParams() != Count || Entry->getNumParams() != Count ||
-        Path->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
-      return nullptr;
-    const auto *Invoke = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(
-        Path == Fast ? dyn_cast<Expr>(InPlace->body_front()) : Growth->getRHS()));
-    if (!Invoke ||
-        !isa<CXXThisExpr>(Invoke->getImplicitObjectArgument()->IgnoreParenImpCasts()))
-      return nullptr;
-    const auto *Statements = dyn_cast<CompoundStmt>(Path->getBody());
-    const auto *Create = Statements && Statements->size() == (Path == Fast ? 3u : 5u)
-        ? variantVisitCall(dyn_cast<Expr>(Statements->body_begin()[1])) : nullptr;
+  const auto Count = Call->getNumArgs() - (Positional ? 1u : 0u);
+  // Trace the forwarded pack from each pinned SDK path through traits and
+  // allocator::construct to the very same placement-new overload.
+  auto CheckConstruction = [&](const CXXMethodDecl *Path, unsigned Steps,
+                               unsigned Index, unsigned First) {
+    if (Path->getNumParams() != Count + First)
+      return false;
+    const auto *Statements = dyn_cast_or_null<CompoundStmt>(Path->getBody());
+    const auto *Create = Statements && Statements->size() == Steps
+        ? variantVisitCall(dyn_cast<Expr>(Statements->body_begin()[Index])) : nullptr;
     const auto *Traits = vectorAllocatorCallDefinition(
         S, SM, Create, "construct", "__memory/allocator_traits.h", Count + 2);
     const auto *TraitsMethod = dyn_cast_or_null<CXXMethodDecl>(Traits);
     if (!TraitsMethod || TraitsMethod->getNumParams() != Count + 2 ||
         !approvedUtilityAllocatorTraitsRecord(
                             S, SM, TraitsMethod->getParent(), Context))
-      return nullptr;
+      return false;
     const auto *TraitsBody = dyn_cast<CompoundStmt>(Traits->getBody());
     const auto *Forward = TraitsBody && TraitsBody->size() == 1
         ? dyn_cast<Expr>(TraitsBody->body_front()) : nullptr;
@@ -52278,7 +52267,7 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
         !approvedUtilityAllocatorRecord(S, SM, Member->getParent(), Context) ||
         !variantParameter(MemberCall->getImplicitObjectArgument(), Traits->getParamDecl(0)) ||
         !variantParameter(MemberCall->getArg(0), Traits->getParamDecl(1)))
-      return nullptr;
+      return false;
     const auto *MemberBody = dyn_cast<CompoundStmt>(Member->getBody());
     const auto *New = MemberBody && MemberBody->size() == 1
         ? dyn_cast<CXXNewExpr>(MemberBody->body_front()) : nullptr;
@@ -52294,14 +52283,125 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
          !utilityOptionalSwapPlacement(S, SM, New->getOperatorDelete(), false, Context)) ||
         !Construction || Construction->getNumArgs() != Count ||
         Construction->getConstructor()->getCanonicalDecl() != Constructor->getCanonicalDecl())
-      return nullptr;
+      return false;
     for (unsigned I = 0; I != Count; ++I)
-      if (!approvedFunctionalForwardingCall(S, SM, Invoke->getArg(I), Entry->getParamDecl(I)) ||
-          !approvedFunctionalForwardingCall(S, SM, Create->getArg(I + 2), Path->getParamDecl(I)) ||
+      if (!approvedFunctionalForwardingCall(S, SM, Create->getArg(I + 2),
+                                             Path->getParamDecl(I + First)) ||
           !approvedFunctionalForwardingCall(S, SM, MemberCall->getArg(I + 1), Traits->getParamDecl(I + 2)) ||
           !approvedFunctionalForwardingCall(S, SM, Construction->getArg(I)->IgnoreParenImpCasts(),
                                             Member->getParamDecl(I + 1)))
+        return false;
+    return true;
+  };
+  if (Positional) {
+    // __temp_value is constructed before the first live slot is moved.
+    // On growth, the split buffer constructs the new element before either
+    // side is relocated. Only those constructors may propagate here.
+    const auto *Move = Vector.MoveElementConstructor;
+    const auto *Assign = Vector.ShiftElementAssignment;
+    const auto *Dest = Record->getDestructor();
+    if (!Move || !Move->isMoveConstructor() ||
+        !Move->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+        !Assign || !Assign->isMoveAssignmentOperator() ||
+        !Assign->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+        (!Record->hasTrivialDestructor() &&
+         (!Dest || !Dest->getType()->castAs<FunctionProtoType>()->isNothrow())) ||
+        !Body || Body->size() != 3)
+      return nullptr;
+    const auto *Space = dyn_cast<IfStmt>(Body->body_begin()[1]);
+    const auto *InPlace = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+    const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
+    const auto *AtEnd = InPlace && InPlace->size() == 1
+        ? dyn_cast<IfStmt>(InPlace->body_front()) : nullptr;
+    const auto *End = AtEnd ? dyn_cast<CompoundStmt>(AtEnd->getThen()) : nullptr;
+    const auto *Middle = AtEnd ? dyn_cast_or_null<CompoundStmt>(AtEnd->getElse()) : nullptr;
+    if (!End || End->size() != 1 || !Middle || Middle->size() != 3 ||
+        !Grow || Grow->size() != 3)
+      return nullptr;
+    const auto *FastCall = dyn_cast<Expr>(End->body_front());
+    const auto *Fast = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+        S, SM, FastCall, "__construct_one_at_end", "__vector/vector.h", Count));
+    const auto *Invoke = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(FastCall));
+    const auto *Temp = variantVisitVariable(Middle->body_front());
+    const auto *Init = Temp ? variantConstruct(Temp->getInit()) : nullptr;
+    const auto *Ctor = Init ? Init->getConstructor() : nullptr;
+    const auto *TempCtor = Ctor ? dyn_cast_or_null<CXXConstructorDecl>(Ctor->getDefinition()) : nullptr;
+    const auto *Buffer = variantVisitVariable(Grow->body_front());
+    const auto *Storage = Buffer ? variantConstruct(Buffer->getInit()) : nullptr;
+    const auto *SlowCall = dyn_cast<Expr>(Grow->body_begin()[1]);
+    const auto *Slow = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+        S, SM, SlowCall, "emplace_back", "__split_buffer", Count));
+    const auto *Append = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(SlowCall));
+    const auto *Object = Append ? variantReference(Append->getImplicitObjectArgument()) : nullptr;
+    if (!Fast || Fast->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+        !Invoke || !isa<CXXThisExpr>(Invoke->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+        !TempCtor || !TempCtor->getParent()->getIdentifier() ||
+        TempCtor->getParent()->getName() != "__temp_value" || Init->getNumArgs() != Count + 1 ||
+        !scopedAllocatorFunction(S, SM, TempCtor, false) ||
+        !cstddefOrigin(S, SM, TempCtor->getLocation(), "libcxx", "__memory/temp_value.h") ||
+        !Slow || !Object || Object->getDecl() != Buffer ||
+        !Storage || Storage->getNumArgs() != 3 || !Slow->getParent()->getIdentifier() ||
+        Slow->getParent()->getName() != "__split_buffer" ||
+        Storage->getConstructor()->getParent()->getCanonicalDecl() != Slow->getParent()->getCanonicalDecl() ||
+        !scopedAllocatorFunction(S, SM, Storage->getConstructor(), false))
+      return nullptr;
+    const auto *Member = dyn_cast<MemberExpr>(Init->getArg(0)->IgnoreParenImpCasts());
+    const auto *Alloc = Member ? dyn_cast<FieldDecl>(Member->getMemberDecl()) : nullptr;
+    if (!Alloc || !Alloc->getIdentifier() || Alloc->getName() != "__alloc_" ||
+        !variantThisField(Init->getArg(0), Alloc) || !variantThisField(Storage->getArg(2), Alloc) ||
+        !approvedUtilityAllocatorRecord(S, SM, Alloc->getType()->getAsCXXRecordDecl(), Context))
+      return nullptr;
+    const auto *Shift = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+        S, SM, dyn_cast<Expr>(Middle->body_begin()[1]), "__move_range", "__vector/vector.h", 3));
+    const auto *Commit = dyn_cast<BinaryOperator>(Grow->body_back());
+    const auto *Swap = Commit && Commit->getOpcode() == BO_Assign
+        ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+              S, SM, Commit->getRHS(), "__swap_out_circular_buffer", "__vector/vector.h", 2))
+        : nullptr;
+    if (!Shift || Shift->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
+        !Swap || Swap->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
+      return nullptr;
+    for (unsigned I = 0; I != Count; ++I) {
+      const auto *P = Entry->getParamDecl(I + 1);
+      if (!approvedFunctionalForwardingCall(S, SM, Invoke->getArg(I), P) ||
+          !approvedFunctionalForwardingCall(S, SM, Init->getArg(I + 1), P) ||
+          !approvedFunctionalForwardingCall(S, SM, Append->getArg(I), P))
         return nullptr;
+    }
+    if (!CheckConstruction(Fast, 3, 1, 0) ||
+        !CheckConstruction(TempCtor, 1, 0, 1) ||
+        !CheckConstruction(Slow, 3, 1, 0))
+      return nullptr;
+    return Constructor;
+  }
+  const auto *Space = Body && Body->size() == 4
+      ? dyn_cast<IfStmt>(Body->body_begin()[1]) : nullptr;
+  const auto *InPlace = Space ? dyn_cast<CompoundStmt>(Space->getThen()) : nullptr;
+  const auto *Grow = Space ? dyn_cast_or_null<CompoundStmt>(Space->getElse()) : nullptr;
+  const auto *Growth = Grow && Grow->size() == 1
+      ? dyn_cast<BinaryOperator>(Grow->body_front()) : nullptr;
+  const auto *Fast = InPlace && InPlace->size() == 2
+      ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+            S, SM, dyn_cast<Expr>(InPlace->body_front()), "__construct_one_at_end",
+            "__vector/vector.h", Count))
+      : nullptr;
+  const auto *Slow = Growth && Growth->getOpcode() == BO_Assign
+      ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+            S, SM, Growth->getRHS(), "__emplace_back_slow_path", "__vector/vector.h", Count))
+      : nullptr;
+  for (const auto *Path : {Fast, Slow}) {
+    if (!Path || Path->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl())
+      return nullptr;
+    const auto *Invoke = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(
+        Path == Fast ? dyn_cast<Expr>(InPlace->body_front()) : Growth->getRHS()));
+    if (!Invoke ||
+        !isa<CXXThisExpr>(Invoke->getImplicitObjectArgument()->IgnoreParenImpCasts()))
+      return nullptr;
+    for (unsigned I = 0; I != Count; ++I)
+      if (!approvedFunctionalForwardingCall(S, SM, Invoke->getArg(I), Entry->getParamDecl(I)))
+        return nullptr;
+    if (!CheckConstruction(Path, Path == Fast ? 3u : 5u, 1, 0))
+      return nullptr;
   }
   return Constructor;
 }
