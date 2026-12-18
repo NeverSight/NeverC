@@ -32214,6 +32214,18 @@ public:
             const auto *Method = cast<CXXMethodDecl>(C->getDirectCallee());
             const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Method->getParent(), A.Context);
+            if (Vector && Vector->CopyOnRelocation &&
+                *Operation == UtilityOperation::VectorPushBack &&
+                Method->getNumParams() == 1 &&
+                Method->getParamDecl(0)->getType()->isRValueReferenceType()) {
+              if (const auto *Constructor =
+                      approvedUtilityVectorEmplaceUnwind(A.S, A.Sources, *Vector, C, A.Context)) {
+                A.CheckedEmplacementConstructors.try_emplace(C, Constructor);
+                for (auto *Dependencies : ActiveOperationSources)
+                  if (Dependencies->Definitions.insert(Constructor).second)
+                    A.chargeExpansion(1, Constructor->getLocation());
+              }
+            }
             if (Vector &&
                 ((*Operation == UtilityOperation::VectorReserve &&
                   approvedUtilityVectorReserveLengthError(A.S, A.Sources, *Vector, C, A.Context)) ||

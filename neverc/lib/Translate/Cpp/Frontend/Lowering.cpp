@@ -23951,7 +23951,11 @@ class FunctionLowering {
           Operation == UtilityOperation::VectorEmplaceBack
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 0, A.Context)
-              : nullptr;
+              : A.CheckedEmplacementConstructors.lookup(Call);
+      if (Operation == UtilityOperation::VectorPushBack && Vector->CopyOnRelocation &&
+          Call->getDirectCallee()->getParamDecl(0)->getType()->isRValueReferenceType() &&
+          (!DirectConstructor || DirectConstructor != Vector->MoveElementConstructor))
+        reject(L, "vector push_back", "Expected a checked rvalue append before copy relocation.");
       const bool DirectPropagates = DirectConstructor &&
           A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
       if (DirectPropagates && (!A.CheckedEmplacementConstructors.count(Call) ||

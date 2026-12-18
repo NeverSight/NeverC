@@ -52217,16 +52217,41 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
   const auto *Entry = Call ? dyn_cast_or_null<CXXMethodDecl>(Call->getDirectCallee()) : nullptr;
-  if (!Entry || !Entry->getIdentifier() ||
-      (Entry->getName() != "emplace_back" && Entry->getName() != "emplace") ||
+  if (!Entry || !Entry->getIdentifier() || Vector.Allocator ||
       Entry->getParent()->getCanonicalDecl() != Vector.Record->getCanonicalDecl() ||
       Entry->getNumParams() != Call->getNumArgs() ||
       !scopedAllocatorFunction(S, SM, Entry, false))
     return nullptr;
+  // move_if_noexcept chooses the copy only for the old prefix. A direct
+  // push_back(T&&) still moves the new element before that copy. Follow
+  // exactly the checked inner emplace_back(std::move(parameter)) call.
+  const bool Moving = Entry->getName() == "push_back";
+  if (Moving) {
+    if (!Vector.CopyOnRelocation || !Vector.MoveElementConstructor ||
+        !Vector.MoveElementConstructor->isMoveConstructor() ||
+        Vector.MoveElementConstructor->getNumParams() != 1 ||
+        Call->getNumArgs() != 1 || !Call->getArg(0)->isXValue() ||
+        !Context.hasSameType(Call->getArg(0)->getType(), Vector.ElementType) ||
+        !Context.hasSameType(Entry->getParamDecl(0)->getType(),
+                             Context.getRValueReferenceType(Vector.ElementType)) ||
+        !vectorAllocatorAppendRelocation(S, SM, Entry, Vector, Context))
+      return nullptr;
+    const auto *Body = dyn_cast_or_null<CompoundStmt>(Entry->getBody());
+    const auto *AppendExpr = Body && Body->size() == 1
+        ? dyn_cast<Expr>(Body->body_front()) : nullptr;
+    Call = variantVisitCall(AppendExpr);
+    Entry = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+        S, SM, AppendExpr, "emplace_back", "__vector/vector.h", 1));
+    if (!Call || !Entry || Entry->getNumParams() != 1)
+      return nullptr;
+  } else if (Vector.CopyOnRelocation ||
+             (Entry->getName() != "emplace_back" && Entry->getName() != "emplace")) {
+    return nullptr;
+  }
   const bool Positional = Entry->getName() == "emplace";
-  const auto *Constructor = approvedUtilityVectorEmplaceConstructor(
-      S, SM, Vector, Call, Positional ? 1 : 0, Context);
-  if (!Constructor || Vector.Allocator || Vector.CopyOnRelocation ||
+  const auto *Constructor = Moving ? Vector.MoveElementConstructor
+      : approvedUtilityVectorEmplaceConstructor(S, SM, Vector, Call, Positional ? 1 : 0, Context);
+  if (!Constructor ||
       Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
     return nullptr;
   const auto *Record = Constructor->getParent();
@@ -140139,7 +140164,8 @@ approvedUtilityOperation(const State &S, const SourceManager &SM,
          Name == "shrink_to_fit" ||
          (Name == "push_back" &&
           (Method->getNumParams() != 1 ||
-           !Method->getParamDecl(0)->getType()->isLValueReferenceType()))))
+           (!Method->getParamDecl(0)->getType()->isLValueReferenceType() &&
+            !approvedUtilityVectorEmplaceUnwind(S, SM, *Vector, Call, Context))))))
       return std::nullopt;
     const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;
     if (Vector->CopyOnRelocation ||
