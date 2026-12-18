@@ -64292,10 +64292,201 @@ bool linkedListSelectedDefaultArguments(const State &S, const SourceManager &SM,
   return true;
 }
 
+// An empty derived allocator is not interchangeable with std::allocator
+// just because its size is one byte. Check the written adapter as well as
+// its instantiations for the value, allocated node and link metadata.
+struct LinkedAllocator {
+  const ClassTemplateDecl *Family;
+  QualType Element;
+};
+
+const TemplateTypeParmDecl *linkedAllocatorParameter(const TemplateDecl *D) {
+  const auto *Params = D->getTemplateParameters();
+  const auto *P = Params->size() == 1 ? dyn_cast<TemplateTypeParmDecl>(Params->getParam(0)) : nullptr;
+  return P && !P->isParameterPack() && !P->hasDefaultArgument() ? P : nullptr;
+}
+
+bool linkedAllocatorArgument(QualType Type, const TemplateTypeParmDecl *Parameter) {
+  const auto *Use = Type.isNull() || Type.hasQualifiers() ? nullptr : Type->getAs<TemplateTypeParmType>();
+  return Use && Parameter && Use->getDepth() == Parameter->getDepth() &&
+         Use->getIndex() == Parameter->getIndex() && !Use->isParameterPack();
+}
+
+bool linkedAllocatorApplication(QualType Type, const ClassTemplateDecl *Family,
+                                const TemplateTypeParmDecl *Parameter) {
+  const auto *Use = Type.isNull() || Type.hasQualifiers() ? nullptr : Type->getAs<TemplateSpecializationType>();
+  const auto *Template = Use ? Use->getTemplateName().getAsTemplateDecl() : nullptr;
+  if (!Template || Template->getCanonicalDecl() != Family->getCanonicalDecl() ||
+      Use->template_arguments().size() != 1)
+    return false;
+  const auto &Arg = Use->template_arguments().front();
+  return Arg.getKind() == TemplateArgument::Type && linkedAllocatorArgument(Arg.getAsType(), Parameter);
+}
+
+bool linkedAllocatorPattern(const State &S, const SourceManager &SM,
+                            const ClassTemplateDecl *Family, const ClassTemplateDecl *Base,
+                            const char *&Issue) {
+  Issue = "Derive the owned primary directly from std::allocator<T> using the same parameter.";
+  const auto *Pattern = Family->getTemplatedDecl()->getDefinition();
+  const auto *Parameter = linkedAllocatorParameter(Family);
+  if (!Parameter || !Pattern || !Pattern->isCompleteDefinition() || Pattern->getNumBases() != 1 ||
+      !Pattern->field_empty() || !Family->getDeclContext()->isFileContext() ||
+      !S.owns(SM, Family->getLocation()) || !S.owns(SM, Pattern->getLocation()) ||
+      !linkedAllocatorApplication(Pattern->bases_begin()->getType(), Base, Parameter))
+    return false;
+  bool Value = false, Rebind = false, Default = false, Convert = false;
+  for (const auto *Member : Pattern->decls()) {
+    if (Member->isImplicit() || isa<AccessSpecDecl>(Member)) continue;
+    Issue = "Only public allocator aliases, rebind and inert constructors are supported.";
+    if (Member->getAccess() != AS_public || !S.owns(SM, Member->getLocation())) return false;
+    if (const auto *Alias = dyn_cast<TypeAliasDecl>(Member)) {
+      if (Value || Alias->getName() != "value_type" ||
+          !linkedAllocatorArgument(Alias->getUnderlyingType(), Parameter))
+        return false;
+      Value = true;
+    } else if (const auto *Rebound = dyn_cast<ClassTemplateDecl>(Member)) {
+      Issue = "The nested rebind<U> must name only the same adapter family applied to U.";
+      const auto *U = linkedAllocatorParameter(Rebound);
+      const auto *Body = Rebound->getTemplatedDecl();
+      if (Rebind || Rebound->getName() != "rebind" || !U ||
+          !Body->isCompleteDefinition() || Body->getNumBases())
+        return false;
+      for (const auto *Part : Body->decls()) {
+        if (Part->isImplicit() || isa<AccessSpecDecl>(Part)) continue;
+        const auto *Other = dyn_cast<TypeAliasDecl>(Part);
+        if (Rebind || !Other || Other->getAccess() != AS_public || Other->getName() != "other" ||
+            !S.owns(SM, Other->getLocation()) ||
+            !linkedAllocatorApplication(Other->getUnderlyingType(), Family, U))
+          return false;
+        Rebind = true;
+      }
+    } else if (const auto *C = dyn_cast<CXXConstructorDecl>(Member)) {
+      if (Default || C->getNumParams() || !C->isExplicitlyDefaulted() || C->isDeleted())
+        return false;
+      Default = true;
+    } else if (const auto *F = dyn_cast<FunctionTemplateDecl>(Member)) {
+      Issue = "An allocator conversion must take a const reference to the same family and have no effects.";
+      const auto *U = linkedAllocatorParameter(F);
+      const auto *Ctor = dyn_cast<CXXConstructorDecl>(F->getTemplatedDecl());
+      const auto *Body = Ctor ? dyn_cast_or_null<CompoundStmt>(Ctor->getBody()) : nullptr;
+      if (Convert || !U || !Body || !Body->body_empty() || Ctor->getNumParams() != 1 ||
+          Ctor->isVariadic() || Ctor->getParamDecl(0)->hasDefaultArg() ||
+          llvm::any_of(Ctor->inits(), [](const CXXCtorInitializer *I) { return I->isWritten(); }))
+        return false;
+      const auto Input = Ctor->getParamDecl(0)->getType();
+      if (!Input->isLValueReferenceType() || !Input->getPointeeType().isConstQualified() ||
+          Input->getPointeeType().isVolatileQualified() ||
+          !linkedAllocatorApplication(Input->getPointeeType().getUnqualifiedType(), Family, U))
+        return false;
+      Convert = true;
+    } else {
+      return false;
+    }
+  }
+  Issue = "Both value_type = T and rebind<U>::other = A<U> are required.";
+  return Value && Rebind;
+}
+
+std::optional<LinkedAllocator> linkedAllocatorRecord(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record,
+    const ASTContext &Context, const char **Reason = nullptr) {
+  const auto *R = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Record ? Record->getDefinition() : nullptr);
+  if (!R || !S.owns(SM, R->getLocation()) || R->isDependentContext() || R->isInvalidDecl() ||
+      R->getNumBases() != 1 || R->getTemplateArgs().size() != 1 ||
+      R->getTemplateArgs()[0].getKind() != TemplateArgument::Type)
+    return std::nullopt;
+
+  const auto &Base = *R->bases_begin();
+  const auto *BaseType = Base.getType()->getAsCXXRecordDecl();
+  if (approvedMemoryTemplateMetadata(S, SM, BaseType) != MemoryTemplateMetadata::Allocator)
+    return std::nullopt;
+  auto Reject = [&](const char *Why) -> std::optional<LinkedAllocator> {
+    if (Reason) *Reason = Why;
+    return std::nullopt;
+  };
+  if (R->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      R->getSpecializedTemplateOrPartial().is<ClassTemplatePartialSpecializationDecl *>())
+    return Reject("The allocator must instantiate its owned primary without specialization.");
+  if (!R->isEmpty() || R->isDynamicClass() || !R->field_empty() ||
+      Base.isVirtual() || Base.getAccessSpecifier() != AS_public || Base.isPackExpansion())
+    return Reject("An empty adapter with one public, nonvirtual std::allocator base is required.");
+  // The specialization may carry a forward declaration location. The
+  // allocator proof authenticates both the declaration in __fwd/memory.h
+  // and the definition in __memory/allocator.h, as well as its empty base.
+  const auto Direct = approvedUtilityAllocatorRecord(S, SM, BaseType, Context);
+  const auto *Parent = Direct ? dyn_cast<ClassTemplateSpecializationDecl>(Direct->Record) : nullptr;
+  const auto Element = R->getTemplateArgs()[0].getAsType();
+  if (!Parent || !Context.hasSameType(Direct->ElementType, Element) ||
+      !Context.hasSameType(Base.getType(), Context.getRecordType(Parent)))
+    return Reject("The pinned allocator base must allocate exactly the substituted element.");
+  const auto *Family = R->getSpecializedTemplate();
+  const char *Issue = nullptr;
+  if (!linkedAllocatorPattern(S, SM, Family, Parent->getSpecializedTemplate(), Issue))
+    return Reject(Issue);
+  const auto &Layout = Context.getASTRecordLayout(R);
+  if (Layout.getSize().getQuantity() != 1 || Layout.getAlignment().getQuantity() != 1 ||
+      !Layout.getBaseClassOffset(Parent).isZero())
+    return Reject("The adapter must preserve the empty allocator layout.");
+  return LinkedAllocator{Family->getCanonicalDecl(), Element};
+}
+
+struct LinkedAllocatorStorage {
+  const FieldDecl *Empty = nullptr;
+  QualType Node;
+};
+
+bool linkedListAllocatorStorage(const State &S, const SourceManager &SM,
+    const ASTContext &Context, const CXXRecordDecl *Storage, llvm::StringRef Member,
+    QualType Requested, QualType Element, LinkedAllocatorStorage &Result) {
+  const auto *Record = Requested->getAsCXXRecordDecl();
+  if (const auto Standard = approvedUtilityAllocatorRecord(S, SM, Record, Context))
+    return Context.hasSameType(Standard->ElementType, Element);
+  if (Requested.hasQualifiers() || !Element->isIntegerType()) return false;
+  const auto Value = linkedAllocatorRecord(S, SM, Record, Context);
+  if (!Value || !Context.hasSameType(Value->Element, Element)) return false;
+  for (const auto *Field : Storage->fields()) {
+    if (!Field->getIdentifier() || Field->getName() != Member) continue;
+    const auto T = Field->getType();
+    const auto Rebound = linkedAllocatorRecord(S, SM, T->getAsCXXRecordDecl(), Context);
+    if (Result.Empty || T.hasQualifiers() || !Rebound || Rebound->Family != Value->Family)
+      return false;
+    Result = {Field, Rebound->Element};
+  }
+  return Result.Empty != nullptr;
+}
+
+// Only the adapter's inert special members may end the SDK dependency walk.
+// Inherited allocation, construction, destruction and deallocation still walk
+// the original pinned definitions. No source hook is elided.
+bool linkedAllocatorLifetime(const State &S, const SourceManager &SM, const FunctionDecl *F,
+    const CXXRecordDecl *Node, QualType Value, const ASTContext &Context) {
+  const auto *Method = dyn_cast<CXXMethodDecl>(F);
+  if (!Method || !S.owns(SM, Method->getLocation()) || !Value->isIntegerType()) return false;
+  const auto A = linkedAllocatorRecord(S, SM, Method->getParent(), Context);
+  if (!A || (!Context.hasSameType(A->Element, Value) &&
+             !Context.hasSameType(A->Element, Context.getRecordType(Node))))
+    return false;
+  if (Method->isDefaulted())
+    return isa<CXXConstructorDecl, CXXDestructorDecl>(Method) ||
+           Method->isCopyAssignmentOperator() || Method->isMoveAssignmentOperator();
+  const auto *Ctor = dyn_cast<CXXConstructorDecl>(Method);
+  if (!Ctor || !Ctor->getPrimaryTemplate() || Ctor->getNumParams() != 1 ||
+      Ctor->getTemplateSpecializationKind() != TSK_ImplicitInstantiation)
+    return false;
+  const auto Input = Ctor->getParamDecl(0)->getType();
+  if (!Input->isLValueReferenceType() || !Input->getPointeeType().isConstQualified()) return false;
+  const auto Other = linkedAllocatorRecord(S, SM, Input->getPointeeType()->getAsCXXRecordDecl(), Context);
+  return Other && A->Family == Other->Family &&
+         (Context.hasSameType(Other->Element, Value) ||
+          Context.hasSameType(Other->Element, Context.getRecordType(Node)));
+}
+
 bool forwardListLeaves(const State &S, const SourceManager &SM,
                        const ASTContext &Context, const CXXRecordDecl *Input,
                        uint64_t Offset, unsigned Depth, unsigned &Budget,
-                       std::vector<ForwardListLeaf> &Leaves) {
+                       std::vector<ForwardListLeaf> &Leaves,
+                       const FieldDecl *EmptyAllocator = nullptr) {
   const auto *R = Input ? Input->getDefinition() : nullptr;
   if (!R || Depth > 32 || R->isInvalidDecl() || R->isDependentContext() ||
       R->isPolymorphic() || !forwardListDeclarations(S, SM, R, Budget)) return false;
@@ -64306,11 +64497,12 @@ bool forwardListLeaves(const State &S, const SourceManager &SM,
     const auto *Base = forwardListRecordType(B.getType());
     if (B.isVirtual() || !Base || !forwardListLeaves(S, SM, Context, Base,
             Offset + Layout.getBaseClassOffset(Base).getQuantity() * Context.getCharWidth(),
-            Depth + 1, Budget, Leaves)) return false;
+            Depth + 1, Budget, Leaves, EmptyAllocator)) return false;
   }
   unsigned Index = 0;
   for (const auto *F : R->fields()) {
     if (!forwardListPinned(S, SM, F) || F->isBitField() || ++Budget > 4096) return false;
+    if (F == EmptyAllocator) continue;
     const auto Position = Offset + Layout.getFieldOffset(Index++);
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
@@ -64322,7 +64514,7 @@ bool forwardListLeaves(const State &S, const SourceManager &SM,
       }
     }
     if (const auto *Nested = forwardListRecordType(F->getType())) {
-      if (!forwardListLeaves(S, SM, Context, Nested, Position, Depth + 1, Budget, Leaves))
+      if (!forwardListLeaves(S, SM, Context, Nested, Position, Depth + 1, Budget, Leaves, EmptyAllocator))
         return false;
     } else {
       if (!F->getType()->isPointerType() && !F->getType()->isIntegerType() &&
@@ -64433,9 +64625,7 @@ std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
       !(forwardListElementType(Args[0].getAsType(), Context) ||
         linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
-  const auto Allocator = approvedUtilityAllocatorRecord(S, SM,
-      forwardListRecordType(Args[1].getAsType()), Context);
-  if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
+
   const auto &BaseSpec = *R->bases_begin();
   const auto *Base = forwardListSpecialization(S, SM, forwardListRecordType(BaseSpec.getType()),
                                               "__forward_list_base", "forward_list");
@@ -64444,15 +64634,19 @@ std::optional<UtilityForwardListRecord> approvedUtilityForwardListRecord(
       Base->getTemplateArgs()[1].getKind() != TemplateArgument::Type ||
       !Context.hasSameType(Base->getTemplateArgs()[0].getAsType(), Element) ||
       !Context.hasSameType(Base->getTemplateArgs()[1].getAsType(), Args[1].getAsType())) return std::nullopt;
+  LinkedAllocatorStorage Allocator;
+  if (!linkedListAllocatorStorage(S, SM, Context, Base, "__alloc_", Args[1].getAsType(), Element, Allocator))
+    return std::nullopt;
   std::vector<ForwardListLeaf> Leaves;
   unsigned Budget = 0;
-  if (!forwardListLeaves(S, SM, Context, R, 0, 0, Budget, Leaves) || Leaves.size() != 1 ||
+  if (!forwardListLeaves(S, SM, Context, R, 0, 0, Budget, Leaves, Allocator.Empty) || Leaves.size() != 1 ||
       Leaves[0].Offset || Leaves[0].Field->getName() != "__next_" ||
       !Leaves[0].Field->getType()->isPointerType()) return std::nullopt;
   const auto Node = forwardListNode(S, SM,
       forwardListRecordType(Leaves[0].Field->getType()->getPointeeType()), Context);
   const auto &Layout = Context.getASTRecordLayout(R);
   if (!Node || !Context.hasSameType(Node->Value->getType(), Element) ||
+      (Allocator.Empty && !Context.hasSameType(Allocator.Node, Context.getRecordType(Node->Record))) ||
       Node->Next != Leaves[0].Field || Layout.getSize().getQuantity() != 8 ||
       Layout.getAlignment().getQuantity() != 8) return std::nullopt;
   return UtilityForwardListRecord{R, *Node};
@@ -65536,6 +65730,7 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
     if (forwardListHeapBoundary(F, Context)) return true;
     if (forwardListBuiltinLibraryCast(S, SM, F, Context)) return true;
     if (linkedListRecordElementMember(S, SM, Context, Owner.Value->getType(), F)) return true;
+    if (linkedAllocatorLifetime(S, SM, F, Owner.Record, Owner.Value->getType(), Context)) return true;
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();
@@ -66743,7 +66938,8 @@ struct ListLeaf {
 bool listLeaves(const State &S, const SourceManager &SM,
                        const ASTContext &Context, const CXXRecordDecl *Input,
                        uint64_t Offset, unsigned Depth, unsigned &Budget,
-                       std::vector<ListLeaf> &Leaves) {
+                       std::vector<ListLeaf> &Leaves,
+                       const FieldDecl *EmptyAllocator = nullptr) {
   const auto *R = Input ? Input->getDefinition() : nullptr;
   if (!R || Depth > 32 || R->isInvalidDecl() || R->isDependentContext() ||
       R->isPolymorphic() || !listDeclarations(S, SM, R, Budget)) return false;
@@ -66754,11 +66950,12 @@ bool listLeaves(const State &S, const SourceManager &SM,
     const auto *Base = listRecordType(B.getType());
     if (B.isVirtual() || !Base || !listLeaves(S, SM, Context, Base,
             Offset + Layout.getBaseClassOffset(Base).getQuantity() * Context.getCharWidth(),
-            Depth + 1, Budget, Leaves)) return false;
+            Depth + 1, Budget, Leaves, EmptyAllocator)) return false;
   }
   unsigned Index = 0;
   for (const auto *F : R->fields()) {
     if (!listPinned(S, SM, F) || F->isBitField() || ++Budget > 4096) return false;
+    if (F == EmptyAllocator) continue;
     const auto Position = Offset + Layout.getFieldOffset(Index++);
     if (F->getName() == "__value_") {
       const LinkedListRecordSource Source{S, SM};
@@ -66770,7 +66967,7 @@ bool listLeaves(const State &S, const SourceManager &SM,
       }
     }
     if (const auto *Nested = listRecordType(F->getType())) {
-      if (!listLeaves(S, SM, Context, Nested, Position, Depth + 1, Budget, Leaves))
+      if (!listLeaves(S, SM, Context, Nested, Position, Depth + 1, Budget, Leaves, EmptyAllocator))
         return false;
     } else {
       if (!F->getType()->isPointerType() && !F->getType()->isIntegerType() &&
@@ -66845,6 +67042,49 @@ std::optional<UtilityListNodeRecord> listNode(const State &S, const SourceManage
 }
 }
 
+// The SDK rebinds to the node *and* to its link-only sentinel: list
+// queries allocator_traits<__node_base_allocator>::pointer; forward_list
+// queries the corresponding __begin_node_allocator. Neither sentinel is an
+// element or an independently allocated node. Match all three specializations
+// using the actual node layout, not a spelling, a size, or the order in
+// which Clang visited the allocator family.
+bool approvedUtilityLinkedListAllocator(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record,
+    const ASTContext &Context, const char **Reason) {
+  const auto A = linkedAllocatorRecord(S, SM, Record, Context, Reason);
+  if (!A) return false;
+  llvm::SmallVector<QualType, 4> Instances;
+  unsigned Count = 0;
+  for (const auto *Other : A->Family->specializations()) {
+    if (++Count > 128) {
+      if (Reason) *Reason = "Too many specializations in the linked allocator family.";
+      return false;
+    }
+    const auto B = linkedAllocatorRecord(S, SM, Other, Context);
+    if (B && B->Family == A->Family) Instances.push_back(B->Element);
+  }
+  auto Contains = [&](QualType Expected) {
+    return llvm::any_of(Instances, [&](QualType T) { return Context.hasSameType(Expected, T); });
+  };
+  auto Matches = [&](QualType Storage, const FieldDecl *Value, const CXXRecordDecl *Link) {
+    const auto Payload = Value->getType();
+    if (Payload.hasQualifiers() || !Payload->isIntegerType()) return false;
+    const auto Sentinel = Context.getRecordType(Link);
+    return (Context.hasSameType(A->Element, Payload) || Context.hasSameType(A->Element, Storage) ||
+            Context.hasSameType(A->Element, Sentinel)) && Contains(Payload) && Contains(Sentinel);
+  };
+  for (QualType Storage : Instances) {
+    if (Storage.hasQualifiers()) continue;
+    const auto *R = Storage->getAsCXXRecordDecl();
+    if (!R) continue;
+    if (const auto Node = listNode(S, SM, R, Context))
+      if (Matches(Storage, Node->Value, Node->Base)) return true;
+    if (const auto Node = forwardListNode(S, SM, R, Context))
+      if (Matches(Storage, Node->Value, Node->BeginNode)) return true;
+  }
+  if (Reason) *Reason = "The adapter must rebind to the pinned node and link types for the same value.";
+  return false;
+}
 std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const SourceManager &SM,
     const CXXRecordDecl *Input, const ASTContext &Context) {
   const auto *R = listSpecialization(S, SM, Input, "list", "list");
@@ -66855,8 +67095,7 @@ std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const
       !(listElementType(Args[0].getAsType(), Context) ||
         linkedListPinnedStorageRecord(S, SM, Args[0].getAsType(), Context))) return std::nullopt;
   const auto Element = Args[0].getAsType();
-  const auto Allocator = approvedUtilityAllocatorRecord(S, SM, listRecordType(Args[1].getAsType()), Context);
-  if (!Allocator || !Context.hasSameType(Allocator->ElementType, Element)) return std::nullopt;
+
   const auto &B = *R->bases_begin();
   const auto *Base = listSpecialization(S, SM, listRecordType(B.getType()), "__list_imp", "list");
   if (B.isVirtual() || !Base || Base->getTemplateArgs().size() != 2 ||
@@ -66872,9 +67111,13 @@ std::optional<UtilityListRecord> approvedUtilityListRecord(const State &S, const
     }
   const auto Node = listNode(S, SM, NodeType, Context);
   if (!Node || !Context.hasSameType(Node->Value->getType(), Element)) return std::nullopt;
+  LinkedAllocatorStorage Allocator;
+  if (!linkedListAllocatorStorage(S, SM, Context, Base, "__node_alloc_", Args[1].getAsType(), Element, Allocator) ||
+      (Allocator.Empty && !Context.hasSameType(Allocator.Node, Context.getRecordType(Node->Record))))
+    return std::nullopt;
   std::vector<ListLeaf> Leaves;
   unsigned Budget = 0;
-  if (!listLeaves(S, SM, Context, R, 0, 0, Budget, Leaves) || Leaves.size() != 3 ||
+  if (!listLeaves(S, SM, Context, R, 0, 0, Budget, Leaves, Allocator.Empty) || Leaves.size() != 3 ||
       Leaves[0].Offset != 0 || Leaves[1].Offset != 64 || Leaves[2].Offset != 128 ||
       Leaves[0].Field != Node->Prev || Leaves[1].Field != Node->Next ||
       Leaves[2].Field->getName() != "__size_" ||
@@ -67764,6 +68007,7 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
     if (listHeapBoundary(F, Context)) return true;
     if (listBuiltinLibraryCast(S, SM, F, Context)) return true;
     if (linkedListRecordElementMember(S, SM, Context, Owner.Value->getType(), F)) return true;
+    if (linkedAllocatorLifetime(S, SM, F, Owner.Record, Owner.Value->getType(), Context)) return true;
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();

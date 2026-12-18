@@ -4061,6 +4061,9 @@ struct UtilityForwardListIteratorRecord {
   UtilityForwardListNodeRecord Node;
   bool Const = false;
 };
+bool approvedUtilityLinkedListAllocator(
+    const State &S, const clang::SourceManager &SM, const clang::CXXRecordDecl *Record,
+    const clang::ASTContext &Context, const char **Reason = nullptr);
 bool approvedUtilityLinkedListOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);

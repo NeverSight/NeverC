@@ -23492,9 +23492,30 @@ public:
                  "concrete argument source.");
         return true;
       }
-      for (const auto &Argument : Written)
+      const auto *Owner = dyn_cast<ClassTemplateDecl>(Source.Template);
+      const bool Linked = Owner && Owner->getIdentifier() && Written.size() == 2 &&
+          Source.Canonical->size() == 2 &&
+          (Owner->getName() == "list" || Owner->getName() == "forward_list");
+      for (unsigned I = 0; I < Written.size(); ++I) {
+        const auto &Argument = Written[I];
+        // Only this written SDK allocator slot is type metadata. Neither
+        // allocator objects nor arbitrary template arguments acquire a
+        // runtime representation. Keep the exact written source traversal.
+        if (Linked && I == 1 && Argument.getArgument().getKind() == TemplateArgument::Type &&
+            Source.Canonical->get(I).getKind() == TemplateArgument::Type) {
+          const auto T = Argument.getArgument().getAsType();
+          if (!T.isNull() && !T.hasQualifiers() && !T->isInstantiationDependentType() &&
+              A.Context.hasSameType(T, Source.Canonical->get(I).getAsType()) &&
+              approvedUtilityLinkedListAllocator(A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context)) {
+            if (!retainFunctionTypeSource(T, Argument.getTypeSourceInfo(), Argument.getLocation()) ||
+                !RecursiveASTVisitor<Allowlist>::TraverseTemplateArgumentLoc(Argument))
+              return false;
+            continue;
+          }
+        }
         if (!TraverseTemplateArgumentLoc(Argument))
           return false;
+      }
       return true;
     }
     const bool PartialDeclaration = Source.Kind == TemplateSourceKind::PartialDeclaration;
@@ -26724,6 +26745,16 @@ public:
       return false;
     if (!A.S.Diagnostics.empty())
       return true;
+    // This adapter is metadata, not a general-purpose class with an
+    // approved base. Its substituted base, rebind and selected node are
+    // checked together; keep all written template-use checks above.
+    const char *AllocatorIssue = nullptr;
+    if (approvedUtilityLinkedListAllocator(A.S, A.Sources, D, A.Context, &AllocatorIssue))
+      return VisitDecl(D);
+    if (AllocatorIssue) {
+      A.reject(D->getLocation(), "linked allocator specialization", AllocatorIssue);
+      return true;
+    }
     // Traverse the concrete record without enabling all implicit AST nodes.
     return RecursiveASTVisitor<Allowlist>::TraverseCXXRecordDecl(D);
   }
