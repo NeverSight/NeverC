@@ -877,12 +877,13 @@ struct BoundExceptionCall {
   const VarDecl *Slot = nullptr;
   const FunctionDecl *Target = nullptr;
   const DeclRefExpr *Initializer = nullptr;
+  const VarDecl *CopiedFrom = nullptr;
 };
 using BoundExceptionCalls = llvm::DenseMap<const CallExpr *, BoundExceptionCall>;
 
 // An exception channel or an SDK forwarding body need not have the
-// source pointer ABI. Elide only a local slot whose every use calls
-// the same selected definition, with no evaluation of its own.
+// source pointer ABI. Elide only direct calls through a single slot or
+// its one non-escaping by-value copy. Never elide a mixed-use chain.
 // The ordinary pointer, argument and binding checks remain mandatory.
 enum class LocalCallKind { PropagatingFunction, AllocatorTraits };
 static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
@@ -893,6 +894,7 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
       !A.S.owns(A.Sources, F->getLocation()))
     return;
   llvm::DenseMap<const VarDecl *, BoundExceptionCall> Bindings;
+  llvm::DenseMap<const VarDecl *, const DeclRefExpr *> Copies;
   for (const auto *Statement : Body->body()) {
     const auto *D = dyn_cast<DeclStmt>(Statement);
     if (!D || !D->isSingleDecl())
@@ -904,6 +906,13 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
         Slot->getType().isVolatileQualified() ||
         !A.S.owns(A.Sources, Slot->getLocation()))
       continue;
+    if (const auto *Copy = copiedFunctionPointerSource(A.S, A.Sources, Slot, A.Context)) {
+      const auto *Parent = cast<VarDecl>(Copy->getDecl());
+      const auto Bound = Bindings.lookup(Parent);
+      if (Bound.Target && !Bound.CopiedFrom && Copies.try_emplace(Parent, Copy).second)
+        Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Bound.Target, Bound.Initializer, Parent});
+      continue;
+    }
     const auto *Init = Slot->getInit()->IgnoreParens();
     if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Init);
         Cast && Cast->getCastKind() == CK_FunctionToPointerDecay)
@@ -933,12 +942,13 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
                !A.S.owns(A.Sources, Target->getLocation())) {
       continue;
     }
-    Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Target, Ref});
+    Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Target, Ref, nullptr});
   }
   if (Bindings.empty())
     return;
-  // Visit a call before its callee. A reference in any other position,
-  // including an assignment after a call, invalidates the entire binding.
+  // Only the selected initializer may read the original slot of a copy.
+  // A second copy, direct call of the parent, assignment, or address use
+  // invalidates the entire chain even if it follows the last call.
   llvm::SmallPtrSet<const DeclRefExpr *, 8> Loads;
   llvm::SmallVector<std::pair<const CallExpr *, const VarDecl *>, 8> Uses;
   llvm::SmallVector<const Stmt *, 16> Pending{Body};
@@ -948,17 +958,15 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
     if (isa<LambdaExpr, BlockExpr>(Node))
       return;
     if (const auto *Ref = dyn_cast<DeclRefExpr>(Node); Ref && !Loads.contains(Ref)) {
-      if (const auto *Slot = dyn_cast<VarDecl>(Ref->getDecl()))
+      if (const auto *Slot = dyn_cast<VarDecl>(Ref->getDecl());
+          Slot && Copies.lookup(Slot) != Ref)
         Bindings.erase(Slot);
     }
     if (Node->getStmtClass() == Stmt::CallExprClass) {
       const auto *Call = cast<CallExpr>(Node);
-      const auto *Cast = dyn_cast<ImplicitCastExpr>(Call->getCallee()->IgnoreParens());
-      if (!Call->getDirectCallee() && Cast && Cast->getCastKind() == CK_LValueToRValue &&
-          A.S.owns(A.Sources, Call->getExprLoc())) {
-        const auto *Ref = dyn_cast<DeclRefExpr>(Cast->getSubExpr()->IgnoreParens());
-        const auto *Slot = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
-        if (Slot && Bindings.count(Slot)) {
+      if (const auto *Ref = localFunctionPointerLoad(A.S, A.Sources, Call, A.Context)) {
+        const auto *Slot = cast<VarDecl>(Ref->getDecl());
+        if (Bindings.count(Slot) && !Copies.count(Slot)) {
           Loads.insert(Ref);
           Uses.emplace_back(Call, Slot);
         }
@@ -969,7 +977,8 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
         Pending.push_back(Child);
   }
   for (const auto &[Call, Slot] : Uses)
-    if (const auto It = Bindings.find(Slot); It != Bindings.end())
+    if (const auto It = Bindings.find(Slot); It != Bindings.end() &&
+        (!It->second.CopiedFrom || Bindings.count(It->second.CopiedFrom)))
       Result.try_emplace(Call, It->second);
 }
 
@@ -2435,6 +2444,62 @@ const Expr *directMethodReference(const CallExpr *Call) {
 // Only these existing direct-call syntax roles bypass callback-value rules.
 // A compound postfix expression must use value lowering even when Sema can
 // determine a direct target, otherwise its side effects would disappear.
+// A nonvolatile pointer load can also be written (*slot)(args).
+// Match exactly one dereference and its inverse function decay. Do not
+// peel casts, comma expressions, pointer aliases or computed designators.
+const DeclRefExpr *localFunctionPointerLoad(const State &S, const SourceManager &SM,
+    const CallExpr *Call, const ASTContext &Context) {
+  if (!Call || !Call->getCallee() || Call->getDirectCallee() ||
+      !S.owns(SM, Call->getExprLoc()))
+    return nullptr;
+  const auto *Callee = dyn_cast<ImplicitCastExpr>(Call->getCallee()->IgnoreParens());
+  if (!Callee || !Callee->getType()->isFunctionPointerType())
+    return nullptr;
+  const auto *Load = Callee;
+  if (Callee->getCastKind() == CK_FunctionToPointerDecay) {
+    const auto *Deref = dyn_cast<UnaryOperator>(Callee->getSubExpr()->IgnoreParens());
+    if (!Deref || Deref->getOpcode() != UO_Deref || !Deref->isLValue() ||
+        !Deref->getType()->isFunctionType() || !S.owns(SM, Deref->getOperatorLoc()) ||
+        !Context.hasSameType(Deref->getType(), Callee->getType()->getPointeeType()))
+      return nullptr;
+    Load = dyn_cast<ImplicitCastExpr>(Deref->getSubExpr()->IgnoreParens());
+  }
+  if (!Load || Load->getCastKind() != CK_LValueToRValue ||
+      !Context.hasSameType(Load->getType(), Callee->getType()))
+    return nullptr;
+  const auto *Use = dyn_cast<DeclRefExpr>(Load->getSubExpr()->IgnoreParens());
+  const auto *Slot = Use ? dyn_cast<VarDecl>(Use->getDecl()) : nullptr;
+  if (!Slot || !Slot->hasLocalStorage() || Slot->getType().isVolatileQualified() ||
+      !Context.hasSameType(Slot->getType().getUnqualifiedType(), Load->getType()))
+    return nullptr;
+  return Use;
+}
+
+// A by-value copy must load the exact pointer type. The binding pass
+// separately verifies the uses and lifetime of both named local slots.
+const DeclRefExpr *copiedFunctionPointerSource(const State &S, const SourceManager &SM,
+    const VarDecl *Slot, const ASTContext &Context) {
+  if (!Slot || !Slot->hasInit() || !Slot->hasLocalStorage() || Slot->isImplicit() ||
+      Slot->getKind() != Decl::Var || Slot->hasAttrs() ||
+      !Slot->getType()->isFunctionPointerType() || Slot->getType().isVolatileQualified() ||
+      !S.owns(SM, Slot->getLocation()))
+    return nullptr;
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Slot->getInit()->IgnoreParens());
+  if (!Load || Load->getCastKind() != CK_LValueToRValue ||
+      !Context.hasSameType(Load->getType(), Slot->getType().getUnqualifiedType()))
+    return nullptr;
+  const auto *Use = dyn_cast<DeclRefExpr>(Load->getSubExpr()->IgnoreParens());
+  const auto *Parent = Use ? dyn_cast<VarDecl>(Use->getDecl()) : nullptr;
+  if (!Parent || Parent == Slot || !Parent->hasLocalStorage() ||
+      Parent->getKind() != Decl::Var || Parent->hasAttrs() || Parent->isImplicit() ||
+      !Parent->hasInit() || Parent->getType().isVolatileQualified() ||
+      Parent->getDeclContext() != Slot->getDeclContext() ||
+      !Context.hasSameType(Parent->getType().getUnqualifiedType(), Load->getType()) ||
+      !S.owns(SM, Parent->getLocation()) || !S.owns(SM, Use->getExprLoc()))
+    return nullptr;
+  return Use;
+}
+
 const Expr *directFunctionReference(const CallExpr *Call) {
   const auto *F = Call->getDirectCallee();
   if (!F)
@@ -30219,6 +30284,8 @@ public:
         ApprovedUtilityCallees.insert(Bound.Initializer);
         A.BoundAllocatorTargets.try_emplace(Call, Bound.Initializer);
         A.ElidedAllocatorPointers.insert(Bound.Slot);
+        if (Bound.CopiedFrom)
+          A.ElidedAllocatorPointers.insert(Bound.CopiedFrom);
       }
     }
     if (D->getDeclName().getNameKind() == DeclarationName::CXXLiteralOperatorName)
@@ -33327,7 +33394,7 @@ static bool scalarMemberInitializers(
     return false;
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Ctor->getBody());
   const auto *Record = Ctor->getParent();
-  if (!Body || !Body->body_empty() || Record->isUnion() || Record->getNumBases() ||
+  if (!Body || Body->size() > 8 || Record->isUnion() || Record->getNumBases() ||
       !Record->isStandardLayout() || Record->hasAttrs() ||
       !A.S.owns(A.Sources, Record->getLocation()) ||
       llvm::any_of(Ctor->parameters(), [](const ParmVarDecl *P) {
@@ -33350,15 +33417,43 @@ static bool scalarMemberInitializers(
     const auto *Parameter = Read ? dyn_cast<ParmVarDecl>(Read->getDecl()) : nullptr;
     return Parameter && Parameter->getDeclContext() == Ctor;
   };
+  // Exactly one selected call may contribute to this operation. The
+  // other operand is a literal of the result type: no second call, load,
+  // cleanup, promotion or unspecified operand order can be overlooked.
+  auto InitializerCall = [&](const Expr *Value) -> const CallExpr * {
+    if (const auto *Call = dyn_cast<CallExpr>(Value))
+      return Call;
+    const auto *Op = dyn_cast<BinaryOperator>(Value);
+    if (!Op || !A.S.owns(A.Sources, Op->getOperatorLoc()) ||
+        !Op->getType()->isIntegerType() || Op->getType()->isBooleanType())
+      return nullptr;
+    switch (Op->getOpcode()) {
+    case BO_Add: case BO_Sub: case BO_Mul:
+    case BO_And: case BO_Xor: case BO_Or:
+      break;
+    default:
+      return nullptr;
+    }
+    const auto *Left = Op->getLHS()->IgnoreParens();
+    const auto *Right = Op->getRHS()->IgnoreParens();
+    if (!A.Context.hasSameType(Left->getType(), Op->getType()) ||
+        !A.Context.hasSameType(Right->getType(), Op->getType()))
+      return nullptr;
+    if (isa<IntegerLiteral>(Left))
+      return dyn_cast<CallExpr>(Right);
+    return isa<IntegerLiteral>(Right) ? dyn_cast<CallExpr>(Left) : nullptr;
+  };
+  llvm::SmallPtrSet<const FieldDecl *, 8> Written;
   for (const auto *Init : Ctor->inits()) {
     if (!Init->isMemberInitializer() || !Init->isWritten() ||
         Init->isPackExpansion() || !Init->getInit() ||
         Init->getMember()->getParent() != Record)
       return false;
+    Written.insert(Init->getMember());
     const auto *Value = Init->getInit()->IgnoreParens();
     if (Input(Value))
       continue;
-    const auto *Call = dyn_cast<CallExpr>(Value);
+    const auto *Call = InitializerCall(Value);
     const auto *Selected = Call ? Call->getDirectCallee() : nullptr;
     if (!Selected || !Selected->getIdentifier() || isa<CXXMethodDecl>(Selected) ||
         !isa<DeclRefExpr>(Call->getCallee()->IgnoreParenImpCasts()) ||
@@ -33369,6 +33464,22 @@ static bool scalarMemberInitializers(
         !llvm::all_of(Call->arguments(), Input))
       return false;
     Calls.push_back(Call);
+  }
+  // A failed member initialization returns before the constructor body.
+  // A successful one runs each update on its actual initialized subobject.
+  // This never admits a throwing body or a cleanup for partial records.
+  for (const auto *Step : Body->body()) {
+    const auto *E = dyn_cast<Expr>(Step);
+    const auto *Update = E ? dyn_cast<UnaryOperator>(E->IgnoreParens()) : nullptr;
+    if (!Update || !Update->isIncrementDecrementOp() ||
+        !A.S.owns(A.Sources, Update->getOperatorLoc()))
+      return false;
+    const auto *Member = dyn_cast<MemberExpr>(Update->getSubExpr()->IgnoreParens());
+    const auto *Field = Member ? dyn_cast<FieldDecl>(Member->getMemberDecl()) : nullptr;
+    if (!Field || Field->getParent() != Record || !Written.contains(Field) ||
+        !Member->isArrow() || !isa<CXXThisExpr>(Member->getBase()->IgnoreParens()) ||
+        Field->getType()->isBooleanType() || !A.S.owns(A.Sources, Field->getLocation()))
+      return false;
   }
   return !Calls.empty();
 }
@@ -33816,6 +33927,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
         if (Bound.Target && Bound.Target->getCanonicalDecl() == F->getCanonicalDecl()) {
           A.BoundExceptionTargets.try_emplace(Call, Bound.Target);
           A.ElidedExceptionPointers.insert(Bound.Slot);
+          if (Bound.CopiedFrom)
+            A.ElidedExceptionPointers.insert(Bound.CopiedFrom);
         }
         if (Reference)
           Direct.insert(Reference);

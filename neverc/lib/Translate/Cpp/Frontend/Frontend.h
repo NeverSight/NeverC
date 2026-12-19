@@ -5223,6 +5223,12 @@ const clang::CXXPseudoDestructorExpr *scalarDestruction(
     const clang::CallExpr *Call, clang::ASTContext &Context);
 const clang::Expr *directMethodReference(const clang::CallExpr *Call);
 const clang::Expr *directFunctionReference(const clang::CallExpr *Call);
+const clang::DeclRefExpr *localFunctionPointerLoad(const State &S,
+    const clang::SourceManager &SM, const clang::CallExpr *Call,
+    const clang::ASTContext &Context);
+const clang::DeclRefExpr *copiedFunctionPointerSource(const State &S,
+    const clang::SourceManager &SM, const clang::VarDecl *Slot,
+    const clang::ASTContext &Context);
 
 // Canonical integral carrier spellings after Clang resolves source types.
 inline unsigned integerBits(llvm::StringRef T) {
