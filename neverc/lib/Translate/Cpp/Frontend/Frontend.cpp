@@ -33626,8 +33626,9 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         return nullptr;
     }
   }
-  // scopedStatement gives each branch or loop body its own cleanup
-  // frame. Never look for the guard itself in an init or condition slot.
+  // A body guard and an init-statement guard have different cleanup
+  // depths. Bound the latter separately; a condition variable is not
+  // interchangeable with either one.
   auto SimpleVariable = [&](const VarDecl *Local) {
     return Local && Local->getKind() == Decl::Var && !Local->isImplicit() &&
            Local->hasLocalStorage() && !Local->hasAttrs() &&
@@ -33679,6 +33680,63 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     return true;
   };
 
+  // The lexical init-statement is constructed once. In a for-statement,
+  // Continue goes to Step without destroying this object. Break and the
+  // false condition share End, which tears down the condition before
+  // this outer owner. On Return the ordinary cleanup path already has
+  // the handler and the live bit of the exact initialized declaration.
+  auto HeaderValue = [&](const Expr *Value) {
+    if (!Value)
+      return false;
+    if (guardControlInput(A, Value))
+      return true;
+    const auto *Member = dyn_cast<MemberExpr>(Value->IgnoreParenImpCasts());
+    if (!Member || Member->isArrow())
+      return false;
+    const auto *Field = dyn_cast<FieldDecl>(Member->getMemberDecl());
+    return Field && Field->getParent()->getCanonicalDecl() == Record->getCanonicalDecl() &&
+           guardControlObject(A, Member->getBase()) == Variable;
+  };
+  auto HeaderCondition = [&](const Expr *Test) {
+    if (!Test)
+      return false;
+    if (HeaderValue(Test))
+      return true;
+    const auto *Compare = dyn_cast<BinaryOperator>(Test->IgnoreParenImpCasts());
+    return Compare && Compare->isComparisonOp() && HeaderValue(Compare->getLHS()) &&
+           HeaderValue(Compare->getRHS());
+  };
+  auto HeaderBody = [&](const Stmt *Arm) {
+    if (!Arm)
+      return true;
+    auto AcceptStep = [&](const Stmt *Step, bool Last) {
+      if (isa<NullStmt>(Step) || guardControlEffect(A, Step))
+        return true;
+      if (!Last)
+        return false;
+      if (isa<BreakStmt, ContinueStmt>(Step))
+        return true;
+      const auto *Return = dyn_cast<ReturnStmt>(Step);
+      return Return && Exit(Return) &&
+             (!Return->getRetValue() || HeaderValue(Return->getRetValue()));
+    };
+    const auto *Block = dyn_cast<CompoundStmt>(Arm);
+    if (!Block)
+      return AcceptStep(Arm, true);
+    return Block->size() <= 64 && llvm::all_of(Block->body(), [&](const Stmt *Step) {
+      return AcceptStep(Step, Step == Block->body_back());
+    });
+  };
+  auto HeaderOwner = [&](const Stmt *Init) {
+    if (Init != Declaration || !Declaration->isSingleDecl() ||
+        Declaration->getSingleDecl() != Variable)
+      return false;
+    const auto *List = cast<InitListExpr>(Variable->getInit()->IgnoreImplicit()->IgnoreParens());
+    return llvm::all_of(List->inits(), [&](const Expr *Value) {
+      return Value && guardControlInput(A, Value);
+    });
+  };
+
   llvm::SmallVector<const CompoundStmt *, 8> Blocks{Try->getTryBlock()};
   auto Body = [&](const Stmt *Child) {
     if (const auto *Block = dyn_cast_or_null<CompoundStmt>(Child))
@@ -33711,6 +33769,10 @@ static const CXXDestructorDecl *automaticGuardDestructor(
       if (const auto *Nested = dyn_cast<CompoundStmt>(Step)) {
         Blocks.push_back(Nested);
       } else if (const auto *Choice = dyn_cast<IfStmt>(Step)) {
+        if (HeaderOwner(Choice->getInit()) && !Choice->isConstexpr() &&
+            !Choice->getConditionVariable() && HeaderCondition(Choice->getCond()) &&
+            HeaderBody(Choice->getThen()) && HeaderBody(Choice->getElse()))
+          return D;
         if (OrdinaryIf(Choice) &&
             (Body(Choice->getThen()) || Body(Choice->getElse())))
           return D;
@@ -33745,6 +33807,11 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         if (SimpleCondition(Loop->getConditionVariable()) && Body(Loop->getBody()))
           return D;
       } else if (const auto *Loop = dyn_cast<ForStmt>(Step)) {
+        if (HeaderOwner(Loop->getInit()) && !Loop->getConditionVariable() &&
+            HeaderCondition(Loop->getCond()) &&
+            (!Loop->getInc() || guardControlEffect(A, Loop->getInc())) &&
+            HeaderBody(Loop->getBody()))
+          return D;
         if (SimpleCondition(Loop->getConditionVariable()) &&
             SimpleInit(Loop->getInit()) && Body(Loop->getBody()))
           return D;
