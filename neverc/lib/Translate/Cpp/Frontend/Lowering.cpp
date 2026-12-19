@@ -43500,6 +43500,11 @@ class FunctionLowering {
     }
     if (!Place)
       reject(L, "vector destruction", "The selected allocator requires the original vector storage.");
+    // Cleanup has no exception-result slot. A body-proved hook must also
+    // have no escaping exception in the final, transitive call graph.
+    if (!Allocator->Destroy->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+        A.ExceptionFunctions.count(Allocator->Destroy->getCanonicalDecl()))
+      reject(L, "vector destruction", "An allocator cleanup call cannot propagate an exception.");
     json::Array Args{address(vectorAllocatorStorage(*Place, *Allocator, L),
                              Allocator->Storage->getType(), L),
                      std::move(Pointer)};

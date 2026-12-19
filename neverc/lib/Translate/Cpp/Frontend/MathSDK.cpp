@@ -48086,6 +48086,149 @@ static bool vectorFancyDefaultOnlyConstruction(
 // A missing noexcept is safe only when the selected body itself proves it:
 // a builtin counter update, then direct destruction of the supplied object.
 // The hook is still emitted; in particular its counter update is observable.
+// An allocator's potentially throwing declaration alone is not evidence
+// that cleanup can fail. For an owned nontrivial element, retain the actual
+// call and prove each operation in the hook. In particular, do not turn a
+// throw from destroy into a second unwind of the detached prefix.
+static bool vectorDestroyEventStore(const State &S, const SourceManager &SM,
+                                    const Stmt *Step, const ASTContext &Context) {
+  // An unsigned event accumulator may wrap. Require a built-in affine
+  // update of the same global, not an arbitrary callback or another read.
+  const auto *Store = dyn_cast<BinaryOperator>(Step);
+  if (!Store || Store->getOpcode() != BO_Assign ||
+      !S.owns(SM, Store->getOperatorLoc()))
+    return false;
+  const auto *Ref = dyn_cast<DeclRefExpr>(Store->getLHS()->IgnoreParens());
+  const auto *Event = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
+  if (!Event || !Event->isFileVarDecl() || Event->isStaticDataMember() ||
+      !Context.hasSameType(Event->getType(), Context.UnsignedIntTy) ||
+      !Event->getDefinition() || Event->getTLSKind() != VarDecl::TLS_None ||
+      !llvm::all_of(Event->redecls(), [&](const VarDecl *D) {
+        return !D->hasAttrs() && S.owns(SM, D->getLocation());
+      }))
+    return false;
+  auto Operand = [&](const Expr *E) {
+    E = E->IgnoreParens();
+    if (!Context.hasSameType(E->getType(), Context.UnsignedIntTy)) return false;
+    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(E)) {
+      if (Cast->getCastKind() != CK_IntegralCast) return false;
+      E = Cast->getSubExpr()->IgnoreParens();
+    }
+    return isa<IntegerLiteral>(E) && S.owns(SM, E->getExprLoc());
+  };
+  const auto *Sum = dyn_cast<BinaryOperator>(Store->getRHS()->IgnoreParens());
+  if (!Sum || Sum->getOpcode() != BO_Add || !Operand(Sum->getRHS())) return false;
+  const auto *Product = dyn_cast<BinaryOperator>(Sum->getLHS()->IgnoreParens());
+  if (!Product || Product->getOpcode() != BO_Mul || !Operand(Product->getRHS()))
+    return false;
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Product->getLHS()->IgnoreParens());
+  const auto *Before = Load && Load->getCastKind() == CK_LValueToRValue
+      ? dyn_cast<DeclRefExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
+  return Before && Before->getDecl()->getCanonicalDecl() == Event->getCanonicalDecl();
+}
+
+static bool vectorDestroyElementStore(const State &S, const SourceManager &SM,
+    const Stmt *Step, const FieldDecl *StateField, const ParmVarDecl *Storage,
+    const CXXRecordDecl *Element, const ASTContext &Context) {
+  // The selected allocator may record the value before ending its
+  // lifetime. Both accesses must use the same ledger and the payload
+  // must be read through the actual argument, never another live slot.
+  const auto *Store = dyn_cast<BinaryOperator>(Step);
+  if (!Store || Store->getOpcode() != BO_Assign || !S.owns(SM, Store->getOperatorLoc()))
+    return false;
+  auto Ledger = [&](const Expr *E) -> const FieldDecl * {
+    const auto *Access = dyn_cast<MemberExpr>(E->IgnoreParens());
+    if (!Access || !Access->isArrow()) return nullptr;
+    const auto *Load = dyn_cast<ImplicitCastExpr>(Access->getBase()->IgnoreParens());
+    const auto *Field = dyn_cast<FieldDecl>(Access->getMemberDecl());
+    if (!Load || Load->getCastKind() != CK_LValueToRValue ||
+        !variantThisField(Load->getSubExpr(), StateField) ||
+        !Field || Field->isBitField() || Field->hasAttrs() || Field->isMutable() ||
+        !S.owns(SM, Field->getLocation()) ||
+        !Context.hasSameType(Access->getType(), Field->getType()) ||
+        !Context.hasSameType(Field->getType(), Context.UnsignedLongLongTy))
+      return nullptr;
+    return Field;
+  };
+  const auto *Field = Ledger(Store->getLHS());
+  const auto *Sum = dyn_cast<BinaryOperator>(Store->getRHS()->IgnoreParens());
+  if (!Field || !Sum || Sum->getOpcode() != BO_Add ||
+      !Context.hasSameType(Sum->getType(), Field->getType()))
+    return false;
+  const auto *Product = dyn_cast<BinaryOperator>(Sum->getLHS()->IgnoreParens());
+  if (!Product || Product->getOpcode() != BO_Mul ||
+      !Context.hasSameType(Product->getType(), Field->getType()) ||
+      !isa<IntegerLiteral>(Product->getRHS()->IgnoreParenImpCasts()))
+    return false;
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Product->getLHS()->IgnoreParens());
+  if (!Load || Load->getCastKind() != CK_LValueToRValue ||
+      Ledger(Load->getSubExpr()) != Field)
+    return false;
+  const auto *Convert = dyn_cast<ImplicitCastExpr>(Sum->getRHS()->IgnoreParens());
+  const auto *Read = Convert && Convert->getCastKind() == CK_IntegralCast
+      ? dyn_cast<ImplicitCastExpr>(Convert->getSubExpr()->IgnoreParens()) : nullptr;
+  const auto *Payload = Read && Read->getCastKind() == CK_LValueToRValue
+      ? dyn_cast<MemberExpr>(Read->getSubExpr()->IgnoreParens()) : nullptr;
+  const auto *Part = Payload ? dyn_cast<FieldDecl>(Payload->getMemberDecl()) : nullptr;
+  return Part && !Part->isBitField() && !Part->hasAttrs() && !Part->isMutable() &&
+         Part->getParent() == Element && Payload->isArrow() &&
+         Context.hasSameType(Part->getType(), Context.IntTy) &&
+         Context.hasSameType(Payload->getType(), Part->getType()) &&
+         S.owns(SM, Part->getLocation()) && variantParameter(Payload->getBase(), Storage);
+}
+
+static bool vectorAllocatorCountedDestroy(const State &S, const SourceManager &SM,
+    const CXXMethodDecl *Method, QualType Element, const ASTContext &Context) {
+  if (!Method || Method->isVariadic() || Method->getNumParams() != 1 ||
+      Method->isVirtual() || Method->isVolatile() ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getPointerType(Element)) ||
+      !llvm::all_of(Method->redecls(), [&](const FunctionDecl *D) {
+        return !D->hasAttrs() && S.owns(SM, D->getLocation());
+      }))
+    return false;
+  const auto *Record = definedRecord(Element);
+  if (!utilityVectorCheckedSourceDestructor(S, SM, Record)) return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Method->getBody());
+  if (!Body || (Body->size() != 2 && Body->size() != 3)) return false;
+  const auto *Step = dyn_cast<UnaryOperator>(Body->body_front());
+  if (!Step || (Step->getOpcode() != UO_PreInc && Step->getOpcode() != UO_PostInc) ||
+      !S.owns(SM, Step->getOperatorLoc()))
+    return false;
+
+  // No user-defined pointer conversion is allowed in the event trace.
+  const auto *Count = dyn_cast<MemberExpr>(Step->getSubExpr()->IgnoreParens());
+  const auto *Counter = Count ? dyn_cast<FieldDecl>(Count->getMemberDecl()) : nullptr;
+  if (!Counter || !Count->isArrow() || Counter->isBitField() || Counter->hasAttrs() ||
+      Counter->isMutable() || !S.owns(SM, Counter->getLocation()) ||
+      !(Context.hasSameType(Counter->getType(), Context.IntTy) ||
+        Context.hasSameType(Counter->getType(), Context.UnsignedIntTy)) ||
+      !Context.hasSameType(Counter->getType(), Count->getType()))
+    return false;
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Count->getBase()->IgnoreParens());
+  const auto *Access = Load && Load->getCastKind() == CK_LValueToRValue
+      ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
+  const auto *StateField = Access ? dyn_cast<FieldDecl>(Access->getMemberDecl()) : nullptr;
+  if (!StateField || StateField->hasAttrs() || StateField->isMutable() ||
+      StateField->getParent() != Method->getParent() || !variantThisField(Access, StateField) ||
+      !S.owns(SM, StateField->getLocation()) ||
+      !Context.hasSameType(StateField->getType(),
+                           Context.getPointerType(Context.getRecordType(Counter->getParent()))))
+    return false;
+  if (Body->size() == 3 &&
+      !vectorDestroyEventStore(S, SM, *(Body->body_begin() + 1), Context) &&
+      !vectorDestroyElementStore(S, SM, *(Body->body_begin() + 1), StateField,
+                                 Method->getParamDecl(0), Record, Context))
+    return false;
+
+  const auto *Call = dyn_cast<CXXMemberCallExpr>(Body->body_back());
+  const auto *Dtor = Call ? dyn_cast_or_null<CXXDestructorDecl>(Call->getMethodDecl()) : nullptr;
+  const auto *Field = Call ? dyn_cast<MemberExpr>(Call->getCallee()->IgnoreParens()) : nullptr;
+  return Dtor && Dtor->getCanonicalDecl() == Record->getDestructor()->getCanonicalDecl() &&
+         Dtor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+         !Call->getNumArgs() && Field && Field->isArrow() && S.owns(SM, Call->getExprLoc()) &&
+         variantParameter(Field->getBase(), Method->getParamDecl(0));
+}
+
 static bool vectorAllocatorTrivialDestroyBody(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Method,
     QualType Element, const ASTContext &Context) {
@@ -48246,6 +48389,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
           Method->isConst() || Method->getRefQualifier() != RQ_None ||
           Method->getAccess() != AS_public || !Method->getReturnType()->isVoidType() ||
           (Name == "destroy" && !Method->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+           !vectorAllocatorCountedDestroy(S, SM, Definition, Element, Context) &&
            (Allocator.PointerStorage ||
             !vectorAllocatorTrivialDestroyBody(S, SM, Definition, Element, Context))) ||
           !S.owns(SM, Method->getLocation()) ||
@@ -48341,8 +48485,8 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     Allocator.Stateless = true;
   }
   // Keep the existing fill path with traits destruction, including its
-  // checked move overloads. An owned, noexcept destroy member may be
-  // paired with either or both counted construction hooks, but not with a
+  // checked move overloads. An owned, non-escaping destroy member may
+  // be paired with either or both counted construction hooks, but not with a
   // custom move hook. Each counted overload still proves the selected
   // allocator_traits::construct independently, and cleanup proves the
   // selected destroy, decrement and to_address before touching a live slot.
