@@ -5226,6 +5226,8 @@ const clang::Expr *directFunctionReference(const clang::CallExpr *Call);
 const clang::DeclRefExpr *localFunctionPointerLoad(const State &S,
     const clang::SourceManager &SM, const clang::CallExpr *Call,
     const clang::ASTContext &Context);
+// Shared by binding discovery and the independent SDK call validator.
+inline constexpr unsigned LocalFunctionPointerCopyLimit = 8;
 const clang::DeclRefExpr *copiedFunctionPointerSource(const State &S,
     const clang::SourceManager &SM, const clang::VarDecl *Slot,
     const clang::ASTContext &Context);

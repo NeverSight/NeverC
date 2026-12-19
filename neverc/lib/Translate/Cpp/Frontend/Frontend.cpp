@@ -874,16 +874,15 @@ static const CallExpr *exceptionVectorObserverResult(const Adapter &A,
 }
 
 struct BoundExceptionCall {
-  const VarDecl *Slot = nullptr;
   const FunctionDecl *Target = nullptr;
   const DeclRefExpr *Initializer = nullptr;
-  const VarDecl *CopiedFrom = nullptr;
+  llvm::SmallVector<const VarDecl *, 4> Path;
 };
 using BoundExceptionCalls = llvm::DenseMap<const CallExpr *, BoundExceptionCall>;
 
 // An exception channel or an SDK forwarding body need not have the
-// source pointer ABI. Elide only direct calls through a single slot or
-// its one non-escaping by-value copy. Never elide a mixed-use chain.
+// source pointer ABI. Only calls and exact by-value copies may refer
+// to the slots of a fully checked, non-escaping binding tree.
 // The ordinary pointer, argument and binding checks remain mandatory.
 enum class LocalCallKind { PropagatingFunction, AllocatorTraits };
 static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
@@ -894,8 +893,30 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
       !A.S.owns(A.Sources, F->getLocation()))
     return;
   llvm::DenseMap<const VarDecl *, BoundExceptionCall> Bindings;
-  llvm::DenseMap<const VarDecl *, const DeclRefExpr *> Copies;
-  for (const auto *Statement : Body->body()) {
+  llvm::SmallPtrSet<const DeclRefExpr *, 8> Copies;
+  // Collect declarations in lexical order, preserving the identity of each
+  // slot even in a shadowing block. The use scan below still covers the
+  // whole function, including expressions outside these declaration sites.
+  llvm::SmallVector<const Stmt *, 16> Sites{Body};
+  while (!Sites.empty()) {
+    const auto *Statement = Sites.pop_back_val();
+    if (const auto *Block = dyn_cast<CompoundStmt>(Statement)) {
+      A.chargeExpansion(1, Block->getBeginLoc());
+      for (auto It = Block->body_end(); It != Block->body_begin();)
+        Sites.push_back(*--It);
+      continue;
+    }
+    if (const auto *Choice = dyn_cast<IfStmt>(Statement); Choice && !Choice->isConstexpr()) {
+      if (const auto *Other = dyn_cast_or_null<CompoundStmt>(Choice->getElse()))
+        Sites.push_back(Other);
+      if (const auto *Then = dyn_cast_or_null<CompoundStmt>(Choice->getThen()))
+        Sites.push_back(Then);
+      continue;
+    }
+    if (const auto *Try = dyn_cast<CXXTryStmt>(Statement)) {
+      Sites.push_back(Try->getTryBlock());
+      continue;
+    }
     const auto *D = dyn_cast<DeclStmt>(Statement);
     if (!D || !D->isSingleDecl())
       continue;
@@ -908,9 +929,12 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
       continue;
     if (const auto *Copy = copiedFunctionPointerSource(A.S, A.Sources, Slot, A.Context)) {
       const auto *Parent = cast<VarDecl>(Copy->getDecl());
-      const auto Bound = Bindings.lookup(Parent);
-      if (Bound.Target && !Bound.CopiedFrom && Copies.try_emplace(Parent, Copy).second)
-        Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Bound.Target, Bound.Initializer, Parent});
+      auto Bound = Bindings.lookup(Parent);
+      if (Bound.Target && Bound.Path.size() <= LocalFunctionPointerCopyLimit) {
+        Copies.insert(Copy);
+        Bound.Path.push_back(Slot);
+        Bindings.try_emplace(Slot, std::move(Bound));
+      }
       continue;
     }
     const auto *Init = Slot->getInit()->IgnoreParens();
@@ -942,13 +966,15 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
                !A.S.owns(A.Sources, Target->getLocation())) {
       continue;
     }
-    Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Target, Ref, nullptr});
+    Bindings.try_emplace(Slot, BoundExceptionCall{Target, Ref, {Slot}});
   }
   if (Bindings.empty())
     return;
-  // Only the selected initializer may read the original slot of a copy.
-  // A second copy, direct call of the parent, assignment, or address use
-  // invalidates the entire chain even if it follows the last call.
+  // Validate the entire tree by its unique initializer, not just each
+  // call independently. An unused leaf, reassignment, comparison or address
+  // use anywhere in the tree prevents elision of every slot in it.
+  llvm::SmallPtrSet<const DeclRefExpr *, 8> Invalid;
+  llvm::SmallPtrSet<const VarDecl *, 8> Covered;
   llvm::SmallPtrSet<const DeclRefExpr *, 8> Loads;
   llvm::SmallVector<std::pair<const CallExpr *, const VarDecl *>, 8> Uses;
   llvm::SmallVector<const Stmt *, 16> Pending{Body};
@@ -957,18 +983,23 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
     A.chargeExpansion(1, Node->getBeginLoc());
     if (isa<LambdaExpr, BlockExpr>(Node))
       return;
-    if (const auto *Ref = dyn_cast<DeclRefExpr>(Node); Ref && !Loads.contains(Ref)) {
-      if (const auto *Slot = dyn_cast<VarDecl>(Ref->getDecl());
-          Slot && Copies.lookup(Slot) != Ref)
-        Bindings.erase(Slot);
+    if (const auto *Ref = dyn_cast<DeclRefExpr>(Node);
+        Ref && !Loads.contains(Ref) && !Copies.contains(Ref)) {
+      if (const auto *Slot = dyn_cast<VarDecl>(Ref->getDecl())) {
+        const auto It = Bindings.find(Slot);
+        if (It != Bindings.end())
+          Invalid.insert(It->second.Initializer);
+      }
     }
     if (Node->getStmtClass() == Stmt::CallExprClass) {
       const auto *Call = cast<CallExpr>(Node);
       if (const auto *Ref = localFunctionPointerLoad(A.S, A.Sources, Call, A.Context)) {
         const auto *Slot = cast<VarDecl>(Ref->getDecl());
-        if (Bindings.count(Slot) && !Copies.count(Slot)) {
+        if (const auto It = Bindings.find(Slot); It != Bindings.end()) {
           Loads.insert(Ref);
           Uses.emplace_back(Call, Slot);
+          for (const auto *Source : It->second.Path)
+            Covered.insert(Source);
         }
       }
     }
@@ -976,10 +1007,14 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
       if (Child)
         Pending.push_back(Child);
   }
-  for (const auto &[Call, Slot] : Uses)
-    if (const auto It = Bindings.find(Slot); It != Bindings.end() &&
-        (!It->second.CopiedFrom || Bindings.count(It->second.CopiedFrom)))
-      Result.try_emplace(Call, It->second);
+  for (const auto &Binding : Bindings)
+    if (!Covered.contains(Binding.first))
+      Invalid.insert(Binding.second.Initializer);
+  for (const auto &[Call, Slot] : Uses) {
+    const auto &Bound = Bindings.find(Slot)->second;
+    if (!Invalid.contains(Bound.Initializer))
+      Result.try_emplace(Call, Bound);
+  }
 }
 
 static bool forwardsExceptionOperand(const Adapter &A, const Stmt *Node,
@@ -2444,9 +2479,9 @@ const Expr *directMethodReference(const CallExpr *Call) {
 // Only these existing direct-call syntax roles bypass callback-value rules.
 // A compound postfix expression must use value lowering even when Sema can
 // determine a direct target, otherwise its side effects would disappear.
-// A nonvolatile pointer load can also be written (*slot)(args).
-// Match exactly one dereference and its inverse function decay. Do not
-// peel casts, comma expressions, pointer aliases or computed designators.
+// Each (*slot) can decay back to the very same function pointer. Match
+// bounded pairs of builtin dereference and function decay, stopping at a
+// single nonvolatile slot load. Never peel computed pointer expressions.
 const DeclRefExpr *localFunctionPointerLoad(const State &S, const SourceManager &SM,
     const CallExpr *Call, const ASTContext &Context) {
   if (!Call || !Call->getCallee() || Call->getDirectCallee() ||
@@ -2456,8 +2491,11 @@ const DeclRefExpr *localFunctionPointerLoad(const State &S, const SourceManager 
   if (!Callee || !Callee->getType()->isFunctionPointerType())
     return nullptr;
   const auto *Load = Callee;
-  if (Callee->getCastKind() == CK_FunctionToPointerDecay) {
-    const auto *Deref = dyn_cast<UnaryOperator>(Callee->getSubExpr()->IgnoreParens());
+  unsigned Decays = 0;
+  while (Load && Load->getCastKind() == CK_FunctionToPointerDecay) {
+    if (++Decays > 8 || !Context.hasSameType(Load->getType(), Callee->getType()))
+      return nullptr;
+    const auto *Deref = dyn_cast<UnaryOperator>(Load->getSubExpr()->IgnoreParens());
     if (!Deref || Deref->getOpcode() != UO_Deref || !Deref->isLValue() ||
         !Deref->getType()->isFunctionType() || !S.owns(SM, Deref->getOperatorLoc()) ||
         !Context.hasSameType(Deref->getType(), Callee->getType()->getPointeeType()))
@@ -2476,7 +2514,7 @@ const DeclRefExpr *localFunctionPointerLoad(const State &S, const SourceManager 
 }
 
 // A by-value copy must load the exact pointer type. The binding pass
-// separately verifies the uses and lifetime of both named local slots.
+// separately verifies the uses and lifetime of all local slots.
 const DeclRefExpr *copiedFunctionPointerSource(const State &S, const SourceManager &SM,
     const VarDecl *Slot, const ASTContext &Context) {
   if (!Slot || !Slot->hasInit() || !Slot->hasLocalStorage() || Slot->isImplicit() ||
@@ -30273,19 +30311,18 @@ public:
       collectLocalCallBindings(A, D, Bindings, LocalCallKind::AllocatorTraits);
       // Validate all calls before exempting their single initializer.
       // An unused or escaping slot remains a function address.
-      llvm::SmallPtrSet<const VarDecl *, 4> Invalid;
+      llvm::SmallPtrSet<const DeclRefExpr *, 4> Invalid;
       for (const auto &[Call, Bound] : Bindings)
         if (!approvedBoundAllocatorTraitsCall(A.S, A.Sources, Call, Bound.Initializer, A.Context))
-          Invalid.insert(Bound.Slot);
+          Invalid.insert(Bound.Initializer);
       for (const auto &[Call, Bound] : Bindings) {
-        if (Invalid.contains(Bound.Slot))
+        if (Invalid.contains(Bound.Initializer))
           continue;
         DirectFunctionCallees.insert(Bound.Initializer);
         ApprovedUtilityCallees.insert(Bound.Initializer);
         A.BoundAllocatorTargets.try_emplace(Call, Bound.Initializer);
-        A.ElidedAllocatorPointers.insert(Bound.Slot);
-        if (Bound.CopiedFrom)
-          A.ElidedAllocatorPointers.insert(Bound.CopiedFrom);
+        for (const auto *Slot : Bound.Path)
+          A.ElidedAllocatorPointers.insert(Slot);
       }
     }
     if (D->getDeclName().getNameKind() == DeclarationName::CXXLiteralOperatorName)
@@ -33484,7 +33521,7 @@ static bool scalarMemberInitializers(
   return !Calls.empty();
 }
 
-// A named guard at the top level of a try block is destroyed while the
+// An automatic guard in a checked lexical scope is destroyed while the
 // handler for that block is still active. Do not infer a cleanup target
 // from the destructor alone: a temporary, subobject or container element
 // can have the same type and a different lifetime and exception policy.
@@ -33492,7 +33529,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     const Adapter &A, const VarDecl *Variable, const DeclStmt *Declaration,
     const CXXTryStmt *Try) {
   const auto Type = Variable->getType();
-  if (!Declaration->isSingleDecl() || !Type->isRecordType() ||
+  if (!Type->isRecordType() ||
       Type.isVolatileQualified() || Variable->hasAttrs() ||
       !A.S.owns(A.Sources, Variable->getLocation()) ||
       !isa<InitListExpr>(Variable->getInit()->IgnoreImplicit()->IgnoreParens()))
@@ -33518,17 +33555,103 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         Field->hasAttrs() || Field->hasInClassInitializer() ||
         Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
       return nullptr;
-  const auto *Block = Try->getTryBlock();
-  if (Block->size() > 64)
-    return nullptr;
-  bool Found = false;
-  for (const auto *Step : Block->body()) {
-    if (Step == Declaration)
-      Found = true;
-    else if (Found && !isa<DeclStmt, Expr>(Step))
-      return nullptr;
+  // Each declarator has its own live bit, set after initialization and
+  // cleared before destruction. A throw therefore unwinds just the preceding
+  // live objects, including the earlier declarators of the same statement.
+  if (!Declaration->isSingleDecl()) {
+    unsigned Count = 0;
+    for (const auto *Item : Declaration->decls()) {
+      const auto *V = dyn_cast<VarDecl>(Item);
+      if (++Count > 8 || !V || V->isImplicit() || !V->hasLocalStorage() ||
+          V->hasAttrs() || !V->hasInit() || !A.Context.hasSameType(V->getType(), Type) ||
+          !A.S.owns(A.Sources, V->getLocation()) ||
+          !isa<InitListExpr>(V->getInit()->IgnoreImplicit()->IgnoreParens()))
+        return nullptr;
+    }
   }
-  return Found ? D : nullptr;
+  // scopedStatement establishes a separate cleanup frame for a branch or
+  // loop body even when it is a single declaration. The for-init and the
+  // condition variable have different lifetimes: never search them for a
+  // guard. Permit only a literal-initialized integer in the outer init slot.
+  auto SimpleInit = [&](const Stmt *Init) {
+    if (!Init)
+      return true;
+    const auto *Decl = dyn_cast<DeclStmt>(Init);
+    const auto *Local = Decl && Decl->isSingleDecl()
+        ? dyn_cast<VarDecl>(Decl->getSingleDecl()) : nullptr;
+    return Local && !Local->isImplicit() && Local->hasLocalStorage() &&
+           !Local->hasAttrs() && Local->getType()->isIntegerType() &&
+           !Local->getType().isVolatileQualified() &&
+           A.S.owns(A.Sources, Local->getLocation()) && Local->hasInit() &&
+           isa<IntegerLiteral>(Local->getInit()->IgnoreParenImpCasts());
+  };
+  auto OrdinaryIf = [&](const IfStmt *Choice) {
+    return !Choice->isConstexpr() && !Choice->getConditionVariable() &&
+           SimpleInit(Choice->getInit());
+  };
+  // Return values are captured before cleanup. Do not admit a result
+  // object whose construction would need to be undone on a failed exit.
+  auto Exit = [&](const Stmt *Action) {
+    if (const auto *Block = dyn_cast_or_null<CompoundStmt>(Action))
+      Action = Block->size() == 1 ? Block->body_front() : nullptr;
+    if (!Action)
+      return false;
+    if (isa<BreakStmt, ContinueStmt>(Action))
+      return true;
+    const auto *F = dyn_cast<FunctionDecl>(Variable->getDeclContext());
+    return F && isa<ReturnStmt>(Action) &&
+           (F->getReturnType()->isScalarType() || F->getReturnType()->isVoidType());
+  };
+
+  llvm::SmallVector<const CompoundStmt *, 8> Blocks{Try->getTryBlock()};
+  auto Body = [&](const Stmt *Child) {
+    if (const auto *Block = dyn_cast_or_null<CompoundStmt>(Child))
+      Blocks.push_back(Block);
+    return Child == Declaration;
+  };
+  unsigned Budget = 128;
+  while (!Blocks.empty() && Budget) {
+    const auto *Block = Blocks.pop_back_val();
+    --Budget;
+    if (Block->size() > 64)
+      continue;
+    bool Found = false;
+    for (const auto *Step : Block->body()) {
+      if (Step == Declaration) {
+        Found = true;
+      } else if (Found && !isa<DeclStmt, Expr>(Step)) {
+        if (const auto *Choice = dyn_cast<IfStmt>(Step)) {
+          if (!OrdinaryIf(Choice) || !Exit(Choice->getThen()) ||
+              (Choice->getElse() && !Exit(Choice->getElse())))
+            return nullptr;
+        } else if (Step != Block->body_back() || !Exit(Step)) {
+          return nullptr;
+        }
+      }
+    }
+    if (Found)
+      return D;
+    for (const auto *Step : Block->body()) {
+      if (const auto *Nested = dyn_cast<CompoundStmt>(Step)) {
+        Blocks.push_back(Nested);
+      } else if (const auto *Choice = dyn_cast<IfStmt>(Step)) {
+        if (OrdinaryIf(Choice) &&
+            (Body(Choice->getThen()) || Body(Choice->getElse())))
+          return D;
+      } else if (const auto *Loop = dyn_cast<WhileStmt>(Step)) {
+        if (!Loop->getConditionVariable() && Body(Loop->getBody()))
+          return D;
+      } else if (const auto *Loop = dyn_cast<ForStmt>(Step)) {
+        if (!Loop->getConditionVariable() && Loop->getCond() &&
+            SimpleInit(Loop->getInit()) && Body(Loop->getBody()))
+          return D;
+      } else if (const auto *Loop = dyn_cast<DoStmt>(Step)) {
+        if (Body(Loop->getBody()))
+          return D;
+      }
+    }
+  }
+  return nullptr;
 }
 
 static bool qualifyExceptionCalls(Adapter &A) {
@@ -33926,9 +34049,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
         A.DirectExceptionCalls.insert(Call);
         if (Bound.Target && Bound.Target->getCanonicalDecl() == F->getCanonicalDecl()) {
           A.BoundExceptionTargets.try_emplace(Call, Bound.Target);
-          A.ElidedExceptionPointers.insert(Bound.Slot);
-          if (Bound.CopiedFrom)
-            A.ElidedExceptionPointers.insert(Bound.CopiedFrom);
+          for (const auto *Slot : Bound.Path)
+            A.ElidedExceptionPointers.insert(Slot);
         }
         if (Reference)
           Direct.insert(Reference);

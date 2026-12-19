@@ -47853,17 +47853,21 @@ static bool checkedOptionalContainerArrayScalar(
 }
 
 enum class OptionalRecordLayout { Dense, NaturallyAligned };
-enum class OptionalRecordUse { Value, Pointee, DirectPayload };
+enum class OptionalRecordUse { Value, Pointee, DirectPayload, SegmentedRow };
 
 // Check one aggregate, including the size and offset of every subobject.
-// Direct payloads can enqueue nested records. Arrays inside an optional
-// and pointees still require their own scalar-field-only layout proofs.
+// Direct payloads and segmented rows can enqueue nested records. Arrays
+// inside an optional and pointees require scalar-field-only layout proofs.
 static bool checkedOptionalContainerRecordFields(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context, OptionalRecordLayout Policy,
     OptionalRecordUse Use, llvm::SmallVectorImpl<QualType> &Pending) {
   if (Type.isNull() || Type.hasQualifiers())
     return false;
+  // Only segmented assignment proves the full array stride separately.
+  // It may use two naturally aligned words, never an enlarged optional.
+  const bool Segmented = Use == OptionalRecordUse::SegmentedRow;
+  const uint64_t Word = OptionalArrayIntegerBitsLimit;
   const auto *Record = definedRecord(Type);
   if (!Record || Record->isInvalidDecl() || Record->isDependentContext() ||
       !Record->getIdentifier() || !S.owns(SM, Record->getLocation()) ||
@@ -47874,7 +47878,7 @@ static bool checkedOptionalContainerRecordFields(
       !Record->hasTrivialCopyConstructor() || !Record->hasTrivialMoveConstructor() ||
       !Record->hasTrivialCopyAssignment() || !Record->hasTrivialMoveAssignment() ||
       !Record->hasTrivialDestructor() || Context.getCharWidth() != 8 ||
-      Record->field_empty() || Context.getTypeSize(Type) > 64)
+      Record->field_empty() || Context.getTypeSize(Type) > (Segmented ? 2 * Word : Word))
     return false;
 
   const auto &Layout = Context.getASTRecordLayout(Record);
@@ -47900,7 +47904,7 @@ static bool checkedOptionalContainerRecordFields(
         Field->getAccess() != AS_public || Field->isBitField() ||
         Field->isMutable() || Field->hasAttrs() || Field->hasInClassInitializer())
       return false;
-    if (Use == OptionalRecordUse::DirectPayload && FieldType->isRecordType()) {
+    if ((Use == OptionalRecordUse::DirectPayload || Segmented) && FieldType->isRecordType()) {
       Pending.push_back(FieldType);
     } else if ((!IntegerField && !FixedEnumField && !BoolOrIEEE) ||
                !checkedOptionalContainerArrayScalar(FieldType, Context))
@@ -47908,7 +47912,8 @@ static bool checkedOptionalContainerRecordFields(
     const auto Bits = Context.getTypeSize(FieldType);
     const uint64_t Align = Context.getTypeAlign(FieldType);
     const uint64_t FieldOffset = ((Offset + Align - 1) / Align) * Align;
-    if ((!BoolOrIEEE && Bits > 32) || Layout.getFieldOffset(I++) != FieldOffset ||
+    if ((!BoolOrIEEE && Bits > (Segmented ? Word : 32)) ||
+        Layout.getFieldOffset(I++) != FieldOffset ||
         (Policy == OptionalRecordLayout::Dense && FieldOffset != Offset))
       return false;
     Offset = FieldOffset + Bits;
@@ -47990,9 +47995,32 @@ static bool checkedOptionalContainerArrayLayout(
   return checkedContainerArrayStorage(Array, Context);
 }
 
-// An allocator hook may observe either alternative. A direct payload
-// must be dense and trivial throughout. An array retains the separate
-// element and storage checks below.
+// Typed copies can leave the padding of a trivial payload unspecified.
+// Prove the flag is outside that payload, including its tail padding, and
+// that the emitted carrier (including any explicit ABI tail) has the same
+// alignment and stride. The payload itself still needs every field checked.
+static bool checkedOptionalValueCarrier(QualType Type,
+    const UtilityOptionalRecord &Optional, const ASTContext &Context) {
+  if (Optional.Record != definedRecord(Type) || !Optional.Record->isTriviallyCopyable() ||
+      !Optional.ElementType->isRecordType() || Context.getCharWidth() != 8 ||
+      Context.getTypeSize(Context.BoolTy) != 8 || Context.getTypeAlign(Context.BoolTy) != 8)
+    return false;
+  const uint64_t Payload = Context.getTypeSize(Optional.ElementType);
+  const uint64_t Align = Context.getTypeAlign(Optional.ElementType);
+  if (!Payload || Payload > CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit ||
+      Align < 8 || Align > 64 || Payload % Align)
+    return false;
+  const auto &Storage = Context.getASTRecordLayout(Optional.DestructBase);
+  const uint64_t Occupied = Payload + 8 + 8 * Optional.TailPaddingBytes;
+  return Storage.getFieldCount() == 2 && Storage.getFieldOffset(0) == 0 &&
+      Storage.getFieldOffset(1) == Payload &&
+      Context.getTypeSize(Type) == llvm::alignTo(Occupied, Align) &&
+      Context.getTypeAlign(Type) == Align;
+}
+
+// The allocator may observe either alternative. For a direct payload,
+// require its complete natural layout and a matching typed carrier before
+// accepting any gaps. SDK arrays retain their own storage proof.
 bool approvedUtilityTrivialAllocatorOptionalStorage(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
@@ -48009,10 +48037,12 @@ bool approvedUtilityTrivialAllocatorOptionalStorage(
     return false;
   const auto Array = approvedUtilityArrayRecord(
       S, SM, definedRecord(Optional->ElementType), Context);
-  if (!Array)
+  if (!Array) {
+    const auto Layout = checkedOptionalValueCarrier(Type, *Optional, Context)
+        ? OptionalRecordLayout::NaturallyAligned : OptionalRecordLayout::Dense;
     return checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
-                                          OptionalRecordLayout::Dense,
-                                          OptionalRecordUse::DirectPayload);
+                                          Layout, OptionalRecordUse::DirectPayload);
+  }
   return checkedOptionalContainerArrayLayout(S, SM, *Array, Context) &&
          utilityVectorTrivialAllocatorArray(S, SM, Optional->ElementType, Context);
 }
@@ -48750,6 +48780,71 @@ static bool utilitySelectedElementTail(const State &S, const SourceManager &SM,
   return true;
 }
 
+// T(T&&) instantiated from a constructor template is neither a copy nor
+// a move special member. Keep the concrete constructor, not its dependent
+// pattern. Overload selection at every allocator site is checked separately.
+static const CXXConstructorDecl *vectorForwardingConstructor(
+    const State &S, const SourceManager &SM, const CXXRecordDecl *Record,
+    QualType Element, const ASTContext &Context) {
+  const FunctionTemplateDecl *Primary = nullptr;
+  for (const auto *D : Record->decls()) {
+    const auto *Template = dyn_cast<FunctionTemplateDecl>(D);
+    if (!Template || !isa<CXXConstructorDecl>(Template->getTemplatedDecl()))
+      continue;
+    if (Primary || Template->isInvalidDecl() || Template->hasAttrs() ||
+        Template != Template->getCanonicalDecl() ||
+        !S.owns(SM, Template->getLocation()))
+      return nullptr;
+    Primary = Template;
+  }
+  if (!Primary)
+    return nullptr;
+  const auto *Pattern = cast<CXXConstructorDecl>(Primary->getTemplatedDecl());
+  const auto *Parameters = Primary->getTemplateParameters();
+  const auto *Type = Parameters->size() == 1
+      ? dyn_cast<TemplateTypeParmDecl>(Parameters->getParam(0)) : nullptr;
+  if (!Type || Type->isParameterPack() || Type->hasDefaultArgument() ||
+      !Type->getTypeForDecl() || !S.owns(SM, Type->getLocation()) ||
+      Pattern->isInvalidDecl() || Pattern->getAccess() != AS_public ||
+      !Pattern->hasBody() || Pattern->hasAttrs() || Pattern->isVariadic() ||
+      Pattern->getNumParams() != 1 || Pattern->getParamDecl(0)->hasDefaultArg() ||
+      Pattern->getParamDecl(0)->isParameterPack() ||
+      !Context.hasSameType(Pattern->getParamDecl(0)->getType(),
+                           Context.getRValueReferenceType(QualType(Type->getTypeForDecl(), 0))))
+    return nullptr;
+
+  const CXXConstructorDecl *Selected = nullptr;
+  for (const auto *Function : Primary->specializations()) {
+    const auto Kind = Function->getTemplateSpecializationKind();
+    if (!Function->isUsed() && !Function->hasBody() &&
+        (Kind == TSK_Undeclared || Kind == TSK_ImplicitInstantiation))
+      continue;
+    const auto *Ctor = dyn_cast<CXXConstructorDecl>(Function);
+    const auto *Arguments = Function->getTemplateSpecializationArgs();
+    if (Selected || !Ctor || Kind != TSK_ImplicitInstantiation ||
+        Ctor->getPrimaryTemplate() != Primary || Ctor->isCopyOrMoveConstructor() ||
+        Ctor->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
+        !Arguments || Arguments->size() != 1 ||
+        Arguments->get(0).getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Arguments->get(0).getAsType(), Element) ||
+        Ctor->isInvalidDecl() || Ctor->isDeleted() || !Ctor->isUsed() ||
+        !Ctor->hasBody() || !supportedConstructor(Ctor) ||
+        !S.owns(SM, Ctor->getLocation()) || Ctor->getAccess() != AS_public ||
+        Ctor->getNumParams() != 1 || Ctor->getParamDecl(0)->hasDefaultArg() ||
+        !Context.hasSameType(Ctor->getParamDecl(0)->getType(),
+                             Context.getRValueReferenceType(Element)) ||
+        !Ctor->getType()->castAs<FunctionProtoType>()->isNothrow())
+      return nullptr;
+    Selected = Ctor;
+  }
+  return Selected;
+}
+
+static bool forwardingVectorElement(const UtilityVectorRecord &Vector) {
+  const auto *Ctor = Vector.MoveElementConstructor;
+  return Ctor && !Ctor->isCopyOrMoveConstructor() && Ctor->getPrimaryTemplate();
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -48910,12 +49005,18 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
         CopyElementConstructor->getAccess() == AS_public &&
         CopyElementConstructor->getType()->getAs<FunctionProtoType>()->isNothrow() &&
         ElementRecord->hasUserDeclaredCopyConstructor() && !ElementRecord->hasMoveConstructor() &&
-        !ElementRecord->getNumBases() &&
-        llvm::none_of(ElementRecord->decls(), [](const Decl *D) {
-          const auto *Template = dyn_cast<FunctionTemplateDecl>(D);
-          return Template && isa<CXXConstructorDecl>(Template->getTemplatedDecl());
-        }))
-      MoveElementConstructor = CopyElementConstructor;
+        !ElementRecord->getNumBases()) {
+      if (llvm::none_of(ElementRecord->decls(), [](const Decl *D) {
+            const auto *Template = dyn_cast<FunctionTemplateDecl>(D);
+            return Template && isa<CXXConstructorDecl>(Template->getTemplatedDecl());
+          })) {
+        MoveElementConstructor = CopyElementConstructor;
+      } else if (AdmitSourceAllocator &&
+                 (ElementRecord->hasTrivialDestructor() ||
+                  ElementRecord->getDestructor()->getType()->castAs<FunctionProtoType>()->isNothrow())) {
+        MoveElementConstructor = vectorForwardingConstructor(S, SM, ElementRecord, Element, Context);
+      }
+    }
     if (!MoveElementConstructor && ThrowingMoveConstructor && CopyElementConstructor &&
         CopyElementConstructor->getAccess() == AS_public &&
         CopyElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
@@ -48968,7 +49069,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
   const auto Allocator = approvedUtilityAllocatorRecord(
       S, SM, Arguments.get(1).getAsType()->getAsCXXRecordDecl(), Context);
   if ((Allocator && !Context.hasSameType(Allocator->ElementType, Element)) ||
-      (!Allocator && !AdmitSourceAllocator))
+      (!Allocator && (!AdmitSourceAllocator ||
+                      (MoveElementConstructor && MoveElementConstructor->getPrimaryTemplate()))))
     return std::nullopt;
   std::vector<const FieldDecl *> Fields;
   for (const auto *Field : Vector->fields())
@@ -50567,6 +50669,9 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       !approvedStandardSDKDeclaration(S, SM, Constructor) ||
       !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx",
                      "__vector/vector.h"))
+    return std::nullopt;
+  if (forwardingVectorElement(*Vector) &&
+      (!Constructor->isDefaultConstructor() || Construction->getNumArgs() != 0))
     return std::nullopt;
   const auto Maximum =
       Vector->Allocator ? Vector->Allocator->MaximumCount : std::nullopt;
@@ -52441,7 +52546,42 @@ static bool vectorAllocatorBufferAllocation(
       Definition->getParamDecl(0), Vector, Context);
 }
 
-static bool vectorCopyRelocation(
+// Check the actual allocator_traits -> allocator -> placement-new chain.
+// A user constructor that takes T&& may have different effects from a copy.
+static bool vectorStandardElementTransfer(
+    const State &S, const SourceManager &SM, const FunctionDecl *Traits,
+    const CXXConstructorDecl *Expected, const ASTContext &Context) {
+  if (!Traits || Traits->getNumParams() != 3 || !Expected ||
+      Expected->getNumParams() != 1 ||
+      !Context.hasSameType(Traits->getParamDecl(2)->getType(),
+                           Expected->getParamDecl(0)->getType()))
+    return false;
+  const auto *TraitsBody = dyn_cast<CompoundStmt>(Traits->getBody());
+  const auto *Create = TraitsBody && TraitsBody->size() == 1
+      ? dyn_cast<Expr>(TraitsBody->body_front()) : nullptr;
+  const auto *Construct = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
+      S, SM, Create, "construct", "__memory/allocator.h", 2));
+  const auto *MemberCall = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Create));
+  if (!Construct || !MemberCall || Construct->getNumParams() != 2 ||
+      !variantParameter(MemberCall->getImplicitObjectArgument(), Traits->getParamDecl(0)) ||
+      !variantParameter(MemberCall->getArg(0), Traits->getParamDecl(1)) ||
+      !approvedFunctionalForwardingCall(S, SM, MemberCall->getArg(1), Traits->getParamDecl(2)) ||
+      !Context.hasSameType(Construct->getParamDecl(1)->getType(),
+                           Expected->getParamDecl(0)->getType()) ||
+      !approvedUtilityAllocatorRecord(S, SM, Construct->getParent(), Context))
+    return false;
+  const auto *Body = dyn_cast<CompoundStmt>(Construct->getBody());
+  const auto *New = Body && Body->size() == 1
+      ? dyn_cast<CXXNewExpr>(Body->body_front()) : nullptr;
+  const auto *Construction = New ? New->getConstructExpr() : nullptr;
+  return Construction && Construction->getNumArgs() == 1 &&
+         Construction->getConstructor()->getCanonicalDecl() ==
+             Expected->getCanonicalDecl() &&
+         approvedFunctionalForwardingCall(S, SM, Construction->getArg(0),
+                                          Construct->getParamDecl(1));
+}
+
+static bool vectorReferenceRelocation(
     const State &S, const SourceManager &SM, const FunctionDecl *Relocate,
     const IfStmt *Select, const CompoundStmt *Move,
     const UtilityVectorRecord &Vector, const ASTContext &Context) {
@@ -52480,12 +52620,17 @@ static bool vectorCopyRelocation(
   const auto *Input = Copy && Copy->getNumArgs() == 1
       ? dyn_cast<UnaryOperator>(Copy->getArg(0)->IgnoreParenImpCasts()) : nullptr;
   const auto *Source = Input ? variantReference(Input->getSubExpr()) : nullptr;
-  const auto CopyReference = Context.getLValueReferenceType(Vector.ElementType.withConst());
+  const bool Forward = forwardingVectorElement(Vector);
+  if (Forward && (Vector.Allocator || Vector.CopyOnRelocation))
+    return false;
+  const auto TransferReference = Forward
+      ? Context.getRValueReferenceType(Vector.ElementType)
+      : Context.getLValueReferenceType(Vector.ElementType.withConst());
   if (!SelectCopy || !SelectCopy->getIdentifier() || SelectCopy->getName() != "move_if_noexcept" ||
       !scopedAllocatorFunction(S, SM, SelectCopy, false) ||
       !cstddefOrigin(S, SM, SelectCopy->getLocation(), "libcxx", "__utility/move.h") ||
-      !Context.hasSameType(SelectCopy->getReturnType(), CopyReference) ||
-      !Context.hasSameType(Traits->getParamDecl(2)->getType(), CopyReference) ||
+      !Context.hasSameType(SelectCopy->getReturnType(), TransferReference) ||
+      !Context.hasSameType(Traits->getParamDecl(2)->getType(), TransferReference) ||
       !Input || Input->getOpcode() != UO_Deref || !Source || Source->getDecl() != Iterator)
     return false;
   if (Vector.Allocator) {
@@ -52497,32 +52642,13 @@ static bool vectorCopyRelocation(
     if (const auto *Hook = Vector.Allocator->ConstructFill)
       return Selected && Selected->Member == Hook && !Selected->Construct &&
              Hook->getNumParams() == 2 &&
-             Context.hasSameType(Hook->getParamDecl(1)->getType(), CopyReference);
+             Context.hasSameType(Hook->getParamDecl(1)->getType(), TransferReference);
     return Selected && Selected->Construct && Selected->Construct->Constructor &&
            Selected->Construct->Constructor->getCanonicalDecl() ==
                Vector.CopyElementConstructor->getCanonicalDecl();
   }
-  const auto *TraitsBody = dyn_cast<CompoundStmt>(Traits->getBody());
-  const auto *Create = TraitsBody && TraitsBody->size() == 1
-      ? dyn_cast<Expr>(TraitsBody->body_front()) : nullptr;
-  const auto *Construct = dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
-      S, SM, Create, "construct", "__memory/allocator.h", 2));
-  const auto *MemberCall = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Create));
-  if (!Construct || !MemberCall || Construct->getNumParams() != 2 ||
-      !variantParameter(MemberCall->getImplicitObjectArgument(), Traits->getParamDecl(0)) ||
-      !variantParameter(MemberCall->getArg(0), Traits->getParamDecl(1)) ||
-      !approvedFunctionalForwardingCall(S, SM, MemberCall->getArg(1), Traits->getParamDecl(2)) ||
-      !approvedUtilityAllocatorRecord(S, SM, Construct->getParent(), Context))
-    return false;
-  const auto *Body = dyn_cast<CompoundStmt>(Construct->getBody());
-  const auto *New = Body && Body->size() == 1
-      ? dyn_cast<CXXNewExpr>(Body->body_front()) : nullptr;
-  const auto *Construction = New ? New->getConstructExpr() : nullptr;
-  return Construction && Construction->getNumArgs() == 1 &&
-         Construction->getConstructor()->getCanonicalDecl() ==
-             Vector.CopyElementConstructor->getCanonicalDecl() &&
-         approvedFunctionalForwardingCall(S, SM, Construction->getArg(0),
-                                          Construct->getParamDecl(1));
+  const auto *Selected = Forward ? Vector.MoveElementConstructor : Vector.CopyElementConstructor;
+  return vectorStandardElementTransfer(S, SM, Traits, Selected, Context);
 }
 
 static bool vectorAllocatorRelocation(
@@ -52539,12 +52665,14 @@ static bool vectorAllocatorRelocation(
   const auto *Select = RelocateBody && !RelocateBody->body_empty()
                            ? dyn_cast<IfStmt>(RelocateBody->body_back()) : nullptr;
   const auto *Move = Select ? dyn_cast<CompoundStmt>(Select->getThen()) : nullptr;
-  if (Vector.CopyOnRelocation) {
-    if (!vectorCopyRelocation(S, SM, Relocate, Select, Move, Vector, Context))
+  if (Vector.CopyOnRelocation || forwardingVectorElement(Vector)) {
+    if (!vectorReferenceRelocation(S, SM, Relocate, Select, Move, Vector, Context))
       return false;
     if (!Vector.Allocator)
       return true;
   }
+  if (!Vector.Allocator)
+    return false;
   if (const auto *Hook = Vector.Allocator->constructionForValue(true)) {
     const auto *Loop = Move && Move->size() == 6
                            ? dyn_cast<WhileStmt>(Move->body_begin()[3]) : nullptr;
@@ -52654,7 +52782,8 @@ static bool vectorAllocatorReserveRelocation(
       (!Grow || Grow->size() != 3 ||
        !vectorAllocatorBufferAllocation(S, SM, Grow->body_begin()[1], Vector, Context)))
     return false;
-  if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
+  if (!Vector.CopyOnRelocation && !forwardingVectorElement(Vector) &&
+      Vector.Allocator && !Vector.Allocator->hasLifetimeHook())
     return true;
   const auto *Swap = Grow && Grow->size() == 3
       ? vectorAllocatorCallDefinition(S, SM, dyn_cast<Expr>(Grow->body_back()),
@@ -53050,12 +53179,15 @@ static bool vectorAllocatorAppendRelocation(
                                             Vector, Context, LengthFailure))
       return false;
   }
-  if (!Vector.CopyOnRelocation && !Vector.Allocator->hasLifetimeHook())
+  const bool Forward = forwardingVectorElement(Vector);
+  if (!Vector.CopyOnRelocation && !Forward && Vector.Allocator && !Vector.Allocator->hasLifetimeHook())
     return true;
   const auto *Hook = Vector.Allocator
       ? Vector.Allocator->constructionForValue(Parameter->getType()->isRValueReferenceType())
       : nullptr;
-  if (Hook || (Vector.Allocator && Vector.Allocator->ConstructMove)) {
+  if (Forward || Hook || (Vector.Allocator && Vector.Allocator->ConstructMove)) {
+    const bool RValue = Parameter->getType()->isRValueReferenceType();
+    const auto *Selected = RValue ? Vector.MoveElementConstructor : Vector.CopyElementConstructor;
     const auto *Fast = InPlace && InPlace->size() == 2
         ? dyn_cast_or_null<CXXMethodDecl>(vectorAllocatorCallDefinition(
               S, SM, dyn_cast<Expr>(InPlace->body_front()), "__construct_one_at_end", "__vector/vector.h", 1))
@@ -53066,12 +53198,43 @@ static bool vectorAllocatorAppendRelocation(
     const auto *FastBody = dyn_cast<CompoundStmt>(Fast->getBody());
     if (!FastBody || FastBody->size() != 3)
       return false;
+    const FieldDecl *Storage = nullptr;
+    if (Forward) {
+      const auto *FastCall = dyn_cast_or_null<CXXMemberCallExpr>(
+          variantVisitCall(dyn_cast<Expr>(InPlace->body_front())));
+      const auto *SlowCall = dyn_cast_or_null<CXXMemberCallExpr>(variantVisitCall(Replacement));
+      const auto Reference = RValue ? Context.getRValueReferenceType(Vector.ElementType)
+                                    : Context.getLValueReferenceType(Vector.ElementType.withConst());
+      if (Vector.Allocator || !FastCall || !SlowCall ||
+          !Context.hasSameType(Parameter->getType(), Reference) ||
+          !Context.hasSameType(Fast->getParamDecl(0)->getType(), Reference) ||
+          !Context.hasSameType(Slow->getParamDecl(0)->getType(), Reference))
+        return false;
+      for (const auto *Site : {FastCall, SlowCall})
+        if (!isa<CXXThisExpr>(Site->getImplicitObjectArgument()->IgnoreParenImpCasts()) ||
+            !approvedFunctionalForwardingCall(S, SM, Site->getArg(0), Emplace->getParamDecl(0)))
+          return false;
+      for (const auto *Field : Vector.Record->fields())
+        if (Field->getName() == "__alloc_")
+          Storage = Field;
+      if (!Storage)
+        return false;
+    }
     const std::pair<const Stmt *, const ParmVarDecl *> Paths[] = {
         {FastBody->body_begin()[1], Fast->getParamDecl(0)},
         {SlowBody->body_begin()[1], Slow->getParamDecl(0)},
     };
     for (const auto &[Statement, Forwarded] : Paths) {
       const auto *Create = variantVisitCall(dyn_cast<Expr>(Statement));
+      if (Forward) {
+        const auto *Traits = vectorAllocatorCallDefinition(
+            S, SM, dyn_cast<Expr>(Statement), "construct", "__memory/allocator_traits.h", 3);
+        if (!Create || !Traits || !variantThisField(Create->getArg(0), Storage) ||
+            !approvedFunctionalForwardingCall(S, SM, Create->getArg(2), Forwarded) ||
+            !vectorStandardElementTransfer(S, SM, Traits, Selected, Context))
+          return false;
+        continue;
+      }
       const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Create ? Create->getDirectCallee() : nullptr);
       if (!Method || Method->getParent()->getCanonicalDecl() != Vector.Allocator->Traits->getCanonicalDecl() ||
           Create->getNumArgs() != 3 ||
@@ -57400,9 +57563,13 @@ std::optional<SourceAllocatorTraitsCall> approvedBoundAllocatorTraitsCall(
       !Context.hasSameType(Slot->getType().getUnqualifiedType(),
                            Context.getPointerType(Method->getType())))
     return std::nullopt;
+  unsigned Copies = 0;
+  while (const auto *Copy = copiedFunctionPointerSource(S, SM, Slot, Context)) {
+    if (++Copies > LocalFunctionPointerCopyLimit)
+      return std::nullopt;
+    Slot = cast<VarDecl>(Copy->getDecl());
+  }
   const auto *Init = Slot->getInit()->IgnoreParens();
-  if (const auto *Copy = copiedFunctionPointerSource(S, SM, Slot, Context))
-    Init = cast<VarDecl>(Copy->getDecl())->getInit()->IgnoreParens();
   if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Init);
       Cast && Cast->getCastKind() == CK_FunctionToPointerDecay)
     Init = Cast->getSubExpr()->IgnoreParens();
@@ -66201,9 +66368,12 @@ const CXXRecordDecl *pinnedContainerOptionalStorageRecord(
     return nullptr;
   const auto Array = linkedListPinnedFixedArrayStorage(
       S, SM, Optional->ElementType, Context);
-  // The pinned optional already proves the payload and engagement flag
-  // occupy separate storage. Linked nodes transfer a typed value; segmented
-  // deque copies still need a dense payload and the carrier byte-size proof.
+  // Linked nodes already copy a checked typed value. For a deque, require
+  // an exact carrier before admitting naturally padded fields. The separate
+  // segmented transfer proof must still cover the complete payload and flag.
+  if (Policy == OptionalRecordLayout::Dense && !Optional->TailPaddingBytes &&
+      checkedOptionalValueCarrier(Type, *Optional, Context))
+    Policy = OptionalRecordLayout::NaturallyAligned;
   if (!Array) {
     if (!checkedOptionalContainerRecord(S, SM, Optional->ElementType, Context,
                                         Policy, OptionalRecordUse::DirectPayload))
@@ -71232,8 +71402,8 @@ std::optional<UtilityPriorityQueueRecord> approvedUtilityPriorityQueueRecord(
 static bool approvedUtilityDequeOptionalByteStorage(
     const State &S, const SourceManager &SM, QualType Element,
     const ASTContext &Context) {
-  // The storage certificate accepts checked scalars and pinned arrays
-  // of at most 64 checked elements, including dense scalar-record layouts.
+  // Natural gaps inside a checked trivial record are part of its stride.
+  // They must not shorten the final transfer or overlap the engagement flag.
   const auto *Record = pinnedContainerOptionalStorageRecord(S, SM, Element, Context);
   if (!Record || !Record->isTriviallyCopyable() ||
       Context.getCharWidth() != 8 || Context.getTypeSize(Context.BoolTy) != 8 ||
@@ -72208,7 +72378,7 @@ static bool dequeSegmentedRecordStorage(const State &S, const SourceManager &SM,
     llvm::SmallVector<QualType, 4> Nested;
     if (Current.Depth > 16 || ++Budget > 256 ||
         !checkedOptionalContainerRecordFields(S, SM, Current.Type, Context,
-            OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::DirectPayload, Nested))
+            OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::SegmentedRow, Nested))
       return false;
     for (const auto *Field : definedRecord(Current.Type)->fields()) {
       const auto Type = Field->getType();
@@ -72234,7 +72404,9 @@ bool dequeSegmentedArrayStorage(const State &S, const SourceManager &SM,
       Context.getCharWidth() != 8 || Element.hasQualifiers())
     return false;
   const auto Array = approvedUtilityArrayRecord(S, SM, definedRecord(Element), Context);
+  // Keep the original whole-carrier byte budget even for a wider row.
   if (!Array || !Array->Size || Array->Size > CheckedContainerArrayElementLimit ||
+      Context.getTypeSize(Element) > CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit ||
       !Array->Record->isTriviallyCopyable() || Array->ElementType.hasQualifiers() ||
       !checkedContainerArrayStorage(*Array, Context))
     return false;
@@ -142479,6 +142651,33 @@ checkUtilityOperationSource(const State &S, const SourceManager &SM,
           return std::nullopt;
       }
     }
+    const bool ForwardingElement = forwardingVectorElement(*Vector);
+    if (ForwardingElement) {
+      if (Name == "push_back") {
+        if (Operator || Method->getNumParams() != 1 || Call->getNumArgs() != 1)
+          return std::nullopt;
+        const auto Type = Vector->ElementType;
+        const auto Parameter = Method->getParamDecl(0)->getType();
+        const auto *Input = Call->getArg(0);
+        if (Context.hasSameType(Parameter, Context.getRValueReferenceType(Type))) {
+          if (!vectorExistingMoveSource(S, SM, Input, Type, Context))
+            return std::nullopt;
+        } else {
+          const auto *Ref = dyn_cast<DeclRefExpr>(Input->IgnoreParenImpCasts());
+          if (!Context.hasSameType(Parameter, Context.getLValueReferenceType(Type.withConst())) ||
+              !Input->isLValue() || !Ref || !isa<VarDecl>(Ref->getDecl()) ||
+              Ref->getType().isVolatileQualified() ||
+              !Context.hasSameUnqualifiedType(Ref->getType(), Type))
+            return std::nullopt;
+        }
+      } else if (!(Operator && Method->getOverloadedOperator() == OO_Subscript) &&
+                 !llvm::StringSwitch<bool>(Name)
+                      .Cases("size", "capacity", "empty", "front", "back", true)
+                      .Cases("reserve", "clear", "pop_back", true)
+                      .Default(false)) {
+        return std::nullopt;
+      }
+    }
     if (Vector->CopyOnRelocation &&
         (Name == "insert" || Name == "emplace" || Name == "emplace_back" ||
          Name == "shrink_to_fit" ||
@@ -142489,7 +142688,7 @@ checkUtilityOperationSource(const State &S, const SourceManager &SM,
             !approvedUtilityVectorEmplaceUnwind(S, SM, *Vector, Call, Context))))))
       return std::nullopt;
     const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;
-    if (Vector->CopyOnRelocation ||
+    if (ForwardingElement || Vector->CopyOnRelocation ||
         (Allocator && (Allocator->hasLifetimeHook() ||
                        Allocator->allocationMayThrow() || Allocator->MaximumMethod))) {
       const bool FillHookMissing = Allocator && Allocator->hasConstructionHook() &&
