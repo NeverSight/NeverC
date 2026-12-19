@@ -33762,21 +33762,46 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     return Field && Field->getParent()->getCanonicalDecl() == Record->getCanonicalDecl() &&
            guardControlObject(A, Member->getBase()) == Variable;
   };
-  auto HeaderCondition = [&](const Expr *Test) {
+  auto HeaderScalar = [&](const VarDecl *Local) {
+    return Local && Local->getKind() == Decl::Var && !Local->isImplicit() &&
+           Local->getDeclContext() == Variable->getDeclContext() &&
+           Local->hasLocalStorage() && !Local->hasAttrs() &&
+           Local->getType()->isIntegerType() && !Local->getType().isVolatileQualified() &&
+           A.S.owns(A.Sources, Local->getLocation()) && Local->hasInit() &&
+           HeaderValue(Local->getInit());
+  };
+  auto HeaderPredicate = [&](const Expr *Test) {
     if (!Test)
       return false;
     if (HeaderValue(Test))
       return true;
     const auto *Compare = dyn_cast<BinaryOperator>(Test->IgnoreParenImpCasts());
-    return Compare && Compare->isComparisonOp() && HeaderValue(Compare->getLHS()) &&
-           HeaderValue(Compare->getRHS());
+    if (Compare && Compare->isComparisonOp())
+      return HeaderValue(Compare->getLHS()) && HeaderValue(Compare->getRHS());
+    const auto *Not = dyn_cast<UnaryOperator>(Test->IgnoreParenImpCasts());
+    return Not && Not->getOpcode() == UO_LNot && HeaderValue(Not->getSubExpr());
+  };
+  auto HeaderCondition = [&](const VarDecl *Local, const Expr *Test) {
+    // A condition declaration lives to the end of this if, or until
+    // after the next iteration expression. It cannot itself need cleanup.
+    if (Local)
+      return HeaderScalar(Local) && Test && guardControlObject(A, Test) == Local;
+    if (HeaderPredicate(Test))
+      return true;
+    const auto *Op = dyn_cast_or_null<BinaryOperator>(Test ? Test->IgnoreParenImpCasts() : nullptr);
+    return Op && (Op->getOpcode() == BO_LAnd || Op->getOpcode() == BO_LOr) &&
+           HeaderPredicate(Op->getLHS()) && HeaderPredicate(Op->getRHS());
   };
   auto HeaderBody = [&](const Stmt *Arm) {
     if (!Arm)
       return true;
-    auto AcceptStep = [&](const Stmt *Step, bool Last) {
+    // Permit one more branch depth, but never descend into another
+    // loop, case label, owner or destructor-producing expression.
+    auto Plain = [&](const Stmt *Step, bool Last) {
       if (isa<NullStmt>(Step) || guardControlEffect(A, Step))
         return true;
+      if (const auto *Decl = dyn_cast<DeclStmt>(Step))
+        return Decl->isSingleDecl() && HeaderScalar(dyn_cast<VarDecl>(Decl->getSingleDecl()));
       if (!Last)
         return false;
       if (isa<BreakStmt, ContinueStmt>(Step))
@@ -33785,12 +33810,40 @@ static const CXXDestructorDecl *automaticGuardDestructor(
       return Return && Exit(Return) &&
              (!Return->getRetValue() || HeaderValue(Return->getRetValue()));
     };
+    auto Nested = [&](const Stmt *Branch) {
+      if (!Branch)
+        return true;
+      const auto *Block = dyn_cast<CompoundStmt>(Branch);
+      if (!Block)
+        return Plain(Branch, true);
+      return Block->size() <= 16 && llvm::all_of(Block->body(), [&](const Stmt *Step) {
+        return Plain(Step, Step == Block->body_back());
+      });
+    };
+    auto Accept = [&](const Stmt *Step, bool Last) {
+      const auto *If = dyn_cast<IfStmt>(Step);
+      if (!If)
+        return Plain(Step, Last);
+      return !If->isConstexpr() && !If->getInit() &&
+             HeaderCondition(If->getConditionVariable(), If->getCond()) &&
+             Nested(If->getThen()) && Nested(If->getElse());
+    };
     const auto *Block = dyn_cast<CompoundStmt>(Arm);
     if (!Block)
-      return AcceptStep(Arm, true);
+      return Accept(Arm, true);
     return Block->size() <= 64 && llvm::all_of(Block->body(), [&](const Stmt *Step) {
-      return AcceptStep(Step, Step == Block->body_back());
+      return Accept(Step, Step == Block->body_back());
     });
+  };
+  auto HeaderLoopTest = [&](const ForStmt *Loop) {
+    if (Loop->getCond())
+      return HeaderCondition(Loop->getConditionVariable(), Loop->getCond());
+    // With no condition, demand an unconditional stop in the first body.
+    // The step is then unreachable and must not run during cleanup.
+    const Stmt *ExitStep = Loop->getBody();
+    if (const auto *Block = dyn_cast<CompoundStmt>(ExitStep))
+      ExitStep = Block->size() == 1 ? Block->body_front() : nullptr;
+    return !Loop->getConditionVariable() && isa_and_nonnull<BreakStmt, ReturnStmt>(ExitStep);
   };
   auto HeaderOwner = [&](const Stmt *Init) {
     if (Init != Declaration || !Declaration->isSingleDecl() ||
@@ -33835,7 +33888,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         Blocks.push_back(Nested);
       } else if (const auto *Choice = dyn_cast<IfStmt>(Step)) {
         if (HeaderOwner(Choice->getInit()) && !Choice->isConstexpr() &&
-            !Choice->getConditionVariable() && HeaderCondition(Choice->getCond()) &&
+            HeaderCondition(Choice->getConditionVariable(), Choice->getCond()) &&
             HeaderBody(Choice->getThen()) && HeaderBody(Choice->getElse()))
           return D;
         if (OrdinaryIf(Choice) &&
@@ -33872,8 +33925,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         if (SimpleCondition(Loop->getConditionVariable()) && Body(Loop->getBody()))
           return D;
       } else if (const auto *Loop = dyn_cast<ForStmt>(Step)) {
-        if (HeaderOwner(Loop->getInit()) && !Loop->getConditionVariable() &&
-            HeaderCondition(Loop->getCond()) &&
+        if (HeaderOwner(Loop->getInit()) && HeaderLoopTest(Loop) &&
             (!Loop->getInc() || guardControlEffect(A, Loop->getInc())) &&
             HeaderBody(Loop->getBody()))
           return D;
