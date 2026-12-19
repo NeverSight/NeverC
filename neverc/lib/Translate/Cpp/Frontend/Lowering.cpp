@@ -20,7 +20,7 @@ class FunctionLowering {
   bool SharedConstruction = false;
   std::optional<Expression> BaseConstruction;
   json::Array Parameters, Locals, Body;
-  enum class CleanupKind { Object, Exception, UninitializedHeapVector };
+  enum class CleanupKind { Object, CheckedGuard, Exception, UninitializedHeapVector };
   struct OwnedObject {
     Expression Place, Live;
     QualType Type;
@@ -7510,9 +7510,13 @@ class FunctionLowering {
       return Place;
     }
     case UtilityOperation::MemorySourceAllocatorTraits: {
-      const auto Info =
-          approvedSourceAllocatorTraitsCall(A.S, A.Sources, Call, A.Context);
-      if (!Info)
+      const auto *Initializer = A.BoundAllocatorTargets.lookup(Call);
+      const auto *Wrapper = Initializer ? dyn_cast<FunctionDecl>(Initializer->getDecl())
+                                        : Call->getDirectCallee();
+      const auto Info = Initializer
+          ? approvedBoundAllocatorTraitsCall(A.S, A.Sources, Call, Initializer, A.Context)
+          : approvedSourceAllocatorTraitsCall(A.S, A.Sources, Call, A.Context);
+      if (!Wrapper || !Info)
         reject(L, "allocator traits callback",
                "An authenticated allocator traits operation is required.");
       const bool PropagatesException =
@@ -7522,8 +7526,8 @@ class FunctionLowering {
            !A.DirectExceptionCalls.count(Call)))
         reject(L, "allocator traits callback",
                "An escaping allocator callback requires a checked propagating traits call.");
-      const auto Return = Call->getDirectCallee()->getReturnType();
-      const auto Receiver = Call->getDirectCallee()->getParamDecl(0)->getType();
+      const auto Return = Wrapper->getReturnType();
+      const auto Receiver = Wrapper->getParamDecl(0)->getType();
       auto Bound = argument(Call->getArg(0), Receiver);
       if (Info->Maximum)
         return quantity(*Info->Maximum, type(Return, L), L);
@@ -28065,8 +28069,22 @@ class FunctionLowering {
       const auto Parameter = Constructor->getParamDecl(I)->getType();
       if (I < Operands.size()) {
         const auto *Forward = llvm::cast<CallExpr>(Construction->getArg(I)->IgnoreParenImpCasts());
-        Args.push_back(utilityInvocationArgument(json::Object(Operands[I]),
-            Forward->getDirectCallee()->getReturnType(), Parameter, nullptr, L));
+        if (const auto *Convert = dyn_cast_or_null<CXXConversionDecl>(Forward->getDirectCallee())) {
+          // The user conversion belongs to the element construction, after
+          // node allocation. Invoke it on the captured object, not on a copy.
+          if (A.ExceptionFunctions.count(Convert->getCanonicalDecl()))
+            reject(L, "linked-list conversion", "The selected conversion cannot propagate.");
+          json::Array Inputs{cast(json::Object(Operands[I]), type(Convert->getThisType(), L), L)};
+          auto Result = temporary(type(Convert->getReturnType(), L), L);
+          chargeCall(Inputs, L);
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Convert)},
+                                      {"args", std::move(Inputs)}, {"target", json::Object(Result)},
+                                      {"loc", A.loc(L)}});
+          Args.push_back(std::move(Result));
+        } else {
+          Args.push_back(utilityInvocationArgument(json::Object(Operands[I]),
+              Forward->getDirectCallee()->getReturnType(), Parameter, nullptr, L));
+        }
       } else {
         const auto *Default = Construction ? Construction->getArg(I) :
             defaultArgumentInitializer(Constructor->getParamDecl(I), A.Context);
@@ -28285,7 +28303,8 @@ class FunctionLowering {
                             : forwardListInputValue(std::move(Reference), Input.PointerElement, Element, L);
     auto Target = forwardListValue(Output, Element, L);
     if (Assignment)
-      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L,
+                         /*LinkedPrefix=*/true);
     else
       assign(std::move(Target), std::move(Value), L);
     advanceForwardListInput(Input, Info, L);
@@ -30839,7 +30858,8 @@ class FunctionLowering {
       Value = cast(std::move(Value), type(Element, L), L);
     auto Target = listValue(Output, Element, false, L);
     if (Assignment)
-      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L,
+                         /*LinkedPrefix=*/true);
     else
       assign(std::move(Target), std::move(Value), L);
     advanceListAssignmentInput(Input, L);
@@ -39126,6 +39146,9 @@ class FunctionLowering {
 
   Expression call(const CallExpr *Call,
                   std::optional<Expression> Destination = std::nullopt) {
+    if (A.BoundAllocatorTargets.count(Call))
+      return utilityOperation(Call, UtilityOperation::MemorySourceAllocatorTraits,
+                              std::move(Destination));
     auto L = Call->getExprLoc();
     // Function-reference call results are function lvalues in the source AST.
     // Their runtime result uses the same checked callback value as a binding.
@@ -41688,7 +41711,8 @@ class FunctionLowering {
     return index(decay(std::move(Place), "ptr:" + T, L),
                  A.literal(llvm::APSInt(llvm::APInt(32, N), false), "int", L), T, L);
   }
-  void destroy(Expression Place, QualType T, SourceLocation L) {
+  void destroy(Expression Place, QualType T, SourceLocation L,
+               bool CheckedGuard = false, bool Unwinding = false) {
     if (!A.S.coreV2() || !needsDestruction(T))
       return;
     if (const auto *Array = A.Context.getAsConstantArrayType(T)) {
@@ -41708,13 +41732,31 @@ class FunctionLowering {
     if (approvedUtilityAnyRecord(A.S, A.Sources, Record, A.Context))
       return;
     A.requireDestruction(Record, L);
+    const auto *Destructor = Record->getDefinition()->getDestructor();
+    const bool Propagates = Destructor && A.ExceptionFunctions.count(Destructor->getCanonicalDecl());
+    if (Propagates != CheckedGuard || (Propagates && ExceptionTargets.empty()))
+      reject(L, "destructor call", "Only a checked automatic object in its protected scope can propagate.");
     json::Array Args;
     Args.push_back(snapshot(address(std::move(Place), T.getUnqualifiedType(), L), L));
+    auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
     Body.push_back(json::Object{{"op", "call"},
                                 {"callee", A.destructionName(Record)},
                                 {"args", std::move(Args)},
                                 {"loc", A.loc(L)}});
+    if (Outcome && Unwinding) {
+      // A second exception escaping a cleanup does not replace the
+      // exception already in flight. This is also the recursion boundary
+      // when generating the ordinary destructor call's failure path.
+      const auto Failed = labelName(), Done = labelName();
+      branch(binary("!=", *Outcome, A.zero(A.Context.VoidPtrTy, L),
+                    "bool", L), Failed, Done, L);
+      label(Failed, L);
+      terminateException(L);
+      label(Done, L);
+    } else {
+      checkCallExceptionResult(Outcome, L);
+    }
   }
   Expression constructStringBytes(Expression Place, QualType T,
                             const UtilityStringRecord *String, Expression Input,
@@ -43475,7 +43517,7 @@ class FunctionLowering {
     assign(Live, boolean(true, L), L);
     Frame.Objects.push_back({std::move(Place), std::move(Live), T, L, Kind, Deallocation});
   }
-  void cleanup(const CleanupFrame &Frame) {
+  void cleanup(const CleanupFrame &Frame, bool Unwinding = false) {
     for (auto I = Frame.Objects.rbegin(); I != Frame.Objects.rend(); ++I) {
       auto Yes = labelName(), End = labelName();
       A.chargeExpansion(4 + generatedNodes(I->Live), I->Location);
@@ -43488,14 +43530,14 @@ class FunctionLowering {
         releaseSingleAllocation(I->Place, I->Type.getUnqualifiedType(),
                                 I->Deallocation, I->Location);
       else
-        destroy(I->Place, I->Type, I->Location);
+        destroy(I->Place, I->Type, I->Location, I->Kind == CleanupKind::CheckedGuard, Unwinding);
       jump(End, I->Location);
       label(End, I->Location);
     }
   }
-  void cleanupScopes(std::size_t Depth) {
+  void cleanupScopes(std::size_t Depth, bool Unwinding = false) {
     for (std::size_t I = Scopes.size(); I > Depth; --I)
-      cleanup(Scopes[I - 1]);
+      cleanup(Scopes[I - 1], Unwinding);
   }
   void beginFullExpression() { FullExpressions.emplace_back(); }
   void endFullExpression() {
@@ -43641,11 +43683,11 @@ class FunctionLowering {
 
   void propagateException(Expression Object, SourceLocation L) {
     for (auto I = FullExpressions.rbegin(); I != FullExpressions.rend(); ++I)
-      cleanup(*I);
+      cleanup(*I, true);
     if (!ExceptionTargets.empty()) {
       const auto &Target = ExceptionTargets.back();
       assign(Target.Object, std::move(Object), L);
-      cleanupScopes(Target.ScopeDepth);
+      cleanupScopes(Target.ScopeDepth, true);
       jump(Target.Handler, L);
       return;
     }
@@ -43655,7 +43697,7 @@ class FunctionLowering {
       return;
     }
     assign(dereference(*ExceptionResult, L), std::move(Object), L);
-    cleanupScopes(0);
+    cleanupScopes(0, true);
     json::Object Return{{"op", "return"}, {"loc", A.loc(L)}};
     if (!ResultPlace && !Function->getReturnType()->isVoidType())
       Return["value"] = A.zero(Function->getReturnType(), L);
@@ -44354,12 +44396,14 @@ class FunctionLowering {
   }
   void assignMemorySource(Expression Place, QualType T,
                           const CXXMethodDecl *Method, Expression Source,
-                          SourceLocation L) {
+                          SourceLocation L, bool LinkedPrefix = false) {
+    const bool VoidPrefix = LinkedPrefix && Method && Method->isCopyAssignmentOperator() &&
+                            ordinaryOperator(Method) && Method->getReturnType()->isVoidType();
     if (!Method || !T->isRecordType() ||
         T->getAsCXXRecordDecl()->getCanonicalDecl() !=
             Method->getParent()->getCanonicalDecl() ||
-        Place.getString("type") != type(T, L) || !supportedAssignment(Method) ||
-        Method->getNumParams() != 1)
+        Place.getString("type") != type(T, L) ||
+        (!VoidPrefix && !supportedAssignment(Method)) || Method->getNumParams() != 1)
       reject(L, "memory assignment",
              "Selected assignment and destination types differ.");
     if (Method->isTrivial()) {
@@ -44377,12 +44421,15 @@ class FunctionLowering {
         cast(address(std::move(Source), Referent, L), type(Parameter, L), L),
         L));
     chargeCall(Args, L);
-    Body.push_back(json::Object{
-        {"op", "call"},
-        {"callee", A.name(Method)},
-        {"args", std::move(Args)},
-        {"target", temporary(type(Method->getReturnType(), L, true), L)},
-        {"loc", A.loc(L)}});
+    json::Object Instruction{{"op", "call"},
+                             {"callee", A.name(Method)},
+                             {"args", std::move(Args)},
+                             {"loc", A.loc(L)}};
+    // Prefix reuse discards the assignment expression, but the ABI must
+    // still agree with the selected function's actual result.
+    if (!VoidPrefix)
+      Instruction["target"] = temporary(type(Method->getReturnType(), L, true), L);
+    Body.push_back(std::move(Instruction));
   }
   bool recordValue(QualType T) const {
     return A.S.coreV2() && T->isRecordType();
@@ -47924,7 +47971,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
     label(Ready, L);
   }
   void declaration(const VarDecl *V) {
-    if (A.ElidedExceptionPointers.count(V))
+    if (A.ElidedExceptionPointers.count(V) || A.ElidedAllocatorPointers.count(V))
       return;
     auto L = V->getLocation();
     const auto *Decomposition = A.decomposition(V);
@@ -47970,7 +48017,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         if (V->getInit() && !DefaultOnly)
           initialize(Place, V->getInit(), L);
         if (A.S.coreV2() && needsDestruction(V->getType()))
-          own(Place, V->getType(), L, Scopes.back());
+          own(Place, V->getType(), L, Scopes.back(),
+              A.CheckedAutomaticDestructions.count(V->getCanonicalDecl())
+                  ? CleanupKind::CheckedGuard : CleanupKind::Object);
       }
       if (Decomposition && !Decomposition->TupleLike) {
         for (const auto &Entry : Decomposition->Bindings) {
@@ -48445,6 +48494,8 @@ public:
     if (DestroyedRecord) {
       ThisPointer = parameter(A.Context.getPointerType(
                                   A.Context.getRecordType(DestroyedRecord)), L);
+      if (Function && A.ExceptionFunctions.count(Function->getCanonicalDecl()))
+        ExceptionResult = parameter(A.Context.getPointerType(A.Context.VoidPtrTy), L);
       DestructionEnd = labelName();
     } else {
       if (recordValue(Function->getReturnType()))

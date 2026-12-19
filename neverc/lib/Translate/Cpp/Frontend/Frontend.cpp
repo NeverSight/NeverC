@@ -880,13 +880,13 @@ struct BoundExceptionCall {
 };
 using BoundExceptionCalls = llvm::DenseMap<const CallExpr *, BoundExceptionCall>;
 
-// A function that can propagate has an extra result channel. Never store
-// that function in a pointer with the source ABI. Prove a local binding
-// can be removed instead: its initializer selects one definition, and
-// every use is exactly the nonvolatile load in a call to that definition.
-// The ordinary pointer, argument and binding checks still run first.
-static void collectBoundExceptionCalls(Adapter &A, const FunctionDecl *F,
-                                       BoundExceptionCalls &Result) {
+// An exception channel or an SDK forwarding body need not have the
+// source pointer ABI. Elide only a local slot whose every use calls
+// the same selected definition, with no evaluation of its own.
+// The ordinary pointer, argument and binding checks remain mandatory.
+enum class LocalCallKind { PropagatingFunction, AllocatorTraits };
+static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
+                                     BoundExceptionCalls &Result, LocalCallKind Kind) {
   const auto *Body = dyn_cast_or_null<CompoundStmt>(F->getBody());
   if (!Body || A.S.project() || !A.S.coreV2() || isa<CXXMethodDecl>(F) ||
       F->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
@@ -915,15 +915,24 @@ static void collectBoundExceptionCalls(Adapter &A, const FunctionDecl *F,
       continue;
     const auto *Ref = dyn_cast<DeclRefExpr>(Init);
     const auto *Target = Ref ? dyn_cast<FunctionDecl>(Ref->getDecl()) : nullptr;
-    if (!Target || isa<CXXMethodDecl>(Target) || !Target->getIdentifier() ||
-        !Target->hasBody() || Target->isVariadic() || Target->isExternC() ||
-        Target->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
-        !(Target->getReturnType()->isVoidType() || Target->getReturnType()->isScalarType()) ||
-        !A.S.owns(A.Sources, Target->getLocation()) ||
+    if (!Target || !Target->getIdentifier() || Target->isVariadic() ||
         !A.S.owns(A.Sources, Ref->getExprLoc()) ||
         !A.Context.hasSameType(Slot->getType().getUnqualifiedType(),
                                A.Context.getPointerType(Target->getType())))
       continue;
+    if (Kind == LocalCallKind::AllocatorTraits) {
+      const auto *Method = dyn_cast<CXXMethodDecl>(Target);
+      if (!Method || !Method->isStatic() ||
+          (Method->getName() != "allocate" && Method->getName() != "deallocate" &&
+           Method->getName() != "max_size") ||
+          !approvedStandardSDKDeclaration(A.S, A.Sources, Method))
+        continue;
+    } else if (isa<CXXMethodDecl>(Target) || !Target->hasBody() || Target->isExternC() ||
+               Target->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
+               !(Target->getReturnType()->isVoidType() || Target->getReturnType()->isScalarType()) ||
+               !A.S.owns(A.Sources, Target->getLocation())) {
+      continue;
+    }
     Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Target, Ref});
   }
   if (Bindings.empty())
@@ -30193,6 +30202,25 @@ public:
   bool VisitFunctionDecl(FunctionDecl *D) {
     if (!owned(D))
       return true;
+    if (A.S.coreV2() && !D->isDependentContext() && !isa<CXXMethodDecl>(D) &&
+        D->doesThisDeclarationHaveABody()) {
+      BoundExceptionCalls Bindings;
+      collectLocalCallBindings(A, D, Bindings, LocalCallKind::AllocatorTraits);
+      // Validate all calls before exempting their single initializer.
+      // An unused or escaping slot remains a function address.
+      llvm::SmallPtrSet<const VarDecl *, 4> Invalid;
+      for (const auto &[Call, Bound] : Bindings)
+        if (!approvedBoundAllocatorTraitsCall(A.S, A.Sources, Call, Bound.Initializer, A.Context))
+          Invalid.insert(Bound.Slot);
+      for (const auto &[Call, Bound] : Bindings) {
+        if (Invalid.contains(Bound.Slot))
+          continue;
+        DirectFunctionCallees.insert(Bound.Initializer);
+        ApprovedUtilityCallees.insert(Bound.Initializer);
+        A.BoundAllocatorTargets.try_emplace(Call, Bound.Initializer);
+        A.ElidedAllocatorPointers.insert(Bound.Slot);
+      }
+    }
     if (D->getDeclName().getNameKind() == DeclarationName::CXXLiteralOperatorName)
       A.reject(D->getLocation(), "literal operator declaration",
                "User-defined literal operators are outside the selected profile.");
@@ -31876,6 +31904,14 @@ public:
       if (A.S.coreV2() &&
           approvedNativeMemberPointerCall(A.S, A.Sources, C, A.Context))
         return true; // The authenticated stored member pointer lowers directly.
+      auto RegisterAllocatorCallback = [&](const CXXMethodDecl *Callback) {
+        auto &Callbacks = A.AllocatorCallbackCalls[C];
+        if (!llvm::is_contained(Callbacks, Callback))
+          Callbacks.push_back(Callback);
+        for (auto *Dependencies : ActiveOperationSources)
+          if (Dependencies->Definitions.insert(Callback).second)
+            A.chargeExpansion(1, Callback->getLocation());
+      };
       if (A.S.coreV2() && !directFunctionReference(C) &&
           C->getCallee()->getType()->isFunctionPointerType()) {
         if (A.functionPointerType(C->getCallee()->getType(), L).empty())
@@ -31886,6 +31922,13 @@ public:
         for (unsigned I = 0; I < C->getNumArgs() && I < Prototype->getNumParams(); ++I)
           if (Prototype->getParamType(I)->isReferenceType())
             checkBinding(C->getArg(I), true);
+        if (const auto *Initializer = A.BoundAllocatorTargets.lookup(C)) {
+          const auto Info = approvedBoundAllocatorTraitsCall(A.S, A.Sources, C, Initializer, A.Context);
+          if (!Info)
+            A.reject(L, "allocator traits callback", "A checked allocator traits target is required.");
+          else if (Info->Member && !Prototype->isNothrow())
+            RegisterAllocatorCallback(Info->Member);
+        }
         return true; // RAV still checks the complete postfix and argument sources.
       }
       const auto *F = C->getDirectCallee();
@@ -31968,14 +32011,6 @@ public:
           A.S.coreV2() && approvedUtilityStringAssignment(
                               A.S, A.Sources, Operator, A.Context)
                               .has_value();
-      auto RegisterAllocatorCallback = [&](const CXXMethodDecl *Callback) {
-        auto &Callbacks = A.AllocatorCallbackCalls[C];
-        if (!llvm::is_contained(Callbacks, Callback))
-          Callbacks.push_back(Callback);
-        for (auto *Dependencies : ActiveOperationSources)
-          if (Dependencies->Definitions.insert(Callback).second)
-            A.chargeExpansion(1, Callback->getLocation());
-      };
       const auto MonostateComparison = approvedUtilityMonostateComparison(A.S, A.Sources, C, A.Context);
       const auto MonostateHash = approvedUtilityMonostateHash(A.S, A.Sources, C, A.Context);
       const auto VariantComparison = approvedUtilityVariantComparison(A.S, A.Sources, C, A.Context);
@@ -33338,6 +33373,53 @@ static bool scalarMemberInitializers(
   return !Calls.empty();
 }
 
+// A named guard at the top level of a try block is destroyed while the
+// handler for that block is still active. Do not infer a cleanup target
+// from the destructor alone: a temporary, subobject or container element
+// can have the same type and a different lifetime and exception policy.
+static const CXXDestructorDecl *automaticGuardDestructor(
+    const Adapter &A, const VarDecl *Variable, const DeclStmt *Declaration,
+    const CXXTryStmt *Try) {
+  const auto Type = Variable->getType();
+  if (!Declaration->isSingleDecl() || !Type->isRecordType() ||
+      Type.isVolatileQualified() || Variable->hasAttrs() ||
+      !A.S.owns(A.Sources, Variable->getLocation()) ||
+      !isa<InitListExpr>(Variable->getInit()->IgnoreImplicit()->IgnoreParens()))
+    return nullptr;
+  const auto *Record = Type->getAsCXXRecordDecl();
+  Record = Record ? Record->getDefinition() : nullptr;
+  if (!Record || !Record->isAggregate() || !Record->isStandardLayout() ||
+      Record->hasTrivialDestructor() || Record->getNumBases() || Record->isUnion() ||
+      Record->field_empty() || Record->hasAttrs() ||
+      !A.S.owns(A.Sources, Record->getLocation()))
+    return nullptr;
+  const auto *D = Record->getDestructor();
+  if (!ordinaryDestructor(D) || !D->hasBody() || D->hasAttrs() ||
+      !A.S.owns(A.Sources, D->getLocation()))
+    return nullptr;
+  const auto *Proto = D->getType()->getAs<FunctionProtoType>();
+  if (!Proto || isUnresolvedExceptionSpec(Proto->getExceptionSpecType()) || Proto->isNothrow())
+    return nullptr;
+  // Exceptional return can skip the ordinary member teardown only when
+  // the record has no base and every field has trivial scalar lifetime.
+  for (const auto *Field : Record->fields())
+    if (!Field->getIdentifier() || Field->isMutable() || Field->isBitField() ||
+        Field->hasAttrs() || Field->hasInClassInitializer() ||
+        Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
+      return nullptr;
+  const auto *Block = Try->getTryBlock();
+  if (Block->size() > 64)
+    return nullptr;
+  bool Found = false;
+  for (const auto *Step : Block->body()) {
+    if (Step == Declaration)
+      Found = true;
+    else if (Found && !isa<DeclStmt, Expr>(Step))
+      return nullptr;
+  }
+  return Found ? D : nullptr;
+}
+
 static bool qualifyExceptionCalls(Adapter &A) {
   struct ProtectedRegion {
     const CXXTryStmt *Try;
@@ -33351,6 +33433,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
     Destination To;
     const Expr *Operation;
     bool CheckedContext;
+    const VarDecl *Guard = nullptr;
   };
   struct Frame {
     const Stmt *Node;
@@ -33444,7 +33527,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
   }
   BoundExceptionCalls Bindings;
   for (const auto *F : A.Functions)
-    collectBoundExceptionCalls(A, F, Bindings);
+    collectLocalCallBindings(A, F, Bindings, LocalCallKind::PropagatingFunction);
   llvm::SmallPtrSet<const CXXConstructExpr *, 8> DirectLocalElements;
   HeapVectorInitializers HeapVectors;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
@@ -33534,6 +33617,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
               !Variable->isImplicit() && Variable->hasLocalStorage() && Variable->getInit()) {
             if (Variable->getType()->isScalarType())
               LocalScalarInitializers.insert(Variable->getInit());
+            if (F && !isa<CXXMethodDecl>(F) && Region && !ActiveHandler)
+              if (const auto *D = automaticGuardDestructor(A, Variable, Declarations, Region->Try))
+                Calls[D->getCanonicalDecl()].push_back(
+                    {{F, Region}, Variable->getInit(), true, Variable});
             if (const auto *Call = directExceptionResultInitializer(
                     Variable->getInit(), Variable->getType(), A.Context)) {
               DirectRecordResults.insert(Call);
@@ -33665,10 +33752,20 @@ static bool qualifyExceptionCalls(Adapter &A) {
                    return Callback->getCanonicalDecl() == Method->getCanonicalDecl();
                  });
         });
-    if (A.S.project() || (!F->getIdentifier() && !Constructor && !AllocatorComparison) ||
+    // Only an implicit, independently bound automatic destruction may
+    // carry a second result. A direct destructor call has no such site.
+    const auto *Destructor = dyn_cast<CXXDestructorDecl>(F);
+    const bool Automatic = Destructor && !Sites.empty() &&
+        llvm::all_of(Sites, [&](const CallSite &Site) {
+          return Site.Guard && Site.To.Function && Site.To.Region &&
+                 Site.Guard->getInit() == Site.Operation &&
+                 Site.Guard->getType()->getAsCXXRecordDecl()->getCanonicalDecl() ==
+                     Destructor->getParent()->getCanonicalDecl();
+        });
+    if (A.S.project() || (!F->getIdentifier() && !Constructor && !AllocatorComparison && !Automatic) ||
         F->isMain() || F->isExternC() ||
         (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
-        (Method && !Constructor && !AllocatorComparison && !ordinaryMethod(Method)) ||
+        (Method && !Constructor && !AllocatorComparison && !Automatic && !ordinaryMethod(Method)) ||
         !Prototype || Prototype->isNothrow() ||
         !(Result->isVoidType() || Result->isScalarType() || VectorResult || AllocatorPointerResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
@@ -33680,6 +33777,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
     }
     std::set<const Expr *> Direct;
     for (const auto &Site : Sites) {
+      if (Automatic) {
+        A.CheckedAutomaticDestructions.insert(Site.Guard->getCanonicalDecl());
+        continue;
+      }
       const auto L = Site.Operation->getExprLoc();
       const auto *Call = dyn_cast<CallExpr>(Site.Operation);
       const auto *Emplaced = Call ? A.CheckedEmplacementConstructors.lookup(Call) : nullptr;

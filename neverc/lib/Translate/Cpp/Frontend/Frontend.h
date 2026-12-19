@@ -830,6 +830,9 @@ struct SourceAllocatorTraitsCall {
 std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
     const State &S, const clang::SourceManager &SM, const clang::CallExpr *Call,
     const clang::ASTContext &Context);
+std::optional<SourceAllocatorTraitsCall> approvedBoundAllocatorTraitsCall(
+    const State &S, const clang::SourceManager &SM, const clang::CallExpr *Call,
+    const clang::DeclRefExpr *Initializer, const clang::ASTContext &Context);
 enum class UtilityAllocatorConstruction {
   Default,
   CopyOrMove,
@@ -5302,8 +5305,11 @@ public:
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  std::set<const clang::VarDecl *> CheckedAutomaticDestructions;
   llvm::DenseMap<const clang::CallExpr *, const clang::FunctionDecl *> BoundExceptionTargets;
   std::set<const clang::VarDecl *> ElidedExceptionPointers;
+  llvm::DenseMap<const clang::CallExpr *, const clang::DeclRefExpr *> BoundAllocatorTargets;
+  std::set<const clang::VarDecl *> ElidedAllocatorPointers;
   llvm::DenseMap<const clang::CallExpr *, unsigned> ContainerExceptionSources;
   std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
