@@ -64841,6 +64841,33 @@ static const Expr *linkedListGuardArgument(const CallExpr *Call,
   return Argument;
 }
 
+// A threshold call cannot add a second exception or another observable
+// action between field construction and the throw. Keep the actual call
+// in the selected constructor body, including for a detached range.
+static bool linkedListGuardThreshold(const Expr *Right, const ASTContext &Context,
+                                     const LinkedListRecordSource *Source) {
+  const auto *Call = dyn_cast<CallExpr>(Right);
+  if (!Call || Call->getNumArgs() != 0 || !linkedListDefaultCall(Call, Source) ||
+      (Source && !Source->Program.owns(Source->Sources, Call->getExprLoc())))
+    return false;
+  const auto *Function = Call->getDirectCallee();
+  const auto *Definition = Function->getDefinition();
+  const auto Result = Function->getReturnType();
+  if (!Definition || !Context.hasSameType(Result, Call->getType()) ||
+      !(Context.hasSameType(Result, Context.IntTy) ||
+        Context.hasSameType(Result, Context.UnsignedIntTy)) ||
+      !llvm::all_of(Function->redecls(), [](const FunctionDecl *D) {
+        return !D->hasAttrs();
+      }))
+    return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Definition->getBody());
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Literal = Return && Return->getRetValue()
+      ? dyn_cast<IntegerLiteral>(Return->getRetValue()->IgnoreParens()) : nullptr;
+  return Literal && Context.hasSameType(Literal->getType(), Result) &&
+         (!Source || Source->Program.owns(Source->Sources, Literal->getExprLoc()));
+}
+
 LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor,
     const ASTContext &Context, const LinkedListRecordSource *Source,
     bool CheckNoexceptBody = false) {
@@ -64900,9 +64927,10 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
     if (Condition->getOpcode() != BO_EQ)
       return LinkedTransferKind::Unsupported;
     const auto *Right = Condition->getRHS()->IgnoreParens();
-    if (!isa<IntegerLiteral>(Right)) {
-      // Compare only with a by-value literal default from this definition,
-      // never another field, a mutable global, or the result of a call.
+    if (!isa<IntegerLiteral>(Right) &&
+        !(Constructor->isCopyConstructor() && linkedListGuardThreshold(Right, Context, Source))) {
+      // Otherwise require a by-value literal default on this definition.
+      // No mutable globals, unproved calls or data-dependent thresholds.
       const auto *Cast = dyn_cast<ImplicitCastExpr>(Right);
       const auto *Ref = Cast && Cast->getCastKind() == CK_LValueToRValue
           ? dyn_cast<DeclRefExpr>(Cast->getSubExpr()->IgnoreParens()) : nullptr;
@@ -64922,9 +64950,21 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
       ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
   const auto *Field = Read ? dyn_cast<FieldDecl>(Read->getMemberDecl()) : nullptr;
   const auto *Base = Read && !Read->isArrow() ? dyn_cast<DeclRefExpr>(Read->getBase()->IgnoreParens()) : nullptr;
-  if (!Field || Field->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
-      !Base || Base->getDecl() != Input)
+  if (!Field || Field->getParent()->getCanonicalDecl() != Record->getCanonicalDecl())
     return LinkedTransferKind::Unsupported;
+  if (!Base || Base->getDecl() != Input) {
+    // Every member has already passed the written initializer and
+    // scalar-transfer checks above. Read the constructed field, not
+    // the source: its initializer can have applied an adjustment.
+    const auto *Self = Read->isArrow()
+        ? dyn_cast<CXXThisExpr>(Read->getBase()->IgnoreParens()) : nullptr;
+    if (!Self || !Constructor->isCopyConstructor() ||
+        !(Context.hasSameType(Field->getType(), Context.IntTy) ||
+          Context.hasSameType(Field->getType(), Context.UnsignedIntTy)) ||
+        !Context.hasSameType(Load->getType(), Field->getType()) ||
+        (Source && !Source->Program.owns(Source->Sources, Read->getMemberLoc())))
+      return LinkedTransferKind::Unsupported;
+  }
   const auto *Throw = dyn_cast<CXXThrowExpr>(Guard->getThen());
   return Throw && Throw->getSubExpr() ? LinkedTransferKind::Guarded : LinkedTransferKind::Unsupported;
 }
