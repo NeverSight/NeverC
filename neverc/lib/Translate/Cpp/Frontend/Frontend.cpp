@@ -873,14 +873,107 @@ static const CallExpr *exceptionVectorObserverResult(const Adapter &A,
   return Operation && utilityVectorScalarObserver(*Operation) ? Result : nullptr;
 }
 
+struct BoundExceptionCall {
+  const VarDecl *Slot = nullptr;
+  const FunctionDecl *Target = nullptr;
+  const DeclRefExpr *Initializer = nullptr;
+};
+using BoundExceptionCalls = llvm::DenseMap<const CallExpr *, BoundExceptionCall>;
+
+// A function that can propagate has an extra result channel. Never store
+// that function in a pointer with the source ABI. Prove a local binding
+// can be removed instead: its initializer selects one definition, and
+// every use is exactly the nonvolatile load in a call to that definition.
+// The ordinary pointer, argument and binding checks still run first.
+static void collectBoundExceptionCalls(Adapter &A, const FunctionDecl *F,
+                                       BoundExceptionCalls &Result) {
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(F->getBody());
+  if (!Body || A.S.project() || !A.S.coreV2() || isa<CXXMethodDecl>(F) ||
+      F->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
+      !A.S.owns(A.Sources, F->getLocation()))
+    return;
+  llvm::DenseMap<const VarDecl *, BoundExceptionCall> Bindings;
+  for (const auto *Statement : Body->body()) {
+    const auto *D = dyn_cast<DeclStmt>(Statement);
+    if (!D || !D->isSingleDecl())
+      continue;
+    const auto *Slot = dyn_cast<VarDecl>(D->getSingleDecl());
+    if (!Slot || Slot->getKind() != Decl::Var || Slot->isImplicit() ||
+        !Slot->hasLocalStorage() || Slot->hasAttrs() || !Slot->hasInit() ||
+        !Slot->getType()->isFunctionPointerType() ||
+        Slot->getType().isVolatileQualified() ||
+        !A.S.owns(A.Sources, Slot->getLocation()))
+      continue;
+    const auto *Init = Slot->getInit()->IgnoreParens();
+    if (const auto *Cast = dyn_cast<ImplicitCastExpr>(Init);
+        Cast && Cast->getCastKind() == CK_FunctionToPointerDecay)
+      Init = Cast->getSubExpr()->IgnoreParens();
+    else if (const auto *Address = dyn_cast<UnaryOperator>(Init);
+             Address && Address->getOpcode() == UO_AddrOf)
+      Init = Address->getSubExpr()->IgnoreParens();
+    else
+      continue;
+    const auto *Ref = dyn_cast<DeclRefExpr>(Init);
+    const auto *Target = Ref ? dyn_cast<FunctionDecl>(Ref->getDecl()) : nullptr;
+    if (!Target || isa<CXXMethodDecl>(Target) || !Target->getIdentifier() ||
+        !Target->hasBody() || Target->isVariadic() || Target->isExternC() ||
+        Target->getTemplatedKind() != FunctionDecl::TK_NonTemplate ||
+        !(Target->getReturnType()->isVoidType() || Target->getReturnType()->isScalarType()) ||
+        !A.S.owns(A.Sources, Target->getLocation()) ||
+        !A.S.owns(A.Sources, Ref->getExprLoc()) ||
+        !A.Context.hasSameType(Slot->getType().getUnqualifiedType(),
+                               A.Context.getPointerType(Target->getType())))
+      continue;
+    Bindings.try_emplace(Slot, BoundExceptionCall{Slot, Target, Ref});
+  }
+  if (Bindings.empty())
+    return;
+  // Visit a call before its callee. A reference in any other position,
+  // including an assignment after a call, invalidates the entire binding.
+  llvm::SmallPtrSet<const DeclRefExpr *, 8> Loads;
+  llvm::SmallVector<std::pair<const CallExpr *, const VarDecl *>, 8> Uses;
+  llvm::SmallVector<const Stmt *, 16> Pending{Body};
+  while (!Pending.empty()) {
+    const auto *Node = Pending.pop_back_val();
+    A.chargeExpansion(1, Node->getBeginLoc());
+    if (isa<LambdaExpr, BlockExpr>(Node))
+      return;
+    if (const auto *Ref = dyn_cast<DeclRefExpr>(Node); Ref && !Loads.contains(Ref)) {
+      if (const auto *Slot = dyn_cast<VarDecl>(Ref->getDecl()))
+        Bindings.erase(Slot);
+    }
+    if (Node->getStmtClass() == Stmt::CallExprClass) {
+      const auto *Call = cast<CallExpr>(Node);
+      const auto *Cast = dyn_cast<ImplicitCastExpr>(Call->getCallee()->IgnoreParens());
+      if (!Call->getDirectCallee() && Cast && Cast->getCastKind() == CK_LValueToRValue &&
+          A.S.owns(A.Sources, Call->getExprLoc())) {
+        const auto *Ref = dyn_cast<DeclRefExpr>(Cast->getSubExpr()->IgnoreParens());
+        const auto *Slot = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
+        if (Slot && Bindings.count(Slot)) {
+          Loads.insert(Ref);
+          Uses.emplace_back(Call, Slot);
+        }
+      }
+    }
+    for (const auto *Child : Node->children())
+      if (Child)
+        Pending.push_back(Child);
+  }
+  for (const auto &[Call, Slot] : Uses)
+    if (const auto It = Bindings.find(Slot); It != Bindings.end())
+      Result.try_emplace(Call, It->second);
+}
+
 static bool forwardsExceptionOperand(const Adapter &A, const Stmt *Node,
-                                     const Stmt *Child) {
+                                     const Stmt *Child,
+                                     const BoundExceptionCalls &Bindings) {
   if (const auto *Call = dyn_cast<CallExpr>(Node)) {
     if (Call->getStmtClass() != Stmt::CallExprClass && !isa<CXXMemberCallExpr>(Call))
       return false;
-    const auto *Target = Call->getDirectCallee();
+    const auto Bound = Bindings.lookup(Call);
+    const auto *Target = Bound.Target ? Bound.Target : Call->getDirectCallee();
     const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Target);
-    const auto *Reference = directFunctionReference(Call);
+    const auto *Reference = Bound.Target ? Bound.Initializer : directFunctionReference(Call);
     // Ordinary calls evaluate the argument before entering the callee.
     // A scalar slot and scalar/void result add no partial object lifetime.
     return Target && (!Method || ordinaryMethod(Method)) &&
@@ -14791,6 +14884,9 @@ bool Adapter::requireUtilityVector(const CXXRecordDecl *Record,
       return true;
     if (type(Packed->PointerType, Location, false, Depth + 1).empty())
       return false;
+    if (Packed->Allocator &&
+        type(Packed->Allocator->Storage->getType(), Location, false, Depth + 1).empty())
+      return false;
     S.Module["memory_lifetimes"] = true;
     Records.push_back(const_cast<CXXRecordDecl *>(Packed->Record));
     return true;
@@ -19837,8 +19933,12 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
           Self(Self, Array->ElementType, true, Depth + 1);
           return;
         }
-        if (approvedUtilityPackedVectorRecord(A.S, A.Sources, Declaration, A.Context))
+        if (const auto Packed = approvedUtilityPackedVectorRecord(
+                A.S, A.Sources, Declaration, A.Context)) {
+          if (Packed->Allocator)
+            Self(Self, Packed->Allocator->Storage->getType(), true, Depth + 1);
           return;
+        }
         if (const auto Vector = approvedUtilityVectorRuntimeRecord(
                 A.S, A.Sources, Declaration, A.Context)) {
           // The authenticated library record supplies vector storage layout.
@@ -21951,6 +22051,15 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
             if (Dependencies->Definitions.insert(Hook).second)
               A.chargeExpansion(1, Hook->getLocation());
         };
+        if (SDKConstruction)
+          if (const auto Packed = approvedUtilityPackedVectorRecord(
+                  A.S, A.Sources, Constructor->getParent(), A.Context);
+              Packed && Packed->Allocator) {
+            // Keep both actual word callbacks in the ordinary source walk,
+            // including the deallocation performed only during unwinding.
+            RegisterVectorHook(Packed->Allocator->Allocate);
+            RegisterVectorHook(Packed->Allocator->Deallocate);
+          }
         if (SDKConstruction && VectorConstruction) {
           if (ElementHook)
             RegisterVectorHook(ElementHook);
@@ -32519,6 +32628,9 @@ public:
       if (A.S.coreV2() && UtilityStringAssignment)
         return true;
       if (UtilityVectorAssignment) {
+        if (const auto *Compare = dyn_cast_or_null<CXXMethodDecl>(UtilityVectorAssignment->AllocatorNotEqual);
+            Compare && !Compare->getType()->castAs<FunctionProtoType>()->isNothrow())
+          RegisterAllocatorCallback(Compare);
         if (const auto *Allocator = UtilityVectorAssignment->AllocationCallback)
           RegisterAllocatorCallback(Allocator);
         if (const auto *Construct = UtilityVectorAssignment->RangeConstruction;
@@ -33027,6 +33139,8 @@ static void orderCoreV2Records(Adapter &A) {
           DependencyTypes.emplace_back(A.Context.getSizeType(), R->getLocation());
     } else if (PackedVector) {
       DependencyTypes.emplace_back(PackedVector->PointerType, R->getLocation());
+      if (PackedVector->Allocator)
+        DependencyTypes.emplace_back(PackedVector->Allocator->Storage->getType(), R->getLocation());
     } else if (UtilityVector) {
       DependencyTypes.emplace_back(UtilityVector->PointerType,
                                    UtilityVector->Record->getLocation());
@@ -33328,6 +33442,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
         MemberCalls.try_emplace(Call, F);
     }
   }
+  BoundExceptionCalls Bindings;
+  for (const auto *F : A.Functions)
+    collectBoundExceptionCalls(A, F, Bindings);
   llvm::SmallPtrSet<const CXXConstructExpr *, 8> DirectLocalElements;
   HeapVectorInitializers HeapVectors;
   auto Walk = [&](const Stmt *Root, const FunctionDecl *F) {
@@ -33369,7 +33486,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
           else
             Deliver({F, Region}, Tag, Call->getExprLoc());
         }
-        if (const auto *Callee = Call->getDirectCallee())
+        const auto *Callee = Call->getDirectCallee();
+        if (!Callee)
+          Callee = Bindings.lookup(Call).Target;
+        if (Callee)
           Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
@@ -33447,7 +33567,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
           continue;
         Pending.push_back({Child, Try && Child == Try->getTryBlock() ? TryBodyRegion : Region,
             Handler ? Handler : ActiveHandler,
-            (CheckedContext && forwardsExceptionOperand(A, Node, Child)) ||
+            (CheckedContext && forwardsExceptionOperand(A, Node, Child, Bindings)) ||
                 exceptionStatementChild(Node, Child) || exceptionValueChild(Node, Child) ||
                 LocalScalarInitializers.contains(Child)});
       }
@@ -33532,9 +33652,24 @@ static bool qualifyExceptionCalls(Adapter &A) {
                  Vector->Allocator->Allocate->getCanonicalDecl() == F->getCanonicalDecl() &&
                  llvm::is_contained(Callbacks, Vector->Allocator->Allocate);
         });
-    if (A.S.project() || (!F->getIdentifier() && !Constructor) || F->isMain() || F->isExternC() ||
+    // Only a comparison selected and registered at every vector move
+    // site is an exception callback. Direct operators, address users and
+    // other operator overloads keep their existing checks.
+    const bool AllocatorComparison = Method && Method->isOverloadedOperator() &&
+        Method->getOverloadedOperator() == OO_ExclaimEqual && ordinaryOperator(Method) &&
+        !Sites.empty() && llvm::all_of(Sites, [&](const auto &Site) {
+          const auto *Move = dyn_cast<CXXOperatorCallExpr>(Site.Operation);
+          const auto *Selected = Move ? dyn_cast_or_null<CXXMethodDecl>(Move->getDirectCallee()) : nullptr;
+          return Selected && Move->getOperator() == OO_Equal && Selected->isMoveAssignmentOperator() &&
+                 llvm::any_of(A.allocatorCallbacks(Move), [&](const CXXMethodDecl *Callback) {
+                   return Callback->getCanonicalDecl() == Method->getCanonicalDecl();
+                 });
+        });
+    if (A.S.project() || (!F->getIdentifier() && !Constructor && !AllocatorComparison) ||
+        F->isMain() || F->isExternC() ||
         (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
-        (Method && !Constructor && !ordinaryMethod(Method)) || !Prototype || Prototype->isNothrow() ||
+        (Method && !Constructor && !AllocatorComparison && !ordinaryMethod(Method)) ||
+        !Prototype || Prototype->isNothrow() ||
         !(Result->isVoidType() || Result->isScalarType() || VectorResult || AllocatorPointerResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
@@ -33557,8 +33692,9 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.allocatorCallbacks(Call), [&](const CXXMethodDecl *Callback) {
             return Callback->getCanonicalDecl() == F->getCanonicalDecl();
           });
+      const auto Bound = Call ? Bindings.lookup(Call) : BoundExceptionCall{};
       const auto *Reference = Call && !Forwarded && !Emplacement
-                                  ? directFunctionReference(Call) : nullptr;
+          ? (Bound.Target ? Bound.Initializer : directFunctionReference(Call)) : nullptr;
       const bool MemberInitializer = Call && Site.To.Function &&
           MemberCalls.lookup(Call) == Site.To.Function && Call->getDirectCallee() &&
           Call->getDirectCallee()->getCanonicalDecl() == F->getCanonicalDecl();
@@ -33576,6 +33712,10 @@ static bool qualifyExceptionCalls(Adapter &A) {
       }
       if (Call) {
         A.DirectExceptionCalls.insert(Call);
+        if (Bound.Target && Bound.Target->getCanonicalDecl() == F->getCanonicalDecl()) {
+          A.BoundExceptionTargets.try_emplace(Call, Bound.Target);
+          A.ElidedExceptionPointers.insert(Bound.Slot);
+        }
         if (Reference)
           Direct.insert(Reference);
       } else if (LocalElement) {

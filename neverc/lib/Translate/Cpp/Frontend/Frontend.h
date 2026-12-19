@@ -3932,6 +3932,11 @@ approvedUtilityInitializerListExpression(
 struct UtilityStringViewRecord {
   const clang::CXXRecordDecl *Record;
   const clang::FieldDecl *Data, *Size;
+  // Only set by approvedUtilityStringViewOperand, never by a layout query.
+  const clang::CXXConversionDecl *Conversion = nullptr;
+  const clang::CXXRecordDecl *sourceRecord() const {
+    return Conversion ? Conversion->getParent() : Record;
+  }
 };
 struct UtilityStringRecord {
   const clang::CXXRecordDecl *Record;
@@ -3989,9 +3994,40 @@ struct UtilityBitsetProxyRecord {
   const clang::FieldDecl *Mask = nullptr;
   bool ReadOnly = false;
 };
+struct UtilityVectorAllocator {
+  const clang::FieldDecl *Storage;
+  const clang::CXXMethodDecl *Allocate, *Deallocate;
+  const clang::ClassTemplateSpecializationDecl *Traits;
+  const clang::CXXMethodDecl *SelectOnCopy = nullptr;
+  bool CopySelectionSupported = true;
+  const clang::CXXMethodDecl *ConstructDefault = nullptr;
+  const clang::CXXMethodDecl *ConstructFill = nullptr;
+  const clang::CXXMethodDecl *ConstructMove = nullptr;
+  const clang::CXXMethodDecl *Destroy = nullptr;
+  std::optional<uint64_t> MaximumCount = std::nullopt;
+  // Keep the exact selected definition even when its literal can be folded.
+  // Only MaximumMethod denotes a callback which must run at the SDK site.
+  const clang::CXXMethodDecl *LiteralMaximumMethod = nullptr;
+  const clang::CXXMethodDecl *MaximumMethod = nullptr;
+  std::optional<uint64_t> MinimumCount = std::nullopt;
+  const clang::FieldDecl *PointerStorage = nullptr;
+  const clang::FieldDecl *ConstPointerStorage = nullptr;
+  bool Stateless = false;
+
+  bool allocationMayThrow() const {
+    return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
+  }
+  const clang::CXXMethodDecl *constructionForValue(bool RValue) const {
+    return RValue && ConstructMove ? ConstructMove : ConstructFill;
+  }
+  bool hasConstructionHook() const { return ConstructDefault || ConstructFill || ConstructMove; }
+  bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
+};
+
 struct UtilityPackedVectorRecord {
   const clang::CXXRecordDecl *Record;
   clang::QualType PointerType;
+  std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
 };
 enum class UtilityPackedVectorConstruction { Default, Count, Fill, Copy, Move };
 std::optional<UtilityPackedVectorRecord> approvedUtilityPackedVectorRecord(
@@ -4336,35 +4372,6 @@ std::optional<UtilityGSliceRecord> approvedUtilityGSliceRecord(
 bool approvedUtilityGSliceConstruction(const State &S, const clang::SourceManager &SM,
     const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 
-struct UtilityVectorAllocator {
-  const clang::FieldDecl *Storage;
-  const clang::CXXMethodDecl *Allocate, *Deallocate;
-  const clang::ClassTemplateSpecializationDecl *Traits;
-  const clang::CXXMethodDecl *SelectOnCopy = nullptr;
-  bool CopySelectionSupported = true;
-  const clang::CXXMethodDecl *ConstructDefault = nullptr;
-  const clang::CXXMethodDecl *ConstructFill = nullptr;
-  const clang::CXXMethodDecl *ConstructMove = nullptr;
-  const clang::CXXMethodDecl *Destroy = nullptr;
-  std::optional<uint64_t> MaximumCount = std::nullopt;
-  // Keep the exact selected definition even when its literal can be folded.
-  // Only MaximumMethod denotes a callback which must run at the SDK site.
-  const clang::CXXMethodDecl *LiteralMaximumMethod = nullptr;
-  const clang::CXXMethodDecl *MaximumMethod = nullptr;
-  std::optional<uint64_t> MinimumCount = std::nullopt;
-  const clang::FieldDecl *PointerStorage = nullptr;
-  const clang::FieldDecl *ConstPointerStorage = nullptr;
-  bool Stateless = false;
-
-  bool allocationMayThrow() const {
-    return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
-  }
-  const clang::CXXMethodDecl *constructionForValue(bool RValue) const {
-    return RValue && ConstructMove ? ConstructMove : ConstructFill;
-  }
-  bool hasConstructionHook() const { return ConstructDefault || ConstructFill || ConstructMove; }
-  bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
-};
 struct UtilityVectorRecord {
   const clang::CXXRecordDecl *Record;
   clang::QualType ElementType, PointerType;
@@ -4570,6 +4577,10 @@ std::optional<UtilityStringViewRecord>
 approvedUtilityStringViewRecord(const State &S, const clang::SourceManager &SM,
                                 const clang::CXXRecordDecl *Record,
                                 const clang::ASTContext &Context);
+std::optional<UtilityStringViewRecord>
+approvedUtilityStringViewOperand(const State &S, const clang::SourceManager &SM,
+                                 const clang::CXXRecordDecl *Record,
+                                 const clang::ASTContext &Context);
 enum class UtilityStringViewConstruction {
   Default,
   CopyOrMove,
@@ -5291,6 +5302,8 @@ public:
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  llvm::DenseMap<const clang::CallExpr *, const clang::FunctionDecl *> BoundExceptionTargets;
+  std::set<const clang::VarDecl *> ElidedExceptionPointers;
   llvm::DenseMap<const clang::CallExpr *, unsigned> ContainerExceptionSources;
   std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
