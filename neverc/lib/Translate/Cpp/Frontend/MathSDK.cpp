@@ -56695,6 +56695,86 @@ struct VectorCountRange {
   uint64_t High;
 };
 
+// An unqualified local may still be a stable snapshot. Account for every
+// reference to that exact declaration, not just the nearest preceding
+// declaration with the same spelling. Address taking, writable uses and
+// reference binding are not loads. Do not reason across a closure boundary.
+static bool vectorOnlyCountLoads(const VarDecl *Slot, const ImplicitCastExpr *Load,
+                                 const ASTContext &Context) {
+  const auto *F = dyn_cast<FunctionDecl>(Slot->getDeclContext());
+  const auto *Body = F ? dyn_cast_or_null<CompoundStmt>(F->getBody()) : nullptr;
+  if (!Body || Slot->hasAttrs() || Slot->isImplicit() || F->isDependentContext())
+    return false;
+  llvm::SmallVector<const Stmt *, 32> Pending{Body};
+  bool Found = false;
+  unsigned Budget = 4096;
+  while (!Pending.empty()) {
+    if (!Budget--)
+      return false;
+    const Stmt *Step = Pending.pop_back_val();
+    if (isa<LambdaExpr, BlockExpr>(Step))
+      return false;
+    if (const auto *Read = dyn_cast<ImplicitCastExpr>(Step);
+        Read && Read->getCastKind() == CK_LValueToRValue) {
+      const auto *Ref = dyn_cast<DeclRefExpr>(Read->getSubExpr()->IgnoreParens());
+      if (Ref && Ref->getDecl() == Slot && !Ref->getType().isVolatileQualified() &&
+          Context.hasSameUnqualifiedType(Ref->getType(), Read->getType())) {
+        Found |= Read == Load;
+        continue;
+      }
+    }
+    if (const auto *Ref = dyn_cast<DeclRefExpr>(Step); Ref && Ref->getDecl() == Slot)
+      return false;
+    for (const auto *Child : Step->children())
+      if (Child)
+        Pending.push_back(Child);
+  }
+  return Found;
+}
+
+static const Expr *vectorCountBorrow(const VarDecl *Slot, QualType Type,
+    const ImplicitCastExpr *Load, const ASTContext &Context) {
+  if (!Slot->getType()->isLValueReferenceType())
+    return nullptr;
+  const auto Reference = Slot->getType()->getPointeeType();
+  if (!Reference.isConstQualified() || Reference.isVolatileQualified() ||
+      !Context.hasSameUnqualifiedType(Reference, Type) ||
+      !vectorOnlyCountLoads(Slot, Load, Context))
+    return nullptr;
+  const Expr *Init = Slot->getInit()->IgnoreParens();
+  if (const auto *Object = dyn_cast<DeclRefExpr>(Init)) {
+    // One direct binding to an immutable local of the same type, not a
+    // second reference, an indirect lookup or a view of mutable storage.
+    const auto *Target = dyn_cast<VarDecl>(Object->getDecl());
+    if (!Target || Target->getKind() != Decl::Var || Target->isImplicit() ||
+        Target->isInitCapture() || Target->hasAttrs() || !Target->hasLocalStorage() ||
+        !Target->hasInit() || Target->getDeclContext() != Slot->getDeclContext() ||
+        !Target->getLocation().isFileID() ||
+        !Context.getSourceManager().isWrittenInMainFile(Target->getLocation()) ||
+        !Context.hasSameType(Target->getType(), Reference) ||
+        !Context.hasSameType(Target->getInit()->getType(), Type))
+      return nullptr;
+    return Target->getInit();
+  }
+  if (const auto *Wrapped = dyn_cast<ExprWithCleanups>(Init)) {
+    if (Wrapped->getNumObjects())
+      return nullptr;
+    Init = Wrapped->getSubExpr()->IgnoreParens();
+  }
+  const auto *Temporary = dyn_cast<MaterializeTemporaryExpr>(Init);
+  if (!Temporary || !Temporary->isLValue() || &Slot->getASTContext() != &Context ||
+      automaticTemporaryOwner(Temporary, Slot->getASTContext()) != Slot->getCanonicalDecl() ||
+      !Context.hasSameUnqualifiedType(Temporary->getType(), Type))
+    return nullptr;
+  // Only peel the standard cv adjustment on the same scalar prvalue.
+  const Expr *Value = Temporary->getSubExpr()->IgnoreParens();
+  if (const auto *CV = dyn_cast<ImplicitCastExpr>(Value);
+      CV && CV->getCastKind() == CK_NoOp && CV->getSubExpr()->isPRValue() &&
+      Context.hasSameUnqualifiedType(Value->getType(), CV->getSubExpr()->getType()))
+    Value = CV->getSubExpr()->IgnoreParens();
+  return Value->isPRValue() && Context.hasSameType(Value->getType(), Type) ? Value : nullptr;
+}
+
 // Snapshot proofs use the original initializer for bounds only. Keep the
 // original load, including the declaration's single evaluation of any calls.
 static const Expr *vectorCountSnapshot(const Expr *Value, const ASTContext &Context) {
@@ -56704,10 +56784,15 @@ static const Expr *vectorCountSnapshot(const Expr *Value, const ASTContext &Cont
   const auto *Ref = dyn_cast<DeclRefExpr>(Load->getSubExpr()->IgnoreParens());
   const auto *D = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
   if (!D || D->getKind() != Decl::Var || !D->hasLocalStorage() || D->isInitCapture() ||
-      !D->getType().isConstQualified() || D->getType().isVolatileQualified() ||
       !D->getLocation().isFileID() || !Context.getSourceManager().isWrittenInMainFile(D->getLocation()) ||
-      !D->hasInit() || !Context.hasSameUnqualifiedType(D->getType(), Value->getType()) ||
-      !Context.hasSameType(D->getInit()->getType(), Value->getType()))
+      !D->hasInit() || !Value->getType()->isIntegerType())
+    return nullptr;
+  if (D->getType()->isReferenceType())
+    return vectorCountBorrow(D, Value->getType(), Load, Context);
+  if (D->getType().isVolatileQualified() ||
+      !Context.hasSameUnqualifiedType(D->getType(), Value->getType()) ||
+      !Context.hasSameType(D->getInit()->getType(), Value->getType()) ||
+      (!D->getType().isConstQualified() && !vectorOnlyCountLoads(D, Load, Context)))
     return nullptr;
   return D->getInit();
 }
