@@ -71614,12 +71614,21 @@ std::optional<UtilityDequeRecord> dequeAdapterRecord(const State &S, const Sourc
   if (!R || R->getNumBases() || R->getTemplateArgs().size() != 2) return std::nullopt;
   const auto &Args = R->getTemplateArgs();
   if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Type ||
-      !Context.hasSameType(Args[0].getAsType(), Context.IntTy)) return std::nullopt;
+      Args[0].getAsType().hasQualifiers()) return std::nullopt;
   const auto *Container = dequeSpecialization(S, SM, dequeRecordType(Args[1].getAsType()), "deque", "deque");
   if (!Container || !Context.hasSameType(Args[1].getAsType(), Context.getRecordType(Container)))
     return std::nullopt;
   const auto Owner = approvedUtilityDequeRecord(S, SM, Container, Context);
   if (!Owner || !Context.hasSameType(Owner->ElementType, Args[0].getAsType())) return std::nullopt;
+  // The exact deque specialization has already proved its element
+  // layout, block geometry and allocator. A scalar or a user record with
+  // trivial, checked transfers needs no additional ownership protocol.
+  if (!Owner->ElementType->isScalarType()) {
+    const auto *Record = definedRecord(Owner->ElementType);
+    if (!Record || !Record->isTrivial() || !S.owns(SM, Record->getLocation()) ||
+        !dequeTrivialRecordElement(S, SM, Owner->ElementType, Context))
+      return std::nullopt;
+  }
   const FieldDecl *Storage = nullptr;
   for (const auto *F : R->fields()) {
     if (Storage || !F->getIdentifier() || F->getName() != "c" || F->isMutable() || F->isBitField() ||
@@ -72205,13 +72214,20 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       !dequeFunctionDeclarations(S, SM, M)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, M->getParent(), Context)) {
     if (!Context.hasSameType(Owner->ElementType, Context.IntTy)) {
+      // Adaptors still require the exact pinned public signature and
+      // delegation body. No range, emplace or copy overload is inferred
+      // from the name of a stack or queue member.
+      const auto Container = M->getParent()->getName();
+      const bool Adapted = (Container == "stack" || Container == "queue") &&
+          M->getIdentifier() && (M->getName() == "push" || M->getName() == "pop" ||
+          (Container == "stack" && M->getName() == "top"));
       // These operations use the deque's typed block storage directly.
       const bool Endpoint = M->isOverloadedOperator() ? M->getOverloadedOperator() == OO_Subscript
           : M->getIdentifier() && llvm::StringSwitch<bool>(M->getName())
               .Cases("empty", "size", "at", "front", "back", true)
               .Cases("push_front", "push_back", "pop_front", "pop_back", "clear", true)
               .Cases("begin", "end", "cbegin", "cend", "swap", true)
-              .Default(false);
+              .Default(Adapted);
       const bool ArrayTransfer = dequeTrivialArrayElement(S, SM, Owner->ElementType, Context) &&
           (M->isCopyAssignmentOperator() || M->isMoveAssignmentOperator() ||
            (M->getIdentifier() && M->getName() == "resize"));
