@@ -21545,8 +21545,12 @@ class FunctionLowering {
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 1, A.Context)
               : nullptr;
-      if (DirectConstructor && A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl()))
-        reject(L, "vector emplace", "Propagating element construction requires a checked append operation.");
+      const bool DirectPropagates = DirectConstructor &&
+          A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
+      if (DirectPropagates &&
+          (A.CheckedEmplacementConstructors.lookup(Call) != DirectConstructor ||
+           !A.DirectExceptionCalls.count(Call)))
+        reject(L, "vector emplace", "The selected positional constructor's unwind path was not checked.");
       const auto ReferenceEmplace =
           Operation == UtilityOperation::VectorEmplace
               ? approvedUtilityVectorReferenceEmplace(A.S, A.Sources, *Vector,
@@ -21810,7 +21814,7 @@ class FunctionLowering {
         } else
           assign(std::move(Target), InsertValue(), L);
       };
-      auto ConstructSourceOwned = [&](Expression Target) {
+      auto ConstructSourceOwned = [&](Expression Target, auto OnFailure) {
         if (DirectConstructor) {
           initializeZero(json::Object(Target), Vector->ElementType, L);
           json::Array Args;
@@ -21818,11 +21822,13 @@ class FunctionLowering {
               snapshot(address(std::move(Target), Vector->ElementType, L), L));
           for (const auto &Argument : DirectArguments)
             Args.push_back(json::Object(Argument));
+          auto Outcome = appendCallExceptionResult(Args, DirectPropagates, L);
           chargeCall(Args, L);
           Body.push_back(json::Object{{"op", "call"},
                                       {"callee", A.name(DirectConstructor)},
                                       {"args", std::move(Args)},
                                       {"loc", A.loc(L)}});
+          checkCallExceptionResult(Outcome, L, OnFailure);
         } else if (SourceAddress) {
           if (SourceOwnedCopyArgument)
             copyVectorElement(
@@ -21851,7 +21857,7 @@ class FunctionLowering {
                             dereference(std::move(Source), L), *Vector, L,
                             RangeElementType);
         } else {
-          ConstructSourceOwned(std::move(Target));
+          ConstructSourceOwned(std::move(Target), [] {});
         }
       };
       auto Member = [&](const char *Name) {
@@ -22119,13 +22125,13 @@ class FunctionLowering {
                         L),
                  Append, ShiftLive, L);
           label(Append, L);
-          ConstructSourceOwned(dereference(json::Object(End), L));
+          ConstructSourceOwned(dereference(json::Object(End), L), [] {});
           jump(Filled, L);
           label(ShiftLive, L);
           std::optional<Expression> EmplaceValue;
           if (Operation == UtilityOperation::VectorEmplace) {
             EmplaceValue = temporary(type(Vector->ElementType, L), L);
-            ConstructSourceOwned(json::Object(*EmplaceValue));
+            ConstructSourceOwned(json::Object(*EmplaceValue), [] {});
           }
           auto Last =
               snapshot(binary("-", json::Object(End),
@@ -22329,7 +22335,12 @@ class FunctionLowering {
           jump(InsertCheck, L);
           label(Inserted, L);
         } else {
-          ConstructSourceOwned(dereference(json::Object(InsertSlot), L));
+          ConstructSourceOwned(dereference(json::Object(InsertSlot), L), [&] {
+            // Neither side has been relocated yet; the failed slot never
+            // became live. Release just the unpublished split buffer.
+            deallocateVectorBuffer(dereference(Receiver, L), NewBegin,
+                                   NewCapacity, *Vector, L);
+          });
           assign(SuffixDestination,
                  binary("+", json::Object(InsertSlot),
                         quantity(1, DifferenceType, L), PointerType, L),
@@ -23940,7 +23951,11 @@ class FunctionLowering {
           Operation == UtilityOperation::VectorEmplaceBack
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 0, A.Context)
-              : nullptr;
+              : A.CheckedEmplacementConstructors.lookup(Call);
+      if (Operation == UtilityOperation::VectorPushBack && Vector->CopyOnRelocation &&
+          Call->getDirectCallee()->getParamDecl(0)->getType()->isRValueReferenceType() &&
+          (!DirectConstructor || DirectConstructor != Vector->MoveElementConstructor))
+        reject(L, "vector push_back", "Expected a checked rvalue append before copy relocation.");
       const bool DirectPropagates = DirectConstructor &&
           A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
       if (DirectPropagates && (!A.CheckedEmplacementConstructors.count(Call) ||
@@ -24163,7 +24178,11 @@ class FunctionLowering {
       jump(Sized, L);
       label(Sized, L);
       auto NewCapacity = temporary(SizeType, L);
-      if (Allocator && Allocator->MaximumMethod) {
+      if (Allocator && (Allocator->MaximumMethod ||
+                        (Operation == UtilityOperation::VectorPushBack &&
+                         Allocator->MaximumCount))) {
+        if (Allocator->MaximumCount && !A.ContainerExceptionSources.count(Call))
+          reject(L, "vector growth", "Expected the selected allocator length check.");
         auto Requested = snapshot(binary("+", json::Object(Count),
                                          quantity(1, SizeType, L), SizeType, L), L);
         assign(NewCapacity, recommendVectorCapacity(
@@ -24554,7 +24573,7 @@ class FunctionLowering {
                       "bool", L), Grow, Done, L);
         label(Grow, L);
         if (A.ContainerExceptionSources.count(Call)) {
-          auto Maximum = Allocator
+          auto Maximum = Allocator && Allocator->MaximumMethod
               ? vectorAllocatorMaximum(Call, dereference(Receiver, L), *Allocator, L)
               : quantity(vectorConstantMaximum(*Vector), SizeType, L);
           checkVectorLength(Call, Requested, std::move(Maximum), L);
@@ -28947,7 +28966,7 @@ class FunctionLowering {
         const auto *Construction = Proof->EmplacedRecordConstruction;
         const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
         auto Node = forwardListCreateNode(Construction ? std::nullopt : std::optional{Operands[PositionArgs]},
-            Next, Owner->Node, L, {}, Construction, Inputs);
+            Next, Owner->Node, L, {}, Construction, Inputs, Proof->NeedsRawNodeRollback ? Call : nullptr);
         assign(forwardListNext(Parent, L), Node, L);
         return Insert ? forwardListIterator(Method->getReturnType(),
             snapshot(forwardListNext(Parent, L), L), L) : Expression{};
@@ -31042,7 +31061,7 @@ class FunctionLowering {
       const auto *Construction = Proof->EmplacedRecordConstruction;
       const auto Inputs = llvm::ArrayRef<Expression>(Operands).drop_front(PositionArgs);
       auto Node = listCreateNode(Construction ? std::nullopt : std::optional{Operands[PositionArgs]},
-          Owner->Node, L, {}, Construction, Inputs);
+          Owner->Node, L, {}, Construction, Inputs, Proof->NeedsRawNodeRollback ? Call : nullptr);
       // push_front/back read current owner links after allocation callbacks.
       // insert keeps its by-value position, but reloads that position's prev.
       if (!Position) Position = Operation == UtilityListOperation::PushFront
@@ -47321,11 +47340,20 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       Callee = A.name(Constructor) + "_construction";
       Args.push_back(json::Object(*BaseConstruction));
     }
+    const bool Propagates = A.ExceptionFunctions.count(Constructor->getCanonicalDecl());
+    if (Propagates && (BaseObject || Delegating ||
+        A.BaseConstructorRecords.count(Constructor->getParent()->getCanonicalDecl()) ||
+        !A.ExceptionLocalElementConstructions.count(C)))
+      reject(L, "constructor exception", "Expected the exact checked automatic element initializer.");
+    auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
     Body.push_back(json::Object{{"op", "call"},
                                 {"callee", std::move(Callee)},
                                 {"args", std::move(Args)},
                                 {"loc", A.loc(L)}});
+    // declaration() calls own() only after initialize() returns. Branch
+    // before that point, unwinding earlier live objects but not this one.
+    checkCallExceptionResult(Outcome, L);
   }
   void constructorInitializers(const CXXConstructorDecl *C) {
     auto SavedReceiver = DefaultReceiver;

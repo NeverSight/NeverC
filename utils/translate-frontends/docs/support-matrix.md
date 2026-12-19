@@ -1662,3 +1662,7 @@ Six 64-bit targets passed 21,804 source checks and a separate 750-check original
 ## R19 Linked allocators, record transfers and emplacement rollback
 
 Across six 64-bit targets, 21,960 source checks passed (16,440 translations and 5,520 expected rejections), plus the original 750 checks. The focused suite includes 21 unchanged inputs that now translate instead of being rejected. On Linux x86-64, three shards passed 3,752 registered tests and compared generated C23 against native C++ for 2,753 programs at both -O0 and -O2. These counts apply to the registered cases, not the full ISO C++ library.
+
+## R19 Allocator copy hooks, typed node payloads and vector construction cleanup
+
+The six 64-bit source targets passed 22,950 checks (17,220 translations and 5,730 expected rejections), plus the 750 original requests. The focused checks cover 130 programs and 40 negative guards. On Linux x86-64 the three test partitions passed 3,921 registered tests. One of the 3,752 earlier tests now requires execution instead of rejection of the same input. Native C++ and generated C23 were compared for 2,883 programs at both -O0 and -O2. These are the covered cases, not a claim about all ISO C++ library facilities.

@@ -7206,6 +7206,26 @@ def restore_linked_rebind_predecessor(source, additions):
     return previous
 
 
+R19_RELOCATION_NODE_REGISTERED_SHA256 = 'e1bfd1f54e3950c0dcdb1980c3d1f35bf2672f12b67fe2c13403d0c3ce27f3de'
+R19_RELOCATION_NODE_MAINTAINED_SHA256 = 'f4a00eed4d9aaae6836a892d40de6719d58177a235be576138574a7bb142a24f'
+
+
+def restore_relocation_node_predecessor(source, additions):
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    assert digest(source) == R19_RELOCATION_NODE_REGISTERED_SHA256
+    assert digest(additions) == 'b93a872a3221693dacc805153c4bc126edf4651e5eaf696295726872b376bcfb' and source.endswith(additions)
+    stop = len(source) - len(additions)
+    start = stop - 385412
+    assert digest(source[start:stop]) == '953ec81aad3f68d4615060d57658a70c389f5639bc2a16a1ba2f8c20ee8b435e'
+    body = source[:start]
+    for left, right, expected, original in [(23094907, 23096422, 'a2873ef498b549463be45e2abdae64836e8eec1b9d9b2cb408485e4c127404a7', b'TEST_F(TranslateTest, CoreV2RejectVectorSourceAllocatorReserveOverMaxSizeRejected) {\n  const auto Source = tmpFile("reject-vector-source-allocator-reserve-over-max-size.cpp");\n  writeFile(Source, R"r19containers(#include <cstdlib>\n#include <vector>\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int tag;\n  size_type max_size() const noexcept { return 5; }\n  T* allocate(size_type count) noexcept {\n    return static_cast<T*>(std::malloc(count * sizeof(T)));\n  }\n  void deallocate(T* address, size_type) noexcept {\n    std::free(address);\n  }\n};\n\nint main() {\n  const Arena<int> allocator{1};\n  std::vector<int, Arena<int>> values(2, 0, allocator);\n  try {\n    values.reserve(6);\n    return 1;\n  } catch (...) {\n    return values.size() == 2 ? 0 : 2;\n  }\n}\n)r19containers");\n  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});\n  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;\n  EXPECT_TRUE(Result.err.find("TR0201") != std::string::npos ||\n              Result.err.find("TR0203") != std::string::npos) << Result.err;\n}')]:
+        assert digest(body[left:right]) == expected
+        body = body[:left] + original + body[right:]
+    previous = body + additions
+    assert digest(previous) == '57a5b2b5fc221cd42546c49962625b16a1fa20b0e924bce3ececdf1f83d8a43d'
+    return previous
+
+
 def restore_original_gtests(source, additions):
     """Reject changed, missing, repeated or mismatched registered additions."""
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -7248,6 +7268,13 @@ def restore_original_gtests(source, additions):
     if digest(source) == ORIGINAL_SOURCE_SHA256:
         return source
     source_digest = digest(source)
+    if source_digest == R19_RELOCATION_NODE_MAINTAINED_SHA256:
+        return source
+    if source_digest == R19_RELOCATION_NODE_REGISTERED_SHA256:
+        assert suffix_digest == BIND109_GOLDEN_SUFFIX_SHA256 and source.endswith(additions)
+        result = source[:-len(additions)]
+        assert digest(result) == R19_RELOCATION_NODE_MAINTAINED_SHA256
+        return result
     if source_digest == R19_LINKED_REBIND_MAINTAINED_SHA256:
         return source
     if source_digest == R19_LINKED_REBIND_REGISTERED_SHA256:
