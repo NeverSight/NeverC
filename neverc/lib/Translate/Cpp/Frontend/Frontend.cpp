@@ -32114,9 +32114,10 @@ public:
           approvedUtilityConstant(A.S, A.Sources, C, A.Context,
                                   UtilityValue))
         return true;
+      UtilityOperationIssue OperationIssue;
       if (A.S.coreV2())
         if (auto Operation =
-                approvedUtilityOperation(A.S, A.Sources, C, A.Context)) {
+                checkUtilityOperationSource(A.S, A.Sources, C, A.Context, &OperationIssue)) {
           if (!ownedHashAdapterSource(A, C, *Operation)) {
             A.reject(L, "hash adapter source",
                      "The exact selected adapter, carrier and complete hash "
@@ -32500,6 +32501,10 @@ public:
           (approvedSDKDeclaration(A.S, A.Sources, F) ||
            (F->getLocation().isMacroID() &&
             A.S.sdkFile(A.Sources, A.Sources.getExpansionLoc(F->getLocation()))))) {
+        if (OperationIssue.UnprovedCountCopy)
+          A.reject(OperationIssue.UnprovedCountCopy->getLocation(), "list count insertion copy",
+                   "A throwing element copy requires a proven rollback for every "
+                   "completed node before the failing copy.", "TR0201");
         A.reject(S->getBeginLoc(), "standard library runtime call",
                  "Approved SDK declarations may run only through a documented "
                  "direct lowering; this call has none.",

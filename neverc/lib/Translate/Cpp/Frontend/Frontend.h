@@ -4347,6 +4347,9 @@ struct UtilityVectorAllocator {
   const clang::CXXMethodDecl *ConstructMove = nullptr;
   const clang::CXXMethodDecl *Destroy = nullptr;
   std::optional<uint64_t> MaximumCount = std::nullopt;
+  // Keep the exact selected definition even when its literal can be folded.
+  // Only MaximumMethod denotes a callback which must run at the SDK site.
+  const clang::CXXMethodDecl *LiteralMaximumMethod = nullptr;
   const clang::CXXMethodDecl *MaximumMethod = nullptr;
   std::optional<uint64_t> MinimumCount = std::nullopt;
   const clang::FieldDecl *PointerStorage = nullptr;
@@ -4746,6 +4749,15 @@ std::optional<UtilityOperation>
 approvedUtilityOperation(const State &S, const clang::SourceManager &SM,
                          const clang::CallExpr *Call,
                          const clang::ASTContext &Context);
+// Record the failed source obligation during the same bounded graph walk.
+// Speculative and lowering queries use approvedUtilityOperation as before.
+struct UtilityOperationIssue {
+  const clang::CXXConstructorDecl *UnprovedCountCopy = nullptr;
+};
+std::optional<UtilityOperation>
+checkUtilityOperationSource(const State &S, const clang::SourceManager &SM,
+                            const clang::CallExpr *Call, const clang::ASTContext &Context,
+                            UtilityOperationIssue *Issue);
 const clang::CXXConstructorDecl *approvedUtilityMemoryDefaultConstructor(
     const State &S, const clang::SourceManager &SM, clang::QualType Element,
     const clang::ASTContext &Context);
