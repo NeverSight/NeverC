@@ -28505,9 +28505,46 @@ class FunctionLowering {
     jump(Check, L); label(Done, L);
     releaseForwardListChain(Removed, A.zero(A.Context.VoidPtrTy, L), Info, L);
   }
+  // For a checked fresh pair the SDK calls the named comparator once.
+  // Its by-value parameters have separate caller-owned storage. Invoke
+  // the actual selected copy constructor for each; neither a raw load
+  // nor a pointer to the node models its observable effects.
+  Expression linkedListOrder(Expression Callable, QualType Callback,
+      Expression First, Expression Second, const CXXConstructExpr *Copy,
+      SourceLocation L) {
+    if (!Copy)
+      return emitBinaryPredicate(std::move(Callable), Callback,
+                                 std::move(First), std::move(Second), L);
+    const auto *Ctor = Copy->getConstructor();
+    const auto *Record = Ctor->getParent();
+    const auto T = A.Context.getRecordType(Record);
+    const auto *Prototype = Callback->isFunctionPointerType()
+        ? Callback->getPointeeType()->getAs<FunctionProtoType>() : nullptr;
+    if (!Prototype || Prototype->isVariadic() || Prototype->getNumParams() != 2 ||
+        !Prototype->getReturnType()->isBooleanType() ||
+        !A.Context.hasSameType(Prototype->getParamType(0), T) ||
+        !A.Context.hasSameType(Prototype->getParamType(1), T) ||
+        !Ctor->isCopyConstructor() || Ctor->getNumParams() != 1 ||
+        !A.Context.hasSameType(Ctor->getParamDecl(0)->getType(),
+                               A.Context.getLValueReferenceType(T.withConst())) ||
+        !Record->hasTrivialDestructor() || First.getString("type") != type(T, L) ||
+        Second.getString("type") != type(T, L))
+      reject(L, "list order", "A checked pair of value parameters is required.");
+    json::Array Arguments;
+    for (auto *Value : {&First, &Second}) {
+      auto Place = objectTemporary(T, L);
+      constructMemorySource(Place, T, Ctor, address(std::move(*Value), T.withConst(), L),
+                            L, Copy);
+      Arguments.push_back(snapshot(address(std::move(Place), T, L), L));
+    }
+    return emitIndirectCall(std::move(Callable), std::move(Arguments),
+                            Prototype->getReturnType(), L);
+  }
+
   Expression mergeForwardListChains(Expression LeftHead, Expression RightHead,
                                     const std::optional<Expression> &Comparator, QualType ComparatorType, QualType Element,
-                                    SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison) {
+                                    SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison,
+                                    const CXXConstructExpr *OrderCopy = nullptr) {
     auto Left = snapshot(std::move(LeftHead), L), Right = snapshot(std::move(RightHead), L);
     auto Head = temporary("ptr:void", L);
     auto Link = snapshot(address(Head, A.Context.VoidPtrTy, L), L);
@@ -28522,7 +28559,8 @@ class FunctionLowering {
     auto RightValue = forwardListValue(Right, Element.withConst(), L);
     auto LeftValue = forwardListValue(Left, Element.withConst(), L);
     auto PickSource = Comparator
-        ? emitBinaryPredicate(*Comparator, ComparatorType, std::move(RightValue), std::move(LeftValue), L)
+        ? linkedListOrder(*Comparator, ComparatorType, std::move(RightValue),
+                          std::move(LeftValue), OrderCopy, L)
         : compareLinkedListElements(Descending ? ">" : "<", std::move(RightValue),
                                     std::move(LeftValue), DefaultComparison, L);
     branch(std::move(PickSource), PickRight, PickLeft, L);
@@ -28567,7 +28605,8 @@ class FunctionLowering {
     return Rest;
   }
   void sortForwardListStorage(Expression Place, const std::optional<Expression> &Comparator,
-                              QualType ComparatorType, QualType Element, SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison) {
+                              QualType ComparatorType, QualType Element, SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison,
+                              const CXXConstructExpr *OrderCopy) {
     auto Head = snapshot(forwardListMember(Place, false, L), L);
     auto Width = snapshot(quantity(1, "u64", L), L);
     auto Unsorted = temporary("ptr:void", L);
@@ -28589,7 +28628,8 @@ class FunctionLowering {
     auto Right = splitForwardListRun(Left, Width, L);
     auto Rest = splitForwardListRun(Right, Width, L);
     assign(More, combineForwardListConditions("|", More, cast(Rest, "bool", L), L), L);
-    auto Merged = mergeForwardListChains(Left, Right, Comparator, ComparatorType, Element, L, Descending, DefaultComparison);
+    auto Merged = mergeForwardListChains(Left, Right, Comparator, ComparatorType, Element, L, Descending,
+                                          DefaultComparison, OrderCopy);
     assign(dereference(Link, L), Merged, L);
     auto Current = snapshot(Merged, L);
     jump(Walk, L); label(Walk, L);
@@ -28887,7 +28927,8 @@ class FunctionLowering {
       ComparatorType = Method->getParamDecl(Index)->getType();
     }
     if (CustomSort || Operation == UtilityForwardListOperation::Sort) {
-      sortForwardListStorage(Place, Comparator, ComparatorType, Element, L, Descending, DefaultComparison);
+      sortForwardListStorage(Place, Comparator, ComparatorType, Element, L, Descending,
+                             DefaultComparison, Proof->OrderParameterCopy);
       return Expression{};
     }
     if (CustomMerge || Operation == UtilityForwardListOperation::Merge) {
@@ -30506,11 +30547,13 @@ class FunctionLowering {
 
   Expression listNodePrecedes(const Expression &Right, const Expression &Left, QualType Element,
       const std::optional<Expression> &Comparator, QualType ComparatorType, bool Descending,
-      const FunctionDecl *DefaultComparison, SourceLocation L) {
+      const FunctionDecl *DefaultComparison, SourceLocation L,
+      const CXXConstructExpr *OrderCopy = nullptr) {
     auto RightValue = listValue(Right, Element, true, L);
     auto LeftValue = listValue(Left, Element, true, L);
     if (Comparator)
-      return emitBinaryPredicate(*Comparator, ComparatorType, std::move(RightValue), std::move(LeftValue), L);
+      return linkedListOrder(*Comparator, ComparatorType, std::move(RightValue),
+                             std::move(LeftValue), OrderCopy, L);
     return compareLinkedListElements(Descending ? ">" : "<", std::move(RightValue),
                                      std::move(LeftValue), DefaultComparison, L);
   }
@@ -30548,7 +30591,8 @@ class FunctionLowering {
 
   void listSortValueStorage(Expression Place, QualType Element,
       const std::optional<Expression> &Comparator, QualType ComparatorType, bool Descending,
-      const FunctionDecl *DefaultComparison, SourceLocation L) {
+      const FunctionDecl *DefaultComparison, SourceLocation L,
+      const CXXConstructExpr *OrderCopy) {
     const auto Size = type(A.Context.getSizeType(), L);
     auto Length = snapshot(listMember(Place, "nct_list_size", L), L);
     auto End = snapshot(listSentinel(Place, L), L);
@@ -30584,7 +30628,8 @@ class FunctionLowering {
     label(CheckLeft, L);
     branch(binary("!=", LeftCount, quantity(0, Size, L), "bool", L), Compare, Advance, L);
     label(Compare, L);
-    branch(listNodePrecedes(Right, Left, Element, Comparator, ComparatorType, Descending, DefaultComparison, L), Transfer, Keep, L);
+    branch(listNodePrecedes(Right, Left, Element, Comparator, ComparatorType, Descending, DefaultComparison, L,
+                            OrderCopy), Transfer, Keep, L);
     label(Transfer, L);
     auto Node = snapshot(Right, L);
     auto After = snapshot(listLink(Node, false, L), L);
@@ -31050,7 +31095,8 @@ class FunctionLowering {
       if (Merge)
         listMergeValueStorage(Place, dereference(Operands[0], L), Element, Comparator, ComparatorType, Descending, DefaultComparison, L);
       else
-        listSortValueStorage(Place, Element, Comparator, ComparatorType, Descending, DefaultComparison, L);
+        listSortValueStorage(Place, Element, Comparator, ComparatorType, Descending, DefaultComparison, L,
+                             Proof->OrderParameterCopy);
       return Expression{};
     }
     if (Operation == UtilityListOperation::Swap) {

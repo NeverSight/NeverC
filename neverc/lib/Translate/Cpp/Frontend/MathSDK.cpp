@@ -64757,7 +64757,8 @@ static const Expr *linkedListGuardArgument(const CallExpr *Call,
 }
 
 LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor,
-    const ASTContext &Context, const LinkedListRecordSource *Source) {
+    const ASTContext &Context, const LinkedListRecordSource *Source,
+    bool CheckNoexceptBody = false) {
   if (!Constructor || !Constructor->isCopyOrMoveConstructor() ||
       !utilityElementLiteralTail(Constructor, 1, Context) || !Constructor->isUserProvided())
     return LinkedTransferKind::Unsupported;
@@ -64765,7 +64766,8 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
   // permit the same propagation. Neither proves the transfer; check the
   // definition and require the raw-node guard for a throwing body below.
   const auto Spec = Constructor->getType()->castAs<FunctionProtoType>()->getExceptionSpecType();
-  if (Spec != EST_None && Spec != EST_NoexceptFalse)
+  if (Spec != EST_None && Spec != EST_NoexceptFalse &&
+      !(CheckNoexceptBody && (Spec == EST_BasicNoexcept || Spec == EST_NoexceptTrue)))
     return LinkedTransferKind::Unsupported;
   const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(Constructor->getDefinition());
   const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
@@ -67566,16 +67568,42 @@ bool linkedListRecordComparisonBody(const FunctionDecl *Definition,
   return true;
 }
 
+// A copy with a visible effect cannot be treated as a fieldwise load.
+// Retain the exact SDK constructions, not just a constructor found on the
+// class. Only those arguments are exempt from the SDK declaration walk.
+struct LinkedListOrderCopies {
+  const CXXRecordDecl *Record = nullptr;
+  const CXXConstructExpr *Selected = nullptr;
+  std::set<const CXXConstructExpr *> Arguments;
+};
+
+static bool linkedListFreshPair(const State &S, const SourceManager &SM,
+    const CallExpr *Sort, const CXXRecordDecl *Record, const ASTContext &Context, bool WithOrder);
+
 bool linkedListNamedRecordOrder(const State &S, const SourceManager &SM, const Expr *Value,
-    QualType Element, const ASTContext &Context) {
+    QualType Element, const ASTContext &Context, const CallExpr *Sort,
+    LinkedListOrderCopies &Copies) {
   const auto *Record = Element->getAsCXXRecordDecl();
   if (!Record || !Value || !S.owns(SM, Value->getExprLoc()) ||
       !linkedListCallbackPointer(Value->getType(), Element, 2, Context, true))
     return false;
   const auto *Prototype = Value->getType()->getPointeeType()->getAs<FunctionProtoType>();
-  if (!Prototype->getParamType(0)->isLValueReferenceType()) {
-    const auto *Layout = Record->getDefinition();
-    if (!Layout || !Layout->isTriviallyCopyable()) return false;
+  const auto *Layout = Record->getDefinition();
+  if (!Layout) return false;
+  const bool Copy = !Prototype->getParamType(0)->isLValueReferenceType() &&
+                    !Layout->isTriviallyCopyable();
+  if (Copy) {
+    if (!Sort || !Layout->hasTrivialDestructor() ||
+        !linkedListFreshPair(S, SM, Sort, Record, Context, true))
+      return false;
+    // Initializer-list elements are const, while the sort can see
+    // mutable node references. Do not cross two different copy paths.
+    for (const auto *Ctor : Layout->ctors())
+      if (Ctor->isCopyConstructor() &&
+          (Ctor->getNumParams() != 1 ||
+           !Context.hasSameType(Ctor->getParamDecl(0)->getType(),
+                                Context.getLValueReferenceType(Element.withConst()))))
+        return false;
   }
   const Expr *Target = Value->IgnoreParenImpCasts();
   if (const auto *Address = dyn_cast<UnaryOperator>(Target); Address && Address->getOpcode() == UO_AddrOf)
@@ -67586,8 +67614,56 @@ bool linkedListNamedRecordOrder(const State &S, const SourceManager &SM, const E
   if (!Definition) return false;
   for (const auto *Parameter : Definition->parameters())
     if (Parameter->getType().isVolatileQualified()) return false;
-  return linkedListRecordComparisonBody(Definition, Record, Context);
+  if (!linkedListRecordComparisonBody(Definition, Record, Context))
+    return false;
+  if (Copy) Copies.Record = Layout;
+  return true;
 }
+static bool linkedListOrderArguments(const State &S, const SourceManager &SM,
+    const CallExpr *Call, QualType Callback, QualType Element, const ASTContext &Context,
+    LinkedListOrderCopies *Copies) {
+  if (!linkedListFilterArguments(Call, Callback, Element, Context))
+    return false;
+  if (!Copies)
+    return true;
+  if (!Copies->Record || Call->getNumArgs() != 2 ||
+      !Context.hasSameType(Context.getRecordType(Copies->Record), Element))
+    return false;
+  const LinkedListRecordSource Source{S, SM};
+  for (const auto *Argument : Call->arguments()) {
+    const auto *Copy = dyn_cast<CXXConstructExpr>(Argument->IgnoreParenImpCasts());
+    if (!Copy || Copy->getConstructionKind() != CXXConstructionKind::Complete ||
+        !Context.hasSameType(Copy->getType(), Element) || Copy->getNumArgs() != 1 ||
+        !Copy->getArg(0)->isLValue() || Copy->getArg(0)->getType().isVolatileQualified() ||
+        !Context.hasSameUnqualifiedType(Copy->getArg(0)->getType(), Element))
+      return false;
+    const auto *Ctor = Copy->getConstructor();
+    if (!Ctor->isCopyConstructor() || !Ctor->isUserProvided() || Ctor->isDeleted() ||
+        Ctor->getAccess() != AS_public || Ctor->isInvalidDecl() || Ctor->hasAttrs() ||
+        Ctor->getNumParams() != 1 || !linkedListNodeConstructor(Ctor) ||
+        !Context.hasSameType(Ctor->getParamDecl(0)->getType(),
+                             Context.getLValueReferenceType(Element.withConst())) ||
+        !llvm::all_of(Ctor->redecls(), [&](const FunctionDecl *D) {
+          return S.owns(SM, D->getLocation()) && !D->hasAttrs();
+        }))
+      return false;
+    if (Copies->Selected) {
+      if (Copies->Selected->getConstructor()->getCanonicalDecl() != Ctor->getCanonicalDecl())
+        return false;
+    } else {
+      // Each argument must read only its own source fields. The optional
+      // increment or fixed-digit event is identical for both copies, so
+      // the unspecified evaluation order cannot change its result.
+      if (linkedListFieldTransfer(Ctor, Context, &Source, /*CheckNoexceptBody=*/true) !=
+          LinkedTransferKind::Plain)
+        return false;
+      Copies->Selected = Copy;
+    }
+    Copies->Arguments.insert(Copy);
+  }
+  return true;
+}
+
 
 const CXXMethodDecl *linkedListRecordMemberOperator(
     const State &S, const SourceManager &SM, const CXXOperatorCallExpr *Call,
@@ -67625,9 +67701,10 @@ const CXXMethodDecl *linkedListRecordMemberOperator(
 // merge pass compare the second with the first once. Do not extrapolate
 // that argument to a larger, mutated or aliased owner.
 static bool linkedListFreshPair(const State &S, const SourceManager &SM,
-    const CallExpr *Sort, const CXXRecordDecl *Record, const ASTContext &Context) {
+    const CallExpr *Sort, const CXXRecordDecl *Record, const ASTContext &Context,
+    bool WithOrder) {
   const auto *Member = dyn_cast_or_null<CXXMemberCallExpr>(Sort);
-  if (!Member || Member->getNumArgs() || !Member->getImplicitObjectArgument())
+  if (!Member || Member->getNumArgs() != (WithOrder ? 1u : 0u) || !Member->getImplicitObjectArgument())
     return false;
   const auto *Ref = dyn_cast<DeclRefExpr>(Member->getImplicitObjectArgument()->IgnoreParens());
   const auto *Owner = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
@@ -67635,7 +67712,7 @@ static bool linkedListFreshPair(const State &S, const SourceManager &SM,
   if (!Owner || Owner->getKind() != Decl::Var || !Owner->hasLocalStorage() ||
       !Owner->hasInit() || Owner->isInitCapture() || !S.owns(SM, Owner->getLocation()) ||
       !S.owns(SM, Ref->getExprLoc()) || !Context.hasSameType(Owner->getType(), Ref->getType()) ||
-      !Layout || !Layout->isAggregate() || !Layout->isTriviallyCopyable())
+      !Layout || (!WithOrder && (!Layout->isAggregate() || !Layout->isTriviallyCopyable())))
     return false;
   const auto *Function = dyn_cast<FunctionDecl>(Owner->getDeclContext());
   const auto *Body = Function ? dyn_cast_or_null<CompoundStmt>(Function->getBody()) : nullptr;
@@ -67670,7 +67747,7 @@ static bool linkedListCountedOrder(const State &S, const SourceManager &SM,
     const FunctionDecl *Definition, const CXXRecordDecl *Record,
     const ASTContext &Context, const CallExpr *Sort) {
   if (!Sort || !isa<CXXMethodDecl>(Definition) ||
-      !linkedListFreshPair(S, SM, Sort, Record, Context))
+      !linkedListFreshPair(S, SM, Sort, Record, Context, false))
     return false;
   const auto *Body = dyn_cast_or_null<CompoundStmt>(Definition->getBody());
   const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
@@ -67831,7 +67908,8 @@ bool forwardListDirectOrder(const State &S, const SourceManager &SM, const Expr 
 }
 
 bool forwardListSDKOrderCall(const State &S, const SourceManager &SM, const CallExpr *Call,
-                             QualType Element, const ASTContext &Context, const CXXMethodDecl *ObjectMethod) {
+                             QualType Element, const ASTContext &Context, const CXXMethodDecl *ObjectMethod,
+                             LinkedListOrderCopies *Copies) {
   const unsigned Offset = ObjectMethod ? 1 : 0;
   if (Call->getNumArgs() != 2 + Offset) return false;
   const auto *Callee = Call->getDirectCallee();
@@ -67855,7 +67933,8 @@ bool forwardListSDKOrderCall(const State &S, const SourceManager &SM, const Call
       ? Context.hasSameType(Compared, Context.getRecordType(ObjectMethod->getParent()))
       : linkedListCallbackPointer(Compared, Element, 2, Context, true);
   if (!CorrectCallback || !Context.hasSameType(Call->getType(), Context.BoolTy)) return false;
-  if (!ObjectMethod) return linkedListFilterArguments(Call, Compared, Element, Context);
+  if (!ObjectMethod)
+    return linkedListOrderArguments(S, SM, Call, Compared, Element, Context, Copies);
   return Context.hasSameType(Call->getArg(Offset)->getType(), Element) &&
          Context.hasSameType(Call->getArg(Offset + 1)->getType(), Element);
 }
@@ -68252,7 +68331,8 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
                          LinkedListEmplacement *Emplacement = nullptr,
                          const CXXMethodDecl **CountAssignment = nullptr,
                          const CXXOperatorCallExpr *RangeAssignment = nullptr,
-                         const CallExpr *SinglePairSort = nullptr) {
+                         const CallExpr *SinglePairSort = nullptr,
+                         LinkedListOrderCopies *Copies = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -68355,10 +68435,12 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
               S, SM, Call, Root, Owner.Value->getType(), Context, *CountAssignment)) &&
           !bindLinkedListDefaultRecordComparison(S, SM, Call, Owner.Value->getType(), Context,
                                                 DefaultRecordComparison, DefaultOperator, SinglePairSort) &&
-          !(DirectOrder && forwardListSDKOrderCall(S, SM, Call, Owner.Value->getType(), Context, OrderMethod)) &&
+          !(DirectOrder && forwardListSDKOrderCall(S, SM, Call, Owner.Value->getType(), Context, OrderMethod, Copies)) &&
           !(DirectFilter && forwardListSDKFilterCall(Call, Root, Owner.Value->getType(), Context)) &&
           !Function(Call->getDirectCallee(), Depth + 1)) return false;
     if (const auto *C = dyn_cast<CXXConstructExpr>(Node)) {
+      if (Copies && Copies->Arguments.count(C))
+        return Statement(C->getArg(0), Depth + 1);
       if (Emplacement && C == Emplacement->Expression) {
         // Trailing defaults were checked as source-owned expressions. Walk the
         // explicit arguments here to validate the pinned forwarding calls.
@@ -69211,6 +69293,7 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
        *Operation == UtilityForwardListOperation::MergeWithOrder ||
        *Operation == UtilityForwardListOperation::SortWithOrder))
     return std::nullopt;
+  LinkedListOrderCopies OrderCopies;
   const bool DirectOrder = *Operation == UtilityForwardListOperation::MergeWithOrder ||
                            *Operation == UtilityForwardListOperation::SortWithOrder;
   std::optional<ForwardListObjectOrder> ObjectOrder;
@@ -69221,7 +69304,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
     const auto *Argument = Call->getArg(Index);
     const auto Element = Node->Value->getType();
     if (!forwardListDirectOrder(S, SM, Argument, Element, Context) &&
-        !linkedListNamedRecordOrder(S, SM, Argument, Element, Context)) {
+        !linkedListNamedRecordOrder(S, SM, Argument, Element, Context,
+            *Operation == UtilityForwardListOperation::SortWithOrder ? Call : nullptr, OrderCopies)) {
       const auto Type = Method->getParamDecl(Index)->getType();
       if (!S.owns(SM, Argument->getExprLoc()) || !Context.hasSameType(Argument->getType(), Type))
         return std::nullopt;
@@ -69313,7 +69397,9 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
                               (RecordOrder || RecordEquality) ? &DefaultRecordComparison : nullptr,
                               DefaultOperator, EmplaceRecord ? &Emplacement : nullptr,
                               SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment,
-                              RecordOrder && *Operation == UtilityForwardListOperation::Sort ? Call : nullptr) ||
+                              RecordOrder && *Operation == UtilityForwardListOperation::Sort ? Call : nullptr,
+                              OrderCopies.Record ? &OrderCopies : nullptr) ||
+      (OrderCopies.Record && (!OrderCopies.Selected || OrderCopies.Arguments.size() < 2)) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
       (Emplacement.NeedsRawNodeRollback && !forwardListEmplaceRawNodeRollback(S, SM, Method, *Node, *Operation, Context)) ||
@@ -69372,7 +69458,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const auto *SelectedAssignment = RangeAssignment
       ? cast<CXXMethodDecl>(RangeAssignment->getDirectCallee()) : CountAssignment;
   return UtilityForwardListCall{*Operation, Receiver, Function, Offset, Maximum, OrderDirection, DefaultRecordComparison,
-                             Emplacement.Expression, SelectedAssignment, Emplacement.NeedsRawNodeRollback};
+                             Emplacement.Expression, SelectedAssignment, Emplacement.NeedsRawNodeRollback,
+                             OrderCopies.Selected};
 }
 
 
@@ -70448,7 +70535,8 @@ bool listBuiltinLibraryCast(const State &S, const SourceManager &SM,
 
 bool listSDKOrderCall(const State &S, const SourceManager &SM, const CallExpr *Call,
     const CXXRecordDecl *Owner, QualType Compare, QualType Element, const ASTContext &Context,
-    const CXXMethodDecl *ObjectMethod) {
+    const CXXMethodDecl *ObjectMethod,
+    LinkedListOrderCopies *Copies) {
   const unsigned Offset = ObjectMethod ? 1 : 0;
   if (Call->getNumArgs() != 2 + Offset || !Context.hasSameType(Call->getType(), Context.BoolTy))
     return false;
@@ -70471,7 +70559,8 @@ bool listSDKOrderCall(const State &S, const SourceManager &SM, const CallExpr *C
         Method->getParamDecl(3) == Parameter && Parameter->getType()->isLValueReferenceType()) &&
       !(Method->getName() == "merge" && !Method->isStatic() && Method->getNumParams() == 2 &&
         Method->getParamDecl(1) == Parameter && !Parameter->getType()->isReferenceType())) return false;
-  if (!ObjectMethod) return linkedListFilterArguments(Call, Compare, Element, Context);
+  if (!ObjectMethod)
+    return linkedListOrderArguments(S, SM, Call, Compare, Element, Context, Copies);
   return Context.hasSameType(Call->getArg(Offset)->getType(), Element) &&
          Context.hasSameType(Call->getArg(Offset + 1)->getType(), Element);
 }
@@ -70576,7 +70665,8 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
                          LinkedListEmplacement *Emplacement = nullptr,
                          const CXXMethodDecl **CountAssignment = nullptr,
                          const CXXOperatorCallExpr *RangeAssignment = nullptr,
-                         const CallExpr *SinglePairSort = nullptr) {
+                         const CallExpr *SinglePairSort = nullptr,
+                         LinkedListOrderCopies *Copies = nullptr) {
   std::set<const FunctionDecl *> Seen;
   unsigned Nodes = 0;
   std::function<bool(const FunctionDecl *, unsigned)> Function;
@@ -70681,9 +70771,11 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
                                                 DefaultRecordComparison, DefaultOperator, SinglePairSort) &&
           !(PredicateCount && listSDKPredicateCall(Call, Root, Owner.Value->getType(), PredicateCount, Context)) &&
           !(!Compare.isNull() && listSDKOrderCall(S, SM, Call, cast<CXXMethodDecl>(Root)->getParent(),
-                                                      Compare, Owner.Value->getType(), Context, OrderMethod)) &&
+                                                      Compare, Owner.Value->getType(), Context, OrderMethod, Copies)) &&
           !Function(Call->getDirectCallee(), Depth + 1)) return false;
     if (const auto *C = dyn_cast<CXXConstructExpr>(Node)) {
+      if (Copies && Copies->Arguments.count(C))
+        return Statement(C->getArg(0), Depth + 1);
       if (Emplacement && C == Emplacement->Expression) {
         // Trailing defaults were checked as source-owned expressions. Walk the
         // explicit arguments here to validate the pinned forwarding calls.
@@ -70827,6 +70919,7 @@ static std::optional<UtilityListCall> checkListCallSource(
   std::optional<bool> Descending;
   QualType Compare;
   const CXXMethodDecl *OrderMethod = nullptr;
+  LinkedListOrderCopies OrderCopies;
   if (Method->getPrimaryTemplate() &&
       (*Operation == UtilityListOperation::Merge || *Operation == UtilityListOperation::Sort)) {
     if (Call->getNumArgs() != Method->getNumParams() || !Call->getNumArgs()) return std::nullopt;
@@ -70834,7 +70927,8 @@ static std::optional<UtilityListCall> checkListCallSource(
     const auto *Argument = Call->getArg(Index);
     const auto Element = Node->Value->getType();
     const auto Type = Method->getParamDecl(Index)->getType();
-    const bool RecordOrder = linkedListNamedRecordOrder(S, SM, Argument, Element, Context);
+    const bool RecordOrder = linkedListNamedRecordOrder(S, SM, Argument, Element, Context,
+            *Operation == UtilityListOperation::Sort ? Call : nullptr, OrderCopies);
     if (!RecordOrder) Descending = listDirectOrder(S, SM, Argument, Element, Context);
     if (RecordOrder || Descending) {
       Compare = Type;
@@ -70928,7 +71022,9 @@ static std::optional<UtilityListCall> checkListCallSource(
                         (RecordOrder || RecordEquality) ? &DefaultRecordComparison : nullptr,
                         DefaultOperator, EmplaceRecord ? &Emplacement : nullptr,
                         SourceCountAssignment ? &CountAssignment : nullptr, RangeAssignment,
-                        RecordOrder && *Operation == UtilityListOperation::Sort ? Call : nullptr) ||
+                        RecordOrder && *Operation == UtilityListOperation::Sort ? Call : nullptr,
+                        OrderCopies.Record ? &OrderCopies : nullptr) ||
+      (OrderCopies.Record && (!OrderCopies.Selected || OrderCopies.Arguments.size() < 2)) ||
       (SourceCountAssignment && !CountAssignment) ||
       (EmplaceRecord && !Emplacement.Expression) ||
       (Emplacement.NeedsRawNodeRollback && !listEmplaceRawNodeRollback(S, SM, Method, *Node, *Operation, Context)) ||
@@ -70960,7 +71056,8 @@ static std::optional<UtilityListCall> checkListCallSource(
   const auto *SelectedAssignment = RangeAssignment
       ? cast<CXXMethodDecl>(RangeAssignment->getDirectCallee()) : CountAssignment;
   return UtilityListCall{*Operation, Receiver, Function, Offset, Maximum, Descending, DefaultRecordComparison,
-                             Emplacement.Expression, SelectedAssignment, Emplacement.NeedsRawNodeRollback};
+                             Emplacement.Expression, SelectedAssignment, Emplacement.NeedsRawNodeRollback,
+                             OrderCopies.Selected};
 }
 
 std::optional<UtilityListCall> approvedUtilityListCall(
