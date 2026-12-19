@@ -5224,6 +5224,15 @@ bool needsDestruction(clang::QualType Type);
 const clang::CXXPseudoDestructorExpr *scalarDestruction(
     const clang::CallExpr *Call, clang::ASTContext &Context);
 const clang::Expr *directMethodReference(const clang::CallExpr *Call);
+// Only the built-in null test is recognized here. The binding pass must
+// still prove a unique non-weak initializer and every use of the slot.
+struct LocalPointerTest {
+  const clang::DeclRefExpr *Read;
+  bool IfPresent;
+};
+std::optional<LocalPointerTest> localPointerTest(const State &S,
+    const clang::SourceManager &SM, const clang::Expr *E,
+    const clang::ASTContext &Context);
 const clang::Expr *directFunctionReference(const clang::CallExpr *Call);
 const clang::DeclRefExpr *localFunctionPointerLoad(const State &S,
     const clang::SourceManager &SM, const clang::CallExpr *Call,

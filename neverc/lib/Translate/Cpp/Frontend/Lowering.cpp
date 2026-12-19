@@ -41284,6 +41284,15 @@ class FunctionLowering {
     auto L = E->getExprLoc();
     auto T = type(E->getType(), L, true);
     if (A.S.coreV2()) {
+      // A predicate is not a call. Only erase the exact test after every
+      // use of its initializer has qualified and the slot itself was elided.
+      if (!A.ElidedExceptionPointers.empty() || !A.ElidedAllocatorPointers.empty()) {
+        if (const auto Test = localPointerTest(A.S, A.Sources, E, A.Context)) {
+          const auto *Slot = llvm::cast<VarDecl>(Test->Read->getDecl());
+          if (A.ElidedExceptionPointers.count(Slot) || A.ElidedAllocatorPointers.count(Slot))
+            return boolean(Test->IfPresent, L);
+        }
+      }
       if (const auto *N = dyn_cast<CXXNewExpr>(E))
         return allocate(N);
       if (const auto *D = dyn_cast<CXXDeleteExpr>(E)) {

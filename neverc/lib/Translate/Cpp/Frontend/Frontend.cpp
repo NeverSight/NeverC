@@ -881,8 +881,8 @@ struct BoundExceptionCall {
 using BoundExceptionCalls = llvm::DenseMap<const CallExpr *, BoundExceptionCall>;
 
 // An exception channel or an SDK forwarding body need not have the
-// source pointer ABI. Only calls and exact by-value copies may refer
-// to the slots of a fully checked, non-escaping binding tree.
+// source pointer ABI. A checked slot may be called, copied by
+// value or tested against null. No address may escape the binding tree.
 // The ordinary pointer, argument and binding checks remain mandatory.
 enum class LocalCallKind { PropagatingFunction, AllocatorTraits };
 static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
@@ -971,7 +971,7 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
   if (Bindings.empty())
     return;
   // Validate the entire tree by its unique initializer, not just each
-  // call independently. An unused leaf, reassignment, comparison or address
+  // call independently. An unused leaf, reassignment, other comparison or address
   // use anywhere in the tree prevents elision of every slot in it.
   llvm::SmallPtrSet<const DeclRefExpr *, 8> Invalid;
   llvm::SmallPtrSet<const VarDecl *, 8> Covered;
@@ -989,6 +989,19 @@ static void collectLocalCallBindings(Adapter &A, const FunctionDecl *F,
         const auto It = Bindings.find(Slot);
         if (It != Bindings.end())
           Invalid.insert(It->second.Initializer);
+      }
+    }
+    if (const auto *Expression = dyn_cast<Expr>(Node)) {
+      if (const auto Test = localPointerTest(A.S, A.Sources, Expression, A.Context)) {
+        const auto *Slot = cast<VarDecl>(Test->Read->getDecl());
+        if (const auto It = Bindings.find(Slot); It != Bindings.end()) {
+          const auto *Target = It->second.Target;
+          // The SDK target is authenticated again at every call. A source
+          // declaration with linkage attributes is not a presence proof.
+          if (Kind == LocalCallKind::AllocatorTraits ||
+              !llvm::any_of(Target->redecls(), [](const FunctionDecl *D) { return D->hasAttrs(); }))
+            Loads.insert(Test->Read);
+        }
       }
     }
     if (Node->getStmtClass() == Stmt::CallExprClass) {
@@ -2482,6 +2495,58 @@ const Expr *directMethodReference(const CallExpr *Call) {
 // Each (*slot) can decay back to the very same function pointer. Match
 // bounded pairs of builtin dereference and function decay, stopping at a
 // single nonvolatile slot load. Never peel computed pointer expressions.
+std::optional<LocalPointerTest> localPointerTest(const State &S,
+    const SourceManager &SM, const Expr *E, const ASTContext &Context) {
+  if (!E || E->getType().isNull() || !E->getType()->isBooleanType())
+    return std::nullopt;
+  const Expr *Operand = nullptr;
+  bool IfPresent = true;
+  if (const auto *Cast = dyn_cast<ImplicitCastExpr>(E)) {
+    if (Cast->getCastKind() != CK_PointerToBoolean)
+      return std::nullopt;
+    Operand = Cast->getSubExpr();
+  } else if (const auto *Compare = dyn_cast<BinaryOperator>(E)) {
+    if (Compare->getOpcode() != BO_EQ && Compare->getOpcode() != BO_NE)
+      return std::nullopt;
+    // A call returning nullptr_t, unlike a literal, can have side effects.
+    auto Literal = [&](const Expr *Value) {
+      const auto *Cast = dyn_cast<ImplicitCastExpr>(Value->IgnoreParens());
+      if (!Cast || Cast->getCastKind() != CK_NullToPointer)
+        return false;
+      const auto *Null = Cast->getSubExpr()->IgnoreParens();
+      const auto *Integer = dyn_cast<IntegerLiteral>(Null);
+      if (!isa<CXXNullPtrLiteralExpr>(Null) && !(Integer && Integer->getValue().isZero()))
+        return false;
+      return Null->getExprLoc().isFileID() && S.owns(SM, Null->getExprLoc());
+    };
+    if (!Context.hasSameType(Compare->getLHS()->getType(), Compare->getRHS()->getType()))
+      return std::nullopt;
+    if (Literal(Compare->getRHS()))
+      Operand = Compare->getLHS();
+    else if (Literal(Compare->getLHS()))
+      Operand = Compare->getRHS();
+    else
+      return std::nullopt;
+    IfPresent = Compare->getOpcode() == BO_NE;
+  } else {
+    return std::nullopt;
+  }
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Operand->IgnoreParens());
+  if (!Load || Load->getCastKind() != CK_LValueToRValue ||
+      !Load->getType()->isFunctionPointerType())
+    return std::nullopt;
+  const auto *Read = dyn_cast<DeclRefExpr>(Load->getSubExpr()->IgnoreParens());
+  const auto *Slot = Read ? dyn_cast<VarDecl>(Read->getDecl()) : nullptr;
+  if (!Slot || Slot->getKind() != Decl::Var || !Slot->hasLocalStorage() ||
+      Slot->isImplicit() || Slot->hasAttrs() || !Slot->hasInit() ||
+      Slot->getType().isVolatileQualified() || !E->getExprLoc().isFileID() ||
+      !Read->getExprLoc().isFileID() || !S.owns(SM, E->getExprLoc()) ||
+      !S.owns(SM, Read->getExprLoc()) ||
+      !Context.hasSameType(Slot->getType().getUnqualifiedType(), Load->getType()))
+    return std::nullopt;
+  return LocalPointerTest{Read, IfPresent};
+}
+
 const DeclRefExpr *localFunctionPointerLoad(const State &S, const SourceManager &SM,
     const CallExpr *Call, const ASTContext &Context) {
   if (!Call || !Call->getCallee() || Call->getDirectCallee() ||
