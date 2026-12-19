@@ -33521,6 +33521,63 @@ static bool scalarMemberInitializers(
   return !Calls.empty();
 }
 
+// The for-init statement persists across all iterations. A condition
+// declaration, in contrast, is evaluated afresh before each test. Both
+// can surround a guarded body without adding an exceptional cleanup when
+// all they do is initialize or update an ordinary integer object.
+static const VarDecl *guardControlObject(const Adapter &A, const Expr *E) {
+  const auto *Ref = dyn_cast<DeclRefExpr>(E->IgnoreParenImpCasts());
+  const auto *V = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
+  if (!V || V->isImplicit() || V->hasAttrs() || V->getType()->isReferenceType() ||
+      V->getType().isVolatileQualified() || V->getTLSKind() != VarDecl::TLS_None ||
+      (!V->hasLocalStorage() && !V->getDeclContext()->getRedeclContext()->isFileContext()) ||
+      !A.S.owns(A.Sources, V->getLocation()))
+    return nullptr;
+  return V;
+}
+
+static bool guardControlInput(const Adapter &A, const Expr *E) {
+  E = E->IgnoreParenImpCasts();
+  if (!E->getType()->isIntegerType() || E->getType().isVolatileQualified())
+    return false;
+  if (isa<IntegerLiteral, CXXBoolLiteralExpr>(E) || guardControlObject(A, E))
+    return true;
+
+  // Do not infer a pure load from operator[]'s spelling. Demand the SDK
+  // body proof, a named receiver and a literal within this instantiation.
+  const auto *Read = dyn_cast<CXXOperatorCallExpr>(E);
+  if (!Read || Read->getOperator() != OO_Subscript || Read->getNumArgs() != 2 ||
+      approvedUtilityOperation(A.S, A.Sources, Read, A.Context) !=
+          UtilityOperation::ArraySubscript)
+    return false;
+  const auto *Base = guardControlObject(A, Read->getArg(0));
+  const auto *Index = dyn_cast<IntegerLiteral>(Read->getArg(1)->IgnoreParenImpCasts());
+  if (!Base || !Index)
+    return false;
+  const auto Array = approvedUtilityArrayRecord(
+      A.S, A.Sources, Base->getType()->getAsCXXRecordDecl(), A.Context);
+  return Array && Index->getValue().getLimitedValue() < Array->Size;
+}
+
+static bool guardControlEffect(const Adapter &A, const Stmt *Step) {
+  const auto *ExprStep = dyn_cast<Expr>(Step);
+  if (!ExprStep)
+    return false;
+  const Expr *E = ExprStep->IgnoreParens();
+  const VarDecl *Target = nullptr;
+  if (const auto *Write = dyn_cast<BinaryOperator>(E)) {
+    if (Write->getOpcode() != BO_Assign || !guardControlInput(A, Write->getRHS()))
+      return false;
+    Target = guardControlObject(A, Write->getLHS());
+  } else if (const auto *Update = dyn_cast<UnaryOperator>(E)) {
+    if (!Update->isIncrementDecrementOp())
+      return false;
+    Target = guardControlObject(A, Update->getSubExpr());
+  }
+  return Target && Target->getType()->isIntegerType() &&
+         !Target->getType().isConstQualified();
+}
+
 // An automatic guard in a checked lexical scope is destroyed while the
 // handler for that block is still active. Do not infer a cleanup target
 // from the destructor alone: a temporary, subobject or container element
@@ -33569,24 +33626,27 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         return nullptr;
     }
   }
-  // scopedStatement establishes a separate cleanup frame for a branch or
-  // loop body even when it is a single declaration. The for-init and the
-  // condition variable have different lifetimes: never search them for a
-  // guard. Permit only a literal-initialized integer in the outer init slot.
+  // scopedStatement gives each branch or loop body its own cleanup
+  // frame. Never look for the guard itself in an init or condition slot.
+  auto SimpleVariable = [&](const VarDecl *Local) {
+    return Local && Local->getKind() == Decl::Var && !Local->isImplicit() &&
+           Local->hasLocalStorage() && !Local->hasAttrs() &&
+           Local->getType()->isIntegerType() && !Local->getType().isVolatileQualified() &&
+           A.S.owns(A.Sources, Local->getLocation()) && Local->hasInit() &&
+           guardControlInput(A, Local->getInit());
+  };
   auto SimpleInit = [&](const Stmt *Init) {
-    if (!Init)
+    if (!Init || guardControlEffect(A, Init))
       return true;
     const auto *Decl = dyn_cast<DeclStmt>(Init);
-    const auto *Local = Decl && Decl->isSingleDecl()
-        ? dyn_cast<VarDecl>(Decl->getSingleDecl()) : nullptr;
-    return Local && !Local->isImplicit() && Local->hasLocalStorage() &&
-           !Local->hasAttrs() && Local->getType()->isIntegerType() &&
-           !Local->getType().isVolatileQualified() &&
-           A.S.owns(A.Sources, Local->getLocation()) && Local->hasInit() &&
-           isa<IntegerLiteral>(Local->getInit()->IgnoreParenImpCasts());
+    return Decl && Decl->isSingleDecl() &&
+           SimpleVariable(dyn_cast<VarDecl>(Decl->getSingleDecl()));
+  };
+  auto SimpleCondition = [&](const VarDecl *Local) {
+    return !Local || SimpleVariable(Local);
   };
   auto OrdinaryIf = [&](const IfStmt *Choice) {
-    return !Choice->isConstexpr() && !Choice->getConditionVariable() &&
+    return !Choice->isConstexpr() && SimpleCondition(Choice->getConditionVariable()) &&
            SimpleInit(Choice->getInit());
   };
   // Return values are captured before cleanup. Do not admit a result
@@ -33601,6 +33661,22 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     const auto *F = dyn_cast<FunctionDecl>(Variable->getDeclContext());
     return F && isa<ReturnStmt>(Action) &&
            (F->getReturnType()->isScalarType() || F->getReturnType()->isVoidType());
+  };
+
+  // A branch inside a live guard may update scalar state and either
+  // rejoin its enclosing block or leave through the ordinary exit path.
+  // A nested declaration or a call needs its own cleanup proof.
+  auto Branch = [&](const Stmt *Action) {
+    if (Exit(Action) || guardControlEffect(A, Action))
+      return true;
+    const auto *Block = dyn_cast<CompoundStmt>(Action);
+    if (!Block || Block->body_empty() || Block->size() > 64)
+      return false;
+    for (const auto *Step : Block->body())
+      if (!guardControlEffect(A, Step) &&
+          (Step != Block->body_back() || !Exit(Step)))
+        return false;
+    return true;
   };
 
   llvm::SmallVector<const CompoundStmt *, 8> Blocks{Try->getTryBlock()};
@@ -33621,8 +33697,8 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         Found = true;
       } else if (Found && !isa<DeclStmt, Expr>(Step)) {
         if (const auto *Choice = dyn_cast<IfStmt>(Step)) {
-          if (!OrdinaryIf(Choice) || !Exit(Choice->getThen()) ||
-              (Choice->getElse() && !Exit(Choice->getElse())))
+          if (!OrdinaryIf(Choice) || !Branch(Choice->getThen()) ||
+              (Choice->getElse() && !Branch(Choice->getElse())))
             return nullptr;
         } else if (Step != Block->body_back() || !Exit(Step)) {
           return nullptr;
@@ -33638,11 +33714,38 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         if (OrdinaryIf(Choice) &&
             (Body(Choice->getThen()) || Body(Choice->getElse())))
           return D;
+      } else if (const auto *Switch = dyn_cast<SwitchStmt>(Step)) {
+        // A case label can jump across lexical blocks. Only descend into
+        // braced arms if every label of this switch is a direct entry in
+        // its outer compound (possibly sharing an arm with other labels).
+        const auto *Cases = dyn_cast<CompoundStmt>(Switch->getBody());
+        if (!Cases || Cases->size() > 64 || !SimpleInit(Switch->getInit()) ||
+            !SimpleCondition(Switch->getConditionVariable()))
+          continue;
+        unsigned Labels = 0;
+        for (const auto *Label = Switch->getSwitchCaseList(); Label && Labels <= 64;
+             Label = Label->getNextSwitchCase())
+          ++Labels;
+        if (!Labels || Labels > 64)
+          continue;
+        llvm::SmallVector<const CompoundStmt *, 4> Arms;
+        for (const auto *Arm : Cases->body()) {
+          if (!isa<SwitchCase>(Arm))
+            continue;
+          while (const auto *Label = dyn_cast<SwitchCase>(Arm)) {
+            --Labels;
+            Arm = Label->getSubStmt();
+          }
+          if (const auto *Scope = dyn_cast<CompoundStmt>(Arm))
+            Arms.push_back(Scope);
+        }
+        if (!Labels)
+          Blocks.append(Arms.begin(), Arms.end());
       } else if (const auto *Loop = dyn_cast<WhileStmt>(Step)) {
-        if (!Loop->getConditionVariable() && Body(Loop->getBody()))
+        if (SimpleCondition(Loop->getConditionVariable()) && Body(Loop->getBody()))
           return D;
       } else if (const auto *Loop = dyn_cast<ForStmt>(Step)) {
-        if (!Loop->getConditionVariable() && Loop->getCond() &&
+        if (SimpleCondition(Loop->getConditionVariable()) &&
             SimpleInit(Loop->getInit()) && Body(Loop->getBody()))
           return D;
       } else if (const auto *Loop = dyn_cast<DoStmt>(Step)) {
