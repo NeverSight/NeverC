@@ -67507,7 +67507,7 @@ const FunctionDecl *linkedListRecordOrderDefinition(
 
 bool linkedListRecordFieldComparison(const BinaryOperator *Comparison,
     const FunctionDecl *Definition, const CXXRecordDecl *Record, const ASTContext &Context,
-    OverloadedOperatorKind Operator) {
+    OverloadedOperatorKind Operator, const FieldDecl *OrderedKey = nullptr) {
   const auto Opcode = Comparison->getOpcode();
   const bool Equality = Opcode == BO_EQ || Opcode == BO_NE;
   if (!Equality && (Operator == OO_EqualEqual ||
@@ -67524,7 +67524,8 @@ bool linkedListRecordFieldComparison(const BinaryOperator *Comparison,
   const auto Value = Field->getType();
   if (!(Value->isBuiltinType() && Value->isIntegerType()) &&
       !linkedListFloatingElement(Value, Context) && !fixedScalarEnumLayout(Value, Context) &&
-      !(Operator == OO_EqualEqual && linkedListObjectPointerElement(Value, Context)))
+      !((Operator == OO_EqualEqual || (Operator == OO_Less && OrderedKey == Field)) &&
+        linkedListObjectPointerElement(Value, Context)))
     return false;
   if (const auto *Method = dyn_cast<CXXMethodDecl>(Definition)) {
     auto Receiver = [](const MemberExpr *Field) {
@@ -67700,12 +67701,12 @@ const CXXMethodDecl *linkedListRecordMemberOperator(
 // exactly two freshly constructed nodes, both the pinned sort and our
 // merge pass compare the second with the first once. Do not extrapolate
 // that argument to a larger, mutated or aliased owner.
-static bool linkedListFreshPair(const State &S, const SourceManager &SM,
+static std::optional<UtilityInitializerListExpression> linkedListAdjacentValues(const State &S, const SourceManager &SM,
     const CallExpr *Sort, const CXXRecordDecl *Record, const ASTContext &Context,
     bool WithOrder) {
   const auto *Member = dyn_cast_or_null<CXXMemberCallExpr>(Sort);
   if (!Member || Member->getNumArgs() != (WithOrder ? 1u : 0u) || !Member->getImplicitObjectArgument())
-    return false;
+    return std::nullopt;
   const auto *Ref = dyn_cast<DeclRefExpr>(Member->getImplicitObjectArgument()->IgnoreParens());
   const auto *Owner = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
   const auto *Layout = Record->getDefinition();
@@ -67713,10 +67714,10 @@ static bool linkedListFreshPair(const State &S, const SourceManager &SM,
       !Owner->hasInit() || Owner->isInitCapture() || !S.owns(SM, Owner->getLocation()) ||
       !S.owns(SM, Ref->getExprLoc()) || !Context.hasSameType(Owner->getType(), Ref->getType()) ||
       !Layout || (!WithOrder && (!Layout->isAggregate() || !Layout->isTriviallyCopyable())))
-    return false;
+    return std::nullopt;
   const auto *Function = dyn_cast<FunctionDecl>(Owner->getDeclContext());
   const auto *Body = Function ? dyn_cast_or_null<CompoundStmt>(Function->getBody()) : nullptr;
-  if (!Body || Body->size() > 64) return false;
+  if (!Body || Body->size() > 64) return std::nullopt;
   const DeclStmt *Before = nullptr;
   bool Adjacent = false;
   for (const auto *Step : Body->body()) {
@@ -67726,7 +67727,7 @@ static bool linkedListFreshPair(const State &S, const SourceManager &SM,
     }
     Before = dyn_cast_or_null<DeclStmt>(Step);
   }
-  if (!Adjacent) return false;
+  if (!Adjacent) return std::nullopt;
   const Expr *Init = Owner->getInit()->IgnoreParens();
   if (const auto *Wrapped = dyn_cast<ExprWithCleanups>(Init))
     Init = Wrapped->getSubExpr()->IgnoreParens();
@@ -67735,12 +67736,129 @@ static bool linkedListFreshPair(const State &S, const SourceManager &SM,
       !Construction->isListInitialization() || !Construction->getNumArgs() ||
       Construction->getNumArgs() > 2 ||
       (Construction->getNumArgs() == 2 && !isa<CXXDefaultArgExpr>(Construction->getArg(1))))
-    return false;
+    return std::nullopt;
   const auto *Argument = dyn_cast<CXXStdInitializerListExpr>(
       Construction->getArg(0)->IgnoreParenImpCasts());
   const auto List = approvedUtilityInitializerListExpression(S, SM, Argument, Context);
-  return List && List->Size == 2 &&
-      Context.hasSameType(List->List.ElementType, Context.getRecordType(Record));
+  if (!List || !Context.hasSameType(List->List.ElementType, Context.getRecordType(Record)))
+    return std::nullopt;
+  return List;
+}
+
+static bool linkedListFreshPair(const State &S, const SourceManager &SM,
+    const CallExpr *Sort, const CXXRecordDecl *Record, const ASTContext &Context,
+    bool WithOrder) {
+  const auto List = linkedListAdjacentValues(S, SM, Sort, Record, Context, WithOrder);
+  return List && List->Size == 2;
+}
+
+// Ordering unrelated object addresses in emitted C would not be valid.
+// A plain pointer field is ordered only when every value compared by this
+// exact sort designates an element of one live, named automatic array.
+static const VarDecl *linkedListArrayPosition(const State &S, const SourceManager &SM,
+    const ASTContext &Context, const Expr *Init, QualType Element) {
+  const Expr *Base = Init->IgnoreParens();
+  const Expr *Index = nullptr;
+  if (const auto *Add = dyn_cast<BinaryOperator>(Base)) {
+    if (Add->getOpcode() != BO_Add)
+      return nullptr;
+    Base = Add->getLHS();
+    Index = Add->getRHS();
+    if (!Base->getType()->isPointerType())
+      std::swap(Base, Index);
+  } else if (const auto *Address = dyn_cast<UnaryOperator>(Base)) {
+    if (Address->getOpcode() != UO_AddrOf)
+      return nullptr;
+    const auto *Access = dyn_cast<ArraySubscriptExpr>(Address->getSubExpr()->IgnoreParens());
+    if (!Access)
+      return nullptr;
+    Base = Access->getBase();
+    Index = Access->getIdx();
+  }
+  const auto *Decay = dyn_cast<ImplicitCastExpr>(Base->IgnoreParens());
+  if (!Decay || Decay->getCastKind() != CK_ArrayToPointerDecay)
+    return nullptr;
+  const auto *Ref = dyn_cast<DeclRefExpr>(Decay->getSubExpr()->IgnoreParens());
+  const auto *Owner = Ref ? dyn_cast<VarDecl>(Ref->getDecl()) : nullptr;
+  if (!Owner || Owner->getKind() != Decl::Var || !Owner->hasLocalStorage() ||
+      Owner->isImplicit() || Owner->hasAttrs() || Owner->isInitCapture() ||
+      Owner->getType()->isReferenceType() || !S.owns(SM, Owner->getLocation()) ||
+      !S.owns(SM, Ref->getExprLoc()) || !Context.hasSameType(Owner->getType(), Ref->getType()))
+    return nullptr;
+  const auto *Array = Context.getAsConstantArrayType(Owner->getType());
+  if (!Array || !Context.hasSameType(Element, Array->getElementType()) ||
+      !Element->isBuiltinType() || !Element->isIntegerType() || Element.isVolatileQualified())
+    return nullptr;
+  const uint64_t Size = Array->getSize().getLimitedValue(65537);
+  if (!Size || Size > 65536)
+    return nullptr;
+  if (Index) {
+    const auto *Offset = dyn_cast<IntegerLiteral>(Index->IgnoreParens());
+    if (!Offset || Offset->getValue().getLimitedValue() >= Size)
+      return nullptr;
+  }
+  return Owner;
+}
+
+static bool linkedListSameArrayOrder(const State &S, const SourceManager &SM,
+    const FunctionDecl *Definition, const CXXRecordDecl *Record,
+    const ASTContext &Context, const CallExpr *Sort) {
+  if (!Sort)
+    return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Definition->getBody());
+  const auto *Return = Body && Body->size() == 1 ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Compare = Return && Return->getRetValue()
+      ? dyn_cast<BinaryOperator>(Return->getRetValue()->IgnoreParenImpCasts()) : nullptr;
+  if (!Compare || (Compare->getOpcode() != BO_LT && Compare->getOpcode() != BO_GT) ||
+      !S.owns(SM, Compare->getOperatorLoc()))
+    return false;
+  const auto *Member = dyn_cast<MemberExpr>(Compare->getLHS()->IgnoreParenImpCasts());
+  const auto *Key = Member ? dyn_cast<FieldDecl>(Member->getMemberDecl()) : nullptr;
+  if (!Key || !Key->getType()->isPointerType() ||
+      !linkedListRecordFieldComparison(Compare, Definition, Record, Context, OO_Less, Key))
+    return false;
+  const auto Values = linkedListAdjacentValues(S, SM, Sort, Record, Context, false);
+  const auto *Layout = Record->getDefinition();
+  if (!Values || Values->Size < 2 || Values->Size > 64 || !Layout ||
+      Layout->getNumBases() || Layout->isUnion() || !Layout->hasTrivialDestructor())
+    return false;
+  unsigned Fields = 0;
+  for (const auto *Field : Layout->fields()) {
+    if (++Fields > 32 || !Field->getIdentifier() || Field->isMutable() ||
+        Field->isBitField() || Field->hasAttrs() || Field->hasInClassInitializer() ||
+        Field->getType().hasQualifiers() ||
+        (Field != Key && !Field->getType()->isIntegerType()))
+      return false;
+  }
+  // No intervening mutation, user-defined key conversion, or record copy
+  // can change the provenance of any key. Secondary data is literal.
+  const auto *List = dyn_cast<InitListExpr>(Values->Backing->getSubExpr());
+  if (!List || List->getNumInits() != Values->Size || Key->getFieldIndex() >= Fields)
+    return false;
+  const VarDecl *Origin = nullptr;
+  for (const auto *Entry : List->inits()) {
+    const auto *RecordInit = dyn_cast_or_null<InitListExpr>(Entry);
+    if (!RecordInit || RecordInit->getNumInits() != Fields ||
+        RecordInit->hasDesignatedInit() || RecordInit->hasArrayFiller() ||
+        !Context.hasSameUnqualifiedType(RecordInit->getType(), Values->List.ElementType))
+      return false;
+    for (unsigned I = 0; I != Fields; ++I) {
+      const Expr *Value = RecordInit->getInit(I);
+      if (!Value)
+        return false;
+      if (I != Key->getFieldIndex()) {
+        if (!isa<IntegerLiteral>(Value->IgnoreParenImpCasts()))
+          return false;
+        continue;
+      }
+      const auto *Array = linkedListArrayPosition(S, SM, Context, Value,
+          Key->getType()->getPointeeType());
+      if (!Array || (Origin && Origin != Array))
+        return false;
+      Origin = Array;
+    }
+  }
+  return Origin != nullptr;
 }
 
 static bool linkedListCountedOrder(const State &S, const SourceManager &SM,
@@ -67789,7 +67907,8 @@ bool bindLinkedListDefaultRecordComparison(const State &S, const SourceManager &
   if (!Record ||
       (!linkedListRecordComparisonBody(Definition, Record, Context, Kind) &&
        (Kind != OO_Less ||
-        !linkedListCountedOrder(S, SM, Definition, Record, Context, SinglePairSort))))
+        (!linkedListSameArrayOrder(S, SM, Definition, Record, Context, SinglePairSort) &&
+         !linkedListCountedOrder(S, SM, Definition, Record, Context, SinglePairSort)))))
     return false;
   if (!isa<CXXMethodDecl>(Definition)) {
     const auto Pointer = Context.getPointerType(Definition->getType());
