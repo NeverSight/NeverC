@@ -47115,19 +47115,42 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                                       cast(json::Object(Count), DifferenceType,
                                            L), PointerType, L), L);
         assign(Member("nct_vector_begin"), json::Object(NewBegin), L);
-        assign(Member("nct_vector_end"), json::Object(NewEnd), L);
+        // A range hook runs before the transaction publishes its new end.
+        assign(Member("nct_vector_end"), ElementHook ? json::Object(NewBegin)
+                                                     : json::Object(NewEnd), L);
         assign(Member("nct_vector_capacity"), std::move(NewEnd), L);
         auto SourceCurrent = temporary(PointerType, L);
         auto TargetCurrent = temporary(PointerType, L);
         assign(SourceCurrent, std::move(OldBegin), L);
-        assign(TargetCurrent, std::move(NewBegin), L);
+        assign(TargetCurrent, json::Object(NewBegin), L);
         const auto Check = labelName(), Advance = labelName();
+        const auto Complete = ElementHook ? labelName() : Done;
         jump(Check, L);
         label(Check, L);
         branch(binary("!=", json::Object(SourceCurrent), json::Object(OldEnd),
-                      "bool", L), Advance, Done, L);
+                      "bool", L), Advance, Complete, L);
         label(Advance, L);
-        if (Vector->OwningElement)
+        if (ElementHook) {
+          const auto &Allocator = *Vector->Allocator;
+          const bool Throws = A.ExceptionFunctions.count(ElementHook->getCanonicalDecl());
+          if (Throws && !A.ExceptionVectorConstructions.count(C))
+            reject(L, "vector copy construction",
+                   "Allocator exceptions require a checked automatic vector initializer.");
+          json::Array Args{
+              address(vectorAllocatorStorage(Place, Allocator, L), Allocator.Storage->getType(), L),
+              json::Object(TargetCurrent),
+              cast(json::Object(SourceCurrent), type(ElementHook->getParamDecl(1)->getType(), L), L)};
+          auto Outcome = appendCallExceptionResult(Args, Throws, L);
+          chargeCall(Args, L);
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(ElementHook)},
+                                      {"args", std::move(Args)}, {"loc", A.loc(L)}});
+          checkCallExceptionResult(Outcome, L, [&] {
+            // Roll back only the completed prefix. The enclosing allocation
+            // still has the source size, not the number of successful copies.
+            destroyVectorElements(NewBegin, TargetCurrent, *Vector, L, &Place);
+            deallocateVectorBuffer(Place, NewBegin, Count, *Vector, L);
+          });
+        } else if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(TargetCurrent), L),
                                   dereference(json::Object(SourceCurrent), L),
                                   *Vector, L);
@@ -47141,6 +47164,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                binary("+", json::Object(TargetCurrent),
                       quantity(1, DifferenceType, L), PointerType, L), L);
         jump(Check, L);
+        if (ElementHook) {
+          label(Complete, L);
+          assign(Member("nct_vector_end"), std::move(TargetCurrent), L);
+        }
         label(Done, L);
         return;
       }
