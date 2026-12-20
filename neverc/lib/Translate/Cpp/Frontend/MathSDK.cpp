@@ -49079,6 +49079,46 @@ static bool forwardingVectorElement(const UtilityVectorRecord &Vector) {
   return Ctor && !Ctor->isCopyOrMoveConstructor() && Ctor->getPrimaryTemplate();
 }
 
+// On unequal-allocator move assignment, the live prefix uses Value::operator=.
+// The allocator constructs the uninitialized suffix; a nontrivial Value(Value&&)
+// is neither a replacement for that hook nor evidence of a nontrivial assignment.
+static bool vectorAllocatorMovePrefix(const CXXRecordDecl *Record,
+                                      const CXXMethodDecl *Assignment,
+                                      const ASTContext &Context) {
+  if (!Record || !Record->isStandardLayout() || Record->isUnion() || Record->isInvalidDecl() ||
+      Record->getNumBases() || Record->field_empty() || Record->hasAttr<PackedAttr>() ||
+      !Record->hasTrivialCopyAssignment() || !Record->hasTrivialMoveAssignment() ||
+      !Assignment || !Assignment->isMoveAssignmentOperator() ||
+      !Assignment->isTrivial() || Assignment->getAccess() != AS_public)
+    return false;
+  // Only represent a prefix assignment with a whole-object store if all
+  // fields are ordinary, contiguous int-width values with no tail padding.
+  const auto &Layout = Context.getASTRecordLayout(Record);
+  const auto Width = Context.getTypeSize(Context.IntTy);
+  unsigned Index = 0;
+  for (const auto *Field : Record->fields()) {
+    const auto T = Field->getType();
+    if (!Field->getIdentifier() || Field->isBitField() || Field->hasAttr<PackedAttr>() ||
+        Field->hasAttr<NoUniqueAddressAttr>() ||
+        (!Context.hasSameType(T, Context.IntTy) && !Context.hasSameType(T, Context.UnsignedIntTy)) ||
+        Layout.getFieldOffset(Index) != Index * Width)
+      return false;
+    ++Index;
+  }
+  const auto T = Context.getRecordType(Record);
+  return Context.getTypeSize(T) == Index * Width &&
+         Context.getTypeAlign(T) == Context.getTypeAlign(Context.IntTy);
+}
+
+static bool vectorAllocatorMoveCallbacks(const UtilityVectorAllocator &Allocator) {
+  return !Allocator.Stateless && !Allocator.PointerStorage && !Allocator.SelectOnCopy &&
+         !Allocator.MaximumCount && !Allocator.MaximumMethod && !Allocator.ConstructDefault &&
+         Allocator.ConstructFill && Allocator.ConstructFill->hasBody() &&
+         Allocator.ConstructMove && Allocator.ConstructMove->hasBody() &&
+         Allocator.Destroy && Allocator.Destroy->hasBody() &&
+         Allocator.Destroy->getType()->castAs<FunctionProtoType>()->isNothrow();
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -49386,13 +49426,25 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
       (ValueArrayElement && utilityVectorTrivialAllocatorArray(S, SM, Element, Context)) ||
       (ValueOptionalElement &&
        approvedUtilityTrivialAllocatorOptionalStorage(S, SM, Element, Context));
+  const bool MoveConstructedByHook = !Allocator && !CheckedRecordElement &&
+      !CopyOnRelocation && CheckedLiveSourceDestructor && DefaultElementConstructor &&
+      DefaultElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+      CopyElementConstructor && CopyElementConstructor->isTrivial() &&
+      MoveElementConstructor && MoveElementConstructor->isMoveConstructor() &&
+      !MoveElementConstructor->isTrivial() && MoveElementConstructor->hasBody() &&
+      MoveElementConstructor->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+      vectorAllocatorMovePrefix(ElementRecord, ShiftElementAssignment, Context);
   const auto SourceAllocator = Allocator ? std::nullopt
       : sourceVectorAllocator(S, SM, Vector, Fields[AllocatorIndex], Element,
                               Fields[0]->getType(),
-                              CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation,
+                              CheckedRecordElement || CheckedOwnerElement || CopyOnRelocation ||
+                                  MoveConstructedByHook,
                               TrivialSourceRecord || StringElement || UniqueElement ||
                                   OwningPair || OwningTuple || CheckedPinnedAllocatorValue,
                               CheckedRecordElement && CheckedLiveSourceDestructor, Context);
+  if (MoveConstructedByHook &&
+      (!SourceAllocator || !vectorAllocatorMoveCallbacks(*SourceAllocator)))
+    return std::nullopt;
   // A copy-on-relocation vector still has a potentially throwing move.
   // Admit a source hook only when the same raw-pointer const-reference
   // overload handles insertion and relocation. Keep traits construction
@@ -49458,7 +49510,8 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
                              SourceAllocator,
                              CopyOnRelocation,
                              OwningPair,
-                             OwningTuple};
+                             OwningTuple,
+                             MoveConstructedByHook};
 }
 
 std::optional<std::vector<const CXXConstructExpr *>>
@@ -52673,7 +52726,8 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
   const auto *Element = Vector->ElementType->getAsCXXRecordDecl();
   const bool PinnedOwner = Vector->OwningElement && Element &&
                            !S.owns(SM, Element->getLocation());
-  if (!Propagate || (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
+  if (!Propagate || (Vector->RequiresMoveConstructionHook && (!Move || *Propagate)) ||
+      (Vector->Allocator->MaximumMethod && (Copy || !*Propagate)))
     return std::nullopt;
   if (Move && !*Propagate && Vector->Allocator->Stateless) {
     const auto *Compare = vectorAllocatorAssignmentComparison(S, SM, *Vector, Method,
@@ -52705,7 +52759,9 @@ approvedUtilityVectorAssignment(const State &S, const SourceManager &SM,
       (RawFallbackLifetimes ||
        (Copy ? Vector->Allocator->ConstructFill != nullptr
              : Vector->Allocator->ConstructMove && CheckedSourceDestructor)) &&
-      utilityVectorSourceWithTrivialTransfers(S, SM, *Vector);
+      (utilityVectorSourceWithTrivialTransfers(S, SM, *Vector) ||
+       (Vector->RequiresMoveConstructionHook && Move && !*Propagate && !Fancy &&
+        vectorAllocatorMoveCallbacks(*Vector->Allocator)));
   const bool CheckedTrivialValue = CheckedSourceLifetime || Vector->ElementType->isScalarType() ||
       utilityVectorTrivialSourceRecord(S, SM, Element) ||
       utilityVectorTrivialAllocatorArray(S, SM, Vector->ElementType, Context) ||

@@ -4402,6 +4402,8 @@ struct UtilityVectorRecord {
   bool CopyOnRelocation = false;
   std::optional<UtilityPairRecord> OwningPair = std::nullopt;
   std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
+  // Nontrivial move construction must stay on the selected allocator path.
+  bool RequiresMoveConstructionHook = false;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
