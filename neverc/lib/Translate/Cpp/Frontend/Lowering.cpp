@@ -33105,6 +33105,22 @@ class FunctionLowering {
         if (!Selected)
           reject(L, "deque tuple construction", "The selected tuple construction is required.");
         constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
+      } else if (const auto &Array = Owner->OwningArray) {
+        const auto Unique = approvedUtilityUniquePtrRecord(
+            A.S, A.Sources, Array->ElementType->getAsCXXRecordDecl(), A.Context);
+        if (!Unique || Emplace || Operands.size() != 1 || Method->getNumParams() != 1 ||
+            !Method->getParamDecl(0)->getType()->isRValueReferenceType())
+          reject(L, "deque array construction", "A selected indexed owner move is required.");
+        // The deque may have grown above, but the referenced array is
+        // still live. Move one pointer at a time in increasing index order.
+        auto Target = fieldStorage(std::move(Slot), Array->Elements, L);
+        auto Source = fieldStorage(dereference(Operands[0], L), Array->Elements, L);
+        for (unsigned I = 0; I < Array->Size; ++I) {
+          A.chargeExpansion(1, L);
+          auto Input = initialElement(Source, Array->ElementType, I, L);
+          moveUniquePtrAt(initialElement(Target, Array->ElementType, I, L), *Unique,
+                          snapshot(address(std::move(Input), Array->ElementType, L), L), L);
+        }
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);
         assign(std::move(Slot), std::move(Value), L);

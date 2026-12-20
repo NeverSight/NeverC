@@ -4227,6 +4227,7 @@ struct UtilityDequeRecord {
   clang::QualType ElementType;
   std::optional<UtilityPairRecord> OwningPair = std::nullopt;
   std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
+  std::optional<UtilityArrayRecord> OwningArray = std::nullopt;
 };
 struct UtilityDequeIteratorRecord {
   const clang::CXXRecordDecl *Record = nullptr;

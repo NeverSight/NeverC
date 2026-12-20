@@ -45969,6 +45969,27 @@ bool approvedUtilityArrayMetadata(const State &S, const SourceManager &SM,
   return !Size.isNegative() && Size.getLimitedValue(65537) <= 65536;
 }
 
+static constexpr uint64_t CheckedContainerArrayElementLimit = 64;
+
+// Keep owner storage distinct from the scalar and trivially assignable
+// array paths. Only a pinned single-object unique_ptr with its selected
+// default deleter can participate in the deque's indexed move below.
+static bool utilityArrayUniqueSlot(const State &S, const SourceManager &SM,
+    const ASTContext &Context, QualType T, uint64_t Count) {
+  if (!Count || Count > CheckedContainerArrayElementLimit || T.isNull() || T.hasQualifiers() ||
+      T.getAddressSpace() != LangAS::Default || !T->isRecordType() || T->isIncompleteType())
+    return false;
+  const auto Owner = approvedUtilityUniquePtrLayout(
+      S, SM, T->getAsCXXRecordDecl(), Context);
+  return Owner && !Owner->CustomDeleter && !Owner->Deleter.Array &&
+         !Owner->ElementType.hasQualifiers() && Owner->ElementType->isBuiltinType() &&
+         (Owner->ElementType->isIntegerType() || Owner->ElementType->isRealFloatingType()) &&
+         utilityScalar(Context, Owner->ElementType) &&
+         Context.hasSameType(Owner->PointerType, Context.getPointerType(Owner->ElementType)) &&
+         Context.getTypeSize(T) == Context.getTypeSize(Owner->PointerType) &&
+         Context.getTypeAlign(T) == Context.getTypeAlign(Owner->PointerType);
+}
+
 static std::optional<UtilityArrayRecord>
 approvedUtilityArrayRecordImpl(const State &S, const SourceManager &SM,
                                const CXXRecordDecl *Record,
@@ -46014,7 +46035,8 @@ approvedUtilityArrayRecordImpl(const State &S, const SourceManager &SM,
       Elements->isMutable() || !Array || Element.isNull() ||
       !Element->isObjectType() || Element->isIncompleteType() ||
       !(Query ? utilityCatCarrier(S, SM, Context, Element, *Query, Depth + 1)
-              : utilityArrayStorableValue(S, SM, Context, Element)) ||
+              : (utilityArrayStorableValue(S, SM, Context, Element) ||
+                 utilityArrayUniqueSlot(S, SM, Context, Element, Size))) ||
       !approvedStandardSDKDeclaration(S, SM, Elements) ||
       !cstddefOrigin(S, SM, Elements->getLocation(), "libcxx", "array"))
     return std::nullopt;
@@ -46060,7 +46082,7 @@ approvedUtilityArrayRecordImpl(const State &S, const SourceManager &SM,
       Array->getSize().getLimitedValue(65537) != Size ||
       !Context.hasSameType(Array->getElementType(), Element))
     return std::nullopt;
-  if (Query) {
+  if (Query || utilityArrayUniqueSlot(S, SM, Context, Element, Size)) {
     const auto &Layout = Context.getASTRecordLayout(Specialization);
     if (Layout.getFieldCount() != 1 || Layout.getFieldOffset(0) != 0 ||
         uint64_t(Layout.getSize().getQuantity()) * 8 != Context.getTypeSize(Element) * Size ||
@@ -46131,10 +46153,9 @@ approvedUtilityTupleCatQueryLayout(const State &S, const SourceManager &SM,
   return std::nullopt;
 }
 
-bool approvedUtilityArrayConstruction(const State &S, const SourceManager &SM,
-                                      const CXXConstructExpr *Construction,
-                                      const ASTContext &Context,
-                                      const CXXConstructorDecl **Selected) {
+static bool utilityIndexedArrayConstruction(const State &S, const SourceManager &SM,
+    const CXXConstructExpr *Construction, const ASTContext &Context,
+    const CXXConstructorDecl **Selected, const UtilityArrayRecord *DequeOwner) {
   if (Selected)
     *Selected = nullptr;
   if (!Construction || Construction->isTypeDependent() ||
@@ -46151,6 +46172,23 @@ bool approvedUtilityArrayConstruction(const State &S, const SourceManager &SM,
           Array->Record->getCanonicalDecl() ||
       Construction->getNumArgs() != Constructor->getNumParams())
     return false;
+  if (DequeOwner) {
+    const auto *Prototype = Constructor->getType()->getAs<FunctionProtoType>();
+    if (DequeOwner->Record != Array->Record || DequeOwner->Elements != Array->Elements ||
+        !utilityArrayUniqueSlot(S, SM, Context, Array->ElementType, Array->Size) ||
+        !Constructor->isMoveConstructor() || Constructor->isTrivial() ||
+        Constructor->getNumParams() != 1 || Constructor->getParamDecl(0)->hasDefaultArg() ||
+        Constructor->isDeleted() || Constructor->isInvalidDecl() ||
+        Constructor->getAccess() != AS_public || !Prototype ||
+        isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) || !Prototype->isNothrow() ||
+        Construction->getNumArgs() != 1 || !Construction->getArg(0)->isXValue() ||
+        !Context.hasSameType(Construction->getArg(0)->getType(), Construction->getType()) ||
+        !Context.hasSameType(Constructor->getParamDecl(0)->getType(),
+                             Context.getRValueReferenceType(Construction->getType())) ||
+        !approvedStandardSDKDeclaration(S, SM, Constructor) ||
+        !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx", "array"))
+      return false;
+  }
   if (!Construction->getNumArgs())
     return Constructor->isTrivial() && Constructor->isDefaultConstructor();
   if (Construction->getNumArgs() != 1 ||
@@ -46163,7 +46201,7 @@ bool approvedUtilityArrayConstruction(const State &S, const SourceManager &SM,
   // field through Clang's indexed initializer, selecting one source element
   // constructor for every destination element.
   if (!Constructor->isDefaulted() || !Array->Size ||
-      !utilityPairSourceOwnedValue(S, SM, Context, Array->ElementType) ||
+      (!DequeOwner && !utilityPairSourceOwnedValue(S, SM, Context, Array->ElementType)) ||
       Constructor->getNumCtorInitializers() != 1 ||
       !Constructor->getParamDecl(0)->getType()->isReferenceType())
     return false;
@@ -46222,9 +46260,12 @@ bool approvedUtilityArrayConstruction(const State &S, const SourceManager &SM,
       Element->getConstructionKind() != CXXConstructionKind::Complete ||
       !Context.hasSameUnqualifiedType(Element->getType(), Array->ElementType) ||
       !ElementConstructor || !ElementConstructor->isCopyOrMoveConstructor() ||
-      !supportedConstructor(ElementConstructor) ||
-      (!ElementConstructor->isTrivial() && !ElementConstructor->hasBody()) ||
-      !S.owns(SM, ElementConstructor->getLocation()) ||
+      (DequeOwner
+           ? approvedUtilityUniquePtrConstruction(S, SM, Element, Context) !=
+                 UtilityUniquePtrConstruction::Move
+           : (!supportedConstructor(ElementConstructor) ||
+              (!ElementConstructor->isTrivial() && !ElementConstructor->hasBody()) ||
+              !S.owns(SM, ElementConstructor->getLocation()))) ||
       ElementConstructor->getParent()->getCanonicalDecl() !=
           Array->ElementType->getAsCXXRecordDecl()->getCanonicalDecl() ||
       ElementConstructor->getNumParams() != 1 ||
@@ -46243,6 +46284,13 @@ bool approvedUtilityArrayConstruction(const State &S, const SourceManager &SM,
   if (Selected)
     *Selected = ElementConstructor;
   return true;
+}
+
+bool approvedUtilityArrayConstruction(const State &S, const SourceManager &SM,
+                                      const CXXConstructExpr *Construction,
+                                      const ASTContext &Context,
+                                      const CXXConstructorDecl **Selected) {
+  return utilityIndexedArrayConstruction(S, SM, Construction, Context, Selected, nullptr);
 }
 
 std::optional<UtilityArrayRecord>
@@ -47799,7 +47847,6 @@ static bool utilityVectorTrivialAllocatorArray(const State &S, const SourceManag
          utilityVectorArrayAssignableElements(S, SM, Context, Array->ElementType);
 }
 
-static constexpr uint64_t CheckedContainerArrayElementLimit = 64;
 static constexpr uint64_t OptionalArrayIntegerBitsLimit = 64;
 static bool checkedOptionalContainerArrayScalar(
     QualType Element, const ASTContext &Context) {
@@ -71660,6 +71707,7 @@ struct DequeElementLayout {
   unsigned BlockElements;
   std::optional<UtilityPairRecord> OwningPair;
   std::optional<UtilityTupleRecord> OwningTuple;
+  std::optional<UtilityArrayRecord> OwningArray;
 };
 
 bool dequeTrivialArrayElement(const State &S, const SourceManager &SM,
@@ -71704,8 +71752,13 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
         !approvedUtilityUniquePtrLayout(S, SM, Record, Context)) {
       Layout.OwningPair = utilityOwningPair(S, SM, approvedUtilityPairRecord(S, SM, Record, Context), Context);
       Layout.OwningTuple = vectorOwningTuple(S, SM, approvedUtilityTupleRecord(S, SM, Record, Context), Context);
-      if (!Layout.OwningPair && !Layout.OwningTuple)
-        return std::nullopt;
+      if (!Layout.OwningPair && !Layout.OwningTuple) {
+        const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
+        if (!Array || Array->Record != Record ||
+            !utilityArrayUniqueSlot(S, SM, Context, Array->ElementType, Array->Size))
+          return std::nullopt;
+        Layout.OwningArray = Array;
+      }
     }
   }
   const auto Bytes = Context.getTypeSizeInChars(Element).getQuantity();
@@ -71962,7 +72015,7 @@ std::optional<UtilityDequeRecord> approvedUtilityDequeRecord(const State &S,
     return std::nullopt;
   return UtilityDequeRecord{R, Map->Record, Map->First, Map->Begin, Map->End, Map->Cap,
       Leaves[4].Field, Leaves[5].Field, Element, std::move(ElementLayout->OwningPair),
-      std::move(ElementLayout->OwningTuple)};
+      std::move(ElementLayout->OwningTuple), std::move(ElementLayout->OwningArray)};
 }
 
 std::optional<std::vector<const CXXConstructExpr *>>
@@ -75706,7 +75759,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const unsigned NodeLimit = BoundedByteCopy ? 4608 : 4096;
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove };
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove, ArrayMove };
   std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
@@ -75726,7 +75779,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       else if (Owner->OwningTuple)
         ElementConstruction = Move ? ElementConstructionKind::TupleMove : ElementConstructionKind::TupleCopy;
       else if (Move)
-        ElementConstruction = ElementConstructionKind::UniquePtrMove;
+        ElementConstruction = Owner->OwningArray ? ElementConstructionKind::ArrayMove
+                                                 : ElementConstructionKind::UniquePtrMove;
       else
         return false;
     }
@@ -75894,7 +75948,19 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
           ProvedElementDestructor = D->isImplicit() && D->isDefaulted() && !D->isDeleted() &&
               !D->isVirtual() && D->getType()->castAs<FunctionProtoType>()->isNothrow() &&
               dequePinned(S, SM, D, "tuple");
-        else
+        else if (const auto &Array = Owner->OwningArray) {
+          const auto *Prototype = D->getType()->getAs<FunctionProtoType>();
+          const auto *Slot = Array->ElementType->getAsCXXRecordDecl();
+          Slot = Slot ? Slot->getDefinition() : nullptr;
+          ProvedElementDestructor = D->isImplicit() && D->isDefaulted() &&
+              !D->isDeleted() && !D->isInvalidDecl() && !D->isVirtual() &&
+              !D->isVariadic() && !D->getNumParams() && !D->getTypeSourceInfo() &&
+              D->getParent()->getCanonicalDecl() == Array->Record->getCanonicalDecl() &&
+              D->getAccess() == AS_public && Prototype &&
+              !isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) &&
+              Prototype->isNothrow() && dequePinned(S, SM, D, "array") &&
+              Slot && approvedUtilityUniquePtrDestructor(S, SM, Slot->getDestructor(), Context);
+        } else
           ProvedElementDestructor = approvedUtilityUniquePtrDestructor(S, SM, D, Context);
         return ProvedElementDestructor;
       }
@@ -76010,7 +76076,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
         if (OptionalDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
-          if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
+          if (ElementConstruction == ElementConstructionKind::ArrayMove) {
+            ProvedElementConstruction = Owner->OwningArray &&
+                utilityIndexedArrayConstruction(S, SM, C, Context, nullptr, &*Owner->OwningArray);
+          } else if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==
                 UtilityUniquePtrConstruction::Move;
           } else if (ElementConstruction == ElementConstructionKind::PairMove ||
