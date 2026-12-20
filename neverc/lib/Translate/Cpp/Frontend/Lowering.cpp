@@ -3,6 +3,7 @@
 #include "clang/AST/StmtCXX.h"
 #include "clang/Basic/TargetInfo.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include <algorithm>
 #include <limits>
 #include <optional>
@@ -21822,6 +21823,7 @@ class FunctionLowering {
               snapshot(address(std::move(Target), Vector->ElementType, L), L));
           for (const auto &Argument : DirectArguments)
             Args.push_back(json::Object(Argument));
+          appendVectorPlacementDefaults(Args, Call, DirectConstructor, Call->getNumArgs() - 1, L);
           auto Outcome = appendCallExceptionResult(Args, DirectPropagates, L);
           chargeCall(Args, L);
           Body.push_back(json::Object{{"op", "call"},
@@ -23952,10 +23954,13 @@ class FunctionLowering {
               ? approvedUtilityVectorEmplaceConstructor(A.S, A.Sources, *Vector,
                                                         Call, 0, A.Context)
               : A.CheckedEmplacementConstructors.lookup(Call);
+      const bool UseConstHook = AppendHook && Vector->CopyOnRelocation &&
+                                Allocator->ConstructFill == AppendHook && !Allocator->ConstructMove;
       if (Operation == UtilityOperation::VectorPushBack && Vector->CopyOnRelocation &&
           Call->getDirectCallee()->getParamDecl(0)->getType()->isRValueReferenceType() &&
-          (!DirectConstructor || DirectConstructor != Vector->MoveElementConstructor))
-        reject(L, "vector push_back", "Expected a checked rvalue append before copy relocation.");
+          (UseConstHook ? DirectConstructor != nullptr
+                        : !DirectConstructor || DirectConstructor != Vector->MoveElementConstructor))
+        reject(L, "vector push_back", "Expected the selected allocator hook or checked rvalue constructor.");
       const bool DirectPropagates = DirectConstructor &&
           A.ExceptionFunctions.count(DirectConstructor->getCanonicalDecl());
       if (DirectPropagates && (!A.CheckedEmplacementConstructors.count(Call) ||
@@ -24051,8 +24056,10 @@ class FunctionLowering {
           const bool Moving = Parameter->isRValueReferenceType() &&
                               A.Context.hasSameType(Parameter->getPointeeType(),
                                                     Vector->ElementType);
-          SourceConstructor = Moving ? Vector->MoveElementConstructor
-                                     : Vector->CopyElementConstructor;
+          // A checked const-reference hook owns construction on both paths.
+          // Do not select the element move merely because push_back took T&&.
+          SourceConstructor = Moving && !UseConstHook ? Vector->MoveElementConstructor
+                                                       : Vector->CopyElementConstructor;
           if (!SourceConstructor)
             reject(L, "vector modifier",
                    "The selected element constructor is unavailable.");
@@ -24096,6 +24103,7 @@ class FunctionLowering {
             snapshot(address(std::move(Target), Vector->ElementType, L), L));
         for (const auto &Argument : DirectArguments)
           Args.push_back(json::Object(Argument));
+        appendVectorPlacementDefaults(Args, Call, DirectConstructor, Call->getNumArgs(), L);
         auto Outcome = appendCallExceptionResult(Args, DirectPropagates, L);
         chargeCall(Args, L);
         Body.push_back(json::Object{{"op", "call"},
@@ -28022,7 +28030,8 @@ class FunctionLowering {
   }
   void constructLinkedListRecord(Expression Place, QualType T, const CXXConstructorDecl *Constructor,
       const CXXConstructExpr *Construction, llvm::ArrayRef<Expression> Operands, SourceLocation L,
-      std::optional<UnlinkedListAllocation> Unlinked = std::nullopt) {
+      std::optional<UnlinkedListAllocation> Unlinked = std::nullopt,
+      llvm::function_ref<void()> RollbackPrefix = nullptr) {
     beginFullExpression();
     json::Array Args;
     Args.push_back(snapshot(address(std::move(Place), T, L), L));
@@ -28061,9 +28070,11 @@ class FunctionLowering {
                Failed, Continue, L);
         label(Failed, L);
         // The node was never linked and its value lifetime did not start.
-        // Release the raw allocation, then continue the caller's unwind.
+        // Release it first, then destroy only the already constructed nodes
+        // in the insertion's detached prefix before unwinding the caller.
         unorderedHeapRelease(Unlinked->Pointer, A.Context.getRecordType(Unlinked->Record),
                             linkedListNodeSize(Unlinked->Record, L), L);
+        if (RollbackPrefix) RollbackPrefix();
         propagateException(*Outcome, L);
         label(Continue, L);
       }
@@ -28073,7 +28084,7 @@ class FunctionLowering {
   Expression forwardListCreateNode(std::optional<Expression> ValueReference, Expression Next,
       const UtilityForwardListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
       const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
-      const CallExpr *EmplaceCall = nullptr) {
+      const CallExpr *EmplaceCall = nullptr, llvm::function_ref<void()> RollbackPrefix = nullptr) {
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     assign(forwardListNext(Node, L), std::move(Next), L);
@@ -28084,7 +28095,8 @@ class FunctionLowering {
     if (Construction)
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
                                 Construction, Inputs, L,
-                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall));
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall),
+                                RollbackPrefix);
     else if (ValueReference)
       assign(std::move(Target),
              forwardListInputValue(std::move(*ValueReference), InputElement, Element, L), L);
@@ -28150,7 +28162,8 @@ class FunctionLowering {
   void insertForwardListChain(Expression Link, const ForwardListInput &Input,
                               const UtilityForwardListNodeRecord &Info, SourceLocation L,
                               std::optional<Expression> LastInserted = std::nullopt,
-                              const CXXConstructExpr *Construction = nullptr) {
+                              const CXXConstructExpr *Construction = nullptr,
+                              const CallExpr *InsertCall = nullptr) {
     auto First = temporary("ptr:void", L);
     auto LastLink = temporary(type(A.Context.getPointerType(A.Context.VoidPtrTy), L), L);
     initializeZero(First, A.Context.VoidPtrTy, L);
@@ -28162,7 +28175,11 @@ class FunctionLowering {
     auto Value = forwardListInputReference(Input, Info, L);
     const auto Inputs = Construction ? llvm::ArrayRef<Expression>(Value) : llvm::ArrayRef<Expression>{};
     auto Node = forwardListCreateNode(Construction ? std::nullopt : std::optional{std::move(Value)},
-        A.zero(A.Context.VoidPtrTy, L), Info, L, Input.PointerElement, Construction, Inputs);
+        A.zero(A.Context.VoidPtrTy, L), Info, L, Input.PointerElement, Construction, Inputs, InsertCall, [&] {
+          // __insert_after_with_sentinel deletes from the first node.
+          // LastLink always points at a null link until we publish.
+          releaseForwardListChain(First, A.zero(A.Context.VoidPtrTy, L), Info, L);
+        });
     assign(dereference(LastLink, L), Node, L);
     assign(LastLink, address(forwardListNext(Node, L), A.Context.VoidPtrTy, L), L);
     if (LastInserted) assign(*LastInserted, Node, L);
@@ -28948,7 +28965,7 @@ class FunctionLowering {
         return forwardListInitializerInput(dereference(Operands[1], L), Record, Element, L);
       }();
       insertForwardListChain(forwardListNext(Position, L), Input, Owner->Node, L, LastInserted,
-                             Proof->EmplacedRecordConstruction);
+                             Proof->EmplacedRecordConstruction, Proof->NeedsRawNodeRollback ? Call : nullptr);
       return forwardListIterator(Method->getReturnType(), std::move(LastInserted), L);
     }
     const bool Insert = Operation == UtilityForwardListOperation::InsertAfter;
@@ -30152,7 +30169,7 @@ class FunctionLowering {
   Expression listCreateNode(std::optional<Expression> ValueReference,
       const UtilityListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
       const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
-      const CallExpr *EmplaceCall = nullptr) {
+      const CallExpr *EmplaceCall = nullptr, llvm::function_ref<void()> RollbackPrefix = nullptr) {
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     initializeZero(listLink(Node, true, L), A.Context.VoidPtrTy, L);
@@ -30162,7 +30179,8 @@ class FunctionLowering {
     if (Construction) {
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
                                 Construction, Inputs, L,
-                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall));
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall),
+                                RollbackPrefix);
       return Node;
     }
     if (!ValueReference) {
@@ -30721,7 +30739,8 @@ class FunctionLowering {
   }
 
   Expression listInsertInputStorage(Expression Place, Expression Position, const ListAssignmentInput &Input,
-      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr) {
+      const UtilityListNodeRecord &Info, SourceLocation L, const CXXConstructExpr *Construction = nullptr,
+      const CallExpr *InsertCall = nullptr) {
     const auto Size = type(A.Context.getSizeType(), L);
     auto Count = temporary(Size, L), Result = temporary("ptr:void", L), Tail = temporary("ptr:void", L);
     assign(Count, quantity(0, Size, L), L);
@@ -30736,7 +30755,19 @@ class FunctionLowering {
       Reference = listAssignmentReference(Input, Info.Value->getType(), L);
     const auto Inputs = Construction ? llvm::ArrayRef<Expression>(*Reference) : llvm::ArrayRef<Expression>{};
     auto Node = listCreateNode(Construction ? std::nullopt : std::move(Reference),
-        Info, L, Input.PointerElement, Construction, Inputs);
+        Info, L, Input.PointerElement, Construction, Inputs, InsertCall, [&] {
+          // __insert_with_sentinel uses the previous links, newest first.
+          // Tail is null on failure of the first construction. Never follow
+          // a link through Position, which still belongs to the container.
+          const auto Check = labelName(), Release = labelName(), Finish = labelName();
+          jump(Check, L); label(Check, L);
+          branch(cast(Tail, "bool", L), Release, Finish, L);
+          label(Release, L);
+          auto Previous = snapshot(listLink(Tail, true, L), L);
+          listReleaseNode(Tail, Info, L);
+          assign(Tail, Previous, L);
+          jump(Check, L); label(Finish, L);
+        });
     assign(listLink(Node, true, L), Tail, L);
     branch(cast(Tail, "bool", L), Link, First, L);
     label(Link, L);
@@ -31050,7 +31081,8 @@ class FunctionLowering {
       else
         Input = listInitializerInput(Operands[1], Parameter, Element, L);
       auto First = listInsertInputStorage(Place, Position, Input, Owner->Node, L,
-                                          Proof->EmplacedRecordConstruction);
+                                          Proof->EmplacedRecordConstruction,
+                                          Proof->NeedsRawNodeRollback ? Call : nullptr);
       return listIterator(Method->getReturnType(), std::move(First), L);
     }
     const bool Insert = Operation == UtilityListOperation::Insert;
@@ -43255,6 +43287,21 @@ class FunctionLowering {
            L);
     jump(Check, L);
     label(Done, L);
+  }
+
+  void appendVectorPlacementDefaults(json::Array &Args, const CallExpr *Call,
+                                     const CXXConstructorDecl *Ctor, unsigned Count,
+                                     SourceLocation L) {
+    if (Count == Ctor->getNumParams()) return;
+    if (Count > Ctor->getNumParams() || A.CheckedEmplacementConstructors.lookup(Call) != Ctor)
+      reject(L, "vector placement", "Expected authenticated trailing defaults at this placement.");
+    for (unsigned I = Count; I < Ctor->getNumParams(); ++I) {
+      const auto *Param = Ctor->getParamDecl(I);
+      const auto *Init = defaultArgumentInitializer(Param, A.Context);
+      if (!Init)
+        reject(L, "vector placement", "The selected literal default is unavailable.");
+      Args.push_back(snapshot(argument(Init, Param->getType()), L));
+    }
   }
 
   void transferVectorElement(Expression To, Expression From,

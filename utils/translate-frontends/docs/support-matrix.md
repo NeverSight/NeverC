@@ -1666,3 +1666,7 @@ Across six 64-bit targets, 21,960 source checks passed (16,440 translations and 
 ## R19 Allocator copy hooks, typed node payloads and vector construction cleanup
 
 The six 64-bit source targets passed 22,950 checks (17,220 translations and 5,730 expected rejections), plus the 750 original requests. The focused checks cover 130 programs and 40 negative guards. On Linux x86-64 the three test partitions passed 3,921 registered tests. One of the 3,752 earlier tests now requires execution instead of rejection of the same input. Native C++ and generated C23 were compared for 2,883 programs at both -O0 and -O2. These are the covered cases, not a claim about all ISO C++ library facilities.
+
+## R19 String and node allocators, array elements and unwind paths
+
+The six 64-bit source targets passed 25,200 checks (18,906 translations and 6,294 expected rejections), plus the 750 original requests. The focused checks cover 281 programs and 127 negative guards. On Linux x86-64 the three test partitions passed 4,296 registered tests. Of the 3,921 previous tests, 33 now require execution rather than rejection of the same input. Generated C23 and native C++ were compared for 3,164 programs at both -O0 and -O2. These counts describe the tested cases, not all ISO C++ library facilities.

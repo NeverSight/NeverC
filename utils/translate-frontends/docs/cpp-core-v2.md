@@ -19253,3 +19253,13 @@ For checked scalar vectors, a source allocator returning a literal max_size now 
 The checked empty allocator adapter for list and forward_list also works with the admitted floating-point, pointer, fixed-enum and record payloads, including selected array and optional layouts. The adapter must rebind to both the real node and its link metadata. For a checked single-node push, insert or emplacement, a conditional throw in an element copy or move releases the detached node before propagation. This does not extend that guarantee to a multi-node operation.
 
 For vector elements with checked scalar members, a failed positional emplacement leaves the old range intact. With capacity to spare, the temporary is constructed before shifting; on growth, only the uncommitted buffer is released. A checked push_back(T&&) moves the incoming element even when relocation copies the existing elements. Side effects of the user move on its source are not rolled back. A direct automatic variable using the same checked element constructor becomes live only after successful construction. On failure, cleanup runs in reverse order for earlier live objects, not the failed one.
+
+## Allocator forwarding, segmented arrays and constructor cleanup
+
+A checked stateless string allocator can forward allocation and release to the matching standard allocator. An empty public derivation of std::char_traits<char> can supply the traits argument to basic_string and basic_string_view. The tag identifies the inherited operations; it cannot be stored as an object or accessed through a pointer. These cases do not imply that a stateful allocator, a rewritten trait operation or a different storage layout is interchangeable with the SDK implementation.
+
+For deque elements, the checked std::array path keeps element boundaries when a copy or assignment crosses a segment. For a record whose selected constructor initializes scalar members, failure of the initializer leaves that element unconstructed. Already completed elements and enclosing live objects still follow their own cleanup paths.
+
+For list and forward_list, selected direct transfers also cover pointer, floating-point and fixed-enum fields. A failing range copy releases the completed prefix of a detached chain before propagating the exception. Assignments to an existing prefix are not undone. The rebound node allocator must match both allocation and release.
+
+For checked constructors, a trailing literal default belongs to the selected overload. Passing an xvalue to a vector allocator hook taking const T& does not turn the copy inside that hook into a move. The scaled-allocation path checks the admitted size expression; it does not accept arbitrary arithmetic on allocator requests.

@@ -2859,7 +2859,7 @@ void Adapter::checkQueryType(QualType T, SourceLocation L,
     } else if (AllowIncompleteRecords &&
                approvedUtilityStringViewMetadata(S, Sources,
                                                  T->getAsCXXRecordDecl())) {
-      // Only the pinned char and char_traits<char> specialization qualifies.
+      // The selected traits must resolve to pinned char_traits<char>.
     } else if (AllowIncompleteRecords &&
                approvedUtilityReverseIteratorMetadata(
                    S, Sources, T->getAsCXXRecordDecl())) {
@@ -14059,6 +14059,11 @@ std::string Adapter::type(QualType T, SourceLocation L, bool AllowVoid,
     }
     if (D && D->getDefinition() && !D->isUnion()) {
       D = D->getDefinition();
+      if (D->getNumBases() && approvedUtilityStringTraitsTag(S, Sources, D)) {
+        reject(L, "character traits tag",
+               "An inherited character traits tag has no standalone runtime carrier.");
+        return {};
+      }
       if (const auto Engine = approvedRandomEngineRecord(S, Sources, D, Context)) {
         if (RequiredRandomEngines.insert(D->getCanonicalDecl()).second) {
           for (const auto *Field : D->fields())
@@ -23498,6 +23503,34 @@ public:
           (Owner->getName() == "list" || Owner->getName() == "forward_list");
       for (unsigned I = 0; I < Written.size(); ++I) {
         const auto &Argument = Written[I];
+        // A traits spelling is metadata only at the matching written
+        // position of this SDK specialization. Keep traversing its source:
+        // a standalone object or pointer still goes through Adapter::type.
+        if (I == 1 && Owner && Owner->getIdentifier() &&
+            (Owner->getName() == "basic_string" || Owner->getName() == "basic_string_view") &&
+            Source.Kind == TemplateSourceKind::Type && Source.Type &&
+            !Source.Type->isInstantiationDependentType() && Source.Canonical->size() > I &&
+            Argument.getArgument().getKind() == TemplateArgument::Type &&
+            Source.Canonical->get(I).getKind() == TemplateArgument::Type &&
+            Source.Sugared->get(I).getKind() == TemplateArgument::Type &&
+            Argument.getTypeSourceInfo()) {
+          const auto T = Argument.getArgument().getAsType();
+          const auto *Instance = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+              Source.Type->getAsCXXRecordDecl());
+          if (!T.isNull() && !T.hasQualifiers() && !T->isInstantiationDependentType() &&
+              A.Context.hasSameType(T, Argument.getTypeSourceInfo()->getType()) &&
+              A.Context.hasSameType(T, Source.Canonical->get(I).getAsType()) &&
+              A.Context.hasSameType(T, Source.Sugared->get(I).getAsType()) &&
+              approvedUtilityStringTraitsOwner(A.S, A.Sources, Instance) &&
+              Instance->getSpecializedTemplate()->getCanonicalDecl() ==
+                  Owner->getCanonicalDecl() &&
+              A.Context.hasSameType(T, Instance->getTemplateArgs().get(I).getAsType())) {
+            if (!retainFunctionTypeSource(T, Argument.getTypeSourceInfo(), Argument.getLocation()) ||
+                !RecursiveASTVisitor<Allowlist>::TraverseTemplateArgumentLoc(Argument))
+              return false;
+            continue;
+          }
+        }
         // Only this written SDK allocator slot is type metadata. Neither
         // allocator objects nor arbitrary template arguments acquire a
         // runtime representation. Keep the exact written source traversal.
@@ -30020,7 +30053,14 @@ public:
   }
   bool VisitTypedefNameDecl(TypedefNameDecl *D) {
     if (owned(D) && A.S.coreV2()) {
-      A.checkTypeOnly(D->getUnderlyingType(), D->getLocation());
+      const auto Underlying = D->getUnderlyingType();
+      const auto *Record = Underlying->getAsCXXRecordDecl();
+      // An unused owning alias may be incomplete. Admit its identity, not
+      // a storage carrier. Complete types still require the full ABI proof.
+      if (!Record || Record->getDefinition() || Underlying.hasQualifiers() ||
+          !Record->getIdentifier() || Record->getName() != "basic_string" ||
+          !approvedUtilityStringTraitsOwner(A.S, A.Sources, Record))
+        A.checkTypeOnly(Underlying, D->getLocation());
       if (!retainFunctionTypeSource(D->getUnderlyingType(), D->getTypeSourceInfo(), D->getLocation()))
         return false;
     }
@@ -30867,6 +30907,10 @@ public:
           checkTemplateArguments(templateSourceParameters(Pattern),
                                  Specialization->getTemplateInstantiationArgs(), D->getLocation());
       }
+    // This empty tag is metadata for string and string_view only. Do not
+    // emit a record or grant general permission to inherit an SDK base.
+    if (D->getNumBases() && approvedUtilityStringTraitsTag(A.S, A.Sources, D))
+      return true;
     // Special-member behavior is checked at each selected operation. A record
     // containing a user-copyable field can be aggregate-initialized without
     // selecting its unsupported implicit nontrivial copy constructor.
@@ -33119,6 +33163,67 @@ static void collectHeapVectorInitializers(const Adapter &A, const VarDecl *Varia
     Owners.try_emplace(Construction, New);
 }
 
+// A direct member initializer can fail before the constructor body runs.
+// In this form every subobject is scalar, so the caller must not register
+// a destructor for the incomplete object or destroy any partial subobjects.
+// Record the exact calls, not a permission for arbitrary constructor code.
+static bool scalarMemberInitializers(
+    const Adapter &A, const CXXConstructorDecl *Ctor,
+    llvm::SmallVectorImpl<const CallExpr *> &Calls) {
+  if (!Ctor || !Ctor->isUserProvided() || Ctor->isCopyOrMoveConstructor() ||
+      Ctor->isDelegatingConstructor() || !Ctor->getNumCtorInitializers() ||
+      Ctor->getNumCtorInitializers() > 8 || !ordinaryConstructor(Ctor) ||
+      !A.S.owns(A.Sources, Ctor->getLocation()) ||
+      Ctor->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Ctor->getBody());
+  const auto *Record = Ctor->getParent();
+  if (!Body || !Body->body_empty() || Record->isUnion() || Record->getNumBases() ||
+      !Record->isStandardLayout() || Record->hasAttrs() ||
+      !A.S.owns(A.Sources, Record->getLocation()) ||
+      llvm::any_of(Ctor->parameters(), [](const ParmVarDecl *P) {
+        return P->hasDefaultArg() || !P->getType()->isIntegerType() ||
+               P->getType().isVolatileQualified();
+      }))
+    return false;
+  for (const auto *Field : Record->fields())
+    if (!Field->getIdentifier() || Field->isBitField() || Field->isMutable() ||
+        Field->hasAttrs() || Field->hasInClassInitializer() ||
+        Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
+      return false;
+  auto Input = [&](const Expr *Value) {
+    const auto *E = Value->IgnoreParens();
+    if (isa<IntegerLiteral>(E))
+      return true;
+    const auto *Load = dyn_cast<ImplicitCastExpr>(E);
+    const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
+        ? dyn_cast<DeclRefExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
+    const auto *Parameter = Read ? dyn_cast<ParmVarDecl>(Read->getDecl()) : nullptr;
+    return Parameter && Parameter->getDeclContext() == Ctor;
+  };
+  for (const auto *Init : Ctor->inits()) {
+    if (!Init->isMemberInitializer() || !Init->isWritten() ||
+        Init->isPackExpansion() || !Init->getInit() ||
+        Init->getMember()->getParent() != Record)
+      return false;
+    const auto *Value = Init->getInit()->IgnoreParens();
+    if (Input(Value))
+      continue;
+    const auto *Call = dyn_cast<CallExpr>(Value);
+    const auto *Selected = Call ? Call->getDirectCallee() : nullptr;
+    if (!Selected || !Selected->getIdentifier() || isa<CXXMethodDecl>(Selected) ||
+        !isa<DeclRefExpr>(Call->getCallee()->IgnoreParenImpCasts()) ||
+        !A.S.owns(A.Sources, Call->getExprLoc()) ||
+        !A.S.owns(A.Sources, Selected->getLocation()) ||
+        Selected->isVariadic() || Call->getNumArgs() != Selected->getNumParams() ||
+        !A.Context.hasSameType(Selected->getReturnType(), Init->getMember()->getType()) ||
+        !llvm::all_of(Call->arguments(), Input))
+      return false;
+    Calls.push_back(Call);
+  }
+  return !Calls.empty();
+}
+
 static bool qualifyExceptionCalls(Adapter &A) {
   struct ProtectedRegion {
     const CXXTryStmt *Try;
@@ -33208,6 +33313,20 @@ static bool qualifyExceptionCalls(Adapter &A) {
           return Field->getType()->isScalarType();
         }))
       CheckedElementConstructors.insert(Ctor->getCanonicalDecl());
+  }
+  // Discover eligible initializers before walking uses. The definition
+  // of a constructor can appear after the function that constructs it.
+  llvm::DenseMap<const CallExpr *, const FunctionDecl *> MemberCalls;
+  for (const auto *F : A.Functions) {
+    const auto *Ctor = dyn_cast<CXXConstructorDecl>(F);
+    if (!Ctor)
+      continue;
+    llvm::SmallVector<const CallExpr *, 4> CallsInCtor;
+    if (scalarMemberInitializers(A, Ctor, CallsInCtor)) {
+      CheckedElementConstructors.insert(Ctor->getCanonicalDecl());
+      for (const auto *Call : CallsInCtor)
+        MemberCalls.try_emplace(Call, F);
+    }
   }
   llvm::SmallPtrSet<const CXXConstructExpr *, 8> DirectLocalElements;
   HeapVectorInitializers HeapVectors;
@@ -33317,7 +33436,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (const auto *Object = dyn_cast<CXXConstructExpr>(Init);
                 Object && !isa<CXXTemporaryObjectExpr>(Object) &&
                 Object->getConstructionKind() == CXXConstructionKind::Complete &&
-                !Variable->getType().isVolatileQualified() &&
+                Variable->getType()->isRecordType() && !Variable->getType().isVolatileQualified() &&
                 A.Context.hasSameUnqualifiedType(Variable->getType(), Object->getType()) &&
                 CheckedElementConstructors.contains(Object->getConstructor()->getCanonicalDecl()))
               DirectLocalElements.insert(Object);
@@ -33440,11 +33559,15 @@ static bool qualifyExceptionCalls(Adapter &A) {
           });
       const auto *Reference = Call && !Forwarded && !Emplacement
                                   ? directFunctionReference(Call) : nullptr;
+      const bool MemberInitializer = Call && Site.To.Function &&
+          MemberCalls.lookup(Call) == Site.To.Function && Call->getDirectCallee() &&
+          Call->getDirectCallee()->getCanonicalDecl() == F->getCanonicalDecl();
       if (!Site.To.Function ||
           (Constructor && !Emplacement && !LocalElement) ||
-          (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) && !Site.To.Region) ||
+          (isa<CXXConstructorDecl, CXXDestructorDecl>(Site.To.Function) &&
+           !Site.To.Region && !MemberInitializer) ||
           !(VectorResult ? Call && DirectRecordResults.contains(Call)
-                        : Site.CheckedContext) ||
+                        : Site.CheckedContext || MemberInitializer) ||
           (Call && !Forwarded && !Emplacement && !isa_and_nonnull<DeclRefExpr, MemberExpr>(Reference)) ||
           !A.S.owns(A.Sources, L)) {
         A.reject(L, "exception call",
