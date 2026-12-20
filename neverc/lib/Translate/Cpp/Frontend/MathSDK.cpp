@@ -8,6 +8,7 @@
 #include "clang/AST/ParentMapContext.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/AST/RecursiveASTVisitor.h"
+#include "clang/AST/StmtCXX.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TargetInfo.h"
@@ -46605,31 +46606,10 @@ approvedUtilityInitializerListExpression(
   return UtilityInitializerListExpression{*List, Backing, Size};
 }
 
-bool approvedUtilityStringViewMetadata(const State &S, const SourceManager &SM,
-                                       const CXXRecordDecl *Record) {
-  const auto *View = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Record);
-  const auto *Template = View ? View->getSpecializedTemplate() : nullptr;
-  const auto *Primary = Template ? Template->getCanonicalDecl() : nullptr;
-  if (!View || !Template || !Primary || View->isUnion() ||
-      View->isDependentContext() || View->getName() != "basic_string_view" ||
-      !approvedStandardSDKDeclaration(S, SM, Template) ||
-      !approvedStandardSDKDeclaration(S, SM, Primary) ||
-      !cstddefOrigin(S, SM, Template->getLocation(), "libcxx",
-                     "__fwd/string_view.h") ||
-      !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx",
-                     "__fwd/string_view.h"))
-    return false;
-  const auto &Arguments = View->getTemplateArgs();
-  if (Arguments.size() != 2 ||
-      Arguments.get(0).getKind() != TemplateArgument::Type ||
-      Arguments.get(1).getKind() != TemplateArgument::Type)
-    return false;
-  const auto Character = Arguments.get(0).getAsType();
-  if (!Character->isSpecificBuiltinType(BuiltinType::Char_S) &&
-      !Character->isSpecificBuiltinType(BuiltinType::Char_U))
-    return false;
+static bool pinnedStringViewTraits(const State &S, const SourceManager &SM,
+                                   QualType Type, QualType Character) {
   const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
-      Arguments.get(1).getAsType()->getAsCXXRecordDecl());
+      Type->getAsCXXRecordDecl());
   const auto *TraitsDefinition = Traits ? Traits->getDefinition() : nullptr;
   const auto *TraitsTemplate =
       Traits ? Traits->getSpecializedTemplate() : nullptr;
@@ -46656,6 +46636,127 @@ bool approvedUtilityStringViewMetadata(const State &S, const SourceManager &SM,
          TraitsArguments.get(0).getKind() == TemplateArgument::Type &&
          TraitsArguments.get(0).getAsType().getCanonicalType() ==
              Character.getCanonicalType();
+}
+
+// A derived tag can only inherit the pinned narrow character operations.
+// Checking that it has no fields is insufficient: a static function, alias
+// or using-declaration can change lookup without changing the layout.
+bool approvedUtilityStringTraitsTag(const State &S, const SourceManager &SM,
+                                    const CXXRecordDecl *Input) {
+  const auto *Tag = Input ? Input->getDefinition() : nullptr;
+  if (!S.coreV2() || !Tag || Tag->getKind() != Decl::CXXRecord ||
+      !Tag->getIdentifier() || !Tag->getDeclContext()->isTranslationUnit() ||
+      Tag->isInvalidDecl() || Tag->isDependentContext() || Tag->isUnion() ||
+      Tag->getDescribedClassTemplate() || !Tag->isEmpty() ||
+      !Tag->isTrivial() || !Tag->isStandardLayout() || Tag->getNumBases() != 1 ||
+      !Tag->field_empty() || !S.owns(SM, Tag->getLocation()))
+    return false;
+  for (const auto *Declaration : Tag->redecls())
+    if (!S.owns(SM, Declaration->getLocation()) || Declaration->hasAttrs())
+      return false;
+  if (llvm::any_of(Tag->decls(), [](const Decl *D) { return !D->isImplicit(); }))
+    return false;
+  const auto &Base = *Tag->bases_begin();
+  return Base.getAccessSpecifier() == AS_public && !Base.isVirtual() &&
+         !Base.isPackExpansion() && Base.getTypeSourceInfo() &&
+         S.owns(SM, Base.getBeginLoc()) && !Base.getType().hasQualifiers() &&
+         pinnedStringViewTraits(S, SM, Base.getType(), Tag->getASTContext().CharTy);
+}
+
+// A specialization first named by user code can select the defining
+// redeclaration, whereas libc++'s own aliases already name the forward
+// declaration. Both must resolve to the same pinned primary.
+static bool pinnedNarrowStringTemplate(const State &S, const SourceManager &SM,
+                                       const ClassTemplateDecl *Owner, bool View) {
+  if (!Owner || !Owner->getIdentifier() ||
+      Owner->getName() != (View ? "basic_string_view" : "basic_string") ||
+      !approvedStandardSDKDeclaration(S, SM, Owner))
+    return false;
+  const auto *Primary = Owner->getCanonicalDecl();
+  if (!approvedStandardSDKDeclaration(S, SM, Primary) ||
+      !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx",
+                     View ? "__fwd/string_view.h" : "__fwd/string.h"))
+    return false;
+  if (Owner == Primary)
+    return true;
+  const auto *Pattern = Owner->getTemplatedDecl();
+  return Pattern && Pattern == Pattern->getDefinition() &&
+         approvedStandardSDKDeclaration(S, SM, Pattern) &&
+         cstddefOrigin(S, SM, Pattern->getLocation(), "libcxx",
+                       View ? "string_view" : "string");
+}
+
+bool approvedUtilityStringTraitsOwner(const State &S, const SourceManager &SM,
+                                      const CXXRecordDecl *Record) {
+  const auto *Instance = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Record);
+  if (!S.coreV2() || !Instance || !Instance->getIdentifier() ||
+      Instance->isInvalidDecl() || Instance->isDependentContext() ||
+      (Instance->getSpecializationKind() != TSK_ImplicitInstantiation &&
+       Instance->getSpecializationKind() != TSK_Undeclared) ||
+      !Instance->getSpecializedTemplateOrPartial().is<ClassTemplateDecl *>())
+    return false;
+  const bool View = Instance->getName() == "basic_string_view";
+  if (!pinnedNarrowStringTemplate(S, SM, Instance->getSpecializedTemplate(), View))
+    return false;
+  const auto &Args = Instance->getTemplateArgs();
+  const auto &Context = Instance->getASTContext();
+  if (Args.size() != (View ? 2u : 3u) ||
+      Args.get(0).getKind() != TemplateArgument::Type ||
+      Args.get(1).getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Args.get(0).getAsType(), Context.CharTy))
+    return false;
+  const auto Traits = Args.get(1).getAsType();
+  if (Traits.hasQualifiers() ||
+      !approvedUtilityStringTraitsTag(S, SM, Traits->getAsCXXRecordDecl()))
+    return false;
+  if (View)
+    return true;
+
+  // An unused alias does not instantiate basic_string or allocate
+  // storage. Check allocator<char> by identity, without forcing its layout.
+  if (Args.get(2).getKind() != TemplateArgument::Type ||
+      Args.get(2).getAsType().hasQualifiers())
+    return false;
+  const auto *Allocator = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Args.get(2).getAsType()->getAsCXXRecordDecl());
+  return Allocator &&
+         (Allocator->getSpecializationKind() == TSK_Undeclared ||
+          Allocator->getSpecializationKind() == TSK_ImplicitInstantiation) &&
+         Allocator->getSpecializedTemplateOrPartial().is<ClassTemplateDecl *>() &&
+         approvedMemoryTemplateMetadata(S, SM, Allocator) ==
+             MemoryTemplateMetadata::Allocator &&
+         Allocator->getTemplateArgs().size() == 1 &&
+         Allocator->getTemplateArgs().get(0).getKind() == TemplateArgument::Type &&
+         Context.hasSameType(Allocator->getTemplateArgs().get(0).getAsType(),
+                             Context.CharTy);
+}
+
+bool approvedUtilityStringViewMetadata(const State &S, const SourceManager &SM,
+                                       const CXXRecordDecl *Record) {
+  const auto *View = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Record);
+  const auto *Template = View ? View->getSpecializedTemplate() : nullptr;
+  const auto *Primary = Template ? Template->getCanonicalDecl() : nullptr;
+  if (!View || !Template || !Primary || View->isUnion() ||
+      View->isDependentContext() || View->getName() != "basic_string_view" ||
+      !approvedStandardSDKDeclaration(S, SM, Template) ||
+      !approvedStandardSDKDeclaration(S, SM, Primary) ||
+      !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx",
+                     "__fwd/string_view.h"))
+    return false;
+  const auto &Arguments = View->getTemplateArgs();
+  if (Arguments.size() != 2 ||
+      Arguments.get(0).getKind() != TemplateArgument::Type ||
+      Arguments.get(1).getKind() != TemplateArgument::Type)
+    return false;
+  const auto Character = Arguments.get(0).getAsType();
+  if (!Character->isSpecificBuiltinType(BuiltinType::Char_S) &&
+      !Character->isSpecificBuiltinType(BuiltinType::Char_U))
+    return false;
+  const auto Traits = Arguments.get(1).getAsType();
+  if (pinnedStringViewTraits(S, SM, Traits, Character))
+    return cstddefOrigin(S, SM, Template->getLocation(), "libcxx",
+                         "__fwd/string_view.h");
+  return approvedUtilityStringTraitsOwner(S, SM, View);
 }
 
 std::optional<UtilityStringViewRecord>
@@ -46703,6 +46804,223 @@ approvedUtilityStringViewRecord(const State &S, const SourceManager &SM,
   return UtilityStringViewRecord{View, Data, Size};
 }
 
+// A basic_string may share the standard lowering with a source allocator
+// only when both selected heap operations are transparent. Do not classify
+// the adapter itself as std::allocator: its direct uses are ordinary C++.
+static bool stringAllocatorDelegate(const State &S, const SourceManager &SM,
+                                    const CXXMethodDecl *Method, bool Allocate,
+                                    const ASTContext &Context) {
+  const auto *Definition =
+      dyn_cast_or_null<CXXMethodDecl>(Method->getDefinition());
+  const auto Pointer = Context.getPointerType(Context.CharTy);
+  if (!Definition || !ordinaryMethod(Method) || Method->isConst() ||
+      !S.owns(SM, Definition->getLocation()) || Definition->hasAttrs() ||
+      Method->getNumParams() != (Allocate ? 1u : 2u) ||
+      !Context.hasSameType(Method->getParamDecl(Allocate ? 0 : 1)->getType(),
+                           Context.getSizeType()) ||
+      (Allocate ? !Context.hasSameType(Method->getReturnType(), Pointer) ||
+                      Method->getType()->castAs<FunctionProtoType>()->isNothrow()
+                : !Method->getReturnType()->isVoidType() ||
+                      !Context.hasSameType(Method->getParamDecl(0)->getType(), Pointer)))
+    return false;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Definition->getBody());
+  if (!Body || Body->size() != 1)
+    return false;
+  const auto *Statement = Body->body_front();
+  const auto *Return = dyn_cast<ReturnStmt>(Statement);
+  const auto *Expression = Allocate && Return ? Return->getRetValue()
+                                             : dyn_cast<Expr>(Statement);
+  const auto *Call = Expression
+      ? dyn_cast<CXXMemberCallExpr>(Expression->IgnoreImplicit()->IgnoreParens())
+      : nullptr;
+  if (Allocate != (Return != nullptr) || !Call ||
+      Call->getNumArgs() != Definition->getNumParams() ||
+      !S.owns(SM, Call->getExprLoc()))
+    return false;
+  const auto Info = approvedUtilityAllocatorHeapCall(S, SM, Call, false, Context);
+  const auto *Object = variantConstruct(Call->getImplicitObjectArgument());
+  if (!Info || Info->Allocate != Allocate || Info->Hint ||
+      !Context.hasSameType(Info->Allocator.ElementType, Context.CharTy) ||
+      !Object || !S.owns(SM, Object->getExprLoc()) ||
+      approvedUtilityAllocatorConstruction(S, SM, Object, Context) !=
+          UtilityAllocatorConstruction::Default)
+    return false;
+  for (unsigned I = 0; I != Call->getNumArgs(); ++I)
+    if (Definition->getParamDecl(I)->hasDefaultArg() ||
+        !variantParameter(Call->getArg(I), Definition->getParamDecl(I)))
+      return false;
+  return true;
+}
+
+static bool stringAllocatorEquality(const State &S, const SourceManager &SM,
+                                    const CXXMethodDecl *Method, bool Equal,
+                                    const ASTContext &Context) {
+  const auto Self = Context.getRecordType(Method->getParent());
+  if (!Method->isConst() || Method->getNumParams() != 1 ||
+      !Context.hasSameType(Method->getReturnType(), Context.BoolTy) ||
+      !Context.hasSameType(Method->getParamDecl(0)->getType(),
+                           Context.getLValueReferenceType(Self.withConst())))
+    return false;
+  // An equal-allocator move may use only !=, leaving == uninstantiated.
+  // A literal return in the primary definition has no dependent operands.
+  const auto *Pattern = Method->getInstantiatedFromMemberFunction();
+  const auto *Definition = Pattern ? Pattern->getDefinition() : nullptr;
+  const auto *Body = Definition
+      ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Return = Body && Body->size() == 1
+      ? dyn_cast<ReturnStmt>(Body->body_front()) : nullptr;
+  const auto *Value = Return ? Return->getRetValue() : nullptr;
+  const auto *Literal = Value ? dyn_cast<CXXBoolLiteralExpr>(Value->IgnoreParens())
+                              : nullptr;
+  return Literal && Literal->getValue() == Equal &&
+         S.owns(SM, Definition->getLocation()) && !Definition->hasAttrs() &&
+         S.owns(SM, Literal->getExprLoc());
+}
+
+static bool stringAllocatorTraits(const State &S, const SourceManager &SM,
+                                  const CXXRecordDecl *String, QualType Allocator,
+                                  const ASTContext &Context) {
+  auto Alias = [&](llvm::StringRef Name) {
+    for (const auto *Declaration : String->decls())
+      if (const auto *Type = dyn_cast<TypedefNameDecl>(Declaration);
+          Type && Type->getName() == Name &&
+          approvedStandardSDKDeclaration(S, SM, Type) &&
+          cstddefOrigin(S, SM, Type->getLocation(), "libcxx", "string"))
+        return Type->getUnderlyingType();
+    return QualType();
+  };
+  auto Same = [&](llvm::StringRef Name, QualType Expected) {
+    const auto Type = Alias(Name);
+    return !Type.isNull() && Context.hasSameType(Type, Expected);
+  };
+  const auto Type = Alias("__alloc_traits");
+  const auto *Record = Type.isNull() ? nullptr : Type->getAsCXXRecordDecl();
+  const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Record ? Record->getDefinition() : nullptr);
+  if (!Traits || Traits->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      !Traits->getSpecializedTemplateOrPartial().is<ClassTemplateDecl *>() ||
+      approvedMemoryTemplateMetadata(S, SM, Traits) != MemoryTemplateMetadata::AllocatorTraits ||
+      !Context.hasSameType(Traits->getTemplateArgs()[0].getAsType(), Allocator) ||
+      !Same("allocator_type", Allocator) || !Same("size_type", Context.getSizeType()) ||
+      !Same("difference_type", Context.getPointerDiffType()) ||
+      !Same("pointer", Context.getPointerType(Context.CharTy)) ||
+      !Same("const_pointer", Context.getPointerType(Context.CharTy.withConst())))
+    return false;
+  auto Pinned = [&](const auto *D) {
+    return approvedStandardSDKDeclaration(S, SM, D) &&
+           cstddefOrigin(S, SM, D->getLocation(), "libcxx", "__memory/allocator_traits.h");
+  };
+  for (const auto *D : Traits->redecls())
+    if (!Pinned(D))
+      return false;
+  auto Original = [&](const FunctionDecl *Function) {
+    for (const auto *D : Function->redecls())
+      if (D->getTemplateSpecializationKind() == TSK_ExplicitSpecialization || !Pinned(D))
+        return false;
+    return true;
+  };
+  for (const auto *D : Traits->decls()) {
+    const auto *Name = dyn_cast<NamedDecl>(D);
+    if (!Name || !Name->getIdentifier() ||
+        (Name->getName() != "allocate" && Name->getName() != "deallocate" &&
+         Name->getName() != "select_on_container_copy_construction" &&
+         Name->getName() != "max_size"))
+      continue;
+    if (const auto *Template = dyn_cast<FunctionTemplateDecl>(D)) {
+      if (!Pinned(Template) || !Original(Template->getTemplatedDecl()))
+        return false;
+      for (const auto *Instance : Template->specializations())
+        if (!Original(Instance))
+          return false;
+    } else if (const auto *Method = dyn_cast<CXXMethodDecl>(D)) {
+      if (!Original(Method))
+        return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool approvedStringAllocator(const State &S, const SourceManager &SM,
+                                    const CXXRecordDecl *String, QualType Type,
+                                    const ASTContext &Context) {
+  const auto *Record = Type->getAsCXXRecordDecl();
+  if (const auto Standard = approvedUtilityAllocatorRecord(S, SM, Record, Context))
+    return Context.hasSameType(Standard->ElementType, Context.CharTy);
+
+  const auto *Adapter = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      Record ? Record->getDefinition() : nullptr);
+  const auto *Primary = Adapter ? Adapter->getSpecializedTemplate() : nullptr;
+  const auto Value = sourceAllocatorValueType(S, SM, Adapter);
+  if (Value.isNull() || !Context.hasSameType(Value, Context.CharTy) ||
+      !Primary || !Primary->getDeclContext()->isTranslationUnit() ||
+      !S.owns(SM, Primary->getLocation()) ||
+      Adapter->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      Adapter->getSpecializedTemplateOrPartial().dyn_cast<ClassTemplateDecl *>() != Primary ||
+      Primary->getTemplateParameters()->size() != 1 ||
+      !isa<TemplateTypeParmDecl>(Primary->getTemplateParameters()->getParam(0)) ||
+      Adapter->getTemplateArgs().size() != 1 ||
+      Adapter->getTemplateArgs()[0].getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Adapter->getTemplateArgs()[0].getAsType(), Value) ||
+      Type.hasQualifiers() || Adapter->hasAttrs() || !Adapter->isEmpty() ||
+      !Adapter->field_empty() || !Adapter->isTrivial() ||
+      !Adapter->isTriviallyCopyable() || !Adapter->hasTrivialDefaultConstructor() ||
+      !Adapter->hasTrivialCopyConstructor() || !Adapter->hasTrivialDestructor() ||
+      Context.getTypeSizeInChars(Type).getQuantity() != 1 ||
+      Context.getTypeAlignInChars(Type).getQuantity() != 1)
+    return false;
+
+  // An ADL comparison can override an otherwise inert adapter on a long
+  // move. Restrict this proof to the global primary and no free candidates.
+  for (const auto Op : {OO_EqualEqual, OO_ExclaimEqual}) {
+    const auto Name = Adapter->getASTContext().DeclarationNames.getCXXOperatorName(Op);
+    if (!Primary->getDeclContext()->lookup(Name).empty())
+      return false;
+  }
+  bool Allocate = false, Deallocate = false, Equal = false, Unequal = false;
+  for (const auto *D : Adapter->decls()) {
+    if (D->isImplicit())
+      continue;
+    if (D->getAccess() != AS_public || !S.owns(SM, D->getLocation()) || D->hasAttrs())
+      return false;
+    if (const auto *Alias = dyn_cast<TypedefNameDecl>(D)) {
+      if (Alias->getName() != "value_type")
+        return false;
+      continue;
+    }
+    const auto *Method = dyn_cast<CXXMethodDecl>(D);
+    if (!Method || Method->isStatic() || Method->isVariadic() ||
+        Method->getMethodQualifiers().hasVolatile() ||
+        Method->getMethodQualifiers().hasRestrict() || Method->getRefQualifier() != RQ_None ||
+        !Method->getInstantiatedFromMemberFunction())
+      return false;
+    for (const auto *Decl : Method->redecls())
+      if (Decl->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+          !S.owns(SM, Decl->getLocation()) || Decl->hasAttrs())
+        return false;
+    if (Method->getIdentifier() &&
+        (Method->getName() == "allocate" || Method->getName() == "deallocate")) {
+      const bool Allocating = Method->getName() == "allocate";
+      auto &Seen = Allocating ? Allocate : Deallocate;
+      if (Seen || !stringAllocatorDelegate(S, SM, Method, Allocating, Context))
+        return false;
+      Seen = true;
+    } else if (Method->getOverloadedOperator() == OO_EqualEqual ||
+               Method->getOverloadedOperator() == OO_ExclaimEqual) {
+      const bool ComparingEqual = Method->getOverloadedOperator() == OO_EqualEqual;
+      auto &Seen = ComparingEqual ? Equal : Unequal;
+      if (Seen || !stringAllocatorEquality(S, SM, Method, ComparingEqual, Context))
+        return false;
+      Seen = true;
+    } else {
+      return false;
+    }
+  }
+  return Allocate && Deallocate && Equal == Unequal &&
+         stringAllocatorTraits(S, SM, String, Type, Context);
+}
+
 std::optional<UtilityStringRecord>
 approvedUtilityStringRecord(const State &S, const SourceManager &SM,
                             const CXXRecordDecl *Record,
@@ -46725,26 +47043,27 @@ approvedUtilityStringRecord(const State &S, const SourceManager &SM,
       Arguments.get(2).getKind() != TemplateArgument::Type ||
       !Context.hasSameType(Arguments.get(0).getAsType(), Context.CharTy))
     return std::nullopt;
-  const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
-      Arguments.get(1).getAsType()->getAsCXXRecordDecl());
-  const auto *TraitsDefinition = Traits ? Traits->getDefinition() : nullptr;
-  const auto *TraitsTemplate =
-      Traits ? Traits->getSpecializedTemplate() : nullptr;
-  if (!Traits || !TraitsDefinition || !TraitsTemplate ||
-      Traits->getName() != "char_traits" ||
-      Traits->getSpecializationKind() != TSK_ExplicitSpecialization ||
-      Traits->getTemplateArgs().size() != 1 ||
-      Traits->getTemplateArgs().get(0).getKind() != TemplateArgument::Type ||
-      !Context.hasSameType(Traits->getTemplateArgs().get(0).getAsType(),
-                           Context.CharTy) ||
-      !approvedStandardSDKDeclaration(S, SM, TraitsDefinition) ||
-      !cstddefOrigin(S, SM, TraitsDefinition->getLocation(), "libcxx",
-                     "__string/char_traits.h"))
-    return std::nullopt;
-  const auto Allocator = approvedUtilityAllocatorRecord(
-      S, SM, Arguments.get(2).getAsType()->getAsCXXRecordDecl(), Context);
-  if (!Allocator ||
-      !Context.hasSameType(Allocator->ElementType, Context.CharTy))
+  const auto TraitsType = Arguments.get(1).getAsType();
+  if (TraitsType.hasQualifiers() ||
+      !approvedUtilityStringTraitsTag(S, SM, TraitsType->getAsCXXRecordDecl())) {
+    const auto *Traits = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+        Arguments.get(1).getAsType()->getAsCXXRecordDecl());
+    const auto *TraitsDefinition = Traits ? Traits->getDefinition() : nullptr;
+    const auto *TraitsTemplate =
+        Traits ? Traits->getSpecializedTemplate() : nullptr;
+    if (!Traits || !TraitsDefinition || !TraitsTemplate ||
+        Traits->getName() != "char_traits" ||
+        Traits->getSpecializationKind() != TSK_ExplicitSpecialization ||
+        Traits->getTemplateArgs().size() != 1 ||
+        Traits->getTemplateArgs().get(0).getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Traits->getTemplateArgs().get(0).getAsType(),
+                             Context.CharTy) ||
+        !approvedStandardSDKDeclaration(S, SM, TraitsDefinition) ||
+        !cstddefOrigin(S, SM, TraitsDefinition->getLocation(), "libcxx",
+                       "__string/char_traits.h"))
+      return std::nullopt;
+  }
+  if (!approvedStringAllocator(S, SM, String, Arguments.get(2).getAsType(), Context))
     return std::nullopt;
   std::vector<const FieldDecl *> Fields;
   for (const auto *Field : String->fields())
@@ -46861,6 +47180,13 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       !approvedStandardSDKDeclaration(S, SM, Constructor) ||
       !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx", "string"))
     return std::nullopt;
+  // The record proof above pins both the implicit allocator and the
+  // selected implementation. An explicitly written argument still has
+  // to bind to that same allocator; lowering evaluates it exactly once.
+  const auto &Arguments =
+      cast<ClassTemplateSpecializationDecl>(String->Record)->getTemplateArgs();
+  const auto AllocatorReference =
+      Context.getLValueReferenceType(Arguments.get(2).getAsType().withConst());
   if (Constructor->isDefaultConstructor() && !Construction->getNumArgs())
     return UtilityStringConstruction::Default;
   if (Construction->getNumArgs() == 1 &&
@@ -46890,11 +47216,6 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
         dyn_cast<CXXDefaultArgExpr>(Construction->getArg(AllocatorIndex));
     const auto *DefaultInit = selectedDefaultArgument(Default, Context);
     const auto *DefaultParameter = Default ? Default->getParam() : nullptr;
-    std::optional<UtilityAllocatorRecord> Allocator;
-    if (AllocatorType->isLValueReferenceType())
-      Allocator = approvedUtilityAllocatorRecord(
-          S, SM, AllocatorType->getPointeeType()->getAsCXXRecordDecl(),
-          Context);
     if (SourceType->isLValueReferenceType() &&
         Context.hasSameType(SourceType->getPointeeType(),
                             StringType.withConst()) &&
@@ -46909,11 +47230,7 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
                               Context.getSizeType()) &&
           Context.hasSameType(Construction->getArg(2)->getType(),
                               Context.getSizeType()))) &&
-        AllocatorType->isLValueReferenceType() && Allocator &&
-        Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
-        Context.hasSameType(
-            AllocatorType->getPointeeType(),
-            Context.getRecordType(Allocator->Record).withConst()) &&
+        Context.hasSameType(AllocatorType, AllocatorReference) &&
         (Default ? DefaultInit && DefaultParameter &&
                        DefaultParameter ==
                            Constructor->getParamDecl(AllocatorIndex) &&
@@ -46948,19 +47265,10 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       const unsigned AllocatorIndex = Count - 1;
       const auto AllocatorType =
           Constructor->getParamDecl(AllocatorIndex)->getType();
-      std::optional<UtilityAllocatorRecord> Allocator;
-      if (AllocatorType->isLValueReferenceType())
-        Allocator = approvedUtilityAllocatorRecord(
-            S, SM, AllocatorType->getPointeeType()->getAsCXXRecordDecl(),
-            Context);
       const auto *Default =
           dyn_cast<CXXDefaultArgExpr>(Construction->getArg(AllocatorIndex));
       const auto *DefaultInit = selectedDefaultArgument(Default, Context);
-      if (Allocator &&
-          Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
-          Context.hasSameType(
-              AllocatorType->getPointeeType(),
-              Context.getRecordType(Allocator->Record).withConst()) &&
+      if (Context.hasSameType(AllocatorType, AllocatorReference) &&
           Context.hasSameType(Construction->getArg(AllocatorIndex)->getType(),
                               AllocatorType->getPointeeType()) &&
           (!Default ||
@@ -46990,16 +47298,9 @@ approvedUtilityStringConstruction(const State &S, const SourceManager &SM,
       return false;
     const auto Type = Constructor->getParamDecl(Count)->getType();
     const auto *Argument = Construction->getArg(Count);
-    if (!Type->isLValueReferenceType() || isa<CXXDefaultArgExpr>(Argument))
-      return false;
-    const auto Referent = Type->getPointeeType();
-    const auto Allocator = approvedUtilityAllocatorRecord(
-        S, SM, Referent->getAsCXXRecordDecl(), Context);
-    return Allocator &&
-           Context.hasSameType(Allocator->ElementType, Context.CharTy) &&
-           Context.hasSameType(
-               Referent, Context.getRecordType(Allocator->Record).withConst()) &&
-           Context.hasSameType(Argument->getType(), Referent);
+    return Context.hasSameType(Type, AllocatorReference) &&
+           !isa<CXXDefaultArgExpr>(Argument) &&
+           Context.hasSameType(Argument->getType(), Type->getPointeeType());
   };
   if (!Constructor->getPrimaryTemplate()) {
     if (ConstructorParameters == 1 && HasValueArguments(0))
@@ -47989,6 +48290,78 @@ static std::optional<uint64_t> vectorAllocatorTailPadding(
   return End;
 }
 
+static bool utilityConstructorTrailingDefaults(
+    const State &S, const SourceManager &SM,
+    const CXXConstructExpr *Construction, const CXXConstructorDecl *Constructor,
+    unsigned ExplicitArguments, const ASTContext &Context) {
+  if (!Construction || !Constructor ||
+      Construction->getNumArgs() < ExplicitArguments ||
+      Constructor->getNumParams() != Construction->getNumArgs())
+    return false;
+  for (unsigned I = 0; I < ExplicitArguments; ++I)
+    if (isa<CXXDefaultArgExpr>(Construction->getArg(I)))
+      return false;
+  for (unsigned I = ExplicitArguments; I < Construction->getNumArgs(); ++I) {
+    const auto *Default = dyn_cast<CXXDefaultArgExpr>(Construction->getArg(I));
+    const auto *Init = selectedDefaultArgument(Default, Context);
+    const auto *Parameter = Default ? Default->getParam() : nullptr;
+    if (!Default || !Init || !Parameter || Default->hasRewrittenInit() ||
+        Parameter != Constructor->getParamDecl(I) ||
+        Parameter->getFunctionScopeIndex() != I ||
+        !S.owns(SM, Init->getExprLoc()))
+      return false;
+  }
+  return true;
+}
+
+// Defaults run after allocation and before the protected constructor call.
+// One value-preserving conversion of a nonnegative integer literal has no
+// separate call, reference binding, side effect, or temporary to unwind.
+static bool utilityElementLiteralDefault(const Expr *Init, QualType Parameter, const ASTContext &Context) {
+  if (!Init || !Context.hasSameType(Init->getType(), Parameter)) return false;
+  const auto *Value = Init->IgnoreParens();
+  if (isa<IntegerLiteral, CXXBoolLiteralExpr>(Value)) return true;
+  const auto *Cast = dyn_cast<ImplicitCastExpr>(Value);
+  if (!Cast || Cast->getCastKind() != CK_IntegralCast || !Cast->isPRValue() ||
+      !Parameter->isIntegerType() || Parameter->isBooleanType())
+    return false;
+  const auto *Literal = dyn_cast<IntegerLiteral>(Cast->getSubExpr()->IgnoreParens());
+  if (!Literal || !Literal->getType()->isIntegerType()) return false;
+  const unsigned Width = Context.getIntWidth(Parameter);
+  return Literal->getValue().getActiveBits() <= Width - unsigned(Parameter->isSignedIntegerType());
+}
+
+// Only the first Count parameters arrive through the allocator's forwarding
+// pack. Trailing defaults are evaluated at placement, not at the outer call.
+static bool utilityElementLiteralTail(const CXXConstructorDecl *Ctor, unsigned Count,
+                                      const ASTContext &Context) {
+  if (!Ctor || Ctor->getNumParams() < Count) return false;
+  for (unsigned I = Count; I < Ctor->getNumParams(); ++I) {
+    const auto *P = Ctor->getParamDecl(I);
+    if (!P->getType()->isIntegerType() || P->getType().hasQualifiers() ||
+        !utilityElementLiteralDefault(defaultArgumentInitializer(P, Context), P->getType(), Context))
+      return false;
+  }
+  return true;
+}
+
+static bool utilitySelectedElementTail(const State &S, const SourceManager &SM,
+    const CXXConstructExpr *Construction, const CXXConstructorDecl *Ctor, unsigned Count,
+    const ASTContext &Context) {
+  if (!utilityConstructorTrailingDefaults(S, SM, Construction, Ctor, Count, Context) ||
+      !utilityElementLiteralTail(Ctor, Count, Context))
+    return false;
+  // Lowering may reuse the parameter literal only when every selected path
+  // names that exact, non-rewritten initializer.
+  for (unsigned I = Count; I < Ctor->getNumParams(); ++I) {
+    const auto *Default = cast<CXXDefaultArgExpr>(Construction->getArg(I));
+    if (selectedDefaultArgument(Default, Context) !=
+        defaultArgumentInitializer(Ctor->getParamDecl(I), Context))
+      return false;
+  }
+  return true;
+}
+
 static std::optional<UtilityVectorRecord>
 utilityVectorRecord(const State &S, const SourceManager &SM,
                     const CXXRecordDecl *Record, const ASTContext &Context,
@@ -48122,7 +48495,13 @@ utilityVectorRecord(const State &S, const SourceManager &SM,
         continue;
       if (Constructor->isDefaultConstructor() && !Constructor->getNumParams())
         DefaultElementConstructor = Constructor;
-      if (Constructor->getNumParams() != 1)
+      // A potentially throwing move with literal defaults may be selected
+      // for direct append only. Prefix relocation still requires an exact
+      // non-throwing one-parameter copy below.
+      if (Constructor->getNumParams() != 1 &&
+          (!Constructor->isMoveConstructor() ||
+           Constructor->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+           !utilityElementLiteralTail(Constructor, 1, Context)))
         continue;
       const auto Parameter = Constructor->getParamDecl(0)->getType();
       if (Constructor->isCopyConstructor() &&
@@ -48839,7 +49218,7 @@ static bool utilityNestedVectorComparable(const State &S,
          1;
 }
 
-const CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
+static const CXXConstructorDecl *utilityVectorEmplaceCandidate(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, unsigned FirstArgument, const ASTContext &Context) {
   if (!Vector.MoveElementConstructor || !Call ||
@@ -48853,7 +49232,7 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
   for (const auto *Constructor : Record->ctors()) {
     if (Constructor->isDeleted() || Constructor->isVariadic() ||
         Constructor->isCopyOrMoveConstructor() ||
-        Constructor->getNumParams() != Count ||
+        !utilityElementLiteralTail(Constructor, Count, Context) ||
         !supportedConstructor(Constructor) || !Constructor->hasBody() ||
         !S.owns(SM, Constructor->getLocation()))
       continue;
@@ -48902,6 +49281,17 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
     Selected = Constructor;
   }
   return Selected;
+}
+
+const CXXConstructorDecl *approvedUtilityVectorEmplaceConstructor(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CallExpr *Call, unsigned FirstArgument, const ASTContext &Context) {
+  const auto *Ctor = utilityVectorEmplaceCandidate(S, SM, Vector, Call, FirstArgument, Context);
+  if (!Ctor || Ctor->getNumParams() == Call->getNumArgs() - FirstArgument)
+    return Ctor;
+  // A default cannot be inferred from a viable prefix. Prove the actual
+  // overload in the fast path, the split buffer and (for emplace) the temporary.
+  return approvedUtilityVectorEmplaceUnwind(S, SM, Vector, Call, Context) == Ctor ? Ctor : nullptr;
 }
 
 static bool utilityVectorCallbackEmplaceArgument(const ASTContext &Context,
@@ -52126,6 +52516,49 @@ static bool vectorAllocatorGrowthRecommendation(
     const ParmVarDecl *Increase, const UtilityVectorRecord &Vector,
     const ASTContext &Context, const Stmt **LengthFailure);
 
+// A materialized prvalue is itself an xvalue. The append proof handles an
+// existing object, not the separate full-expression cleanup of a temporary.
+static bool vectorExistingMoveSource(const State &S, const SourceManager &SM,
+                                     const Expr *Input, QualType Element,
+                                     const ASTContext &Context) {
+  const auto *Value = Input->IgnoreParens();
+  if (!Value->isXValue() || !Context.hasSameType(Value->getType(), Element))
+    return false;
+  const Expr *Object = nullptr;
+  if (const auto *Cast = dyn_cast<CXXStaticCastExpr>(Value)) {
+    if (Cast->getCastKind() != CK_NoOp ||
+        !Context.hasSameType(Cast->getTypeAsWritten(), Context.getRValueReferenceType(Element)))
+      return false;
+    Object = Cast->getSubExpr();
+  } else {
+    Object = variantVisitMoveSource(S, SM, Value, Context);
+  }
+  return Object && Object->isLValue() && Context.hasSameType(Object->getType(), Element) &&
+         !isa<ImplicitCastExpr>(Object->IgnoreParens());
+}
+
+// On a copy-on-relocation vector a push_back(T&&) does not necessarily
+// invoke T's move constructor. A single construct(pointer, const T&) hook
+// can bind the xvalue. The append proof below still verifies the selected
+// hook in both capacity branches, plus the distinct prefix relocation.
+static bool vectorAllocatorConstHookInput(
+    const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
+    const CXXMethodDecl *Push, const CallExpr *Call, const ASTContext &Context) {
+  if (!Vector.CopyOnRelocation || !Vector.Allocator ||
+      Vector.Allocator->PointerStorage || Vector.Allocator->ConstructMove ||
+      Vector.Allocator->ConstructDefault || !Vector.CopyElementConstructor ||
+      Push->getNumParams() != 1 || Call->getNumArgs() != 1)
+    return false;
+  const auto *Hook = Vector.Allocator->ConstructFill;
+  const auto Element = Vector.ElementType;
+  const auto RValue = Context.getRValueReferenceType(Element);
+  return Hook && Hook->getNumParams() == 2 &&
+         Context.hasSameType(Hook->getParamDecl(1)->getType(),
+                             Context.getLValueReferenceType(Element.withConst())) &&
+         Context.hasSameType(Push->getParamDecl(0)->getType(), RValue) &&
+         vectorExistingMoveSource(S, SM, Call->getArg(0), Element, Context);
+}
+
 static bool vectorAllocatorAppendRelocation(
     const State &S, const SourceManager &SM, const CXXMethodDecl *Push,
     const UtilityVectorRecord &Vector, const ASTContext &Context,
@@ -52246,27 +52679,6 @@ static bool vectorAllocatorAppendRelocation(
   return vectorAllocatorRelocation(S, SM, dyn_cast_or_null<CXXMethodDecl>(Swap), Vector, Context);
 }
 
-// A materialized prvalue is itself an xvalue. The append proof handles an
-// existing object, not the separate full-expression cleanup of a temporary.
-static bool vectorExistingMoveSource(const State &S, const SourceManager &SM,
-                                     const Expr *Input, QualType Element,
-                                     const ASTContext &Context) {
-  const auto *Value = Input->IgnoreParens();
-  if (!Value->isXValue() || !Context.hasSameType(Value->getType(), Element))
-    return false;
-  const Expr *Object = nullptr;
-  if (const auto *Cast = dyn_cast<CXXStaticCastExpr>(Value)) {
-    if (Cast->getCastKind() != CK_NoOp ||
-        !Context.hasSameType(Cast->getTypeAsWritten(), Context.getRValueReferenceType(Element)))
-      return false;
-    Object = Cast->getSubExpr();
-  } else {
-    Object = variantVisitMoveSource(S, SM, Value, Context);
-  }
-  return Object && Object->isLValue() && Context.hasSameType(Object->getType(), Element) &&
-         !isa<ImplicitCastExpr>(Object->IgnoreParens());
-}
-
 const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
     const State &S, const SourceManager &SM, const UtilityVectorRecord &Vector,
     const CallExpr *Call, const ASTContext &Context) {
@@ -52283,7 +52695,7 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
   if (Moving) {
     if (!Vector.CopyOnRelocation || !Vector.MoveElementConstructor ||
         !Vector.MoveElementConstructor->isMoveConstructor() ||
-        Vector.MoveElementConstructor->getNumParams() != 1 ||
+        !utilityElementLiteralTail(Vector.MoveElementConstructor, 1, Context) ||
         Call->getNumArgs() != 1 ||
         !vectorExistingMoveSource(S, SM, Call->getArg(0), Vector.ElementType, Context) ||
         !Context.hasSameType(Entry->getParamDecl(0)->getType(),
@@ -52304,16 +52716,13 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
   }
   const bool Positional = Entry->getName() == "emplace";
   const auto *Constructor = Moving ? Vector.MoveElementConstructor
-      : approvedUtilityVectorEmplaceConstructor(S, SM, Vector, Call, Positional ? 1 : 0, Context);
+      : utilityVectorEmplaceCandidate(S, SM, Vector, Call, Positional ? 1 : 0, Context);
   if (!Constructor ||
       Constructor->getType()->castAs<FunctionProtoType>()->isNothrow())
     return nullptr;
   const auto *Record = Constructor->getParent();
   // A failed constructor has no owned subobjects to destroy in this record.
   if (Record->isUnion() || Record->getNumBases() || Constructor->isDelegatingConstructor() ||
-      llvm::any_of(Constructor->parameters(), [](const ParmVarDecl *Parameter) {
-        return Parameter->hasDefaultArg();
-      }) ||
       !llvm::all_of(Record->fields(), [](const FieldDecl *Field) {
         return Field->getType()->isScalarType();
       }))
@@ -52360,8 +52769,8 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
         !utilityOptionalSwapPlacement(S, SM, New->getOperatorNew(), true, Context) ||
         (New->getOperatorDelete() &&
          !utilityOptionalSwapPlacement(S, SM, New->getOperatorDelete(), false, Context)) ||
-        !Construction || Construction->getNumArgs() != Count ||
-        Construction->getConstructor()->getCanonicalDecl() != Constructor->getCanonicalDecl())
+        !Construction || Construction->getConstructor()->getCanonicalDecl() != Constructor->getCanonicalDecl() ||
+        !utilitySelectedElementTail(S, SM, Construction, Constructor, Count, Context))
       return false;
     for (unsigned I = 0; I != Count; ++I)
       if (!approvedFunctionalForwardingCall(S, SM, Create->getArg(I + 2),
@@ -55122,29 +55531,6 @@ approvedFunctionalReferenceAccessCall(
   return approvedFunctionalReferenceAccessCallImpl(S, SM, Call, Context, true);
 }
 
-static bool utilityConstructorTrailingDefaults(
-    const State &S, const SourceManager &SM,
-    const CXXConstructExpr *Construction, const CXXConstructorDecl *Constructor,
-    unsigned ExplicitArguments, const ASTContext &Context) {
-  if (!Construction || !Constructor ||
-      Construction->getNumArgs() < ExplicitArguments ||
-      Constructor->getNumParams() != Construction->getNumArgs())
-    return false;
-  for (unsigned I = 0; I < ExplicitArguments; ++I)
-    if (isa<CXXDefaultArgExpr>(Construction->getArg(I)))
-      return false;
-  for (unsigned I = ExplicitArguments; I < Construction->getNumArgs(); ++I) {
-    const auto *Default = dyn_cast<CXXDefaultArgExpr>(Construction->getArg(I));
-    const auto *Init = selectedDefaultArgument(Default, Context);
-    const auto *Parameter = Default ? Default->getParam() : nullptr;
-    if (!Default || !Init || !Parameter || Default->hasRewrittenInit() ||
-        Parameter != Constructor->getParamDecl(I) ||
-        Parameter->getFunctionScopeIndex() != I ||
-        !S.owns(SM, Init->getExprLoc()))
-      return false;
-  }
-  return true;
-}
 
 static bool utilityMakeUniqueObjectArguments(const FunctionDecl *Function,
                                              const CallExpr *Call,
@@ -55746,27 +56132,55 @@ static bool vectorCountValueFits(const Expr *Value, uint64_t Limit,
            Fits(Choice->getFalseExpr(), Limit);
 
   const auto *Op = dyn_cast<BinaryOperator>(Value);
-  if (!Op || (Op->getOpcode() != BO_And && Op->getOpcode() != BO_Rem &&
-              Op->getOpcode() != BO_Add))
+  if (!Op)
     return false;
+  const auto Kind = Op->getOpcode();
   const auto *Other = Op->getLHS();
   const auto *Literal = dyn_cast<IntegerLiteral>(Op->getRHS()->IgnoreParens());
-  if (!Literal && Op->getOpcode() != BO_Rem) {
+  // For unsigned division the largest possible result is Max / D. If
+  // that does not fit, (Limit + 1) * D is at most Max, so the inclusive
+  // numerator budget below is representable even for a 64-bit count.
+  auto QuotientFits = [&](uint64_t D) {
+    if (!D)
+      return false;
+    const auto Width = Context.getIntWidth(Value->getType());
+    const auto Max = llvm::APInt::getMaxValue(Width).getZExtValue();
+    return Max / D <= Limit || Fits(Other, (Limit + 1) * D - 1);
+  };
+  // The shift count is independently promoted; it need not have the
+  // unsigned type of the left operand. Never commute a shift or division.
+  if (Kind == BO_Shl || Kind == BO_Shr) {
+    const auto Width = Context.getIntWidth(Value->getType());
+    if (!Literal || !Context.hasSameType(Other->getType(), Value->getType()) ||
+        Literal->getValue().getLimitedValue(Width) >= Width)
+      return false;
+    const auto Shift = Literal->getValue().getZExtValue();
+    return Kind == BO_Shl ? Fits(Other, Limit >> Shift)
+                          : QuotientFits(uint64_t{1} << Shift);
+  }
+  if (Kind != BO_And && Kind != BO_Rem && Kind != BO_Add && Kind != BO_Mul && Kind != BO_Div)
+    return false;
+  if (!Literal && Kind != BO_Rem && Kind != BO_Div) {
     Literal = dyn_cast<IntegerLiteral>(Op->getLHS()->IgnoreParens());
     Other = Op->getRHS();
   }
-  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()))
+  if (!Literal || !Context.hasSameType(Literal->getType(), Op->getType()) ||
+      !Context.hasSameType(Other->getType(), Op->getType()))
     return false;
   const uint64_t Number = Literal->getValue().getZExtValue();
-  if (Op->getOpcode() == BO_Add)
+  if (Kind == BO_Mul)
+    return !Number || Fits(Other, Limit / Number);
+  if (Kind == BO_Div)
+    return QuotientFits(Number);
+  if (Kind == BO_Add)
     return Number <= Limit && Fits(Other, Limit - Number);
-  if (Op->getOpcode() == BO_Rem)
+  if (Kind == BO_Rem)
     return Number && Number - 1 <= Limit;
   return Number <= Limit;
 }
 
-// Leave the actual count expression intact, including the side effects of
-// a zero mask, a remainder modulo one, or the selected conditional arm.
+// Leave the actual count expression intact, including side effects of a
+// zero mask or multiplier, a remainder modulo one and the selected arm.
 static bool vectorCountExpressionFits(const Expr *Count, const llvm::APInt &Maximum,
                                       const ASTContext &Context) {
   const auto *Value = Count->IgnoreParens();
@@ -63310,6 +63724,7 @@ struct LinkedListEmplacement {
   const CXXConstructExpr *Expression = nullptr;
   QualType CopyReference{};
   bool AllowSingleNodeThrow = false;
+  bool AllowPointerRangeThrow = false;
   bool NeedsRawNodeRollback = false;
   UtilityOperationIssue *CountIssue = nullptr;
 
@@ -63322,16 +63737,48 @@ bool linkedListPinnedOptionalSpecialMember(
     const State &S, const SourceManager &SM, QualType Type,
     const CXXMethodDecl *Method, const ASTContext &Context);
 
-// The selected constructor must still be called. Only the empty-body case
-// is known not to throw. A guarded transfer needs its own raw node until
-// construction commits and cannot justify a range, fill or assignment path.
+// A guarded copy needs the allocation guard and, for pointer ranges,
+// a catch path that destroys all detached nodes before rethrowing. That
+// proof cannot authorize an assignment, fill or container constructor.
 enum class LinkedTransferKind { Unsupported, Plain, Guarded };
+
+bool linkedListScalarFieldLoad(const Expr *Expression, const FieldDecl *Field,
+                               const ParmVarDecl *Input, const ASTContext &Context) {
+  if (!Field || Field->isMutable() || Field->isBitField() || Field->getType().hasQualifiers())
+    return false;
+  const auto Type = Field->getType();
+  // Non-integer fields must be copied directly: never adjust or dereference
+  // a pointer or round a floating value through a different type.
+  if (!Type->isIntegerType() && !linkedListObjectPointerElement(Type, Context) &&
+      !linkedListFloatingElement(Type, Context) && !fixedScalarEnumLayout(Type, Context))
+    return false;
+  const auto *Value = Expression->IgnoreParens();
+  if (!Context.hasSameType(Value->getType(), Type)) return false;
+  if (const auto *Op = dyn_cast<BinaryOperator>(Value)) {
+    if (!Type->isIntegerType() ||
+        (Op->getOpcode() != BO_Add && Op->getOpcode() != BO_Sub && Op->getOpcode() != BO_Xor) ||
+        !isa<IntegerLiteral>(Op->getRHS()->IgnoreParens()))
+      return false;
+    Value = Op->getLHS()->IgnoreParens();
+  }
+  const auto *Load = dyn_cast<ImplicitCastExpr>(Value);
+  const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
+      ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
+  if (!Read || Read->isArrow() || Read->getMemberDecl() != Field) return false;
+  const auto *Base = dyn_cast<DeclRefExpr>(Read->getBase()->IgnoreParens());
+  return Base && Base->getDecl() == Input;
+}
 
 LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor,
                                            const ASTContext &Context) {
   if (!Constructor || !Constructor->isCopyOrMoveConstructor() ||
-      Constructor->getNumParams() != 1 || !Constructor->isUserProvided() ||
-      Constructor->getType()->castAs<FunctionProtoType>()->getExceptionSpecType() != EST_None)
+      !utilityElementLiteralTail(Constructor, 1, Context) || !Constructor->isUserProvided())
+    return LinkedTransferKind::Unsupported;
+  // An explicit noexcept(false) and an omitted exception specification
+  // permit the same propagation. Neither proves the transfer; check the
+  // definition and require the raw-node guard for a throwing body below.
+  const auto Spec = Constructor->getType()->castAs<FunctionProtoType>()->getExceptionSpecType();
+  if (Spec != EST_None && Spec != EST_NoexceptFalse)
     return LinkedTransferKind::Unsupported;
   const auto *Definition = dyn_cast_or_null<CXXConstructorDecl>(Constructor->getDefinition());
   const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
@@ -63348,23 +63795,9 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
   if (!Context.hasSameType(Input->getType(), Reference)) return LinkedTransferKind::Unsupported;
   for (const auto *Init : Definition->inits()) {
     const auto *Field = Init->isMemberInitializer() ? Init->getMember() : nullptr;
-    if (!Field || !Init->getInit() || !Init->isWritten() || Field->isMutable() || Field->isBitField() ||
-        Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
+    if (!Init->getInit() || !Init->isWritten() ||
+        !linkedListScalarFieldLoad(Init->getInit(), Field, Input, Context))
       return LinkedTransferKind::Unsupported;
-    const auto *Value = Init->getInit()->IgnoreParens();
-    if (!Context.hasSameType(Value->getType(), Field->getType())) return LinkedTransferKind::Unsupported;
-    if (const auto *Op = dyn_cast<BinaryOperator>(Value)) {
-      if ((Op->getOpcode() != BO_Add && Op->getOpcode() != BO_Sub && Op->getOpcode() != BO_Xor) ||
-          !isa<IntegerLiteral>(Op->getRHS()->IgnoreParens()))
-        return LinkedTransferKind::Unsupported;
-      Value = Op->getLHS()->IgnoreParens();
-    }
-    const auto *Load = dyn_cast<ImplicitCastExpr>(Value);
-    const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
-        ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
-    if (!Read || Read->isArrow() || Read->getMemberDecl() != Field) return LinkedTransferKind::Unsupported;
-    const auto *Base = dyn_cast<DeclRefExpr>(Read->getBase()->IgnoreParens());
-    if (!Base || Base->getDecl() != Input) return LinkedTransferKind::Unsupported;
   }
   if (Body->body_empty()) return LinkedTransferKind::Plain;
   const auto *Guard = Body->size() == 1 ? dyn_cast<IfStmt>(Body->body_front()) : nullptr;
@@ -63372,9 +63805,22 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
       Guard->getConditionVariable() || Guard->getElse())
     return LinkedTransferKind::Unsupported;
   const auto *Condition = dyn_cast<BinaryOperator>(Guard->getCond()->IgnoreParens());
-  if (!Condition || Condition->getOpcode() != BO_EQ ||
-      !isa<IntegerLiteral>(Condition->getRHS()->IgnoreParens()))
+  if (!Condition || Condition->getOpcode() != BO_EQ)
     return LinkedTransferKind::Unsupported;
+  const auto *Right = Condition->getRHS()->IgnoreParens();
+  if (!isa<IntegerLiteral>(Right)) {
+    // Compare only with a by-value literal default from this definition,
+    // never another field, a mutable global, or the result of a call.
+    const auto *Cast = dyn_cast<ImplicitCastExpr>(Right);
+    const auto *Ref = Cast && Cast->getCastKind() == CK_LValueToRValue
+        ? dyn_cast<DeclRefExpr>(Cast->getSubExpr()->IgnoreParens()) : nullptr;
+    const auto *Param = Ref ? dyn_cast<ParmVarDecl>(Ref->getDecl()) : nullptr;
+    if (!Param || Param == Input || Param->getDeclContext() != Definition ||
+        Param->getFunctionScopeIndex() >= Definition->getNumParams() ||
+        Definition->getParamDecl(Param->getFunctionScopeIndex()) != Param ||
+        !utilityElementLiteralTail(Definition, 1, Context))
+      return LinkedTransferKind::Unsupported;
+  }
   const auto *Load = dyn_cast<ImplicitCastExpr>(Condition->getLHS()->IgnoreParens());
   const auto *Read = Load && Load->getCastKind() == CK_LValueToRValue
       ? dyn_cast<MemberExpr>(Load->getSubExpr()->IgnoreParens()) : nullptr;
@@ -63387,22 +63833,6 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
   return Throw && Throw->getSubExpr() ? LinkedTransferKind::Guarded : LinkedTransferKind::Unsupported;
 }
 
-// Defaults run after allocation and before the protected constructor call.
-// One value-preserving conversion of a nonnegative integer literal has no
-// separate call, reference binding, side effect, or temporary to unwind.
-bool linkedListLiteralDefault(const Expr *Init, QualType Parameter, const ASTContext &Context) {
-  if (!Init || !Context.hasSameType(Init->getType(), Parameter)) return false;
-  const auto *Value = Init->IgnoreParens();
-  if (isa<IntegerLiteral, CXXBoolLiteralExpr>(Value)) return true;
-  const auto *Cast = dyn_cast<ImplicitCastExpr>(Value);
-  if (!Cast || Cast->getCastKind() != CK_IntegralCast || !Cast->isPRValue() ||
-      !Parameter->isIntegerType() || Parameter->isBooleanType())
-    return false;
-  const auto *Literal = dyn_cast<IntegerLiteral>(Cast->getSubExpr()->IgnoreParens());
-  if (!Literal || !Literal->getType()->isIntegerType()) return false;
-  const unsigned Width = Context.getIntWidth(Parameter);
-  return Literal->getValue().getActiveBits() <= Width - unsigned(Parameter->isSignedIntegerType());
-}
 
 // The caller authenticates the selected default arguments and checks each
 // forwarded scalar independently. A supplied operand never evaluates its
@@ -63422,7 +63852,7 @@ bool linkedListScalarThrowingEmplacement(const CXXConstructExpr *Expression,
   for (unsigned I = Count; I < Expression->getNumArgs(); ++I) {
     const auto *Default = dyn_cast<CXXDefaultArgExpr>(Expression->getArg(I));
     const auto *Init = Default ? selectedDefaultArgument(Default, Context) : nullptr;
-    if (!linkedListLiteralDefault(Init, Constructor->getParamDecl(I)->getType(), Context))
+    if (!utilityElementLiteralDefault(Init, Constructor->getParamDecl(I)->getType(), Context))
       return false;
   }
   for (const auto *Statement : Body->body()) {
@@ -63458,15 +63888,21 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
     return false;
   const auto Transfer = linkedListFieldTransfer(Constructor, Context);
   const bool MayThrow = !Prototype->isNothrow() && Transfer != LinkedTransferKind::Plain;
-  if (MayThrow && (!Selection.AllowSingleNodeThrow ||
-                   (Transfer != LinkedTransferKind::Guarded &&
-                    !linkedListScalarThrowingEmplacement(Expression, Count, Context)))) {
-    // A single-node cleanup does not establish the lifetime of a
-    // partially constructed chain. Remember the selected source copy.
-    if (Selection.CountIssue && Transfer == LinkedTransferKind::Guarded &&
-        Constructor->isCopyConstructor() && S.owns(SM, Constructor->getLocation()))
-      Selection.CountIssue->UnprovedCountCopy = Constructor;
-    return false;
+  if (MayThrow) {
+    const bool GuardedCopy = Selection.AllowPointerRangeThrow &&
+        !Selection.CopyReference.isNull() && Constructor->isCopyConstructor() &&
+        Transfer == LinkedTransferKind::Guarded;
+    const bool SingleNode = Selection.AllowSingleNodeThrow &&
+        (Transfer == LinkedTransferKind::Guarded ||
+         linkedListScalarThrowingEmplacement(Expression, Count, Context));
+    if (!GuardedCopy && !SingleNode) {
+      // A single-node cleanup does not establish the lifetime of a
+      // partially constructed chain. Remember the selected source copy.
+      if (Selection.CountIssue && Transfer == LinkedTransferKind::Guarded &&
+          Constructor->isCopyConstructor() && S.owns(SM, Constructor->getLocation()))
+        Selection.CountIssue->UnprovedCountCopy = Constructor;
+      return false;
+    }
   }
   const FunctionDecl *Definition = nullptr;
   // The selected trivial move of a checked optional uses a typed value
@@ -63492,8 +63928,11 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
     }
     const auto Parameter = Copy ? Context.getLValueReferenceType(Element.withConst())
                                 : Context.getRValueReferenceType(Element);
-    if (Constructor->getNumParams() != 1 ||
-        !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Parameter))
+    if (Count != 1 || !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Parameter))
+      return false;
+    if (Constructor->getNumParams() != 1 &&
+        (!Selection.AllowSingleNodeThrow ||
+         !utilitySelectedElementTail(S, SM, Expression, Constructor, Count, Context)))
       return false;
     if (!linkedListEmplaceForwardedArgument(S, SM, Expression->getArg(0), Input, 0, 1, Context))
       return false;
@@ -63593,11 +64032,153 @@ bool linkedListRawNodeRollback(const State &S, const SourceManager &SM,
          Pinned(Free->getDirectCallee(), "deallocate", "__memory/allocator_traits.h");
 }
 
+// The range algorithms never publish individual nodes. Prove the selected
+// pointer delegate, the allocation guard on both construction sites and the
+// direction in which its catch-all walks the still detached prefix.
+bool linkedListRangeRollback(const State &S, const SourceManager &SM,
+                             const CXXMethodDecl *Root, const CXXRecordDecl *Node,
+                             const FieldDecl *Next, const FieldDecl *Prev,
+                             const ASTContext &Context) {
+  const bool Forward = Prev == nullptr;
+  const llvm::StringRef Header = Forward ? "forward_list" : "list";
+  auto Pinned = [&](const FunctionDecl *F, llvm::StringRef Name) {
+    return F && F->getIdentifier() && F->getName() == Name &&
+           approvedStandardSDKDeclaration(S, SM, F) &&
+           cstddefOrigin(S, SM, F->getLocation(), "libcxx", Header);
+  };
+  const auto *Entry = Root ? dyn_cast_or_null<CXXMethodDecl>(Root->getDefinition()) : nullptr;
+  const auto *Body = Entry ? dyn_cast_or_null<CompoundStmt>(Entry->getBody()) : nullptr;
+  if (!Body || Body->size() != 1 || Entry->getNumParams() != 3 ||
+      !Entry->getParamDecl(1)->getType()->isPointerType() ||
+      !Context.hasSameType(Entry->getParamDecl(1)->getType(), Entry->getParamDecl(2)->getType()))
+    return false;
+  const auto *Return = variantVisitReturn(Body);
+  const auto *Dispatch = Return
+      ? dyn_cast<CXXMemberCallExpr>(Return->IgnoreUnlessSpelledInSource()) : nullptr;
+  const auto *Helper = Dispatch ? Dispatch->getMethodDecl() : nullptr;
+  const auto *Receiver = Dispatch ? Dispatch->getImplicitObjectArgument() : nullptr;
+  if (!Helper || !Helper->getPrimaryTemplate() || !Receiver ||
+      !isa<CXXThisExpr>(Receiver->IgnoreParenImpCasts()) || Dispatch->getNumArgs() != 3 ||
+      Helper->getParent()->getCanonicalDecl() != Entry->getParent()->getCanonicalDecl() ||
+      !Pinned(Helper, Forward ? "__insert_after_with_sentinel" : "__insert_with_sentinel"))
+    return false;
+  // forwardListInsertRangeBody already checks both move wrappers and the
+  // position. list forwards its two raw cursors by value without wrappers.
+  if (!Forward) {
+    const auto *Position = Dispatch->getArg(0)->IgnoreParenImpCasts();
+    if (const auto *Copy = dyn_cast<CXXConstructExpr>(Position)) {
+      if (Copy->getNumArgs() != 1 || !Copy->getConstructor()->isTrivial() ||
+          !Copy->getConstructor()->isCopyOrMoveConstructor())
+        return false;
+      Position = Copy->getArg(0);
+    }
+    if (!variantParameter(Position, Entry->getParamDecl(0)) ||
+        !variantParameter(Dispatch->getArg(1), Entry->getParamDecl(1)) ||
+        !variantParameter(Dispatch->getArg(2), Entry->getParamDecl(2)))
+      return false;
+  }
+  const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(Helper->getDefinition());
+  const auto *Steps = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  if (!Steps || Steps->size() != 3 || Definition->getNumParams() != 3 ||
+      !variantVisitReturn(Steps))
+    return false;
+  const auto *Nonempty = dyn_cast<IfStmt>(Steps->body_begin()[1]);
+  const auto *Test = Nonempty && !Nonempty->getElse() && !Nonempty->getInit()
+      ? dyn_cast<BinaryOperator>(Nonempty->getCond()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Range = Nonempty ? dyn_cast<CompoundStmt>(Nonempty->getThen()) : nullptr;
+  const auto *Cursor = Definition->getParamDecl(1);
+  if (!Range || Range->size() != (Forward ? 6u : 8u) || !Test || Test->getOpcode() != BO_NE ||
+      !Context.hasSameType(Cursor->getType(), Entry->getParamDecl(1)->getType()) ||
+      !variantParameter(Test->getLHS(), Cursor) ||
+      !variantParameter(Test->getRHS(), Definition->getParamDecl(2)))
+    return false;
+  const auto *First = variantVisitVariable(Range->body_begin()[Forward ? 0 : 1]);
+  const auto *Create = First ? variantVisitCall(First->getInit()) : nullptr;
+  const auto *Protected = dyn_cast<CXXTryStmt>(Range->body_begin()[Forward ? 2 : 5]);
+  const auto *Try = Protected ? Protected->getTryBlock() : nullptr;
+  const auto *Handler = Protected && Protected->getNumHandlers() == 1 ? Protected->getHandler(0) : nullptr;
+  const auto *Catch = Handler && !Handler->getExceptionDecl()
+      ? dyn_cast<CompoundStmt>(Handler->getHandlerBlock()) : nullptr;
+  if (!Create || !Create->getDirectCallee() || !Try || Try->size() != 1 || !Catch || Catch->size() != 2 ||
+      !linkedListRawNodeRollback(S, SM, Create, Node, Header, Forward ? 2u : 3u, Context))
+    return false;
+  const auto *Rethrow = dyn_cast<CXXThrowExpr>(Catch->body_back());
+  const auto *Loop = dyn_cast<ForStmt>(Try->body_front());
+  const auto *Add = Loop ? dyn_cast<CompoundStmt>(Loop->getBody()) : nullptr;
+  const auto *Attach = Add && Add->size() == 1 ? dyn_cast<BinaryOperator>(Add->body_front()) : nullptr;
+  const auto *Link = Attach && Attach->getOpcode() == BO_Assign
+      ? dyn_cast<MemberExpr>(Attach->getLHS()->IgnoreParenImpCasts()) : nullptr;
+  if (!Rethrow || Rethrow->getSubExpr() || !Link || Link->getMemberDecl() != Next)
+    return false;
+  const auto *More = variantVisitCall(Attach->getRHS());
+  if (!Forward) {
+    const auto *AsLink = dyn_cast_or_null<CXXMemberCallExpr>(More);
+    if (!AsLink || AsLink->getNumArgs() || !Pinned(AsLink->getMethodDecl(), "__as_link"))
+      return false;
+    More = variantVisitCall(AsLink->getImplicitObjectArgument());
+  }
+  if (!More || !More->getDirectCallee() ||
+      More->getDirectCallee()->getCanonicalDecl() != Create->getDirectCallee()->getCanonicalDecl() ||
+      More->getNumArgs() != Create->getNumArgs())
+    return false;
+  for (const auto *Site : {Create, More}) {
+    const auto *Read = dyn_cast<UnaryOperator>(
+        Site->getArg(Site->getNumArgs() - 1)->IgnoreParenImpCasts());
+    if (!Read || Read->getOpcode() != UO_Deref || !variantParameter(Read->getSubExpr(), Cursor))
+      return false;
+  }
+  const auto *Unwind = dyn_cast<WhileStmt>(Catch->body_front());
+  const auto *Cleanup = Unwind ? dyn_cast<CompoundStmt>(Unwind->getBody()) : nullptr;
+  if (!Cleanup || Cleanup->size() != (Forward ? 3u : 5u))
+    return false;
+  const auto *Saved = variantVisitVariable(Cleanup->body_front());
+  const auto *Neighbour = Saved && Saved->getInit()
+      ? dyn_cast<MemberExpr>(Saved->getInit()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Delete = variantVisitCall(dyn_cast<Expr>(Cleanup->body_begin()[Forward ? 1 : 2]));
+  if (!Neighbour || Neighbour->getMemberDecl() != (Forward ? Next : Prev) ||
+      !Delete || Delete->getNumArgs() != 1 || !Pinned(Delete->getDirectCallee(), "__delete_node"))
+    return false;
+  const auto *Deleted = variantReference(Delete->getArg(0));
+  auto Assigned = [](const Stmt *Step) {
+    const auto *Op = dyn_cast<BinaryOperator>(Step);
+    return Op && Op->getOpcode() == BO_Assign ? Op : nullptr;
+  };
+  if (Forward) {
+    const auto *Advance = Assigned(Cleanup->body_back());
+    const auto *Old = variantReference(Neighbour->getBase());
+    const auto *To = Advance ? variantReference(Advance->getLHS()) : nullptr;
+    const auto *From = Advance ? variantReference(Advance->getRHS()) : nullptr;
+    const auto *Connect = Assigned(Range->body_begin()[3]);
+    const auto *Publish = Assigned(Range->body_begin()[4]);
+    const auto *TailLink = Connect ? dyn_cast<MemberExpr>(Connect->getLHS()->IgnoreParenImpCasts()) : nullptr;
+    const auto *Position = Publish ? dyn_cast<MemberExpr>(Publish->getLHS()->IgnoreParenImpCasts()) : nullptr;
+    const auto *Head = Publish ? variantReference(Publish->getRHS()) : nullptr;
+    return Deleted && Deleted->getDecl() == First && Old && Old->getDecl() == First &&
+           To && To->getDecl() == First && From && From->getDecl() == Saved &&
+           TailLink && TailLink->getMemberDecl() == Next &&
+           Position && Position->getMemberDecl() == Next && Head && Head->getDecl() == First;
+  }
+  const auto *Current = variantVisitVariable(Cleanup->body_begin()[1]);
+  const auto *Value = Current ? variantVisitCall(Current->getInit()) : nullptr;
+  const auto *Stop = dyn_cast<IfStmt>(Cleanup->body_begin()[3]);
+  const auto *End = Stop && !Stop->getElse()
+      ? dyn_cast<BinaryOperator>(Stop->getCond()->IgnoreParenImpCasts()) : nullptr;
+  const auto *Previous = End ? variantReference(End->getLHS()) : nullptr;
+  const auto *Publish = variantVisitCall(dyn_cast<Expr>(Range->body_begin()[6]));
+  return Current && Deleted && Deleted->getDecl() == Current && Value &&
+         Pinned(Value->getDirectCallee(), "__as_node") && Value->getNumArgs() == 0 &&
+         Previous && Previous->getDecl() == Saved && End->getOpcode() == BO_EQ &&
+         isa<BreakStmt>(Stop->getThen()) && Publish && Publish->getNumArgs() == 3 &&
+         Pinned(Publish->getDirectCallee(), "__link_nodes");
+}
+
 bool forwardListEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
                                       const CXXMethodDecl *Root,
                                       const UtilityForwardListNodeRecord &Owner,
                                       UtilityForwardListOperation Operation,
                                       const ASTContext &Context) {
+  if (Root && Operation == UtilityForwardListOperation::InsertAfterPointerRange)
+    return linkedListRangeRollback(S, SM, Root, Owner.Record, Owner.Next, nullptr, Context);
   const bool After = Operation == UtilityForwardListOperation::EmplaceAfter ||
                      Operation == UtilityForwardListOperation::InsertAfter;
   const bool Push = Operation == UtilityForwardListOperation::PushFront;
@@ -63893,7 +64474,8 @@ bool linkedListHasCheckedTransferConstructor(const CXXRecordDecl *Record,
                                 !Constructor->isUserProvided();
     if (!(Move ? Constructor->isMoveConstructor() : Constructor->isCopyConstructor()) ||
         Constructor->isDeleted() || Constructor->isInvalidDecl() ||
-        Constructor->getAccess() != AS_public || Constructor->getNumParams() != 1 ||
+        Constructor->getAccess() != AS_public ||
+        !utilityElementLiteralTail(Constructor, 1, Context) ||
         !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Reference) ||
         (!Trivial && !linkedListNodeConstructor(Constructor)))
       return false;
@@ -63909,6 +64491,36 @@ bool linkedListHasCheckedTransferConstructor(const CXXRecordDecl *Record,
       return Source->Program.owns(Source->Sources, D->getLocation());
     });
   });
+}
+
+// A potentially throwing signature does not imply a throwing body. For
+// otherwise trivial aggregates, prove one scalar assignment per field and
+// a direct return of *this. The selected user method is still invoked on
+// each live destination; growth uses copy construction, not assignment.
+bool linkedListFieldCopyAssignment(const CXXMethodDecl *Method, const ASTContext &Context) {
+  const auto Spec = Method->getType()->castAs<FunctionProtoType>()->getExceptionSpecType();
+  if (Spec != EST_None && Spec != EST_NoexceptFalse) return false;
+  const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(Method->getDefinition());
+  const auto *Body = Definition ? dyn_cast_or_null<CompoundStmt>(Definition->getBody()) : nullptr;
+  const auto *Record = Method->getParent();
+  if (!Body || !Record->isAggregate() || Record->getNumBases() || Record->isUnion() ||
+      Record->field_empty() || !Record->hasTrivialDestructor() ||
+      !Record->hasTrivialDefaultConstructor() || !Record->hasTrivialCopyConstructor() ||
+      Body->size() != 1u + static_cast<unsigned>(std::distance(Record->field_begin(), Record->field_end())))
+    return false;
+  const auto *Input = Definition->getParamDecl(0);
+  auto Statement = Body->body_begin();
+  for (const auto *Field : Record->fields()) {
+    const auto *Store = dyn_cast<BinaryOperator>(*Statement++);
+    if (!Store || Store->getOpcode() != BO_Assign ||
+        linkedListThisField(Store->getLHS(), Record->getCanonicalDecl()) != Field ||
+        !linkedListScalarFieldLoad(Store->getRHS(), Field, Input, Context))
+      return false;
+  }
+  const auto *Value = variantVisitReturn(Body);
+  const auto *Deref = Value ? dyn_cast<UnaryOperator>(Value->IgnoreParens()) : nullptr;
+  return Deref && Deref->getOpcode() == UO_Deref &&
+         isa<CXXThisExpr>(Deref->getSubExpr()->IgnoreParens());
 }
 
 const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
@@ -63932,7 +64544,7 @@ const CXXMethodDecl *linkedListSourceAssignment(const CXXRecordDecl *Record,
       continue;
     const auto *Prototype = Method->getType()->getAs<FunctionProtoType>();
     if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
-        !Prototype->isNothrow())
+        (!Prototype->isNothrow() && (Move || !linkedListFieldCopyAssignment(Method, Context))))
       continue;
     if (!Source || llvm::all_of(Method->redecls(), [&](const FunctionDecl *Declaration) {
           return Source->Program.owns(Source->Sources, Declaration->getLocation());
@@ -64549,6 +65161,56 @@ bool linkedAllocatorApplication(QualType Type, const ClassTemplateDecl *Family,
   return Arg.getKind() == TemplateArgument::Type && linkedAllocatorArgument(Arg.getAsType(), Parameter);
 }
 
+// Check a source wrapper twice: first the dependent spelling (including
+// unused specializations), then the exact SDK target for the selected node.
+const CallExpr *linkedAllocatorForwardingCall(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Method,
+    bool Allocate, const ASTContext &Context) {
+  if (!Method || Method->isStatic() || Method->isVirtual() || Method->isVariadic() ||
+      Method->isExplicitObjectMemberFunction() || Method->hasAttrs() ||
+      Method->getMethodQualifiers().getCVRQualifiers() || Method->getRefQualifier() != RQ_None ||
+      Method->getNumParams() != (Allocate ? 1u : 2u) ||
+      !Context.hasSameType(Method->getParamDecl(Allocate ? 0 : 1)->getType(), Context.getSizeType()) ||
+      (!Allocate && !Method->getReturnType()->isVoidType()))
+    return nullptr;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Method->getBody());
+  if (!Body || Body->size() != 1) return nullptr;
+  const auto *Expression = Allocate ? variantVisitReturn(Body) : dyn_cast<Expr>(Body->body_front());
+  const auto *Call = Expression ? dyn_cast<CallExpr>(Expression->IgnoreParens()) : nullptr;
+  if (!Call || Call->getNumArgs() != Method->getNumParams() ||
+      !S.owns(SM, Call->getExprLoc()))
+    return nullptr;
+  for (unsigned I = 0; I < Call->getNumArgs(); ++I) {
+    const auto *Parameter = Method->getParamDecl(I);
+    if (Parameter->hasDefaultArg() || !variantParameter(Call->getArg(I), Parameter))
+      return nullptr;
+  }
+  return Call;
+}
+
+bool linkedAllocatorDelegatePattern(
+    const State &S, const SourceManager &SM, const CXXMethodDecl *Method,
+    const ClassTemplateDecl *Base, const TemplateTypeParmDecl *Parameter, bool Allocate) {
+  const auto *Call = linkedAllocatorForwardingCall(S, SM, Method, Allocate, Method->getASTContext());
+  if (!Call || Call->getDirectCallee()) return false;
+  const auto Pointer = Allocate ? Method->getReturnType() : Method->getParamDecl(0)->getType();
+  const auto Spec = Method->getType()->castAs<FunctionProtoType>()->getExceptionSpecType();
+  if (!Pointer->isPointerType() || !linkedAllocatorArgument(Pointer->getPointeeType(), Parameter) ||
+      (Spec != EST_None && (Allocate || Spec != EST_BasicNoexcept)))
+    return false;
+  const auto *Callee = Call->getCallee()->IgnoreParenImpCasts();
+  const auto *Member = dyn_cast<CXXDependentScopeMemberExpr>(Callee);
+  const auto *Ref = dyn_cast<DependentScopeDeclRefExpr>(Callee);
+  if (!(Member && Member->isImplicitAccess() && !Member->hasExplicitTemplateArgs()) &&
+      !(Ref && !Ref->hasExplicitTemplateArgs()))
+    return false;
+  const auto Name = Member ? Member->getMember() : Ref->getDeclName();
+  const auto *Qualifier = Member ? Member->getQualifier() : Ref->getQualifier();
+  const auto *Type = Qualifier ? Qualifier->getAsType() : nullptr;
+  return Name == Method->getDeclName() && Type &&
+         linkedAllocatorApplication(QualType(Type, 0), Base, Parameter);
+}
+
 bool linkedAllocatorPattern(const State &S, const SourceManager &SM,
                             const ClassTemplateDecl *Family, const ClassTemplateDecl *Base,
                             const char *&Issue) {
@@ -64561,9 +65223,10 @@ bool linkedAllocatorPattern(const State &S, const SourceManager &SM,
       !linkedAllocatorApplication(Pattern->bases_begin()->getType(), Base, Parameter))
     return false;
   bool Value = false, Rebind = false, Default = false, Convert = false;
+  bool Allocate = false, Deallocate = false;
   for (const auto *Member : Pattern->decls()) {
     if (Member->isImplicit() || isa<AccessSpecDecl>(Member)) continue;
-    Issue = "Only public allocator aliases, rebind and inert constructors are supported.";
+    Issue = "Use public allocator aliases, rebind, inert constructors or direct base allocation.";
     if (Member->getAccess() != AS_public || !S.owns(SM, Member->getLocation())) return false;
     if (const auto *Alias = dyn_cast<TypeAliasDecl>(Member)) {
       if (Value || Alias->getName() != "value_type" ||
@@ -64605,6 +65268,15 @@ bool linkedAllocatorPattern(const State &S, const SourceManager &SM,
           !linkedAllocatorApplication(Input->getPointeeType().getUnqualifiedType(), Family, U))
         return false;
       Convert = true;
+    } else if (const auto *Method = dyn_cast<CXXMethodDecl>(Member)) {
+      Issue = "Only direct, unchanged delegation to the matching std::allocator base is supported.";
+      if (!Method->getIdentifier()) return false;
+      const bool Allocating = Method->getName() == "allocate";
+      if (!Allocating && Method->getName() != "deallocate") return false;
+      bool &Seen = Allocating ? Allocate : Deallocate;
+      if (Seen || !linkedAllocatorDelegatePattern(S, SM, Method, Base, Parameter, Allocating))
+        return false;
+      Seen = true;
     } else {
       return false;
     }
@@ -64698,6 +65370,45 @@ bool linkedListAllocatorStorage(const State &S, const SourceManager &SM,
     Result = {Field, Rebound->Element};
   }
   return Result.Empty != nullptr;
+}
+
+// A selected transparent delegate is an edge, not an endpoint. The caller
+// must continue the same dependency walk through the real allocator body.
+const CXXMethodDecl *linkedAllocatorHeapTarget(
+    const State &S, const SourceManager &SM, const FunctionDecl *F,
+    const CXXRecordDecl *Node, QualType Value, const ASTContext &Context) {
+  const auto *Method = dyn_cast<CXXMethodDecl>(F);
+  if (!Method || !Method->getIdentifier() || !S.owns(SM, Method->getLocation()))
+    return nullptr;
+  const bool Allocate = Method->getName() == "allocate";
+  if ((!Allocate && Method->getName() != "deallocate") ||
+      Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+      !Method->getInstantiatedFromMemberFunction() || !ordinaryMethod(Method))
+    return nullptr;
+  const auto A = linkedAllocatorRecord(S, SM, Method->getParent(), Context);
+  const auto Type = Context.getRecordType(Node);
+  if (!A || !Context.hasSameType(A->Element, Type) || !linkedAllocatorValue(S, SM, Value, Context))
+    return nullptr;
+  const auto *Definition = dyn_cast_or_null<CXXMethodDecl>(Method->getDefinition());
+  if (!Definition || !S.owns(SM, Definition->getLocation())) return nullptr;
+  const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
+      linkedAllocatorForwardingCall(S, SM, Definition, Allocate, Context));
+  const auto *Base = Call ? Call->getMethodDecl() : nullptr;
+  const auto *Object = Call ? Call->getImplicitObjectArgument() : nullptr;
+  const auto *Self = Object ? dyn_cast<CXXThisExpr>(Object->IgnoreParenImpCasts()) : nullptr;
+  if (!Base || !Self || !Self->getType()->isPointerType() ||
+      !Context.hasSameType(Self->getType()->getPointeeType(), Context.getRecordType(Method->getParent())) ||
+      !Context.hasSameType(Base->getReturnType(), Method->getReturnType()) ||
+      Base->getNumParams() != Method->getNumParams())
+    return nullptr;
+  const auto Heap = utilityAllocatorMemberHeap(S, SM, Base, Context);
+  if (!Heap || Heap->Allocate != Allocate || Heap->Hint ||
+      !Context.hasSameType(Heap->Allocator.ElementType, Type))
+    return nullptr;
+  for (unsigned I = 0; I < Base->getNumParams(); ++I)
+    if (!Context.hasSameType(Base->getParamDecl(I)->getType(), Method->getParamDecl(I)->getType()))
+      return nullptr;
+  return Base;
 }
 
 // Only the adapter's inert special members may end the SDK dependency walk.
@@ -65976,6 +66687,8 @@ bool forwardListSourceGraph(const State &S, const SourceManager &SM,
     if (forwardListBuiltinLibraryCast(S, SM, F, Context)) return true;
     if (linkedListRecordElementMember(S, SM, Context, Owner.Value->getType(), F)) return true;
     if (linkedAllocatorLifetime(S, SM, F, Owner.Record, Owner.Value->getType(), Context)) return true;
+    if (const auto *Heap = linkedAllocatorHeapTarget(S, SM, F, Owner.Record, Owner.Value->getType(), Context))
+      return Function(Heap, Depth + 1);
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();
@@ -66985,6 +67698,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
       *Operation == UtilityForwardListOperation::EmplaceAfter || *Operation == UtilityForwardListOperation::InsertAfter;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
   Emplacement.AllowSingleNodeThrow = Emplace || Insert;
+  Emplacement.AllowPointerRangeThrow =
+      *Operation == UtilityForwardListOperation::InsertAfterPointerRange;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
@@ -68194,6 +68909,8 @@ bool listForwardedOrderCopy(const CXXConstructExpr *Construct, const FunctionDec
 bool listEmplaceRawNodeRollback(const State &S, const SourceManager &SM,
                                const CXXMethodDecl *Root, const UtilityListNodeRecord &Owner,
                                UtilityListOperation Operation, const ASTContext &Context) {
+  if (Root && Operation == UtilityListOperation::InsertRange && Owner.Prev)
+    return linkedListRangeRollback(S, SM, Root, Owner.Record, Owner.Next, Owner.Prev, Context);
   const bool Positional = Operation == UtilityListOperation::Emplace ||
                           Operation == UtilityListOperation::Insert;
   const bool Push = Operation == UtilityListOperation::PushFront ||
@@ -68287,6 +69004,8 @@ bool listSourceGraph(const State &S, const SourceManager &SM,
     if (listBuiltinLibraryCast(S, SM, F, Context)) return true;
     if (linkedListRecordElementMember(S, SM, Context, Owner.Value->getType(), F)) return true;
     if (linkedAllocatorLifetime(S, SM, F, Owner.Record, Owner.Value->getType(), Context)) return true;
+    if (const auto *Heap = linkedAllocatorHeapTarget(S, SM, F, Owner.Record, Owner.Value->getType(), Context))
+      return Function(Heap, Depth + 1);
     if (F->getBuiltinID()) {
       if (!F->getIdentifier() || F->hasBody()) return false;
       const auto Name = F->getName();
@@ -68587,6 +69306,8 @@ static std::optional<UtilityListCall> checkListCallSource(
       *Operation == UtilityListOperation::Emplace || *Operation == UtilityListOperation::Insert;
   LinkedListEmplacement Emplacement{InsertCount ? 2u : HasLeadingArgument ? 1u : 0u};
   Emplacement.AllowSingleNodeThrow = Emplace || Insert;
+  Emplacement.AllowPointerRangeThrow = *Operation == UtilityListOperation::InsertRange &&
+      Method->getNumParams() == 3 && Method->getParamDecl(1)->getType()->isPointerType();
   if (InsertCount) Emplacement.CountIssue = Issue;
   const bool MovesRecord = (Emplace || Insert) &&
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
@@ -70045,8 +70766,38 @@ bool dequeCheckedByteTransferElement(const State &S, const SourceManager &SM,
          approvedUtilityDequeOptionalByteStorage(S, SM, Element, Context);
 }
 
+// For additional array layouts, prove the representation separately
+// from the padding-free integer path. Only the selected segmented copy
+// may use this proof, and its runtime memmove must cover the full stride.
+bool dequeSegmentedArrayStorage(const State &S, const SourceManager &SM,
+                                QualType Element, const ASTContext &Context) {
+  if (Element.isNull() || !dequeTrivialArrayElement(S, SM, Element, Context) ||
+      Context.getCharWidth() != 8 || Element.hasQualifiers())
+    return false;
+  const auto Array = approvedUtilityArrayRecord(S, SM, definedRecord(Element), Context);
+  if (!Array || !Array->Size || Array->Size > CheckedContainerArrayElementLimit ||
+      !Array->Record->isTriviallyCopyable() || Array->ElementType.hasQualifiers() ||
+      !checkedContainerArrayStorage(*Array, Context))
+    return false;
+  const auto Item = Array->ElementType;
+  if (Item->isBooleanType() || Context.hasSameType(Item, Context.FloatTy) ||
+      Context.hasSameType(Item, Context.DoubleTy))
+    return checkedOptionalContainerArrayScalar(Item, Context);
+  // Keep enum representation, pointers and nested aggregates out of this
+  // additional path. Check every field, alignment gap and the final size.
+  if (!checkedOptionalContainerRecord(S, SM, Item, Context,
+                                      OptionalRecordLayout::NaturallyAligned,
+                                      OptionalRecordUse::Value))
+    return false;
+  const auto *Record = definedRecord(Item);
+  return llvm::all_of(Record->fields(), [](const FieldDecl *Field) {
+    return Field->getType()->isBuiltinType();
+  }) && !dequeByteExactArrayElement(S, SM, Element, Context);
+}
+
 bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
-    const CallExpr *Call, QualType BlockElement, const ASTContext &Context) {
+    const CallExpr *Call, QualType BlockElement, const ASTContext &Context,
+    bool SegmentedAssignment) {
   const auto *F = Call ? Call->getDirectCallee() : nullptr;
   if (!F || !F->getIdentifier() || !F->getBuiltinID() || F->getName() != "__builtin_memmove" ||
       F->hasBody() || F->isVariadic() || F->getNumParams() != 3 || Call->getNumArgs() != 3 ||
@@ -70075,7 +70826,8 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
   const auto Element = ToParameter->getType()->getPointeeType();
   const auto SourceElement = FromParameter->getType()->getPointeeType();
   const bool CheckedRecord = Context.hasSameType(Element, BlockElement) &&
-      dequeCheckedByteTransferElement(S, SM, Element, Context);
+      (dequeCheckedByteTransferElement(S, SM, Element, Context) ||
+       (SegmentedAssignment && dequeSegmentedArrayStorage(S, SM, Element, Context)));
   if ((!Element->isScalarType() && !CheckedRecord) ||
       Element.isConstQualified() || Element.isVolatileQualified() ||
       SourceElement.isVolatileQualified() || !dequeBlockValueType(Element, BlockElement, Context) ||
@@ -70102,7 +70854,7 @@ bool dequePinnedMemoryTransfer(const State &S, const SourceManager &SM,
 // The actual runtime leaf copies (count - 1) whole elements and the
 // selected __datasizeof_v<T> bytes of the final element. The constexpr
 // branch elsewhere in this function does not prove a runtime byte count.
-std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
+std::optional<unsigned> dequeRuntimeTransferTailBytes(
     const State &S, const SourceManager &SM, const CallExpr *Call,
     QualType Element, const ASTContext &Context) {
   if (SM.getExpansionLineNumber(Call->getExprLoc()) != 226)
@@ -70140,16 +70892,23 @@ std::optional<unsigned> dequeOptionalRuntimeTransferTailBytes(
   Expr::EvalResult Value;
   if (!Ref->EvaluateAsInt(Value, Context) || !Value.Val.isInt())
     return std::nullopt;
-  const auto Optional = approvedUtilityOptionalRecord(S, SM, definedRecord(Element), Context);
-  if (!Optional)
-    return std::nullopt;
-  const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
   const auto Width = Context.getTypeSizeInChars(Element).getQuantity();
   constexpr uint64_t MaxCarrierBytes =
       (CheckedContainerArrayElementLimit * OptionalArrayIntegerBitsLimit / 8) + 8;
   if (Width <= 0 || static_cast<uint64_t>(Width) > MaxCarrierBytes)
     return std::nullopt;
   const auto DataBytes = Value.Val.getInt().getLimitedValue(uint64_t(Width) + 1);
+  // Array subobjects have a fixed stride, including padding within each
+  // record. Do not assume that __datasizeof_v selected the whole array.
+  if (dequeSegmentedArrayStorage(S, SM, Element, Context)) {
+    if (DataBytes != static_cast<uint64_t>(Width))
+      return std::nullopt;
+    return static_cast<unsigned>(DataBytes);
+  }
+  const auto Optional = approvedUtilityOptionalRecord(S, SM, definedRecord(Element), Context);
+  if (!Optional)
+    return std::nullopt;
+  const auto ActiveBytes = Context.getTypeSizeInChars(Optional->ElementType).getQuantity() + 1;
   if (DataBytes < static_cast<uint64_t>(ActiveBytes) || DataBytes > static_cast<uint64_t>(Width))
     return std::nullopt;
   return static_cast<unsigned>(DataBytes);
@@ -72737,12 +73496,15 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                           llvm::DenseMap<const Stmt *, unsigned> *SharedStatements = nullptr,
                           std::set<const FunctionDecl *> *SharedQueries = nullptr,
                           QualType ClosedElement = {}, bool SharedBoundedByteCopy = false,
-                          std::optional<unsigned> *SharedOptionalByteTransfer = nullptr,
-                          std::optional<unsigned> *RootOptionalTailBytes = nullptr) {
+                          std::optional<unsigned> *SharedSegmentTransfer = nullptr,
+                          std::optional<unsigned> *RootSegmentTailBytes = nullptr) {
+  const bool SharedArray = SharedSegmentTransfer &&
+      dequeSegmentedArrayStorage(S, SM, ClosedElement, Context);
   if (SharedBoundedByteCopy && (!SharedStatements ||
-      !dequeCheckedByteTransferElement(S, SM, ClosedElement, Context))) return false;
-  if (SharedOptionalByteTransfer && (!SharedBoundedByteCopy ||
-      !approvedUtilityDequeOptionalByteStorage(S, SM, ClosedElement, Context))) return false;
+      (!SharedArray && !dequeCheckedByteTransferElement(S, SM, ClosedElement, Context)))) return false;
+  if (SharedSegmentTransfer && (!SharedBoundedByteCopy ||
+      (!SharedArray && !approvedUtilityDequeOptionalByteStorage(S, SM, ClosedElement, Context))))
+    return false;
   if (!ClosedElement.isNull() && (!ClosedCopyRoot || PriorityRoot))
     return false;
   if (SharedSeen && (PriorityRoot || !ClosedCopyRoot || !SharedNodes)) return false;
@@ -72781,9 +73543,11 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const bool OptionalByteCopyAssignment = OptionalElement && RootMethod &&
       RootMethod->isCopyAssignmentOperator() &&
       approvedUtilityDequeOptionalByteStorage(S, SM, BlockElement, Context);
+  const bool ArrayByteCopyAssignment = Owner && RootMethod && RootMethod->isCopyAssignmentOperator() &&
+      dequeSegmentedArrayStorage(S, SM, BlockElement, Context);
+  const bool RequiresSegmentTransfer = OptionalByteCopyAssignment || ArrayByteCopyAssignment;
   std::optional<unsigned> SegmentTailBytes;
-  auto *OptionalByteTransfer = OptionalByteCopyAssignment ? &SegmentTailBytes
-                                                          : SharedOptionalByteTransfer;
+  auto *SegmentTransfer = RequiresSegmentTransfer ? &SegmentTailBytes : SharedSegmentTransfer;
   const bool OptionalValueCopy = OptionalElement &&
       ((RootConstructor && RootConstructor->isCopyConstructor()) ||
        !ClosedElement.isNull() || OptionalByteCopyAssignment);
@@ -72799,7 +73563,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
        (DequeAllocatorConstruction &&
         (*DequeAllocatorConstruction == UtilityDequeConstruction::CopyAllocator ||
          *DequeAllocatorConstruction == UtilityDequeConstruction::MoveAllocator)));
-  const bool BoundedByteCopy = SharedBoundedByteCopy ||
+  const bool BoundedByteCopy = SharedBoundedByteCopy || ArrayByteCopyAssignment ||
       (DequeValueCopy && RootMethod->isCopyAssignmentOperator() &&
        dequeCheckedByteTransferElement(S, SM, CopyElement, Context));
   // Distinct graph budget: this typed copy assignment instantiates the
@@ -73031,7 +73795,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                               PriorityRoot ? nullptr : &Statements,
                               PriorityRoot ? nullptr : &Queries,
                               PriorityRoot ? QualType() : CopyElement, BoundedByteCopy,
-                              OptionalByteTransfer);
+                              SegmentTransfer);
     }
     if (PriorityRoot) {
       std::vector<const FunctionDecl *> Dependencies;
@@ -73093,15 +73857,15 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         }
         if (PriorityRoot && priorityAlignmentAssumption(S, SM, Call, Context)) return true;
         if (dequePinnedRangeQuery(S, SM, Call, BlockElement, Context)) return true;
-        if (dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context)) {
+        if (dequePinnedMemoryTransfer(S, SM, Call, BlockElement, Context, SegmentTransfer != nullptr)) {
           const auto To = Call->getArg(0)->IgnoreParenImpCasts()->getType();
-          if (OptionalByteTransfer && To->isPointerType() &&
+          if (SegmentTransfer && To->isPointerType() &&
               Context.hasSameType(To->getPointeeType(), BlockElement) &&
               SM.getExpansionLineNumber(Call->getExprLoc()) == 226) {
-            const auto Tail = dequeOptionalRuntimeTransferTailBytes(S, SM, Call, BlockElement, Context);
-            if (!Tail || (*OptionalByteTransfer && *OptionalByteTransfer != Tail))
+            const auto Tail = dequeRuntimeTransferTailBytes(S, SM, Call, BlockElement, Context);
+            if (!Tail || (*SegmentTransfer && *SegmentTransfer != Tail))
               return false;
-            *OptionalByteTransfer = Tail;
+            *SegmentTransfer = Tail;
           }
         } else if (!dequeScalarDestruction(S, SM, Call, BlockElement, Context) &&
                    !Function(Call->getDirectCallee(), Depth + 1)) return false;
@@ -73211,9 +73975,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
       (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
-      (!OptionalByteCopyAssignment || SegmentTailBytes.has_value());
-  if (Approved && RootOptionalTailBytes)
-    *RootOptionalTailBytes = SegmentTailBytes;
+      (!RequiresSegmentTransfer || SegmentTailBytes.has_value());
+  if (Approved && RootSegmentTailBytes)
+    *RootSegmentTailBytes = SegmentTailBytes;
   return Approved;
 }
 }
@@ -140260,6 +141024,7 @@ checkUtilityOperationSource(const State &S, const SourceManager &SM,
          (Name == "push_back" &&
           (Method->getNumParams() != 1 ||
            (!Method->getParamDecl(0)->getType()->isLValueReferenceType() &&
+            !vectorAllocatorConstHookInput(S, SM, *Vector, Method, Call, Context) &&
             !approvedUtilityVectorEmplaceUnwind(S, SM, *Vector, Call, Context))))))
       return std::nullopt;
     const auto *Allocator = Vector->Allocator ? &*Vector->Allocator : nullptr;

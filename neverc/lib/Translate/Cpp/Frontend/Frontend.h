@@ -4559,6 +4559,10 @@ bool approvedUtilityVectorDestructor(const State &S,
                                      const clang::SourceManager &SM,
                                      const clang::CXXDestructorDecl *Destructor,
                                      const clang::ASTContext &Context);
+bool approvedUtilityStringTraitsTag(const State &S, const clang::SourceManager &SM,
+                                    const clang::CXXRecordDecl *Record);
+bool approvedUtilityStringTraitsOwner(const State &S, const clang::SourceManager &SM,
+                                      const clang::CXXRecordDecl *Record);
 bool approvedUtilityStringViewMetadata(const State &S,
                                        const clang::SourceManager &SM,
                                        const clang::CXXRecordDecl *Record);
