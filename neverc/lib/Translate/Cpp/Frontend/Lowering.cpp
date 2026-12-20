@@ -33099,6 +33099,17 @@ class FunctionLowering {
     const bool PushBack = Operation == UtilityDequeOperation::PushBack ||
         Operation == UtilityDequeOperation::EmplaceBack;
     if (PushFront || PushBack) {
+      if (Emplace && !A.Context.hasSameType(Owner->ElementType, A.Context.IntTy)) {
+        if (Operands.size() != Method->getNumParams() || Operands.size() > 1 ||
+            (Operands.empty() && !Owner->ElementType->isScalarType()) ||
+            (!Operands.empty() &&
+             (!Method->getParamDecl(0)->getType()->isReferenceType() ||
+              !A.Context.hasSameUnqualifiedType(
+                  Method->getParamDecl(0)->getType()->getPointeeType(), Owner->ElementType))) ||
+            !A.Context.hasSameType(Method->getReturnType(),
+                                    A.Context.getLValueReferenceType(Owner->ElementType)))
+          reject(L, "deque endpoint emplacement", "Expected a scalar initializer or one exact reference and a typed result.");
+      }
       const auto Grow = labelName(), Store = labelName();
       auto Spare = PushFront ? dequeOwnerMember(Place, "nct_deque_start", L) : dequeBackSpare(Place, Owner->ElementType, L);
       branch(binary("==", std::move(Spare), quantity(0, Size, L), "bool", L), Grow, Store, L);
@@ -33162,6 +33173,9 @@ class FunctionLowering {
           else
             copyStringAt(std::move(Output), Array->ElementType, *RowString, std::move(Pointer), L);
         }
+      } else if (Emplace && Operands.empty() &&
+                 !A.Context.hasSameType(Owner->ElementType, A.Context.IntTy)) {
+        initializeZero(std::move(Slot), Owner->ElementType, L);
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);
         assign(std::move(Slot), std::move(Value), L);

@@ -48874,7 +48874,7 @@ static bool utilityElementLiteralDefault(const Expr *Init, QualType Parameter, c
   if (!Init || !Context.hasSameType(Init->getType(), Parameter)) return false;
   const auto *Value = Init->IgnoreParens();
   if (isa<IntegerLiteral, CXXBoolLiteralExpr>(Value)) return true;
-  if (utilityElementIntegerOperation(Value, Parameter)) return true;
+  if (utilityElementIntegerOperation(Value, Parameter, Context)) return true;
   const auto *Cast = dyn_cast<ImplicitCastExpr>(Value);
   if (!Cast || Cast->getCastKind() != CK_IntegralCast || !Cast->isPRValue() ||
       !Parameter->isIntegerType() || Parameter->isBooleanType())
@@ -72688,15 +72688,72 @@ bool dequePositionalEmplaceTemplate(const State &S, const SourceManager &SM,
   }
   return true;
 }
+// A scalar value initialization or an exact reference can reuse the typed
+// endpoint transfer. Do not infer a conversion, an arbitrary constructor,
+// or an adaptor operation from the name alone.
+static bool dequeForwardedEndpoint(const CXXMethodDecl *Method,
+                                   const ASTContext &Context) {
+  if (!Method || !Method->getIdentifier() || Method->isStatic() || Method->isConst() ||
+      Method->isVolatile() || Method->isVariadic() || Method->getRefQualifier() != RQ_None ||
+      (Method->getName() != "emplace_front" && Method->getName() != "emplace_back") ||
+      !Method->getParent()->getIdentifier() || Method->getParent()->getName() != "deque" ||
+      Method->getTemplateSpecializationKind() != TSK_ImplicitInstantiation ||
+      !Method->getReturnType()->isLValueReferenceType() || Method->getNumParams() > 1 ||
+      (Method->getNumParams() && Method->getParamDecl(0)->hasDefaultArg()))
+    return false;
+  const auto Element = Method->getReturnType()->getPointeeType();
+  if (Element.hasQualifiers() || Element->isDependentType() ||
+      Element->isIncompleteType() || Context.hasSameType(Element, Context.IntTy))
+    return false;
+  const auto *Primary = Method->getPrimaryTemplate();
+  const auto *Arguments = Method->getTemplateSpecializationArgs();
+  if (!Primary || Primary->getTemplateParameters()->size() != 1 ||
+      !Arguments || Arguments->size() != 1)
+    return false;
+  const auto *Pack = dyn_cast<TemplateTypeParmDecl>(Primary->getTemplateParameters()->getParam(0));
+  const auto &Argument = Arguments->get(0);
+  if (!Pack || !Pack->isParameterPack() || Argument.getKind() != TemplateArgument::Pack ||
+      Argument.pack_size() != Method->getNumParams())
+    return false;
+  if (!Method->getNumParams())
+    return Element->isScalarType();
+  const auto &Only = *Argument.pack_begin();
+  if (Only.getKind() != TemplateArgument::Type)
+    return false;
+  const auto Deduced = Only.getAsType();
+  const auto Parameter = Method->getParamDecl(0)->getType();
+  if (Parameter->isLValueReferenceType())
+    return Context.hasSameType(Parameter, Deduced) &&
+           (Context.hasSameType(Parameter, Context.getLValueReferenceType(Element)) ||
+            Context.hasSameType(Parameter, Context.getLValueReferenceType(Element.withConst())));
+  return Context.hasSameType(Deduced, Element) &&
+         Context.hasSameType(Parameter, Context.getRValueReferenceType(Element));
+}
+
 
 std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const SourceManager &SM,
     const CXXMethodDecl *M, const ASTContext &Context) {
+  const bool ForwardedEndpoint = dequeForwardedEndpoint(M, Context);
   if (!M || M->isStatic() || M->isVolatile() ||
-      (M->getPrimaryTemplate() && !dequeEmplaceTemplate(M, Context) &&
+      (M->getPrimaryTemplate() && !ForwardedEndpoint && !dequeEmplaceTemplate(M, Context) &&
        !dequePositionalEmplaceTemplate(S, SM, M, Context) &&
        !dequePointerInsertTemplate(S, SM, M, Context) && !dequePointerRangeTemplate(S, SM, M, Context)) ||
       !dequeFunctionDeclarations(S, SM, M)) return std::nullopt;
   if (const auto Owner = approvedUtilityDequeRecord(S, SM, M->getParent(), Context)) {
+    if (ForwardedEndpoint) {
+      const auto Element = Owner->ElementType;
+      if (!Context.hasSameType(Element, M->getReturnType()->getPointeeType()))
+        return std::nullopt;
+      if (!Element->isScalarType()) {
+        const auto *Record = dequeRecordType(Element);
+        if (!approvedUtilityStringRecord(S, SM, Record, Context) &&
+            (!M->getParamDecl(0)->getType()->isRValueReferenceType() ||
+             !approvedUtilityUniquePtrLayout(S, SM, Record, Context)))
+          return std::nullopt;
+      }
+      return M->getName() == "emplace_front" ? UtilityDequeOperation::EmplaceFront
+                                               : UtilityDequeOperation::EmplaceBack;
+    }
     if (!Context.hasSameType(Owner->ElementType, Context.IntTy)) {
       // Adaptors still require the exact pinned public signature and
       // delegation body. No range, emplace or copy overload is inferred
@@ -76014,8 +76071,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const auto *TrivialElement =
       (Owner || !ClosedElement.isNull()) && dequeTrivialRecordElement(S, SM, BlockElement, Context)
           ? dequeRecordType(BlockElement)->getCanonicalDecl() : nullptr;
+  const bool ForwardedOwner =
+      (CountOperation == UtilityDequeOperation::EmplaceFront ||
+       CountOperation == UtilityDequeOperation::EmplaceBack) &&
+      dequeForwardedEndpoint(RootMethod, Context);
+  const bool NeedsScalarPlacement = ForwardedOwner && Owner && BlockElement->isScalarType();
+  bool ProvedScalarPlacement = false;
   if (Owner && Owner->ElementType->isRecordType() && !TrivialElement && !OptionalElement) {
-    if (CountOperation == UtilityDequeOperation::PushFront ||
+    if (ForwardedOwner || CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
       const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
       if (StringElement)
@@ -76369,6 +76432,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                 ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy;
             ProvedElementConstruction = approvedUtilityStringConstruction(S, SM, C, Context) == Expected;
           }
+          // Follow the selected constructor argument back through the
+          // authenticated allocator or construct_at forwarding leaf.
+          if (ForwardedOwner &&
+              (C->getNumArgs() != 1 || !linkedListEmplaceForwardedArgument(
+                  S, SM, C->getArg(0), RootMethod->getParamDecl(0)->getType(), 0, 1, Context)))
+            return false;
           if (!ProvedElementConstruction) return false;
         } else if (!Function(C->getConstructor(), Depth + 1)) {
           return false;
@@ -76379,6 +76448,21 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
             N->getNumPlacementArgs() != 1 ||
             !Function(N->getOperatorNew(), Depth + 1)) return false;
         if (N->getOperatorDelete() && !Function(N->getOperatorDelete(), Depth + 1)) return false;
+        if (NeedsScalarPlacement && Context.hasSameType(N->getAllocatedType(), BlockElement)) {
+          const auto *Init = N->getInitializer();
+          if (!Init || !Context.hasSameType(Init->getType(), BlockElement))
+            return false;
+          if (!RootMethod->getNumParams()) {
+            // Value initialization is distinct from default initialization,
+            // which would leave an arithmetic value indeterminate.
+            if (!isa<ImplicitValueInitExpr, CXXScalarValueInitExpr>(Init->IgnoreParens()))
+              return false;
+          } else if (!linkedListEmplaceForwardedArgument(
+                         S, SM, Init, RootMethod->getParamDecl(0)->getType(), 0, 1, Context)) {
+            return false;
+          }
+          ProvedScalarPlacement = true;
+        }
         if (NeedOptionalDefault && Context.hasSameType(N->getAllocatedType(), BlockElement)) {
           const auto *Selected = N->getConstructExpr();
           const auto *Constructor = Selected ? Selected->getConstructor() : nullptr;
@@ -76436,6 +76520,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                         dequeMapAddressSubgraph(S, SM, Root, Context, ClosedElement)))
                               : PriorityRoot ? priorityQueueFunctionDeclarations(S, SM, Root)
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
+      (!NeedsScalarPlacement || ProvedScalarPlacement) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
       (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
       (!RequiresSegmentTransfer || SegmentTailBytes.has_value());
@@ -76515,6 +76600,19 @@ std::optional<UtilityDequeCall> approvedUtilityDequeCall(
     Offset = 1;
   }
   if (!Receiver || !dequeOperandTypes(Call, Function, Offset, Context)) return std::nullopt;
+  if (dequeForwardedEndpoint(Method, Context)) {
+    const auto *Member = dyn_cast_or_null<MemberExpr>(directMethodReference(Call));
+    if (!Member || Offset || Member->hasExplicitTemplateArgs() || !Call->isLValue() ||
+        !Context.hasSameType(Call->getType(), Method->getReturnType()->getPointeeType()))
+      return std::nullopt;
+    if (Method->getNumParams()) {
+      const auto Parameter = Method->getParamDecl(0)->getType();
+      const auto *Input = Call->getArg(0);
+      if (!Context.hasSameType(Input->getType(), Parameter->getPointeeType()) ||
+          !(Parameter->isRValueReferenceType() ? Input->isXValue() : Input->isLValue()))
+        return std::nullopt;
+    }
+  }
   const auto ObjectType = Receiver->getType()->isPointerType() ? Receiver->getType()->getPointeeType() : Receiver->getType();
   if (ObjectType.isVolatileQualified() ||
       !Context.hasSameUnqualifiedType(ObjectType, Context.getRecordType(Method->getParent()))) return std::nullopt;
