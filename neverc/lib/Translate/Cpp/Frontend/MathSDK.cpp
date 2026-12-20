@@ -57006,6 +57006,49 @@ static const Expr *vectorCountBeforeSignedCast(const Expr *Value, const ASTConte
       Operand->getType()->isUnsignedIntegerType() ? Operand : nullptr;
 }
 
+// Signed arithmetic can produce a negative count, even when a remainder
+// has a small divisor. Only forget the sign after the mask clears it on
+// every path. This is a bound on the value, not a replacement expression.
+static std::optional<uint64_t> vectorNonnegativeCountHigh(
+    const Expr *Value, const ASTContext &Context, unsigned Depth) {
+  if (!Depth || !Value)
+    return std::nullopt;
+  Value = Value->IgnoreParens();
+  if (!Value->isPRValue() || !Context.hasSameType(Value->getType(), Context.IntTy))
+    return std::nullopt;
+  const auto Literal = [&](const Expr *E) -> std::optional<uint64_t> {
+    const auto *N = dyn_cast<IntegerLiteral>(E->IgnoreParens());
+    if (!N || !Context.hasSameType(N->getType(), Context.IntTy) ||
+        N->getValue().getBitWidth() > 64 || N->getValue().isNegative())
+      return std::nullopt;
+    return N->getValue().getZExtValue();
+  };
+  if (const auto N = Literal(Value))
+    return N;
+  if (const auto *Init = vectorCountSnapshot(Value, Context))
+    return vectorNonnegativeCountHigh(Init, Context, Depth - 1);
+  if (const auto *Choice = dyn_cast<ConditionalOperator>(Value)) {
+    const auto A = vectorNonnegativeCountHigh(Choice->getTrueExpr(), Context, Depth - 1);
+    const auto B = vectorNonnegativeCountHigh(Choice->getFalseExpr(), Context, Depth - 1);
+    if (A && B)
+      return std::max(*A, *B);
+    return std::nullopt;
+  }
+  const auto *Op = dyn_cast<BinaryOperator>(Value);
+  if (!Op || !Context.hasSameType(Op->getLHS()->getType(), Context.IntTy) ||
+      !Context.hasSameType(Op->getRHS()->getType(), Context.IntTy))
+    return std::nullopt;
+  const auto Right = Literal(Op->getRHS());
+  if (Op->getOpcode() == BO_And)
+    return Right ? Right : Literal(Op->getLHS());
+  // A strictly positive divisor cannot change the sign of a nonnegative
+  // dividend or trigger the signed minimum divided by minus one case.
+  if (Op->getOpcode() == BO_Rem && Right && *Right)
+    if (const auto High = vectorNonnegativeCountHigh(Op->getLHS(), Context, Depth - 1))
+      return std::min(*High, *Right - 1);
+  return std::nullopt;
+}
+
 static std::optional<VectorCountRange> vectorCountRange(
     const Expr *Value, uint64_t Max, const ASTContext &Context, unsigned Depth) {
   Value = Value->IgnoreParens();
@@ -57026,6 +57069,12 @@ static std::optional<VectorCountRange> vectorCountRange(
       return vectorCountRange(Inner, Max, Context, Depth - 1);
     if (isa<CXXStaticCastExpr, ImplicitCastExpr>(Cast) && Cast->getCastKind() == CK_IntegralCast &&
         Context.hasSameType(Inner->getType(), Context.IntTy)) {
+      if (Value->getType()->isUnsignedIntegerType())
+        if (const auto High = vectorNonnegativeCountHigh(Inner, Context, Depth - 1)) {
+          if (*High > Max)
+            return std::nullopt;
+          return VectorCountRange{0, *High};
+        }
       // Charge for the result cast, load, initializer cast and its optional
       // implicit conversion. Never interpret signed arithmetic as unsigned.
       if (Depth < 4) return std::nullopt;
