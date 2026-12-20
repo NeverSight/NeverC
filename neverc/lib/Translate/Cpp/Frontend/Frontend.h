@@ -4639,6 +4639,25 @@ std::optional<UtilityOptionalRecord>
 approvedUtilityOptionalRecord(const State &S, const clang::SourceManager &SM,
                               const clang::CXXRecordDecl *Record,
                               const clang::ASTContext &Context);
+// Layout, element lifetime, and the right to copy a representation are
+// independent. Use the carrier only for field layout and typed accesses.
+std::optional<UtilityOptionalRecord>
+approvedUtilityManagedOptionalRecord(const State &S, const clang::SourceManager &SM,
+                                     const clang::CXXRecordDecl *Record,
+                                     const clang::ASTContext &Context);
+std::optional<UtilityOptionalRecord>
+approvedUtilityOptionalCarrier(const State &S, const clang::SourceManager &SM,
+                               const clang::CXXRecordDecl *Record,
+                               const clang::ASTContext &Context);
+bool approvedUtilityManagedOptionalDestructor(const State &S, const clang::SourceManager &SM,
+                                              const clang::CXXDestructorDecl *Destructor,
+                                              const clang::ASTContext &Context);
+bool approvedUtilityManagedOptionalEmpty(const State &S, const clang::SourceManager &SM,
+                                         const clang::CXXConstructExpr *Construction,
+                                         const clang::ASTContext &Context);
+bool approvedUtilityManagedOptionalTransfer(const State &S, const clang::SourceManager &SM,
+                                            const clang::CXXConstructExpr *Construction,
+                                            bool Move, const clang::ASTContext &Context);
 bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);

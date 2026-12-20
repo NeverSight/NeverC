@@ -12301,6 +12301,12 @@ public:
       // finishNotFnOwnedSources rejects query-signature-only cleanup.
       return destruction(Callable, Depth + 1);
     }
+    if (const auto Managed = approvedUtilityManagedOptionalRecord(
+            A.S, A.Sources, Record, A.Context)) {
+      return approvedUtilityManagedOptionalDestructor(
+                 A.S, A.Sources, Managed->Record->getDestructor(), A.Context) &&
+             destruction(Managed->ElementType->getAsCXXRecordDecl(), Depth + 1);
+    }
     if (const auto Array =
             utilityArrayDestructionSource(A, Record)) {
       // Even a zero-length array must retain the admitted element's source;
@@ -15104,7 +15110,7 @@ bool Adapter::requireUtilityOptional(const CXXRecordDecl *Record,
            "Nested std::optional element types exceed the protocol limit.");
     return false;
   }
-  auto Optional = approvedUtilityOptionalRecord(S, Sources, Record, Context);
+  auto Optional = approvedUtilityOptionalCarrier(S, Sources, Record, Context);
   if (!Optional) {
     reject(Location, "standard library record",
            "Only the pinned documented std::optional<T> record layout is "
@@ -15466,7 +15472,7 @@ json::Object Adapter::zero(QualType T, SourceLocation L) {
           {"args", json::Array{zero(V->Alternatives.front()->getType(), L)}}, {"loc", loc(L)}});
       Args.push_back(zero(V->Index->getType(), L));
     } else if (auto Optional =
-                   approvedUtilityOptionalRecord(S, Sources, R, Context)) {
+                   approvedUtilityOptionalCarrier(S, Sources, R, Context)) {
       Args.push_back(zero(Optional->Value->getType(), L));
       Args.push_back(zero(Optional->Engaged->getType(), L));
       if (Optional->TailPaddingBytes)
@@ -19467,6 +19473,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
          approvedUtilityStringViewConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityMonostateConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityVariantConstruction(A.S, A.Sources, C, A.Context) ||
+         approvedUtilityManagedOptionalEmpty(A.S, A.Sources, C, A.Context) ||
          approvedUtilityOptionalConstruction(A.S, A.Sources, C, A.Context) ||
          approvedUtilityWrapIteratorConstruction(A.S, A.Sources, C,
                                                  A.Context) ||
@@ -20216,7 +20223,7 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
           Self(Self, List->Size->getType(), false, Depth + 1);
           return;
         }
-        if (const auto Optional = approvedUtilityOptionalRecord(
+        if (const auto Optional = approvedUtilityOptionalCarrier(
                 A.S, A.Sources, Declaration, A.Context)) {
           // Optional storage has the same pinned SDK boundary. In particular,
           // nested optionals need not inherit the implementation's base depth.
@@ -21925,6 +21932,7 @@ bool pairPiecewiseLifetime(const CXXConstructExpr *Construction,
              utilityInitializerListDestructionSource(A,
                                                      Destructor->getParent()) ||
              utilityStringViewDestructionSource(A, Destructor->getParent()) ||
+             approvedUtilityManagedOptionalDestructor(A.S, A.Sources, Destructor, A.Context) ||
              utilityStringDestructionSource(A, Destructor->getParent()) ||
              utilityUniquePtrDestructionSource(A, Destructor->getParent()) ||
              approvedUtilityUnorderedMapIteratorDestructor(A.S, A.Sources, Destructor->getParent(), A.Context) ||
@@ -33008,6 +33016,7 @@ public:
                    approvedUtilityAnyIntegerConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityMonostateConstruction(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityVariantConstruction(A.S, A.Sources, C, A.Context) ||
+                   approvedUtilityManagedOptionalEmpty(A.S, A.Sources, C, A.Context) ||
                    approvedUtilityOptionalConstruction(A.S, A.Sources, C,
                                                        A.Context) ||
                    approvedUtilityWrapIteratorConstruction(A.S, A.Sources, C,
@@ -33210,7 +33219,7 @@ static void orderCoreV2Records(Adapter &A) {
     const auto UtilityArray =
         approvedUtilityArrayRecord(A.S, A.Sources, R, A.Context);
     const auto UtilityOptional =
-        approvedUtilityOptionalRecord(A.S, A.Sources, R, A.Context);
+        approvedUtilityOptionalCarrier(A.S, A.Sources, R, A.Context);
     const auto UtilityUniquePtr =
         approvedUtilityUniquePtrLayout(A.S, A.Sources, R, A.Context);
     const auto UtilityString =
@@ -34601,7 +34610,7 @@ void Adapter::run(llvm::ArrayRef<ExplicitFunctionInstantiationSource> InputDirec
         S.coreV2() ? approvedUtilityArrayRecord(S, Sources, R, Context)
                    : std::optional<UtilityArrayRecord>();
     const auto UtilityOptional =
-        S.coreV2() ? approvedUtilityOptionalRecord(S, Sources, R, Context)
+        S.coreV2() ? approvedUtilityOptionalCarrier(S, Sources, R, Context)
                    : std::optional<UtilityOptionalRecord>();
     const auto UtilityUniquePtr =
         S.coreV2() ? approvedUtilityUniquePtrLayout(S, Sources, R, Context)

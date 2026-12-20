@@ -54068,10 +54068,10 @@ static bool optionalInternalRecord(const State &S, const SourceManager &SM,
          cstddefOrigin(S, SM, Record->getLocation(), "libcxx", Path);
 }
 
-std::optional<UtilityOptionalRecord>
-approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
-                              const CXXRecordDecl *Record,
-                              const ASTContext &Context) {
+static std::optional<UtilityOptionalRecord>
+utilityOptionalLayoutImpl(const State &S, const SourceManager &SM,
+                          const CXXRecordDecl *Record, const ASTContext &Context,
+                          bool Managed) {
   const auto *Specialization =
       dyn_cast_or_null<ClassTemplateSpecializationDecl>(Record);
   Specialization = Specialization
@@ -54083,8 +54083,10 @@ approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
       Specialization->getSpecializationKind() != TSK_ImplicitInstantiation ||
       Specialization->getNumBases() != 3 || Specialization->getNumVBases() ||
       !Specialization->field_empty() || Specialization->isDynamicClass() ||
-      !Specialization->hasTrivialCopyConstructor() ||
-      !Specialization->hasTrivialDestructor() ||
+      (Managed ? (Specialization->hasTrivialMoveConstructor() ||
+                  Specialization->hasTrivialDestructor())
+               : (!Specialization->hasTrivialCopyConstructor() ||
+                  !Specialization->hasTrivialDestructor())) ||
       !approvedStandardSDKDeclaration(S, SM, Specialization) ||
       !cstddefOrigin(S, SM, Specialization->getLocation(), "libcxx",
                      "optional"))
@@ -54098,9 +54100,10 @@ approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
       !Element->isObjectType() || Element->isIncompleteType() ||
       Element.isVolatileQualified() || Element.isRestrictQualified() ||
       Element.getAddressSpace() != LangAS::Default ||
-      !utilityTupleValue(S, SM, Context, Element) ||
-      (!Specialization->isStandardLayout() &&
-       !approvedUtilityTupleMetadata(S, SM, ElementRecord)))
+      (Managed ? !utilityArrayOwnerSlot(S, SM, Context, Element, 1)
+               : (!utilityTupleValue(S, SM, Context, Element) ||
+                  (!Specialization->isStandardLayout() &&
+                   !approvedUtilityTupleMetadata(S, SM, ElementRecord)))))
     return std::nullopt;
 
   const auto &TopLayout = Context.getASTRecordLayout(Specialization);
@@ -54129,7 +54132,7 @@ approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
                           AssignSFINAE;
   if (Base != Bases.end())
     ++Base;
-  auto BooleanArguments = [](const CXXRecordDecl *Value) {
+  auto BooleanArguments = [&](const CXXRecordDecl *Value) {
     const auto *Instantiation =
         dyn_cast_or_null<ClassTemplateSpecializationDecl>(Value);
     if (!Instantiation || Instantiation->getTemplateArgs().size() != 2)
@@ -54138,6 +54141,14 @@ approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
       if (Argument.getKind() != TemplateArgument::Integral ||
           !Argument.getIntegralType()->isBooleanType())
         return false;
+    if (Managed) {
+      // The SDK's enablement bases must advertise an exact string copy
+      // and move, or a move-only single owner. Never infer a copy from size.
+      const bool Copy = approvedUtilityStringRecord(S, SM, ElementRecord, Context).has_value();
+      const auto &Args = Instantiation->getTemplateArgs();
+      return (!Args.get(0).getAsIntegral().isZero()) == Copy &&
+             !Args.get(1).getAsIntegral().isZero();
+    }
     return true;
   };
   const auto CtorOffset =
@@ -54202,6 +54213,11 @@ approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
           !Argument.getIntegralType()->isBooleanType())
         return std::nullopt;
     }
+    // Non-trivial special members and the non-reference storage
+    // specialization select the false branch at each of the six layers.
+    if (Managed && (Internal->getTemplateArgs().size() != 2 ||
+                    !Internal->getTemplateArgs().get(1).getAsIntegral().isZero()))
+      return std::nullopt;
     Chain[I] = Current;
     if (I + 1 == std::size(ChainNames)) {
       if (Current->getNumBases())
@@ -54299,6 +54315,28 @@ approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
       : 0;
   return UtilityOptionalRecord{Specialization, Storage, Destruct,
                                Value, Engaged, Element, TailPaddingBytes};
+}
+
+std::optional<UtilityOptionalRecord>
+approvedUtilityOptionalRecord(const State &S, const SourceManager &SM,
+                              const CXXRecordDecl *Record,
+                              const ASTContext &Context) {
+  return utilityOptionalLayoutImpl(S, SM, Record, Context, false);
+}
+
+std::optional<UtilityOptionalRecord>
+approvedUtilityManagedOptionalRecord(const State &S, const SourceManager &SM,
+                                     const CXXRecordDecl *Record,
+                                     const ASTContext &Context) {
+  return utilityOptionalLayoutImpl(S, SM, Record, Context, true);
+}
+
+std::optional<UtilityOptionalRecord>
+approvedUtilityOptionalCarrier(const State &S, const SourceManager &SM,
+                               const CXXRecordDecl *Record,
+                               const ASTContext &Context) {
+  auto Trivial = approvedUtilityOptionalRecord(S, SM, Record, Context);
+  return Trivial ? Trivial : approvedUtilityManagedOptionalRecord(S, SM, Record, Context);
 }
 
 static const CXXRecordDecl *approvedNulloptRecord(const State &S,
@@ -54615,7 +54653,7 @@ bool approvedUtilityOptionalBaseCast(const State &S, const SourceManager &SM,
       break;
     Source = NoOp->getSubExpr();
   }
-  const auto Optional = approvedUtilityOptionalRecord(
+  const auto Optional = approvedUtilityOptionalCarrier(
       S, SM, Source->getType()->getAsCXXRecordDecl(), Context);
   const auto *Destination = definedRecord(Cast->getType());
   if (!Optional || !Destination)
@@ -72003,7 +72041,8 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Layout.OwningTuple = vectorOwningTuple(S, SM, approvedUtilityTupleRecord(S, SM, Record, Context), Context);
       if (!Layout.OwningPair && !Layout.OwningTuple) {
         Layout.OwningArray = approvedUtilityManagedArrayRecord(S, SM, Record, Context);
-        if (!Layout.OwningArray)
+        if (!Layout.OwningArray &&
+            !approvedUtilityManagedOptionalRecord(S, SM, Record, Context))
           return std::nullopt;
       }
     }
@@ -76063,7 +76102,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const unsigned NodeLimit = BoundedByteCopy ? 4608 : 4096;
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove, ArrayCopy, ArrayMove };
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove, ArrayCopy, ArrayMove, OptionalCopy, OptionalMove };
   std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
@@ -76094,6 +76133,13 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
           return false;
         ElementConstruction = Move ? ElementConstructionKind::ArrayMove
                                    : ElementConstructionKind::ArrayCopy;
+      } else if (const auto Optional = approvedUtilityManagedOptionalRecord(
+                     S, SM, dequeRecordType(BlockElement), Context)) {
+        if (!Move && !approvedUtilityStringRecord(
+                         S, SM, Optional->ElementType->getAsCXXRecordDecl(), Context))
+          return false;
+        ElementConstruction = Move ? ElementConstructionKind::OptionalMove
+                                   : ElementConstructionKind::OptionalCopy;
       } else if (Move)
         ElementConstruction = ElementConstructionKind::UniquePtrMove;
       else
@@ -76277,6 +76323,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
               Slot && Slot->getDestructor() &&
               (approvedUtilityStringDestructor(S, SM, Slot->getDestructor(), Context) ||
                approvedUtilityUniquePtrDestructor(S, SM, Slot->getDestructor(), Context));
+        } else if (approvedUtilityManagedOptionalRecord(S, SM, Parent, Context)) {
+          ProvedElementDestructor = approvedUtilityManagedOptionalDestructor(S, SM, D, Context);
         } else
           ProvedElementDestructor = approvedUtilityUniquePtrDestructor(S, SM, D, Context);
         return ProvedElementDestructor;
@@ -76393,7 +76441,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
         if (OptionalDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
-          if (ElementConstruction == ElementConstructionKind::ArrayMove ||
+          if (ElementConstruction == ElementConstructionKind::OptionalMove ||
+              ElementConstruction == ElementConstructionKind::OptionalCopy) {
+            const bool Move = ElementConstruction == ElementConstructionKind::OptionalMove;
+            ProvedElementConstruction = RootMethod->getNumParams() == 1 &&
+                approvedUtilityManagedOptionalTransfer(S, SM, C, Move, Context) &&
+                linkedListEmplaceForwardedArgument(
+                    S, SM, C->getArg(0), RootMethod->getParamDecl(0)->getType(), 0, 1, Context);
+          } else if (ElementConstruction == ElementConstructionKind::ArrayMove ||
               ElementConstruction == ElementConstructionKind::ArrayCopy) {
             const bool Move = ElementConstruction == ElementConstructionKind::ArrayMove;
             // The pinned outer constructor must initialize every slot from
@@ -85910,11 +85965,37 @@ static bool utilityOptionalDefaultValue(const State &S, const SourceManager &SM,
          utilityOptionalDefaultValue(S, SM, Context, Array->ElementType);
 }
 
+static bool optionalOwnerForward(const State &S, const SourceManager &SM,
+                                 const Expr *Expression, const ParmVarDecl *Parameter,
+                                 QualType Reference, bool Move, const ASTContext &Context) {
+  const auto *Call = dyn_cast_or_null<CallExpr>(functionalInvokeStrippedExpression(Expression));
+  const auto *F = Call ? Call->getDirectCallee() : nullptr;
+  const auto *Args = F ? F->getTemplateSpecializationArgs() : nullptr;
+  if (!Parameter || Reference.isNull() || !Reference->isReferenceType() ||
+      !Call || Call->getNumArgs() != 1 || !F || F->getNumParams() != 1 ||
+      !Args || Args->size() != 1 || Args->get(0).getKind() != TemplateArgument::Type ||
+      !Context.hasSameType(Parameter->getType(), Reference) ||
+      !Context.hasSameType(F->getReturnType(), Reference) ||
+      !(Reference->isRValueReferenceType() ? Call->isXValue() : Call->isLValue()))
+    return false;
+  const auto Type = Reference->getPointeeType();
+  const auto LValue = Context.getLValueReferenceType(Type);
+  const auto Deduced = Move || Reference->isLValueReferenceType() ? LValue : Type;
+  return (!Move || Reference->isRValueReferenceType()) &&
+         (Move ? utilitySwapSDKFunction(S, SM, F, "move", "__utility/move.h")
+               : utilitySwapSDKFunction(S, SM, F, "forward", "__utility/forward.h")) &&
+         Context.hasSameType(Args->get(0).getAsType(), Deduced) &&
+         Context.hasSameType(F->getParamDecl(0)->getType(), LValue) &&
+         Context.hasSameType(Call->getType(), Type) &&
+         functionalInvokeParameterReference(Call->getArg(0), Parameter);
+}
+
 static bool utilityOptionalConstructAt(const State &S, const SourceManager &SM,
                                        const FunctionDecl *Function,
                                        QualType Type, const ASTContext &Context,
                                        bool Default = false,
-                                       QualType ReferenceParameter = {}) {
+                                       QualType ReferenceParameter = {},
+                                       bool Managed = false) {
   if (!utilitySwapSDKFunction(S, SM, Function, "__construct_at",
                               "__memory/construct_at.h") ||
       Function->getNumParams() != (Default ? 1u : 2u) ||
@@ -85954,6 +86035,19 @@ static bool utilityOptionalConstructAt(const State &S, const SourceManager &SM,
                                           Function->getParamDecl(0)))
     return false;
   const Expr *Initializer = New->getInitializer();
+  if (Managed) {
+    const auto *Selected = dyn_cast_or_null<CXXConstructExpr>(Initializer);
+    const bool Move = ReferenceParameter.isNull();
+    if (Default || !Selected || Selected->getNumArgs() != 1 ||
+        !Context.hasSameType(Selected->getType(), Type) ||
+        (!Move && !Context.hasSameType(ReferenceParameter,
+                                       Context.getLValueReferenceType(Type.withConst()))))
+      return false;
+    const auto *Parameter = Function->getParamDecl(1);
+    return utilityOwnerSlotTransfer(S, SM, Context, Selected, Move) &&
+           optionalOwnerForward(S, SM, Selected->getArg(0), Parameter, Parameter->getType(),
+                                false, Context);
+  }
   if (!ReferenceParameter.isNull()) {
     const auto *Construction = dyn_cast_or_null<CXXConstructExpr>(Initializer);
     return !Default && ReferenceParameter->isLValueReferenceType() &&
@@ -86007,7 +86101,8 @@ static bool utilityOptionalConstruct(const State &S, const SourceManager &SM,
                                      const UtilityOptionalRecord &Optional,
                                      const ASTContext &Context,
                                      bool Default = false,
-                                     QualType ReferenceParameter = {}) {
+                                     QualType ReferenceParameter = {},
+                                     bool Managed = false) {
   const auto Type = Optional.ElementType;
   if (!utilityCompositeSwapMethod(S, SM, Method, "__construct", "optional") ||
       Method->isStatic() || Method->isConst() || Method->isVolatile() ||
@@ -86030,8 +86125,11 @@ static bool utilityOptionalConstruct(const State &S, const SourceManager &SM,
   if (!Noop || !utilityOptionalSwapNoop(Noop) || !Call ||
       Call->getNumArgs() != (Default ? 1u : 2u) ||
       !utilityOptionalConstructAt(S, SM, Call->getDirectCallee(), Type, Context,
-                                  Default, ReferenceParameter) ||
-      (!Default && !(ReferenceParameter.isNull()
+                                  Default, ReferenceParameter, Managed) ||
+      (Managed && (Default || !optionalOwnerForward(
+          S, SM, Call->getArg(1), Method->getParamDecl(0),
+          Method->getParamDecl(0)->getType(), false, Context))) ||
+      (!Managed && !Default && !(ReferenceParameter.isNull()
                          ? utilityOptionalSwapForward(S, SM, Call->getArg(1),
                                                       Method->getParamDecl(0),
                                                       Type, Context)
@@ -86054,6 +86152,388 @@ static bool utilityOptionalConstruct(const State &S, const SourceManager &SM,
                              Context.getPointerType(Type)) &&
          utilityOptionalSwapField(Address->getArg(0), Optional.Value,
                                   Optional.StorageBase, Optional);
+}
+
+// Only authenticated optional special members may change the active
+// payload. A nontrivial optional is never a trivially copyable carrier.
+static bool optionalOwnerMethod(const State &S, const SourceManager &SM,
+                                const CXXMethodDecl *Method, bool NoThrow) {
+  if (!Method || Method->isStatic() || Method->isVariadic() || Method->isVirtual() ||
+      Method->isInvalidDecl() || Method->isDeleted() || Method->getAccess() != AS_public)
+    return false;
+  const auto *Type = Method->getType()->getAs<FunctionProtoType>();
+  if (!Type || (NoThrow && (isUnresolvedExceptionSpec(Type->getExceptionSpecType()) ||
+                            !Type->isNothrow())))
+    return false;
+  for (const auto *D : Method->redecls()) {
+    if (!approvedStandardSDKDeclaration(S, SM, D) ||
+        !cstddefOrigin(S, SM, D->getLocation(), "libcxx", "optional") ||
+        D->getLexicalDeclContext() != Method->getParent())
+      return false;
+  }
+  return true;
+}
+
+static bool optionalOwnerDrop(const State &S, const SourceManager &SM,
+                              const UtilityOptionalRecord &Info,
+                              const CXXMethodDecl *Method, bool Reset,
+                              const ASTContext &Context) {
+  if (!optionalOwnerMethod(S, SM, Method, true) || Method->getNumParams() ||
+      Method->getParent()->getCanonicalDecl() != Info.DestructBase->getCanonicalDecl() ||
+      Method->isConst() || Method->isVolatile())
+    return false;
+  if (Reset ? (!Method->getIdentifier() || Method->getName() != "reset" ||
+               !Method->getReturnType()->isVoidType())
+            : !isa<CXXDestructorDecl>(Method))
+    return false;
+  const auto *Branch = dyn_cast_or_null<IfStmt>(utilityCompositeSwapOnlyStatement(Method->getBody()));
+  if (!Branch || Branch->getInit() || Branch->getConditionVariable() || Branch->getElse() ||
+      !utilityOptionalSwapField(Branch->getCond(), Info.Engaged, Info.DestructBase, Info))
+    return false;
+  const Stmt *Drop = Branch->getThen();
+  if (Reset) {
+    const auto *Then = dyn_cast_or_null<CompoundStmt>(Drop);
+    if (!Then || Then->size() != 2 ||
+        !utilityOptionalSwapEngage(Then->body_back(), false, Info.DestructBase, Info))
+      return false;
+    Drop = Then->body_front();
+  }
+  const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(Drop);
+  const auto *D = Call ? dyn_cast_or_null<CXXDestructorDecl>(Call->getMethodDecl()) : nullptr;
+  const auto *Payload = definedRecord(Info.ElementType);
+  return D && Payload && Payload->getDestructor() && !Call->getNumArgs() &&
+         D->getCanonicalDecl() == Payload->getDestructor()->getCanonicalDecl() &&
+         utilityOptionalSwapField(Call->getImplicitObjectArgument(), Info.Value,
+                                  Info.DestructBase, Info) &&
+         (approvedUtilityStringDestructor(S, SM, D, Context) ||
+          approvedUtilityUniquePtrDestructor(S, SM, D, Context));
+}
+
+bool approvedUtilityManagedOptionalDestructor(const State &S, const SourceManager &SM,
+                                              const CXXDestructorDecl *Destructor,
+                                              const ASTContext &Context) {
+  if (!Destructor || !Destructor->isImplicit() || !Destructor->isDefaulted())
+    return false;
+  const auto Info = approvedUtilityManagedOptionalRecord(S, SM, Destructor->getParent(), Context);
+  if (!Info || !Info->Record->getDestructor() ||
+      Info->Record->getDestructor()->getCanonicalDecl() != Destructor->getCanonicalDecl())
+    return false;
+  const auto *R = Info->Record;
+  for (unsigned I = 0; I != 6; ++I) {
+    const auto *D = R->getDestructor();
+    if (!D || !D->isImplicit() || !D->isDefaulted() || D->getNumParams() ||
+        !optionalOwnerMethod(S, SM, D, true) || R->getNumBases() != (I ? 1u : 3u))
+      return false;
+    unsigned Index = 0;
+    for (const auto &Base : R->bases()) {
+      const auto *B = definedRecord(Base.getType());
+      if (!B || (Index++ && !B->hasTrivialDestructor()))
+        return false;
+    }
+    R = definedRecord(R->bases_begin()->getType());
+  }
+  return R == Info->DestructBase &&
+         optionalOwnerDrop(S, SM, *Info, R->getDestructor(), false, Context);
+}
+
+// The selected copy/move base starts empty as well. Follow its actual
+// base initializer; an empty branch body does not prove disengagement.
+static bool optionalOwnerStartsEmpty(const State &S, const SourceManager &SM,
+                                     const UtilityOptionalRecord *Info,
+                                     const CXXRecordDecl *R, const CXXConstructorDecl *C,
+                                     unsigned First) {
+  if (!Info || !R || First > 6)
+    return false;
+  for (unsigned I = First; I != 7; ++I) {
+    const auto *Body = C ? dyn_cast_or_null<CompoundStmt>(C->getBody()) : nullptr;
+    if (!C || !Body || !Body->body_empty() || !C->isDefaultConstructor() ||
+        C->getNumParams() || C->getParent()->getCanonicalDecl() != R->getCanonicalDecl() ||
+        !optionalOwnerMethod(S, SM, C, true))
+      return false;
+    if (R == Info->DestructBase) {
+      if (I != 6 || C->getNumCtorInitializers() != 2)
+        return false;
+      const auto *Null = *C->init_begin();
+      const auto *Flag = *std::next(C->init_begin());
+      const auto *Field = Null->getAnyMember();
+      const auto *Off = dyn_cast_or_null<CXXBoolLiteralExpr>(Flag->getInit());
+      return Field && Field->getParent() == Info->Value->getParent() &&
+             Field->getIdentifier() && Field->getName() == "__null_state_" &&
+             isa_and_nonnull<ImplicitValueInitExpr>(Null->getInit()) &&
+             Flag->getAnyMember() == Info->Engaged && Off && !Off->getValue();
+    }
+    if (R->getNumBases() != (I ? 1u : 3u))
+      return false;
+    const auto *Base = definedRecord(R->bases_begin()->getType());
+    const CXXConstructorDecl *Selected = nullptr;
+    for (const auto *Init : C->inits()) {
+      const auto *Expr = dyn_cast_or_null<CXXConstructExpr>(Init->getInit());
+      const auto *Constructor = Expr ? Expr->getConstructor() : nullptr;
+      if (!Init->isBaseInitializer() || !Constructor || Expr->getNumArgs())
+        return false;
+      if (Constructor->getParent()->getDefinition() == Base) {
+        if (Selected) return false;
+        Selected = Constructor;
+      } else if (I || !Constructor->isTrivial()) {
+        return false;
+      }
+    }
+    if (!Base || !Selected) return false;
+    R = Base;
+    C = Selected;
+  }
+  return false;
+}
+
+bool approvedUtilityManagedOptionalEmpty(const State &S, const SourceManager &SM,
+                                         const CXXConstructExpr *Construction,
+                                         const ASTContext &Context) {
+  if (!Construction || Construction->isInstantiationDependent() ||
+      Construction->getConstructionKind() != CXXConstructionKind::Complete)
+    return false;
+  const auto *C = Construction->getConstructor();
+  if (!C || !C->isDefaultConstructor() || Construction->getNumArgs() ||
+      !Context.hasSameType(Construction->getType(), Context.getRecordType(C->getParent())))
+    return false;
+  const auto Info = approvedUtilityManagedOptionalRecord(S, SM, C->getParent(), Context);
+  if (!Info)
+    return false;
+  return optionalOwnerStartsEmpty(S, SM, &*Info, Info->Record, C, 0);
+}
+
+// __get() does not disengage a moved-from optional. Verify its ref
+// qualifier, the selected value field, and the move when it returns T&&.
+static bool optionalOwnerGet(const State &S, const SourceManager &SM,
+                            const CXXMethodDecl *Get, const UtilityOptionalRecord &Info,
+                            QualType Reference, const ASTContext &Context) {
+  const bool Move = Reference->isRValueReferenceType();
+  if (!utilityCompositeSwapMethod(S, SM, Get, "__get", "optional") ||
+      Get->isStatic() || Get->isVolatile() || Get->getNumParams() ||
+      Get->getParent()->getCanonicalDecl() != Info.StorageBase->getCanonicalDecl() ||
+      Get->getRefQualifier() != (Move ? RQ_RValue : RQ_LValue) ||
+      Get->isConst() != Reference->getPointeeType().isConstQualified() ||
+      !Context.hasSameType(Get->getReturnType(), Reference))
+    return false;
+  const auto *Ret = dyn_cast_or_null<ReturnStmt>(utilityCompositeSwapOnlyStatement(Get->getBody()));
+  const auto *Value = Ret ? Ret->getRetValue() : nullptr;
+  if (!Value) return false;
+  if (Move) {
+    const auto *Call = dyn_cast_or_null<CallExpr>(functionalInvokeStrippedExpression(Value));
+    const auto *F = Call ? Call->getDirectCallee() : nullptr;
+    const auto *Args = F ? F->getTemplateSpecializationArgs() : nullptr;
+    const auto Input = Context.getLValueReferenceType(Info.ElementType);
+    if (!Call || !Call->isXValue() || Call->getNumArgs() != 1 ||
+        !utilitySwapSDKFunction(S, SM, F, "move", "__utility/move.h") ||
+        F->getNumParams() != 1 || !Args || Args->size() != 1 ||
+        Args->get(0).getKind() != TemplateArgument::Type ||
+        !Context.hasSameType(Args->get(0).getAsType(), Input) ||
+        !Context.hasSameType(F->getParamDecl(0)->getType(), Input) ||
+        !Context.hasSameType(F->getReturnType(), Reference))
+      return false;
+    Value = Call->getArg(0);
+  }
+  return utilityOptionalSwapField(Value, Info.Value, Info.StorageBase, Info);
+}
+
+static bool optionalOwnerConstructFrom(const State &S, const SourceManager &SM,
+                                       const CXXConstructorDecl *Outer, bool Move,
+                                       const UtilityOptionalRecord &Info,
+                                       const ASTContext &Context) {
+  const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
+      utilityCompositeSwapOnlyStatement(Outer->getBody()));
+  const auto *From = Call ? Call->getMethodDecl() : nullptr;
+  const auto Reference = Outer->getParamDecl(0)->getType();
+  if (!Call || Call->getNumArgs() != 1 ||
+      !utilityCompositeSwapMethod(S, SM, From, "__construct_from", "optional") ||
+      From->isStatic() || From->isConst() || From->isVolatile() || From->getNumParams() != 1 ||
+      From->getParent()->getCanonicalDecl() != Info.StorageBase->getCanonicalDecl() ||
+      !From->getReturnType()->isVoidType() ||
+      !Context.hasSameType(From->getParamDecl(0)->getType(), Reference) ||
+      !utilityOptionalSwapReceiver(Call->getImplicitObjectArgument(), Outer, false))
+    return false;
+  if (!(Move ? optionalOwnerForward(S, SM, Call->getArg(0), Outer->getParamDecl(0),
+                                    Reference, true, Context)
+             : functionalInvokeParameterReference(Call->getArg(0), Outer->getParamDecl(0))))
+    return false;
+  const auto *Branch = dyn_cast_or_null<IfStmt>(utilityCompositeSwapOnlyStatement(From->getBody()));
+  if (!Branch || Branch->getInit() || Branch->getConditionVariable() || Branch->getElse() ||
+      !utilityOptionalSwapRead(S, SM, Branch->getCond(), From, true, Info, true, Context))
+    return false;
+  const auto *Build = dyn_cast_or_null<CXXMemberCallExpr>(Branch->getThen());
+  const auto Ref = Move ? Context.getRValueReferenceType(Info.ElementType)
+                        : Context.getLValueReferenceType(Info.ElementType.withConst());
+  if (!Build || Build->getNumArgs() != 1 ||
+      !utilityOptionalSwapReceiver(Build->getImplicitObjectArgument(), From, false) ||
+      !utilityOptionalConstruct(S, SM, Build->getMethodDecl(), Info, Context, false,
+                                Move ? QualType() : Ref, true))
+    return false;
+  const auto *Get = dyn_cast_or_null<CXXMemberCallExpr>(
+      functionalInvokeStrippedExpression(Build->getArg(0)));
+  return Get && !Get->getNumArgs() && (Move ? Get->isXValue() : Get->isLValue()) &&
+         optionalOwnerGet(S, SM, Get->getMethodDecl(), Info, Ref, Context) &&
+         optionalOwnerForward(S, SM, Get->getImplicitObjectArgument(), From->getParamDecl(0),
+                              Reference, false, Context);
+}
+
+bool approvedUtilityManagedOptionalTransfer(const State &S, const SourceManager &SM,
+                                            const CXXConstructExpr *Construction, bool Move,
+                                            const ASTContext &Context) {
+  if (!Construction || Construction->isInstantiationDependent() ||
+      Construction->getConstructionKind() != CXXConstructionKind::Complete ||
+      Construction->getNumArgs() != 1)
+    return false;
+  const auto *C = Construction->getConstructor();
+  const auto Info = C ? approvedUtilityManagedOptionalRecord(S, SM, C->getParent(), Context)
+                      : std::nullopt;
+  if (!Info || (!Move && !approvedUtilityStringRecord(
+          S, SM, Info->ElementType->getAsCXXRecordDecl(), Context)))
+    return false;
+  const auto *R = Info->Record;
+  const auto *Input = Construction->getArg(0);
+  if (!Context.hasSameType(Construction->getType(), Context.getRecordType(R)) ||
+      !(Move ? Input->isXValue() : Input->isLValue()) ||
+      !Context.hasSameType(Input->getType(), Move ? Construction->getType()
+                                                 : Construction->getType().withConst()))
+    return false;
+  // Follow the selected defaulted base initializers to the one SDK
+  // special member which performs the conditional element construction.
+  for (unsigned I = 0; I != 5; ++I) {
+    const auto Type = Context.getRecordType(R);
+    const auto Ref = Move ? Context.getRValueReferenceType(Type)
+                          : Context.getLValueReferenceType(Type.withConst());
+    if (!optionalOwnerMethod(S, SM, C, Move) || C->getNumParams() != 1 ||
+        C->getParent()->getCanonicalDecl() != R->getCanonicalDecl() ||
+        !(Move ? C->isMoveConstructor() : C->isCopyConstructor()) ||
+        !Context.hasSameType(C->getParamDecl(0)->getType(), Ref) || C->isTrivial())
+      return false;
+    if (I == (Move ? 3u : 4u)) {
+      if (C->isDefaulted() || C->getNumCtorInitializers() != 1 ||
+          R->getNumBases() != 1 || !optionalInternalRecord(
+              S, SM, R, Move ? "__optional_move_base" : "__optional_copy_base"))
+        return false;
+      const auto *Init = *C->init_begin();
+      const auto *Step = dyn_cast_or_null<CXXConstructExpr>(Init->getInit());
+      return Init->isBaseInitializer() && Step && !Step->getNumArgs() &&
+             optionalOwnerStartsEmpty(S, SM, &*Info,
+                                      definedRecord(R->bases_begin()->getType()),
+                                      Step->getConstructor(), I + 1) &&
+             optionalOwnerConstructFrom(S, SM, C, Move, *Info, Context);
+    }
+    const auto *Body = dyn_cast_or_null<CompoundStmt>(C->getBody());
+    if (!C->isDefaulted() || !Body || !Body->body_empty() || R->getNumBases() != (I ? 1u : 3u))
+      return false;
+    const auto *Base = definedRecord(R->bases_begin()->getType());
+    const CXXConstructorDecl *Selected = nullptr;
+    for (const auto *Init : C->inits()) {
+      const auto *Step = dyn_cast_or_null<CXXConstructExpr>(Init->getInit());
+      const auto *Constructor = Step ? Step->getConstructor() : nullptr;
+      if (!Init->isBaseInitializer() || !Constructor || Step->getNumArgs() != 1)
+        return false;
+      if (Constructor->getParent()->getDefinition() == Base) {
+        if (Selected || !(Move ? Step->getArg(0)->isXValue() : Step->getArg(0)->isLValue()))
+          return false;
+        Selected = Constructor;
+      } else if (I || !Constructor->isTrivial()) {
+        return false;
+      }
+    }
+    if (!Base || !Selected) return false;
+    R = Base;
+    C = Selected;
+  }
+  return false;
+}
+
+static std::optional<UtilityOperation> managedOptionalOperation(
+    const State &S, const SourceManager &SM, const UtilityOptionalRecord &Info,
+    const CXXMethodDecl *Method, const Expr *Object, const CallExpr *Call,
+    const ASTContext &Context) {
+  if (!Method || !Object || !Object->isLValue() || Object->getType().isVolatileQualified() ||
+      !optionalOwnerMethod(S, SM, Method, false) || Method->isVolatile() ||
+      !approvedUtilityManagedOptionalDestructor(S, SM, Info.Record->getDestructor(), Context))
+    return std::nullopt;
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Method->getBody());
+  if (!Body) return std::nullopt;
+  const auto *Owner = Method->getParent()->getCanonicalDecl();
+  const auto Name = Method->getIdentifier() ? Method->getName() : llvm::StringRef();
+  if (!Method->getNumParams() && Method->isConst() && Call->isPRValue() &&
+      Context.hasSameType(Method->getReturnType(), Context.BoolTy) &&
+      Context.hasSameType(Call->getType(), Context.BoolTy)) {
+    const auto *Ret = dyn_cast_or_null<ReturnStmt>(utilityCompositeSwapOnlyStatement(Body));
+    if (!Ret) return std::nullopt;
+    if (Name == "has_value" && Owner == Info.StorageBase->getCanonicalDecl() &&
+        utilityOptionalSwapField(Ret->getRetValue(), Info.Engaged, Info.StorageBase, Info))
+      return UtilityOperation::OptionalHasValue;
+    if (isa<CXXConversionDecl>(Method) && Owner == Info.Record->getCanonicalDecl() &&
+        utilityOptionalSwapRead(S, SM, Ret->getRetValue(), Method, false, Info, true, Context))
+      return UtilityOperation::OptionalHasValue;
+    return std::nullopt;
+  }
+  if (Name == "reset" && Call->getType()->isVoidType() &&
+      optionalOwnerDrop(S, SM, Info, Method, true, Context))
+    return UtilityOperation::OptionalReset;
+  if (Owner != Info.Record->getCanonicalDecl())
+    return std::nullopt;
+  const auto T = Info.ElementType;
+  if (Name == "emplace" && !Method->isConst() && Method->getNumParams() == 1 &&
+      Method->getPrimaryTemplate() && Method->getTemplateSpecializationKind() == TSK_ImplicitInstantiation &&
+      Call->getNumArgs() == 1 && Call->isLValue() && Call->getArg(0)->isXValue() &&
+      Context.hasSameType(Call->getArg(0)->getType(), T) && Context.hasSameType(Call->getType(), T) &&
+      Context.hasSameType(Method->getParamDecl(0)->getType(), Context.getRValueReferenceType(T)) &&
+      Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(T)) &&
+      Body->size() == 3) {
+    const auto *Member = dyn_cast_or_null<MemberExpr>(directMethodReference(Call));
+    const auto *Primary = Method->getPrimaryTemplate();
+    if (!Member || Member->hasExplicitTemplateArgs() ||
+        !approvedStandardSDKDeclaration(S, SM, Primary) ||
+        !cstddefOrigin(S, SM, Primary->getLocation(), "libcxx", "optional"))
+      return std::nullopt;
+    auto It = Body->body_begin();
+    const auto *Drop = dyn_cast<CXXMemberCallExpr>(*It++);
+    const auto *Build = dyn_cast<CXXMemberCallExpr>(*It++);
+    const auto *Return = dyn_cast<ReturnStmt>(*It);
+    if (Drop && !Drop->getNumArgs() &&
+        utilityOptionalSwapReceiver(Drop->getImplicitObjectArgument(), Method, false) &&
+        optionalOwnerDrop(S, SM, Info, Drop->getMethodDecl(), true, Context) &&
+        Build && Build->getNumArgs() == 1 &&
+        utilityOptionalSwapReceiver(Build->getImplicitObjectArgument(), Method, false) &&
+        utilityOptionalSwapForward(S, SM, Build->getArg(0), Method->getParamDecl(0), T, Context) &&
+        utilityOptionalConstruct(S, SM, Build->getMethodDecl(), Info, Context, false, {}, true) &&
+        Return && utilityOptionalSwapRead(S, SM, Return->getRetValue(), Method, false, Info, false, Context))
+      return UtilityOperation::OptionalEmplace;
+    return std::nullopt;
+  }
+  const bool Arrow = Method->getOverloadedOperator() == OO_Arrow;
+  const auto Value = Method->isConst() ? T.withConst() : T;
+  const auto Ref = Context.getLValueReferenceType(Value);
+  const auto Result = Arrow ? Context.getPointerType(Value) : Ref;
+  if ((!Arrow && Method->getOverloadedOperator() != OO_Star) ||
+      Method->getNumParams() || Body->size() != 2 ||
+      !Context.hasSameType(Method->getReturnType(), Result) ||
+      !Context.hasSameType(Call->getType(), Arrow ? Result : Value) ||
+      !(Arrow ? Call->isPRValue() : Call->isLValue()))
+    return std::nullopt;
+  const auto *Noop = dyn_cast<Expr>(Body->body_front());
+  const auto *Ret = dyn_cast<ReturnStmt>(Body->body_back());
+  if (!Noop || !utilityOptionalSwapNoop(Noop) || !Ret)
+    return std::nullopt;
+  const Expr *Source = Ret->getRetValue();
+  if (Arrow) {
+    const auto *Address = dyn_cast_or_null<CallExpr>(functionalInvokeStrippedExpression(Source));
+    const auto *F = Address ? Address->getDirectCallee() : nullptr;
+    if (!Address || Address->getNumArgs() != 1 ||
+        !utilitySwapSDKFunction(S, SM, F, "addressof", "__memory/addressof.h") ||
+        F->getNumParams() != 1 || !Context.hasSameType(F->getReturnType(), Result) ||
+        !Context.hasSameType(F->getParamDecl(0)->getType(), Ref))
+      return std::nullopt;
+    Source = Address->getArg(0);
+  }
+  const auto *Get = dyn_cast_or_null<CXXMemberCallExpr>(functionalInvokeStrippedExpression(Source));
+  if (!Get || Get->getNumArgs() || !Get->isLValue() ||
+      !utilityOptionalSwapReceiver(Get->getImplicitObjectArgument(), Method, false) ||
+      !optionalOwnerGet(S, SM, Get->getMethodDecl(), Info, Ref, Context))
+    return std::nullopt;
+  return Arrow ? UtilityOperation::OptionalArrow : UtilityOperation::OptionalDereference;
 }
 
 static bool utilityOptionalDefaultEmplace(const State &S,
@@ -142102,7 +142582,7 @@ checkUtilityOperationSource(const State &S, const SourceManager &SM,
     }
     return Object;
   }();
-  const auto Optional = approvedUtilityOptionalRecord(
+  const auto Optional = approvedUtilityOptionalCarrier(
       S, SM,
       OptionalObject ? OptionalObject->getType()->getAsCXXRecordDecl()
                      : nullptr,
@@ -142374,6 +142854,8 @@ checkUtilityOperationSource(const State &S, const SourceManager &SM,
         !cstddefOrigin(S, SM, Method->getLocation(), "libcxx", "optional") ||
         !S.owns(SM, ReferenceLocation) || !Method->hasBody())
       return std::nullopt;
+    if (!Optional->Record->hasTrivialDestructor())
+      return managedOptionalOperation(S, SM, *Optional, Method, OptionalObject, Call, Context);
     const llvm::StringRef Name = Method->getIdentifier()
                                      ? Method->getIdentifier()->getName()
                                      : llvm::StringRef();

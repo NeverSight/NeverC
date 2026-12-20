@@ -19020,10 +19020,17 @@ class FunctionLowering {
       const auto *Object = Pointer ? Pointer : OptionalObject();
       const auto ObjectType = Pointer ? Pointer->getType()->getPointeeType()
                                       : (Object ? Object->getType() : QualType());
-      auto Optional = OptionalFor(ObjectType);
+      auto Optional = approvedUtilityOptionalCarrier(
+          A.S, A.Sources, ObjectType.isNull() ? nullptr : ObjectType->getAsCXXRecordDecl(),
+          A.Context);
       if (!Object || !Optional)
         reject(L, "utility optional operation",
                "The selected std::optional layout is unavailable.");
+      if (!Optional->Record->hasTrivialDestructor() &&
+          (Pointer || Operation == UtilityOperation::OptionalMemberSwap ||
+           Operation == UtilityOperation::OptionalValueOr ||
+           Operation == UtilityOperation::OptionalEmplaceDefault))
+        reject(L, "optional operation", "The operation requires trivial storage.");
       if (Operation == UtilityOperation::OptionalMemberSwap) {
         const auto *RightSource =
             Call->getNumArgs() ? Call->getArg(0) : nullptr;
@@ -19090,6 +19097,24 @@ class FunctionLowering {
         jump(End, L);
         label(End, L);
         return Result;
+      }
+      if (!Optional->Record->hasTrivialDestructor()) {
+        if (Operation == UtilityOperation::OptionalReset) {
+          dropOptionalPayload(dereference(std::move(ObjectAddress), L), *Optional, L);
+          return {};
+        }
+        if (Operation != UtilityOperation::OptionalEmplace || Call->getNumArgs() != 1 ||
+            !Call->getArg(0)->isXValue() ||
+            !A.Context.hasSameType(Call->getArg(0)->getType(), Optional->ElementType))
+          reject(L, "optional emplacement", "One exact, typed move argument is required.");
+        // Evaluate and retain the argument before dropping a live value.
+        // In particular an escaping argument leaves the old value in place.
+        auto Argument = argument(Call->getArg(0),
+                                 A.Context.getRValueReferenceType(Optional->ElementType));
+        dropOptionalPayload(dereference(json::Object(ObjectAddress), L), *Optional, L);
+        transferOptionalPayload(dereference(json::Object(ObjectAddress), L), *Optional,
+                                std::move(Argument), true, L);
+        return fieldStorage(dereference(std::move(ObjectAddress), L), Optional->Value, L);
       }
       if (Operation == UtilityOperation::OptionalReset) {
         assign(std::move(Engaged), boolean(false, L), L);
@@ -31710,6 +31735,57 @@ class FunctionLowering {
     jump(Continue, L); label(Continue, L);
     jump(CheckValue, L); label(Done, L);
   }
+  // The storage is live exactly when the flag is set. Neither reset nor
+  // cleanup may inspect a disengaged payload, including during unwinding.
+  void dropOptionalPayload(Expression Place, const UtilityOptionalRecord &Info,
+                           SourceLocation L) {
+    auto Engaged = fieldStorage(json::Object(Place), Info.Engaged, L);
+    const auto Live = labelName(), Done = labelName();
+    branch(json::Object(Engaged), Live, Done, L);
+    label(Live, L);
+    destroy(fieldStorage(std::move(Place), Info.Value, L), Info.ElementType, L);
+    assign(std::move(Engaged), boolean(false, L), L);
+    jump(Done, L);
+    label(Done, L);
+  }
+
+  // Source is the (stabilized) address of an active T, not an optional
+  // carrier. Publish the engagement flag only after T has been constructed.
+  void transferOptionalPayload(Expression Place, const UtilityOptionalRecord &Info,
+                               Expression Source, bool Move, SourceLocation L) {
+    const auto T = Info.ElementType;
+    const auto *R = T->getAsCXXRecordDecl();
+    auto Slot = fieldStorage(json::Object(Place), Info.Value, L);
+    if (const auto String = approvedUtilityStringRecord(A.S, A.Sources, R, A.Context)) {
+      if (Move)
+        moveStringAt(std::move(Slot), T, *String, std::move(Source), L);
+      else
+        copyStringAt(std::move(Slot), T, *String, std::move(Source), L);
+    } else if (const auto Unique = approvedUtilityUniquePtrRecord(A.S, A.Sources, R, A.Context)) {
+      if (!Move)
+        reject(L, "optional construction", "An owning pointer requires a move.");
+      moveUniquePtrAt(std::move(Slot), *Unique, std::move(Source), L);
+    } else {
+      reject(L, "optional construction", "Expected a checked string or single owner.");
+    }
+    assign(fieldStorage(std::move(Place), Info.Engaged, L), boolean(true, L), L);
+  }
+
+  void constructOptionalEndpoint(Expression Place, const UtilityOptionalRecord &Info,
+                                 Expression Source, bool Move, SourceLocation L) {
+    assign(fieldStorage(json::Object(Place), Info.Engaged, L), boolean(false, L), L);
+    const auto Live = labelName(), Done = labelName();
+    branch(fieldStorage(json::Object(Source), Info.Engaged, L), Live, Done, L);
+    label(Live, L);
+    auto Input = fieldStorage(std::move(Source), Info.Value, L);
+    auto Pointer = snapshot(address(std::move(Input),
+                                    Move ? Info.ElementType : Info.ElementType.withConst(), L), L);
+    transferOptionalPayload(std::move(Place), Info, std::move(Pointer), Move, L);
+    // A move changes T but not the engagement of its source optional.
+    jump(Done, L);
+    label(Done, L);
+  }
+
   void destroyDequeStorage(Expression Place, QualType Element, SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
@@ -33143,6 +33219,17 @@ class FunctionLowering {
         if (!Selected)
           reject(L, "deque tuple construction", "The selected tuple construction is required.");
         constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
+      } else if (const auto Optional = approvedUtilityManagedOptionalRecord(
+                     A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
+        if (Emplace || Operands.size() != 1 || Method->getNumParams() != 1)
+          reject(L, "deque optional construction", "Expected one optional reference.");
+        const auto Parameter = Method->getParamDecl(0)->getType();
+        const bool Move = Parameter->isRValueReferenceType();
+        const auto Reference = Move ? A.Context.getRValueReferenceType(Owner->ElementType)
+                                    : A.Context.getLValueReferenceType(Owner->ElementType.withConst());
+        if (!A.Context.hasSameType(Parameter, Reference))
+          reject(L, "deque optional construction", "The selected reference changed.");
+        constructOptionalEndpoint(std::move(Slot), *Optional, dereference(Operands[0], L), Move, L);
       } else if (const auto &Array = Owner->OwningArray) {
         const auto *SlotRecord = Array->ElementType->getAsCXXRecordDecl();
         const auto RowString = approvedUtilityStringRecord(A.S, A.Sources, SlotRecord, A.Context);
@@ -47334,6 +47421,14 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       reject(L, "string view construction",
              "Unknown approved std::string_view construction.");
     }
+    if (approvedUtilityManagedOptionalEmpty(A.S, A.Sources, C, A.Context)) {
+      const auto Optional = approvedUtilityManagedOptionalRecord(
+          A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
+      if (!Optional)
+        reject(L, "optional construction", "The managed storage proof is missing.");
+      assign(fieldStorage(std::move(Place), Optional->Engaged, L), boolean(false, L), L);
+      return;
+    }
     if (auto Kind =
             approvedUtilityOptionalConstruction(A.S, A.Sources, C, A.Context)) {
       auto Optional = approvedUtilityOptionalRecord(
@@ -48781,6 +48876,12 @@ public:
         releaseRandomVector(dereference(*ThisPointer, L), Owner->Container, L);
       } else if (auto Owner = approvedUtilityDequeRecord(A.S, A.Sources, DestroyedRecord, A.Context)) {
         destroyDequeStorage(dereference(*ThisPointer, L), Owner->ElementType, L);
+      } else if (const auto Optional = approvedUtilityManagedOptionalRecord(
+                     A.S, A.Sources, DestroyedRecord, A.Context)) {
+        if (!approvedUtilityManagedOptionalDestructor(
+                A.S, A.Sources, DestroyedRecord->getDestructor(), A.Context))
+          reject(L, "optional destructor", "The selected guarded destruction is required.");
+        dropOptionalPayload(dereference(*ThisPointer, L), *Optional, L);
       } else if (const auto Info = approvedUtilityGSliceRecord(A.S, A.Sources, DestroyedRecord, A.Context)) {
         auto Fields = valarrayGSliceFields(dereference(*ThisPointer, L), *Info, L);
         const auto Index = A.Context.getSizeType();
