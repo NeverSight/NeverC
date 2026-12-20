@@ -45990,6 +45990,30 @@ static bool utilityArrayUniqueSlot(const State &S, const SourceManager &SM,
          Context.getTypeAlign(T) == Context.getTypeAlign(Owner->PointerType);
 }
 
+// The pinned char specialization and the scalar single-owner case both
+// require per-element transfers. Layout never implies bitwise copyability.
+static bool utilityArrayOwnerSlot(const State &S, const SourceManager &SM,
+    const ASTContext &Context, QualType T, uint64_t Count) {
+  if (!Count || Count > CheckedContainerArrayElementLimit || T.isNull() || T.hasQualifiers() ||
+      T.getAddressSpace() != LangAS::Default || !T->isRecordType() || T->isIncompleteType())
+    return false;
+  const auto *R = T->getAsCXXRecordDecl();
+  return R && (approvedUtilityStringRecord(S, SM, R, Context).has_value() ||
+               utilityArrayUniqueSlot(S, SM, Context, T, Count));
+}
+
+static bool utilityOwnerSlotTransfer(const State &S, const SourceManager &SM,
+    const ASTContext &Context, const CXXConstructExpr *Expression, bool Move) {
+  if (!Expression || Expression->getNumArgs() != 1 ||
+      !utilityArrayOwnerSlot(S, SM, Context, Expression->getType(), 1))
+    return false;
+  const auto Kind = approvedUtilityStringConstruction(S, SM, Expression, Context);
+  if (Kind)
+    return *Kind == (Move ? UtilityStringConstruction::Move : UtilityStringConstruction::Copy);
+  return Move && approvedUtilityUniquePtrConstruction(S, SM, Expression, Context) ==
+                     UtilityUniquePtrConstruction::Move;
+}
+
 static std::optional<UtilityArrayRecord>
 approvedUtilityArrayRecordImpl(const State &S, const SourceManager &SM,
                                const CXXRecordDecl *Record,
@@ -46036,7 +46060,7 @@ approvedUtilityArrayRecordImpl(const State &S, const SourceManager &SM,
       !Element->isObjectType() || Element->isIncompleteType() ||
       !(Query ? utilityCatCarrier(S, SM, Context, Element, *Query, Depth + 1)
               : (utilityArrayStorableValue(S, SM, Context, Element) ||
-                 utilityArrayUniqueSlot(S, SM, Context, Element, Size))) ||
+                 utilityArrayOwnerSlot(S, SM, Context, Element, Size))) ||
       !approvedStandardSDKDeclaration(S, SM, Elements) ||
       !cstddefOrigin(S, SM, Elements->getLocation(), "libcxx", "array"))
     return std::nullopt;
@@ -46082,7 +46106,7 @@ approvedUtilityArrayRecordImpl(const State &S, const SourceManager &SM,
       Array->getSize().getLimitedValue(65537) != Size ||
       !Context.hasSameType(Array->getElementType(), Element))
     return std::nullopt;
-  if (Query || utilityArrayUniqueSlot(S, SM, Context, Element, Size)) {
+  if (Query || utilityArrayOwnerSlot(S, SM, Context, Element, Size)) {
     const auto &Layout = Context.getASTRecordLayout(Specialization);
     if (Layout.getFieldCount() != 1 || Layout.getFieldOffset(0) != 0 ||
         uint64_t(Layout.getSize().getQuantity()) * 8 != Context.getTypeSize(Element) * Size ||
@@ -46155,7 +46179,10 @@ approvedUtilityTupleCatQueryLayout(const State &S, const SourceManager &SM,
 
 static bool utilityIndexedArrayConstruction(const State &S, const SourceManager &SM,
     const CXXConstructExpr *Construction, const ASTContext &Context,
-    const CXXConstructorDecl **Selected, const UtilityArrayRecord *DequeOwner) {
+    const CXXConstructorDecl **Selected, const UtilityArrayRecord *Storage,
+    const CXXConstructExpr **Indexed = nullptr) {
+  if (Indexed)
+    *Indexed = nullptr;
   if (Selected)
     *Selected = nullptr;
   if (!Construction || Construction->isTypeDependent() ||
@@ -46172,19 +46199,23 @@ static bool utilityIndexedArrayConstruction(const State &S, const SourceManager 
           Array->Record->getCanonicalDecl() ||
       Construction->getNumArgs() != Constructor->getNumParams())
     return false;
-  if (DequeOwner) {
+  if (Storage) {
     const auto *Prototype = Constructor->getType()->getAs<FunctionProtoType>();
-    if (DequeOwner->Record != Array->Record || DequeOwner->Elements != Array->Elements ||
-        !utilityArrayUniqueSlot(S, SM, Context, Array->ElementType, Array->Size) ||
-        !Constructor->isMoveConstructor() || Constructor->isTrivial() ||
+    const bool Move = Constructor->isMoveConstructor();
+    const auto Type = Construction->getType();
+    const auto Input = Move ? Context.getRValueReferenceType(Type)
+                            : Context.getLValueReferenceType(Type.withConst());
+    if (Storage->Record != Array->Record || Storage->Elements != Array->Elements ||
+        !utilityArrayOwnerSlot(S, SM, Context, Array->ElementType, Array->Size) ||
+        (!Move && !Constructor->isCopyConstructor()) || Constructor->isTrivial() ||
         Constructor->getNumParams() != 1 || Constructor->getParamDecl(0)->hasDefaultArg() ||
         Constructor->isDeleted() || Constructor->isInvalidDecl() ||
         Constructor->getAccess() != AS_public || !Prototype ||
-        isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) || !Prototype->isNothrow() ||
-        Construction->getNumArgs() != 1 || !Construction->getArg(0)->isXValue() ||
-        !Context.hasSameType(Construction->getArg(0)->getType(), Construction->getType()) ||
-        !Context.hasSameType(Constructor->getParamDecl(0)->getType(),
-                             Context.getRValueReferenceType(Construction->getType())) ||
+        isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
+        (Move && !Prototype->isNothrow()) || Construction->getNumArgs() != 1 ||
+        !(Move ? Construction->getArg(0)->isXValue() : Construction->getArg(0)->isLValue()) ||
+        !Context.hasSameType(Construction->getArg(0)->getType(), Input->getPointeeType()) ||
+        !Context.hasSameType(Constructor->getParamDecl(0)->getType(), Input) ||
         !approvedStandardSDKDeclaration(S, SM, Constructor) ||
         !cstddefOrigin(S, SM, Constructor->getLocation(), "libcxx", "array"))
       return false;
@@ -46201,7 +46232,7 @@ static bool utilityIndexedArrayConstruction(const State &S, const SourceManager 
   // field through Clang's indexed initializer, selecting one source element
   // constructor for every destination element.
   if (!Constructor->isDefaulted() || !Array->Size ||
-      (!DequeOwner && !utilityPairSourceOwnedValue(S, SM, Context, Array->ElementType)) ||
+      (!Storage && !utilityPairSourceOwnedValue(S, SM, Context, Array->ElementType)) ||
       Constructor->getNumCtorInitializers() != 1 ||
       !Constructor->getParamDecl(0)->getType()->isReferenceType())
     return false;
@@ -46260,9 +46291,8 @@ static bool utilityIndexedArrayConstruction(const State &S, const SourceManager 
       Element->getConstructionKind() != CXXConstructionKind::Complete ||
       !Context.hasSameUnqualifiedType(Element->getType(), Array->ElementType) ||
       !ElementConstructor || !ElementConstructor->isCopyOrMoveConstructor() ||
-      (DequeOwner
-           ? approvedUtilityUniquePtrConstruction(S, SM, Element, Context) !=
-                 UtilityUniquePtrConstruction::Move
+      (Storage
+           ? !utilityOwnerSlotTransfer(S, SM, Context, Element, Moving)
            : (!supportedConstructor(ElementConstructor) ||
               (!ElementConstructor->isTrivial() && !ElementConstructor->hasBody()) ||
               !S.owns(SM, ElementConstructor->getLocation()))) ||
@@ -46281,6 +46311,8 @@ static bool utilityIndexedArrayConstruction(const State &S, const SourceManager 
       Index->getExprLoc().isValid() ||
       !Context.hasSameUnqualifiedType(Argument->getType(), Array->ElementType))
     return false;
+  if (Indexed)
+    *Indexed = Element;
   if (Selected)
     *Selected = ElementConstructor;
   return true;
@@ -64849,6 +64881,46 @@ bool linkedListTrivialDefaultedMove(const CXXConstructorDecl *Constructor) {
          defaultedCopyOrMoveConstructor(Constructor);
 }
 
+// Only admit a complete SDK owner, or exactly one nonempty array of
+// owners, as an opaque node payload. The node layout and the selected
+// allocator, constructor, and destructor have separate proofs.
+const CXXRecordDecl *linkedListOwnerStorage(const State &S, const SourceManager &SM,
+    QualType Type, const ASTContext &Context) {
+  if (Type.isNull() || Type.hasQualifiers() || Type.getAddressSpace() != LangAS::Default ||
+      !Type->isRecordType() || Type->isDependentType() || Type->isIncompleteType())
+    return nullptr;
+  const auto *R = definedRecord(Type);
+  if (!R || R->isInvalidDecl() || !isa<ClassTemplateSpecializationDecl>(R) ||
+      Context.getTypeAlignInChars(Type).getQuantity() > 8)
+    return nullptr;
+  if (utilityArrayOwnerSlot(S, SM, Context, Type, 1))
+    return R;
+  const auto Array = approvedUtilityArrayRecord(S, SM, R, Context);
+  return Array && Array->Record == R && Array->Elements &&
+         utilityArrayOwnerSlot(S, SM, Context, Array->ElementType, Array->Size) ? R : nullptr;
+}
+
+bool linkedListOwnerDestructor(const State &S, const SourceManager &SM, QualType Type,
+    const CXXDestructorDecl *D, const ASTContext &Context) {
+  const auto *R = linkedListOwnerStorage(S, SM, Type, Context);
+  const auto *Prototype = D ? D->getType()->getAs<FunctionProtoType>() : nullptr;
+  if (!R || !D || D->getParent()->getCanonicalDecl() != R->getCanonicalDecl() ||
+      D->isDeleted() || D->isInvalidDecl() || D->isVirtual() || D->isVariadic() ||
+      D->getNumParams() || D->getAccess() != AS_public || !Prototype ||
+      isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) || !Prototype->isNothrow())
+    return false;
+  if (const auto Array = approvedUtilityArrayRecord(S, SM, R, Context)) {
+    if (!D->isImplicit() || !D->isDefaulted() || D->getTypeSourceInfo() ||
+        !approvedStandardSDKDeclaration(S, SM, D) ||
+        !cstddefOrigin(S, SM, D->getLocation(), "libcxx", "array"))
+      return false;
+    const auto *Slot = definedRecord(Array->ElementType);
+    D = Slot ? Slot->getDestructor() : nullptr;
+  }
+  return D && (approvedUtilityStringDestructor(S, SM, D, Context) ||
+               approvedUtilityUniquePtrDestructor(S, SM, D, Context));
+}
+
 bool linkedListNodeConstructor(const CXXConstructorDecl *Constructor) {
   if (ordinaryConstructor(Constructor) || linkedListTrivialDefaultedMove(Constructor))
     return true;
@@ -64859,6 +64931,46 @@ bool linkedListNodeConstructor(const CXXConstructorDecl *Constructor) {
   return llvm::any_of(Constructor->redecls(), [](const FunctionDecl *D) {
     return D->isExplicitlyDefaulted() && D->getDeclContext() != D->getLexicalDeclContext();
   });
+}
+
+// Construct or relink nodes without manufacturing an owner value.
+// Element construction is limited to a single forwarded copy or move;
+// no count, assignment, or default-initialized storage is implied.
+template <class Kind>
+bool linkedOwnerCreation(Kind K) {
+  return K == Kind::Default || K == Kind::Move || K == Kind::IteratorDefault ||
+         K == Kind::IteratorCopy || K == Kind::IteratorConstConversion;
+}
+
+template <class Op>
+bool linkedOwnerOperation(Op K) {
+  switch (K) {
+  case Op::Empty:
+  case Op::Begin:
+  case Op::End:
+  case Op::Front:
+  case Op::PushFront:
+  case Op::EmplaceFront:
+  case Op::PopFront:
+  case Op::Clear:
+  case Op::Reverse:
+  case Op::MoveAssign:
+  case Op::Swap:
+  case Op::SpliceAll:
+  case Op::SpliceOne:
+  case Op::SpliceRange:
+  case Op::EraseRange:
+  case Op::IteratorDereference:
+  case Op::IteratorArrow:
+  case Op::IteratorPreIncrement:
+  case Op::IteratorPostIncrement:
+  case Op::IteratorEqual:
+  case Op::IteratorNotEqual:
+  case Op::IteratorAssign:
+    return true;
+  default:
+    return false;
+  }
 }
 
 bool linkedListMovesElement(const FunctionDecl *Root, unsigned Offset,
@@ -65337,6 +65449,19 @@ bool bindLinkedListEmplacement(const State &S, const SourceManager &SM, const Fu
   const auto *Prototype = Constructor ? Constructor->getType()->getAs<FunctionProtoType>() : nullptr;
   const unsigned Count = Selection.explicitArguments(Root);
   const bool TrivialMove = linkedListTrivialDefaultedMove(Constructor);
+  if (linkedListOwnerStorage(S, SM, Element, Context)) {
+    if (!Selection.AllowSingleNodeThrow || !Selection.CopyReference.isNull() || Count != 1 ||
+        !approvedUtilityLinkedListOwnerTransfer(S, SM, Element, Expression, Context))
+      return false;
+    const bool Forwarded = Constructor->isMoveConstructor()
+        ? linkedListMovesElement(Root, Selection.Offset, Element, Context)
+        : linkedListCopiesElement(Root, Selection.Offset, Element, Context);
+    if (!Forwarded || !linkedListEmplaceForwardedArgument(S, SM, Expression->getArg(0),
+            Root->getParamDecl(Selection.Offset)->getType(), 0, 1, Context))
+      return false;
+    Selection.Expression = Expression;
+    return true;
+  }
   if (!Constructor ||
       Constructor->isDeleted() || Constructor->isInvalidDecl() || Constructor->getAccess() != AS_public ||
       !linkedListNodeConstructor(Constructor) || !Prototype ||
@@ -66790,6 +66915,8 @@ bool linkedListPinnedOptionalSpecialMember(
 const CXXRecordDecl *linkedListPinnedStorageRecord(
     const State &S, const SourceManager &SM, QualType Type,
     const ASTContext &Context) {
+  if (const auto *Owner = linkedListOwnerStorage(S, SM, Type, Context))
+    return Owner;
   if (const auto *Array = linkedListPinnedFixedArrayRecord(S, SM, Type, Context))
     return Array;
   return linkedListPinnedOptionalStorageRecord(S, SM, Type, Context);
@@ -66949,6 +67076,8 @@ bool linkedListRecordElementMember(const State &S, const SourceManager &SM,
   if (!Method || Method->isDeleted()) return false;
   const auto *Constructor = dyn_cast<CXXConstructorDecl>(Method);
   const auto *Destructor = dyn_cast<CXXDestructorDecl>(Method);
+  if (Destructor && linkedListOwnerDestructor(S, SM, Element, Destructor, Context))
+    return true;
   if (linkedListPinnedOptionalStorageRecord(S, SM, Element, Context))
     return linkedListPinnedOptionalSpecialMember(S, SM, Element, Method, Context);
   const bool UserDefault = Constructor && Constructor->isUserProvided() &&
@@ -67217,7 +67346,10 @@ bool linkedAllocatorValue(const State &S, const SourceManager &SM,
       fixedScalarEnumLayout(Value, Context) || linkedListObjectPointerElement(Value, Context) ||
       linkedListFunctionPointerElement(Value, Context))
     return true;
-  if (!Value->isRecordType()) return false;
+  // An allocator that changes the node representation requires a
+  // separate proof of allocation, transfer, and failure cleanup.
+  if (!Value->isRecordType() || linkedListOwnerStorage(S, SM, Value, Context))
+    return false;
   const LinkedListRecordSource Source{S, SM};
   return linkedListRecordElement(Value, Context, &Source) ||
          linkedListPinnedStorageRecord(S, SM, Value, Context);
@@ -67429,6 +67561,37 @@ std::optional<UtilityForwardListNodeRecord> forwardListNode(
     return std::nullopt;
   return UtilityForwardListNodeRecord{R, Begin, Leaves[0].Field, Leaves[1].Field};
 }
+}
+
+const CXXConstructExpr *approvedUtilityLinkedListOwnerTransfer(
+    const State &S, const SourceManager &SM, QualType Type,
+    const CXXConstructExpr *Construction, const ASTContext &Context) {
+  const auto *C = Construction ? Construction->getConstructor() : nullptr;
+  if (!C || !C->isCopyOrMoveConstructor() || C->isDeleted() || C->isInvalidDecl() ||
+      C->isVariadic() || C->getNumParams() != 1 || C->getParamDecl(0)->hasDefaultArg() ||
+      C->getAccess() != AS_public || Construction->getNumArgs() != 1 ||
+      Type.isNull() || !Context.hasSameType(Type, Construction->getType()))
+    return nullptr;
+  const auto *R = linkedListOwnerStorage(S, SM, Type, Context);
+  if (!R || C->getParent()->getCanonicalDecl() != R->getCanonicalDecl())
+    return nullptr;
+  const auto *Input = Construction->getArg(0);
+  const bool Move = C->isMoveConstructor();
+  const auto Parameter = Move ? Context.getRValueReferenceType(Type)
+                              : Context.getLValueReferenceType(Type.withConst());
+  const auto *Prototype = C->getType()->getAs<FunctionProtoType>();
+  if (!Prototype || isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) ||
+      (Move && !Prototype->isNothrow()) || !(Move ? Input->isXValue() : Input->isLValue()) ||
+      !Context.hasSameType(C->getParamDecl(0)->getType(), Parameter) ||
+      !Context.hasSameType(Input->getType(), Parameter->getPointeeType()))
+    return nullptr;
+  const auto Array = approvedUtilityArrayRecord(S, SM, R, Context);
+  if (!Array)
+    return utilityOwnerSlotTransfer(S, SM, Context, Construction, Move) ? Construction : nullptr;
+  const CXXConstructExpr *Indexed = nullptr;
+  if (!utilityIndexedArrayConstruction(S, SM, Construction, Context, nullptr, &*Array, &Indexed))
+    return nullptr;
+  return Indexed;
 }
 
 bool approvedUtilityLinkedListOptionalStorage(
@@ -69685,6 +69848,8 @@ std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruc
   if (!Kind || !Node || Construction->getNumArgs() != C->getNumParams() ||
       !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
     return std::nullopt;
+  if (linkedListOwnerStorage(S, SM, Node->Value->getType(), Context) && !linkedOwnerCreation(*Kind))
+    return std::nullopt;
   LinkedListEmplacement Copy{0};
   if (*Kind == UtilityForwardListConstruction::InitializerList ||
       *Kind == UtilityForwardListConstruction::FillCount || *Kind == UtilityForwardListConstruction::Copy)
@@ -69750,7 +69915,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   if (const auto Comparison = forwardListComparisonSignature(S, SM, Function, Context)) {
     const auto T = Function->getParamDecl(0)->getType()->getPointeeType();
     const auto Node = forwardListReceiverNode(S, SM, forwardListRecordType(T), Context);
-    if (!Node || !forwardListOperandTypes(Call, Function, 0, Context) ||
+    if (!Node || linkedListOwnerStorage(S, SM, Node->Value->getType(), Context) ||
+        !forwardListOperandTypes(Call, Function, 0, Context) ||
         !Call->getCallee() || !S.owns(SM, Call->getCallee()->getExprLoc())) return std::nullopt;
     const bool RecordOwner = Function->getPrimaryTemplate() && Node->Value->getType()->isRecordType();
     const bool Equality = *Comparison == UtilityForwardListOperation::OwnerEqual ||
@@ -69771,6 +69937,14 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
   const auto Operation = forwardListMethodSignature(S, SM, Method, Context);
   const auto Node = Method ? forwardListReceiverNode(S, SM, Method->getParent(), Context) : std::nullopt;
   if (!Operation || !Node) return std::nullopt;
+  const bool OwnerPayload = linkedListOwnerStorage(S, SM, Node->Value->getType(), Context) != nullptr;
+  if (OwnerPayload) {
+    using Op = UtilityForwardListOperation;
+    if (!linkedOwnerOperation(*Operation) &&
+        *Operation != Op::BeforeBegin && *Operation != Op::InsertAfter &&
+        *Operation != Op::EmplaceAfter && *Operation != Op::EraseAfter)
+      return std::nullopt;
+  }
   if (Node->Value->getType()->isFunctionPointerType() &&
       (*Operation == UtilityForwardListOperation::Merge ||
        *Operation == UtilityForwardListOperation::Sort ||
@@ -69859,6 +70033,8 @@ std::optional<UtilityForwardListCall> approvedUtilityForwardListCall(
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
+  if (OwnerPayload && (Emplace || Insert) && !MovesRecord && !CopiesRecord)
+    return std::nullopt;
   if (*Operation == UtilityForwardListOperation::InsertAfterPointerRange ||
       *Operation == UtilityForwardListOperation::InsertAfterIteratorRange) {
     Emplacement.CopyReference = forwardListRangeCopyReference(S, SM, Method->getParamDecl(1)->getType(), *Node, Context);
@@ -71327,6 +71503,8 @@ std::optional<UtilityListConstruction> approvedUtilityListConstruction(
   if (!Kind || !Node || Construction->getNumArgs() != C->getNumParams() ||
       !Context.hasSameUnqualifiedType(Construction->getType(), Context.getRecordType(C->getParent())))
     return std::nullopt;
+  if (linkedListOwnerStorage(S, SM, Node->Value->getType(), Context) && !linkedOwnerCreation(*Kind))
+    return std::nullopt;
   LinkedListEmplacement Copy{0};
   if (*Kind == UtilityListConstruction::InitializerList ||
       *Kind == UtilityListConstruction::CountFill || *Kind == UtilityListConstruction::Copy)
@@ -71372,7 +71550,8 @@ static std::optional<UtilityListCall> checkListCallSource(
   if (const auto Comparison = listOwnerComparisonSignature(S, SM, Function, Context)) {
     const auto Type = Function->getParamDecl(0)->getType()->getPointeeType();
     const auto Node = listReceiverNode(S, SM, listRecordType(Type), Context);
-    if (!Node || !listOperandTypes(Call, Function, 0, Context) || !Call->getCallee() ||
+    if (!Node || linkedListOwnerStorage(S, SM, Node->Value->getType(), Context) ||
+        !listOperandTypes(Call, Function, 0, Context) || !Call->getCallee() ||
         !S.owns(SM, Call->getCallee()->getExprLoc())) return std::nullopt;
     const bool RecordOwner = Node->Value->getType()->isRecordType();
     const bool Equality = *Comparison == UtilityListOperation::OwnerEqual ||
@@ -71395,6 +71574,16 @@ static std::optional<UtilityListCall> checkListCallSource(
   const auto Operation = listMethodSignature(S, SM, Method, Context);
   const auto Node = Method ? listReceiverNode(S, SM, Method->getParent(), Context) : std::nullopt;
   if (!Operation || !Node) return std::nullopt;
+  const bool OwnerPayload = linkedListOwnerStorage(S, SM, Node->Value->getType(), Context) != nullptr;
+  if (OwnerPayload) {
+    using Op = UtilityListOperation;
+    if (!linkedOwnerOperation(*Operation) &&
+        *Operation != Op::Size && *Operation != Op::Back && *Operation != Op::Insert &&
+        *Operation != Op::Emplace && *Operation != Op::Erase && *Operation != Op::PushBack &&
+        *Operation != Op::EmplaceBack && *Operation != Op::PopBack &&
+        *Operation != Op::IteratorPreDecrement && *Operation != Op::IteratorPostDecrement)
+      return std::nullopt;
+  }
   if (Node->Value->getType()->isFunctionPointerType() &&
       (*Operation == UtilityListOperation::Merge || *Operation == UtilityListOperation::Sort))
     return std::nullopt;
@@ -71485,6 +71674,8 @@ static std::optional<UtilityListCall> checkListCallSource(
       linkedListMovesElement(Method, Emplacement.Offset, Element, Context);
   const bool CopiesRecord = (Emplace || Insert || ResizeFill || InsertCount || AssignCount) &&
       linkedListCopiesElement(Method, Emplacement.Offset, Element, Context);
+  if (OwnerPayload && (Emplace || Insert) && !MovesRecord && !CopiesRecord)
+    return std::nullopt;
   if (*Operation == UtilityListOperation::InsertRange) {
     Emplacement.CopyReference = listRangeCopyReference(S, SM, Method->getParamDecl(1)->getType(), *Node, Context);
   } else if (*Operation == UtilityListOperation::InsertInitializer) {
@@ -76126,7 +76317,10 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         if (OptionalDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
           if (ElementConstruction == ElementConstructionKind::ArrayMove) {
-            ProvedElementConstruction = Owner->OwningArray &&
+            ProvedElementConstruction = Owner->OwningArray && C->getConstructor() &&
+                C->getConstructor()->isMoveConstructor() &&
+                utilityArrayUniqueSlot(S, SM, Context, Owner->OwningArray->ElementType,
+                                       Owner->OwningArray->Size) &&
                 utilityIndexedArrayConstruction(S, SM, C, Context, nullptr, &*Owner->OwningArray);
           } else if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==

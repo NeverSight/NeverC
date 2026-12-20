@@ -28062,6 +28062,33 @@ class FunctionLowering {
       const CXXConstructExpr *Construction, llvm::ArrayRef<Expression> Operands, SourceLocation L,
       std::optional<UnlinkedListAllocation> Unlinked = std::nullopt,
       llvm::function_ref<void()> RollbackPrefix = nullptr) {
+    if (const auto *Selected = approvedUtilityLinkedListOwnerTransfer(
+            A.S, A.Sources, T, Construction, A.Context)) {
+      if (Operands.size() != 1 || Unlinked || RollbackPrefix ||
+          Constructor != Construction->getConstructor())
+        reject(L, "linked-list owner construction", "One selected owner reference is required.");
+      beginFullExpression();
+      auto Source = snapshot(Operands.front(), L);
+      if (Selected == Construction) {
+        constructSelectedMemorySource(std::move(Place), T, Selected, std::move(Source), L);
+      } else {
+        const auto Row = approvedUtilityArrayRecord(
+            A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
+        if (!Row || !Row->Size || !Row->Elements ||
+            !A.Context.hasSameType(Selected->getType(), Row->ElementType))
+          reject(L, "linked-list row construction", "A selected indexed transfer is required.");
+        auto Output = fieldStorage(std::move(Place), Row->Elements, L);
+        auto Input = fieldStorage(dereference(std::move(Source), L), Row->Elements, L);
+        for (uint64_t I = 0; I < Row->Size; ++I) {
+          A.chargeExpansion(1, L);
+          auto Item = initialElement(Input, Row->ElementType, I, L);
+          constructSelectedMemorySource(initialElement(Output, Row->ElementType, I, L),
+              Row->ElementType, Selected, address(std::move(Item), Row->ElementType, L), L);
+        }
+      }
+      endFullExpression();
+      return;
+    }
     beginFullExpression();
     json::Array Args;
     Args.push_back(snapshot(address(std::move(Place), T, L), L));

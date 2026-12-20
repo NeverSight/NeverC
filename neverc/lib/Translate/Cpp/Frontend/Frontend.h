@@ -4103,6 +4103,11 @@ struct UtilityForwardListIteratorRecord {
 bool approvedUtilityLinkedListAllocator(
     const State &S, const clang::SourceManager &SM, const clang::CXXRecordDecl *Record,
     const clang::ASTContext &Context, const char **Reason = nullptr);
+// A node either owns one selected object or a fixed row. For a fixed
+// row return the selection inside the compiler-generated indexed loop.
+const clang::CXXConstructExpr *approvedUtilityLinkedListOwnerTransfer(
+    const State &S, const clang::SourceManager &SM, clang::QualType Type,
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 bool approvedUtilityLinkedListOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);

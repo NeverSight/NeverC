@@ -19318,7 +19318,10 @@ class Allowlist : public RecursiveASTVisitor<Allowlist> {
   void queueLinkedListRecordOperations(const CXXConstructExpr *Construction,
                                        const CXXMethodDecl *Assignment, SourceLocation L) {
     const auto *Constructor = Construction ? Construction->getConstructor() : nullptr;
-    if (defaultedCopyOrMoveConstructor(Constructor))
+    // Indexed owner transfers lower their selected SDK element, not
+    // a generated call to the outer implicit array constructor.
+    if (defaultedCopyOrMoveConstructor(Constructor) && !approvedUtilityLinkedListOwnerTransfer(
+            A.S, A.Sources, Construction->getType(), Construction, A.Context))
       queueGenerated(Constructor, L);
     if (defaultedAssignment(Assignment))
       queueGenerated(Assignment, L);
