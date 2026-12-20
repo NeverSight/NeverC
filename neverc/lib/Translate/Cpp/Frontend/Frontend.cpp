@@ -32130,6 +32130,15 @@ public:
                 approvedUtilityTrivialAllocatorOptionalStorage(
                     A.S, A.Sources, A.Context.getRecordType(Record), A.Context);
           }
+          // The storage proof permits only the cleanup registered for a
+          // constructed row. Explicit destruction can end the owner's lifetime
+          // without disarming that cleanup. Require a separate lifetime proof;
+          // independently retain the direct-call/source check below.
+          if (Record && !D->isTrivial() && approvedUtilityManagedArrayRecord(
+                  A.S, A.Sources, Record, A.Context))
+            A.reject(L, "explicit SDK array lifetime",
+                     "An explicit destructor cannot consume the automatic cleanup "
+                     "of a row of owning SDK elements.", "TR0203");
           if (C->getNumArgs() || !Reference || !Record ||
               (!PinnedIterator && !PinnedTrivialValue && (!callableMethod(D) || !owned(Record)))) {
             A.reject(L, "explicit destructor call", "A checked direct nonvirtual destructor receiver is required.");

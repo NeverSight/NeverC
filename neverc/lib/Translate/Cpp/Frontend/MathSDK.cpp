@@ -46123,6 +46123,17 @@ approvedUtilityArrayRecord(const State &S, const SourceManager &SM,
   return approvedUtilityArrayRecordImpl(S, SM, Record, Context);
 }
 
+std::optional<UtilityArrayRecord>
+approvedUtilityManagedArrayRecord(const State &S, const SourceManager &SM,
+                                  const CXXRecordDecl *Record,
+                                  const ASTContext &Context) {
+  const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
+  if (!Array || Array->Record != Record || !Array->Elements ||
+      !utilityArrayOwnerSlot(S, SM, Context, Array->ElementType, Array->Size))
+    return std::nullopt;
+  return Array;
+}
+
 static bool utilityCatCarrier(const State &S, const SourceManager &SM,
                               const ASTContext &Context, QualType Type,
                               UtilityCatLayoutProof &Proof, unsigned Depth) {
@@ -64895,9 +64906,7 @@ const CXXRecordDecl *linkedListOwnerStorage(const State &S, const SourceManager 
     return nullptr;
   if (utilityArrayOwnerSlot(S, SM, Context, Type, 1))
     return R;
-  const auto Array = approvedUtilityArrayRecord(S, SM, R, Context);
-  return Array && Array->Record == R && Array->Elements &&
-         utilityArrayOwnerSlot(S, SM, Context, Array->ElementType, Array->Size) ? R : nullptr;
+  return approvedUtilityManagedArrayRecord(S, SM, R, Context) ? R : nullptr;
 }
 
 bool linkedListOwnerDestructor(const State &S, const SourceManager &SM, QualType Type,
@@ -71993,11 +72002,9 @@ std::optional<DequeElementLayout> dequeElementLayout(const State &S, const Sourc
       Layout.OwningPair = utilityOwningPair(S, SM, approvedUtilityPairRecord(S, SM, Record, Context), Context);
       Layout.OwningTuple = vectorOwningTuple(S, SM, approvedUtilityTupleRecord(S, SM, Record, Context), Context);
       if (!Layout.OwningPair && !Layout.OwningTuple) {
-        const auto Array = approvedUtilityArrayRecord(S, SM, Record, Context);
-        if (!Array || Array->Record != Record ||
-            !utilityArrayUniqueSlot(S, SM, Context, Array->ElementType, Array->Size))
+        Layout.OwningArray = approvedUtilityManagedArrayRecord(S, SM, Record, Context);
+        if (!Layout.OwningArray)
           return std::nullopt;
-        Layout.OwningArray = Array;
       }
     }
   }
@@ -75999,7 +76006,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const unsigned NodeLimit = BoundedByteCopy ? 4608 : 4096;
   const auto CountOperation = !PriorityRoot && RootMethod
       ? dequeMethodSignature(S, SM, RootMethod, Context) : std::nullopt;
-  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove, ArrayMove };
+  enum class ElementConstructionKind { StringCopy, StringMove, UniquePtrMove, PairCopy, PairMove, TupleCopy, TupleMove, ArrayCopy, ArrayMove };
   std::optional<ElementConstructionKind> ElementConstruction;
   bool NeedElementDestructor = false;
   const bool StringElement = Owner && Owner->ElementType->isRecordType() &&
@@ -76018,9 +76025,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         ElementConstruction = Move ? ElementConstructionKind::PairMove : ElementConstructionKind::PairCopy;
       else if (Owner->OwningTuple)
         ElementConstruction = Move ? ElementConstructionKind::TupleMove : ElementConstructionKind::TupleCopy;
-      else if (Move)
-        ElementConstruction = Owner->OwningArray ? ElementConstructionKind::ArrayMove
-                                                 : ElementConstructionKind::UniquePtrMove;
+      else if (const auto &Array = Owner->OwningArray) {
+        if (!Move && !approvedUtilityStringRecord(
+                         S, SM, Array->ElementType->getAsCXXRecordDecl(), Context))
+          return false;
+        ElementConstruction = Move ? ElementConstructionKind::ArrayMove
+                                   : ElementConstructionKind::ArrayCopy;
+      } else if (Move)
+        ElementConstruction = ElementConstructionKind::UniquePtrMove;
       else
         return false;
     }
@@ -76199,7 +76211,9 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
               D->getAccess() == AS_public && Prototype &&
               !isUnresolvedExceptionSpec(Prototype->getExceptionSpecType()) &&
               Prototype->isNothrow() && dequePinned(S, SM, D, "array") &&
-              Slot && approvedUtilityUniquePtrDestructor(S, SM, Slot->getDestructor(), Context);
+              Slot && Slot->getDestructor() &&
+              (approvedUtilityStringDestructor(S, SM, Slot->getDestructor(), Context) ||
+               approvedUtilityUniquePtrDestructor(S, SM, Slot->getDestructor(), Context));
         } else
           ProvedElementDestructor = approvedUtilityUniquePtrDestructor(S, SM, D, Context);
         return ProvedElementDestructor;
@@ -76316,11 +76330,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
         if (OptionalDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
-          if (ElementConstruction == ElementConstructionKind::ArrayMove) {
+          if (ElementConstruction == ElementConstructionKind::ArrayMove ||
+              ElementConstruction == ElementConstructionKind::ArrayCopy) {
+            const bool Move = ElementConstruction == ElementConstructionKind::ArrayMove;
+            // The pinned outer constructor must initialize every slot from
+            // the same index of the source using the selected special member.
             ProvedElementConstruction = Owner->OwningArray && C->getConstructor() &&
-                C->getConstructor()->isMoveConstructor() &&
-                utilityArrayUniqueSlot(S, SM, Context, Owner->OwningArray->ElementType,
-                                       Owner->OwningArray->Size) &&
+                (Move ? C->getConstructor()->isMoveConstructor()
+                      : C->getConstructor()->isCopyConstructor()) &&
                 utilityIndexedArrayConstruction(S, SM, C, Context, nullptr, &*Owner->OwningArray);
           } else if (ElementConstruction == ElementConstructionKind::UniquePtrMove) {
             ProvedElementConstruction = approvedUtilityUniquePtrConstruction(S, SM, C, Context) ==

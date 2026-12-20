@@ -3811,6 +3811,11 @@ std::optional<UtilityArrayRecord>
 approvedUtilityArrayRecord(const State &S, const clang::SourceManager &SM,
                            const clang::CXXRecordDecl *Record,
                            const clang::ASTContext &Context);
+// A nonempty SDK row requiring per-element ownership transfers and cleanup.
+std::optional<UtilityArrayRecord>
+approvedUtilityManagedArrayRecord(const State &S, const clang::SourceManager &SM,
+                           const clang::CXXRecordDecl *Record,
+                           const clang::ASTContext &Context);
 struct UtilityArraySwapQuery {
   std::vector<const clang::TypeTraitExpr *> Operations;
 };

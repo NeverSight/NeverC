@@ -33133,20 +33133,34 @@ class FunctionLowering {
           reject(L, "deque tuple construction", "The selected tuple construction is required.");
         constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
       } else if (const auto &Array = Owner->OwningArray) {
-        const auto Unique = approvedUtilityUniquePtrRecord(
-            A.S, A.Sources, Array->ElementType->getAsCXXRecordDecl(), A.Context);
-        if (!Unique || Emplace || Operands.size() != 1 || Method->getNumParams() != 1 ||
-            !Method->getParamDecl(0)->getType()->isRValueReferenceType())
-          reject(L, "deque array construction", "A selected indexed owner move is required.");
-        // The deque may have grown above, but the referenced array is
-        // still live. Move one pointer at a time in increasing index order.
+        const auto *SlotRecord = Array->ElementType->getAsCXXRecordDecl();
+        const auto RowString = approvedUtilityStringRecord(A.S, A.Sources, SlotRecord, A.Context);
+        const auto RowUnique = approvedUtilityUniquePtrRecord(A.S, A.Sources, SlotRecord, A.Context);
+        if (Emplace || Operands.size() != 1 || Method->getNumParams() != 1 ||
+            static_cast<bool>(RowString) == static_cast<bool>(RowUnique))
+          reject(L, "deque array construction", "A single indexed owner transfer is required.");
+        const auto Parameter = Method->getParamDecl(0)->getType();
+        const bool Move = Parameter->isRValueReferenceType();
+        const auto Reference = Move ? A.Context.getRValueReferenceType(Owner->ElementType)
+                                    : A.Context.getLValueReferenceType(Owner->ElementType.withConst());
+        if ((!Move && !RowString) || !A.Context.hasSameType(Parameter, Reference))
+          reject(L, "deque array construction", "The selected copy or move parameter changed.");
+        // Block growth preserves references, including an alias into this deque.
+        // Stabilize the reference once and transfer individual slots, never the
+        // representation of the row (even for a short string).
         auto Target = fieldStorage(std::move(Slot), Array->Elements, L);
-        auto Source = fieldStorage(dereference(Operands[0], L), Array->Elements, L);
-        for (unsigned I = 0; I < Array->Size; ++I) {
+        auto Source = fieldStorage(dereference(snapshot(Operands[0], L), L), Array->Elements, L);
+        for (uint64_t I = 0; I < Array->Size; ++I) {
           A.chargeExpansion(1, L);
           auto Input = initialElement(Source, Array->ElementType, I, L);
-          moveUniquePtrAt(initialElement(Target, Array->ElementType, I, L), *Unique,
-                          snapshot(address(std::move(Input), Array->ElementType, L), L), L);
+          auto Pointer = snapshot(address(std::move(Input), Array->ElementType, L), L);
+          auto Output = initialElement(Target, Array->ElementType, I, L);
+          if (RowUnique)
+            moveUniquePtrAt(std::move(Output), *RowUnique, std::move(Pointer), L);
+          else if (Move)
+            moveStringAt(std::move(Output), Array->ElementType, *RowString, std::move(Pointer), L);
+          else
+            copyStringAt(std::move(Output), Array->ElementType, *RowString, std::move(Pointer), L);
         }
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);
