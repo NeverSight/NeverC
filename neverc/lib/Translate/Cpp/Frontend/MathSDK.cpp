@@ -73005,6 +73005,116 @@ static bool dequeForwardedEndpoint(const CXXMethodDecl *Method,
 }
 
 
+// Only the propagating default-allocator path transfers the segmented
+// storage. Prove selection and ordering here; dequeSourceGraph still
+// visits the full instantiated graph, including clear and deallocation.
+static bool dequeBlockMoveAssignment(const State &S, const SourceManager &SM,
+    const UtilityDequeRecord &Owner, const CXXMethodDecl *Entry, const ASTContext &Context) {
+  auto Body = [&](const CXXMethodDecl *M, const CXXRecordDecl *Record,
+                  llvm::StringRef Header, unsigned Count) -> const CompoundStmt * {
+    const auto *Def = M ? M->getDefinition() : nullptr;
+    const auto *Block = Def ? dyn_cast_or_null<CompoundStmt>(Def->getBody()) : nullptr;
+    const auto *Proto = M ? M->getType()->getAs<FunctionProtoType>() : nullptr;
+    if (!Block || Block->size() != Count || M->isStatic() || M->isConst() || M->isVolatile() ||
+        M->getParent()->getCanonicalDecl() != Record->getCanonicalDecl() ||
+        !Proto || isUnresolvedExceptionSpec(Proto->getExceptionSpecType()) || !Proto->isNothrow() ||
+        !dequePinned(S, SM, M, Header) || !dequePinned(S, SM, Def, Header))
+      return nullptr;
+    return Block;
+  };
+  auto ReturnsThis = [](const CompoundStmt *Block) {
+    const auto *Result = variantVisitReturn(Block);
+    const auto *Deref = Result ? dyn_cast<UnaryOperator>(Result->IgnoreParenImpCasts()) : nullptr;
+    return Deref && Deref->getOpcode() == UO_Deref &&
+           isa<CXXThisExpr>(Deref->getSubExpr()->IgnoreParenImpCasts());
+  };
+  auto Member = [&](const Stmt *Node, llvm::StringRef Name, unsigned Args,
+                    const ParmVarDecl *From = nullptr) -> const CXXMemberCallExpr * {
+    const auto *Call = dyn_cast_or_null<CXXMemberCallExpr>(
+        variantVisitCall(dyn_cast_or_null<Expr>(Node)));
+    const auto *Method = Call ? Call->getMethodDecl() : nullptr;
+    const auto *Object = Method && !Method->isStatic() ? Call->getImplicitObjectArgument() : nullptr;
+    return Method && Object && Method->getIdentifier() && Method->getName() == Name &&
+                   Call->getNumArgs() == Args && Method->getNumParams() == Args &&
+                   Method->getParent()->getCanonicalDecl() == Owner.Record->getCanonicalDecl() &&
+                   dequeFunctionDeclarations(S, SM, Method) &&
+                   (From ? variantParameter(Object, From)
+                         : isa<CXXThisExpr>(Object->IgnoreParenImpCasts()))
+               ? Call : nullptr;
+  };
+  const auto *Outer = Body(Entry, Owner.Record, "deque", 2);
+  if (!Outer || Entry->getNumParams() != 1 || !ReturnsThis(Outer)) return false;
+  const auto *Dispatch = Member(Outer->body_front(), "__move_assign", 2);
+  if (!Dispatch || !vectorAssignmentDispatchTag(
+          S, SM, Dispatch, Entry->getDefinition()->getParamDecl(0), true, Context))
+    return false;
+  const auto *Select = Dispatch->getMethodDecl();
+  const auto *Release = Body(Select, Owner.Record, "deque", 3);
+  if (!Release || !Member(Release->body_front(), "clear", 0) ||
+      !Member(Release->body_begin()[1], "shrink_to_fit", 0))
+    return false;
+  const auto *Forward = Member(Release->body_back(), "__move_assign", 1);
+  if (!Forward || !variantParameter(Forward->getArg(0), Select->getDefinition()->getParamDecl(0)))
+    return false;
+  const auto *Move = Forward->getMethodDecl();
+  const auto *Transfer = Body(Move, Owner.Record, "deque", 5);
+  if (!Transfer) return false;
+  const auto *Source = Move->getDefinition()->getParamDecl(0);
+  const auto *Assign = dyn_cast_or_null<CXXOperatorCallExpr>(
+      variantVisitCall(dyn_cast<Expr>(Transfer->body_front())));
+  if (!Assign || Assign->getOperator() != OO_Equal || Assign->getNumArgs() != 2)
+    return false;
+  const auto *MapMove = dyn_cast_or_null<CXXMethodDecl>(Assign->getDirectCallee());
+  const auto *Map = Body(MapMove, Owner.Map, "__split_buffer", 9);
+  if (!Map || !MapMove->isMoveAssignmentOperator() || MapMove->getNumParams() != 1 ||
+      !ReturnsThis(Map)) return false;
+  const auto *Field = dyn_cast<MemberExpr>(Assign->getArg(0)->IgnoreParenImpCasts());
+  const auto *Storage = Field ? dyn_cast<FieldDecl>(Field->getMemberDecl()) : nullptr;
+  const auto *Cast = variantVisitCall(Assign->getArg(1));
+  const auto *StdMove = Cast ? Cast->getDirectCallee() : nullptr;
+  if (!Storage || !Storage->getIdentifier() || Storage->getName() != "__map_" ||
+      !variantThisField(Field, Storage) || !StdMove || Cast->getNumArgs() != 1 ||
+      StdMove->getBuiltinID() != Builtin::BImove ||
+      !dequePinned(S, SM, StdMove, "__utility/move.h"))
+    return false;
+
+  auto Reads = [](const Expr *E, const ParmVarDecl *P, const FieldDecl *F) {
+    const auto *Access = dyn_cast<MemberExpr>(E->IgnoreParenImpCasts());
+    return Access && Access->getMemberDecl()->getCanonicalDecl() == F->getCanonicalDecl() &&
+           variantParameter(Access->getBase(), P);
+  };
+  if (!Reads(Cast->getArg(0), Source, Storage)) return false;
+  auto Assignment = [](const Stmt *Node) -> const BinaryOperator * {
+    const auto *E = dyn_cast_or_null<Expr>(Node);
+    const auto *Op = E ? dyn_cast<BinaryOperator>(E->IgnoreParenImpCasts()) : nullptr;
+    return Op && Op->getOpcode() == BO_Assign ? Op : nullptr;
+  };
+  const auto *Other = MapMove->getDefinition()->getParamDecl(0);
+  const Expr *Reset = dyn_cast<Expr>(Map->body_begin()[7]);
+  unsigned Index = 2;
+  for (const auto *F : {Owner.First, Owner.Begin, Owner.End, Owner.Cap}) {
+    const auto *Copy = Assignment(Map->body_begin()[Index++]);
+    const auto *Clear = Assignment(Reset);
+    if (!Copy || !variantThisField(Copy->getLHS(), F) || !Reads(Copy->getRHS(), Other, F) ||
+        !Clear || !Reads(Clear->getLHS(), Other, F))
+      return false;
+    Reset = Clear->getRHS();
+  }
+  if (!isa<CXXNullPtrLiteralExpr>(Reset->IgnoreParenImpCasts())) return false;
+  const auto *Start = Assignment(Transfer->body_begin()[1]);
+  const auto *Size = Assignment(Transfer->body_begin()[2]);
+  const auto *Allocator = Member(Transfer->body_begin()[3], "__move_assign_alloc", 1);
+  const auto *ZeroStart = Assignment(Transfer->body_back());
+  const auto *ZeroSize = ZeroStart ? Assignment(ZeroStart->getRHS()) : nullptr;
+  const auto *Zero = ZeroSize ? dyn_cast<IntegerLiteral>(ZeroSize->getRHS()->IgnoreParenImpCasts()) : nullptr;
+  return Start && variantThisField(Start->getLHS(), Owner.Start) &&
+         Reads(Start->getRHS(), Source, Owner.Start) && Size && Member(Size->getLHS(), "__size", 0) &&
+         Member(Size->getRHS()->IgnoreParenImpCasts(), "size", 0, Source) &&
+         Allocator && variantParameter(Allocator->getArg(0), Source) &&
+         Zero && Zero->getValue().isZero() && Reads(ZeroStart->getLHS(), Source, Owner.Start) &&
+         Member(ZeroSize->getLHS(), "__size", 0, Source);
+}
+
 std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const SourceManager &SM,
     const CXXMethodDecl *M, const ASTContext &Context) {
   const bool ForwardedEndpoint = dequeForwardedEndpoint(M, Context);
@@ -73054,7 +73164,10 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
           pinnedContainerOptionalStorageRecord(S, SM, Owner->ElementType, Context)) ||
           (M->isCopyAssignmentOperator() &&
            approvedUtilityDequeOptionalByteStorage(S, SM, Owner->ElementType, Context));
-      if ((!Endpoint && !ArrayTransfer && !OptionalTransfer) || M->getPrimaryTemplate())
+      const bool BlockMove = !ArrayTransfer && !OptionalTransfer && Container == "deque" &&
+          M->isMoveAssignmentOperator() && dequeBlockMoveAssignment(S, SM, *Owner, M, Context);
+      if ((!Endpoint && !ArrayTransfer && !OptionalTransfer && !BlockMove) ||
+          M->getPrimaryTemplate())
         return std::nullopt;
     }
     if (dequePointerInsertTemplate(S, SM, M, Context)) return UtilityDequeOperation::InsertPointerRange;
@@ -76383,7 +76496,8 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
     NeedElementDestructor = isa<CXXDestructorDecl>(RootMethod) ||
         CountOperation == UtilityDequeOperation::PopFront ||
         CountOperation == UtilityDequeOperation::PopBack ||
-        CountOperation == UtilityDequeOperation::Clear;
+        CountOperation == UtilityDequeOperation::Clear ||
+        CountOperation == UtilityDequeOperation::MoveAssign;
   }
   const bool NeedOptionalDefault = OptionalElement &&
       (CountOperation == UtilityDequeOperation::Resize ||
