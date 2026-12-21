@@ -1,5 +1,12 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-21T01:05:59Z
+
+- Static review sampled the R19 segment-member and related focused registries between [8106337d](https://github.com/NeverSight/NeverC/commit/8106337df0a1a1680ed05211c8fc25932726e966) and [e53684f3](https://github.com/NeverSight/NeverC/commit/e53684f3c0c307e9f20f2394e504e96639e0c619). The segment-member manifest still records zero actual native C++ and generated C23 runs. The comparison lists six commits and 15 changed paths; this was not an exhaustive scan. No product patch from this review.
+- GitHub search indexed ten open issues, no issue openings or closures, and no open dev-targeting PR or pending reviews on such PRs. Since 2026-12-18T00:55:48Z the only indexed opening and merge was documentation-only [#49](https://github.com/NeverSight/NeverC/pull/49), excluded from the product count. No indexed unmerged closure. Search can lag and direct commits are not PRs.
+- Existing exact-head [HTTP/3 interoperability](https://github.com/NeverSight/NeverC/actions/runs/50643464107), HTTP/2, WebSocket and network fuzz runs passed; they do not cover R19 parity. The earlier [ASan/UBSan plugin job](https://github.com/NeverSight/NeverC/actions/runs/50488221029/job/155784889471) failed the plugin-test step and the first failing case remains unavailable. No build, tests, benchmark or CI dispatch in this static review.
+- Suggested priorities: (1) capture the first sanitizer diagnostic rather than infer a translator root cause; (2) compare pinned native C++ and generated C23 at both optimization levels, including the false allocation branch and one evaluation of the zero mask; (3) check destruction and storage release independently after partial construction throws.
+
 ## Current snapshot — 2026-12-18T00:55:48Z
 
 - Static review sampled bounded vector growth, nested optional fields and selected-allocation cleanup in [8106337d](https://github.com/NeverSight/NeverC/commit/8106337df0a1a1680ed05211c8fc25932726e966), plus its focused registry. It describes 28 cases (16 accepted, 12 rejected), including left/right allocation rollback and untouched unselected alternatives. The focused manifest’s direct execution counters are zero; source checks do not establish runtime equivalence. No new product patch in this review; this was not an exhaustive scan of the 16 changed paths.
@@ -1851,3 +1858,7 @@ See the 2026-12-06T01:03:10Z static review and existing CI snapshot above. No pr
 ## 2026-12-18 — static review
 
 - Reviewed the bounded-growth and nested selected-allocation additions. Focused native/translated execution and sanitizer diagnosis remain pending.
+
+## 2026-12-21 — static review
+
+- Reviewed R19 coverage and CI scope. Native parity and the sanitizer diagnostic remain pending.
