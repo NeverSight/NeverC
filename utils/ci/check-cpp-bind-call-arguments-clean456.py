@@ -31,6 +31,22 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def open_producer_request(opener, request, *, retry):
+    delays = (0, 2, 5) if retry else (0,)
+    for attempt, delay in enumerate(delays):
+        if delay:
+            time.sleep(delay)
+        try:
+            return opener.open(request, timeout=45)
+        except urllib.error.HTTPError as error:
+            if attempt + 1 == len(delays) or error.code not in {408, 429, 500, 502, 503, 504}:
+                raise
+            error.close()
+        except (urllib.error.URLError, TimeoutError):
+            if attempt + 1 == len(delays):
+                raise
+
+
 def api(endpoint, destination=None):
     request = urllib.request.Request('https://api.github.com/repos/NeverSight/NeverC/' + endpoint,
         headers={'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
@@ -38,7 +54,9 @@ def api(endpoint, destination=None):
                  'Cache-Control': 'no-cache', 'User-Agent': 'NeverC-private-bridge-source-replay'})
     try:
         try:
-            response = urllib.request.build_opener(NoRedirect).open(request, timeout=45)
+            opener = urllib.request.build_opener(NoRedirect)
+            metadata = destination is None and re.fullmatch(r'actions/(?:runs|jobs)/[0-9]+', endpoint)
+            response = open_producer_request(opener, request, retry=bool(metadata))
         except urllib.error.HTTPError as error:
             if error.code != 302:
                 raise
@@ -97,6 +115,355 @@ def members(path):
     return result
 
 
+def _live_requests(output, build):
+    # Both are exclusive directories already created by this workflow run.
+    # Do not reuse, follow, or empty a pre-existing staging directory.
+    temp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    if (not temp.is_dir() or output.parent != temp or build.parent != temp or
+            output.name != "cpp-bind-call-arguments-clean456" or
+            build.name != "cpp-bind-call-arguments-clean456-rebuild" or
+            not output.is_dir() or not build.is_dir() or
+            output.is_symlink() or build.is_symlink()):
+        raise RuntimeError("Expected the two isolated runner temporary directories")
+    work = temp / "q19"
+    work.mkdir(mode=0o700)
+    return work
+
+
+def _collect_requests(work, output):
+    # Preserve even partial diagnostics on an exception. Move the directory
+    # on this filesystem: no new bytes, rewritten paths, copies or links.
+    temp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    if (work != temp / "q19" or work.is_symlink() or not work.is_dir() or
+            output != temp / "cpp-bind-call-arguments-clean456" or
+            output.is_symlink() or not output.is_dir()):
+        raise RuntimeError("Unexpected location for the signed request family")
+    source, dest = work / "requests", output / "requests"
+    if source.is_symlink() or dest.exists() or dest.is_symlink():
+        raise RuntimeError("An existing or aliased request family is never replaced")
+    if source.exists():
+        if not source.is_dir() or source.stat().st_dev != output.stat().st_dev:
+            raise RuntimeError("Request family must be a directory on the output filesystem")
+        source.rename(dest)
+    work.rmdir()
+
+
+def _isolated_link(restored, libraries):
+    # Keep the mutable output outside the authenticated input tree.
+    # The input locations, working directory and every library and
+    # linker argument except the output path remain unchanged.
+    temp = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
+    if (not temp.is_dir() or not restored.is_dir() or restored == temp or
+            not restored.is_relative_to(temp) or restored.is_symlink() or
+            restored.resolve(strict=True) != restored):
+        raise RuntimeError("Unexpected private build root")
+    if ('ORIGIN' in libraries or 'rpath' in libraries or
+            '@loader_path' in libraries or '@executable_path' in libraries):
+        raise RuntimeError("The link may depend on its output directory")
+    target = temp / 'l19'
+    target.mkdir(mode=0o700)
+    if target.is_symlink() or target.resolve(strict=True) != target:
+        raise RuntimeError("Not a private link directory")
+    return target / 'cpp-fe'
+
+
+def _stl_cmd_fields():
+    return ('command', 'cwd', 'returncode', 'timeout_seconds', 'elapsed_seconds', 'log', 'log_sha256')
+
+
+def _stl_cmd_identity(commands, count, common):
+    import hashlib
+    if type(count) is not int or not 0 < count <= 65536:
+        raise ValueError('Invalid command scope')
+    if type(commands) is not list or len(commands) != count + 18:
+        raise ValueError('Unexpected setup or execution command count')
+    raw = _stl_pid_json(commands)
+    if len(raw) > 64 * 1024**2:
+        raise ValueError('Oversized command list')
+    return {'format': 'literal-argv-block-1', 'common': common,
+            'fields': list(_stl_cmd_fields()), 'setup_rows': 18, 'records': len(commands),
+            'variable': ['target/name', 'returncode', 'timeout_seconds', 'elapsed_seconds', 'log_sha256'],
+            'original_bytes': len(raw), 'original_sha256': hashlib.sha256(raw).hexdigest()}
+
+
+def _stl_cmd_common(fields):
+    if type(fields) is not list or len(fields) != 3:
+        raise ValueError('Incomplete literal command context')
+    for item in fields:
+        if (type(item) is not str or not item.startswith('/') or not item.isascii() or
+                not 1 <= len(item) <= 4096 or any(ord(c) < 32 for c in item)):
+            raise ValueError('Invalid literal command path')
+    if not fields[1].endswith('/requests/'):
+        raise ValueError('Unexpected executed path prefix')
+    return fields
+
+
+def _stl_cmd_row(common, record):
+    import math
+    import re
+    if type(record) is not list or len(record) != 5:
+        raise ValueError('Not a command tuple')
+    key, code, timeout, elapsed, digest = record
+    if (type(key) is not str or not key.isascii() or len(key) > 1024 or key.count('/') != 1 or
+            any(part in ('', '.', '..') for part in key.split('/')) or any(ord(c) < 32 for c in key)):
+        raise ValueError('Not one observed target and filename')
+    if type(code) is not int or type(timeout) is not int or timeout != 60:
+        raise ValueError('Invalid CLI status or timeout')
+    if type(elapsed) is not float or not math.isfinite(elapsed) or elapsed < 0:
+        raise ValueError('Invalid command timing')
+    if type(digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('Invalid executed log digest')
+    exe, prefix, cwd = common
+    base = prefix + key
+    return {'command': [exe, '__neverc_cpp_frontend', '--request', base + '/request.json',
+                        '--output', base + '/response.json'],
+            'cwd': cwd, 'returncode': code, 'timeout_seconds': timeout, 'elapsed_seconds': elapsed,
+            'log': 'execute/' + key + '.log', 'log_sha256': digest}
+
+
+def _stl_cmd_expand(value, count):
+    if type(value) is not dict or value.get('completed') is not True:
+        raise ValueError('Not a completed command list')
+    info = value.get('command_ledger_encoding')
+    wire = value.get('commands')
+    if type(count) is not int or not 0 < count <= 65536:
+        raise ValueError('Invalid command scope')
+    if type(info) is not dict or type(wire) is not list or len(wire) != count + 18:
+        raise ValueError('Invalid command list or metadata')
+    common = _stl_cmd_common(info.get('common'))
+    restored = wire[:18]
+    limit = 64 * 1024**2
+    size = len(_stl_pid_json(restored))
+    seen = set()
+    for packed in wire[18:]:
+        item = _stl_cmd_row(common, packed)
+        if packed[0] in seen:
+            raise ValueError('Repeated command key')
+        seen.add(packed[0])
+        size += 1 + len(_stl_pid_json(item))
+        if size > limit:
+            raise ValueError('Oversized expanded command list')
+        restored.append(item)
+    check = _stl_cmd_identity(restored, count, common)
+    if size != check['original_bytes'] or _stl_pid_json(info) != _stl_pid_json(check):
+        raise ValueError('Mismatch in the command schema, bytes, order or digest')
+    out = value.copy()
+    out['commands'] = restored
+    del out['command_ledger_encoding']
+    return out
+
+
+def _stl_cmd_pack(value, count):
+    if type(value) is not dict or 'command_ledger_encoding' in value or value.get('completed') is not True:
+        raise ValueError('Not original completed commands')
+    if type(count) is not int or not 0 < count <= 65536:
+        raise ValueError('Invalid command scope')
+    original = value.get('commands')
+    if type(original) is not list or len(original) != count + 18:
+        raise ValueError('Missing input commands')
+    common = None
+    result = original[:18]
+    seen = set()
+    for item in original[18:]:
+        if type(item) is not dict or tuple(item) != _stl_cmd_fields():
+            raise ValueError('Changed command fields or order')
+        argv = item['command']
+        if type(argv) is not list or len(argv) != 6 or not all(type(v) is str for v in argv):
+            raise ValueError('Invalid captured argv')
+        # Derive the literal directory solely from the recorded Popen argv.
+        # Do not read or infer it from a plan, candidate, PID file or request.
+        prefix, marker, rest = argv[3].rpartition('/requests/')
+        if not marker or not rest.endswith('/request.json'):
+            raise ValueError('Unexpected literal request input')
+        path = rest[:-len('/request.json')]
+        if common is None:
+            common = _stl_cmd_common([argv[0], prefix + marker, item['cwd']])
+        packed = [path, item['returncode'], item['timeout_seconds'], item['elapsed_seconds'], item['log_sha256']]
+        rebuilt = _stl_cmd_row(common, packed)
+        if _stl_pid_json(rebuilt) != _stl_pid_json(item) or path in seen:
+            raise ValueError('Unrepresentable command, path or label')
+        seen.add(path)
+        result.append(packed)
+    out = value.copy()
+    out['commands'] = result
+    out['command_ledger_encoding'] = _stl_cmd_identity(original, count, common)
+    restored = _stl_cmd_expand(out, count)
+    if restored != value or _stl_pid_json(restored['commands']) != _stl_pid_json(original):
+        raise ValueError('Command table did not round trip')
+    return out
+
+
+def _stl_pid_fields():
+    return ('argv.txt', 'environment-before.tsv', 'request.json', 'response.json', 'returncode.txt')
+
+
+def _stl_pid_json(value):
+    import json
+    return json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':')).encode('ascii')
+
+
+def _stl_pid_schema(rows, count):
+    import hashlib
+    if type(count) is not int or count < 1 or count > 65536 or type(rows) is not list or len(rows) != 5 * count:
+        raise ValueError('Unexpected invocation count')
+    encoded = _stl_pid_json(rows)
+    if len(encoded) > 64 * 1024**2:
+        raise ValueError('Oversized inventory')
+    return {'format': 'ordered-pid-files-1', 'prefix': 'invocations', 'filenames': list(_stl_pid_fields()),
+            'columns': ['pid', 'file_index', 'sha256', 'bytes'], 'records': len(rows),
+            'original_bytes': len(encoded), 'original_sha256': hashlib.sha256(encoded).hexdigest()}
+
+
+def _stl_pid_row(pid, field, digest, size, index, previous):
+    import re
+    if type(pid) is not str or not re.fullmatch(r'[1-9][0-9]{0,9}', pid):
+        raise ValueError('Noncanonical PID')
+    if type(field) is not int or field != index % 5:
+        raise ValueError('Unexpected process file')
+    if (field == 0 and pid <= previous) or (field != 0 and pid != previous):
+        raise ValueError('Unordered, missing or duplicate process')
+    if type(digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('Noncanonical SHA-256')
+    if type(size) is not int or not 0 <= size <= 64 * 1024**2:
+        raise ValueError('Unexpected process file size')
+    return pid
+
+
+def _stl_pid_expand(value, count):
+    value = _stl_cmd_expand(value, count)
+    if type(value) is not dict or value.get('completed') is not True:
+        raise ValueError('Not a closed report')
+    if type(count) is not int or not 0 < count <= 65536:
+        raise ValueError('Unsupported request count')
+    data = value.get('invocation_inventory')
+    meta = value.get('invocation_inventory_encoding')
+    if type(data) is not list or len(data) != count * 5 or type(meta) is not dict:
+        raise ValueError('Missing closed inventory')
+    if len(_stl_pid_json(data)) > 64 * 1024**2:
+        raise ValueError('Oversized wire inventory')
+    names = _stl_pid_fields()
+    restored = []
+    prior = ''
+    for index, item in enumerate(data):
+        if type(item) is not list or len(item) != 4:
+            raise ValueError('Not a closed process record')
+        pid, field, identity, size = item
+        prior = _stl_pid_row(pid, field, identity, size, index, prior)
+        restored.append({'path': 'invocations/' + pid + '/' + names[field], 'sha256': identity, 'bytes': size})
+    reference = _stl_pid_schema(restored, count)
+    if _stl_pid_json(meta) != _stl_pid_json(reference):
+        raise ValueError('Wrong inventory schema, byte count, ordering or independent SHA-256')
+    result = value.copy()
+    del result['invocation_inventory_encoding']
+    result['invocation_inventory'] = restored
+    return result
+
+
+def _stl_pid_pack(report, count):
+    if type(report) is not dict or 'invocation_inventory_encoding' in report:
+        raise ValueError('Not original invocation data')
+    if report.get('completed') is not True:
+        return report
+    rows = report.get('invocation_inventory')
+    names = _stl_pid_fields()
+    info = _stl_pid_schema(rows, count)
+    data = []
+    prior = ''
+    for index, row in enumerate(rows):
+        if type(row) is not dict or tuple(row) != ('path', 'sha256', 'bytes') or type(row['path']) is not str:
+            raise ValueError('Unexpected producer schema')
+        parts = row['path'].split('/')
+        if len(parts) != 3 or parts[0] != 'invocations' or parts[-1] != names[index % 5]:
+            raise ValueError('Noncanonical file inventory')
+        field = names.index(parts[-1])
+        prior = _stl_pid_row(parts[1], field, row['sha256'], row['bytes'], index, prior)
+        data.append([parts[1], field, row['sha256'], row['bytes']])
+    compact = report.copy()
+    compact['invocation_inventory'] = data
+    compact['invocation_inventory_encoding'] = info
+    compact = _stl_cmd_pack(compact, count)
+    check = _stl_pid_expand(compact, count)
+    if check != report or _stl_pid_json(check['invocation_inventory']) != _stl_pid_json(rows):
+        raise ValueError('Lossy inventory projection')
+    return compact
+
+
+def _stl_restore_live(data, expected_length, expected_digest):
+    """Recover only our own unfinalized bytes, with an independent size and digest."""
+    import base64
+    import binascii
+    import hashlib
+    import json
+    import zlib
+    if (type(data) is not bytes or len(data) > 64 * 1024**2 or
+            type(expected_length) is not int or expected_length <= 64 * 1024**2 or
+            type(expected_digest) is not str or len(expected_digest) != 64):
+        raise ValueError('Invalid live frame bounds')
+    obj = json.loads(data)
+    if (type(obj) is not dict or tuple(obj) != ('live_format', 'completed', 'passed', 'length', 'sha256', 'data') or
+            obj['live_format'] != 'neverc-incomplete-json-zlib1' or obj['completed'] is not False or
+            obj['passed'] is not False or type(obj['length']) is not int or obj['length'] != expected_length or
+            obj['sha256'] != expected_digest or type(obj['data']) is not str or
+            _stl_pid_json(obj) + b'\n' != data):
+        raise ValueError('Not a canonical unverified checkpoint')
+    try:
+        compressed = base64.b64decode(obj['data'], validate=True)
+        if base64.b64encode(compressed).decode('ascii') != obj['data']:
+            raise ValueError('Not canonical base64')
+        decode = zlib.decompressobj()
+        original = decode.decompress(compressed, expected_length + 1)
+    except (binascii.Error, zlib.error) as exc:
+        raise ValueError('Broken live checkpoint') from exc
+    if (len(original) != expected_length or not decode.eof or decode.unused_data or
+            decode.unconsumed_tail or hashlib.sha256(original).hexdigest() != expected_digest):
+        raise ValueError('Changed live checkpoint')
+    return original
+
+
+def _stl_live_frame(wire):
+    import base64
+    import hashlib
+    import zlib
+    digest = hashlib.sha256(wire).hexdigest()
+    obj = dict(live_format='neverc-incomplete-json-zlib1', completed=False, passed=False,
+               length=len(wire), sha256=digest, data=base64.b64encode(zlib.compress(wire, 1)).decode('ascii'))
+    blob = _stl_pid_json(obj) + b'\n'
+    if _stl_restore_live(blob, len(wire), digest) != wire:
+        raise ValueError('Live frame did not round trip')
+    return blob
+
+
+def _stl_pid_write(report, count):
+    wire = _stl_pid_json(_stl_pid_pack(report, count)) + b'\n'
+    if (len(wire) > 64 * 1024**2 and report.get('completed') is False and
+            report.get('passed') is False and 'invocation_inventory' not in report and
+            'command_ledger_encoding' not in report and 'live_format' not in report and
+            type(report.get('requests')) is list and type(report.get('commands')) is list and
+            0 < len(report['requests']) < count and len(report['requests']) % 32 == 0 and
+            len(report['commands']) == len(report['requests']) + 18):
+        # Intermediate checkpoint only. No final material or closed reader uses this path.
+        wire = _stl_live_frame(wire)
+    if len(wire) > 64 * 1024**2:
+        raise ValueError('Report exceeds the original physical member limit')
+    return wire
+
+
+def _ordered_observations(targets, cases, required, observe, commit):
+    from concurrent.futures import ThreadPoolExecutor
+
+    jobs = tuple((target, case) for target in targets for case in cases)
+    if (len(jobs) != required or required == 0
+            or len({(target, case['name']) for target, case in jobs}) != required):
+        raise ValueError('Invalid or conflicting request identities')
+    # A fixed small window bounds both queued work and retained diagnostics.
+    # map() yields in argument order, even if child processes finish out of order.
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix='stl-source') as pool:
+        for start in range(0, required, 64):
+            window = jobs[start:start + 64]
+            for (target, case), observed in zip(window, pool.map(observe, window), strict=True):
+                commit(target, case, observed)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--repo', type=Path, required=True)
@@ -115,9 +482,11 @@ def main():
         'published_to_dev': False, 'goal_complete': False}
 
     def save():
-        (out / 'results.json').write_text(json.dumps(report, indent=2) + '\n')
+        staged = out / 'results.part'
+        staged.write_bytes(_stl_pid_write(report, 42186))
+        staged.replace(out / 'results.json')
 
-    def run(argv, label, timeout=60, allowed_failure=False):
+    def run(argv, label, timeout=60, allowed_failure=False, checkpoint=True, *, observation=None):
         argv = list(map(str, argv))
         log = out / (label + '.log')
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -137,9 +506,15 @@ def main():
                 code = -1000
         row = {'command': argv, 'cwd': str(root), 'returncode': code, 'timeout_seconds': timeout,
             'elapsed_seconds': time.monotonic() - started, 'log': str(log.relative_to(out)), 'log_sha256': sha(log)}
-        report['commands'].append(row)
-        save()
-        print(label, code, flush=True)
+        if observation is None:
+            report['commands'].append(row)
+            if checkpoint:
+                save()
+            print(label, code, flush=True)
+        else:
+            if checkpoint or not allowed_failure or observation:
+                raise RuntimeError('This slot is reserved for one source command')
+            observation.append(row)
         assert allowed_failure or code == 0, (label, code)
         return code, log
 
@@ -165,40 +540,47 @@ def main():
     environment = dict(os.environ, NEVERC_CPP_PROTOCOL_EXECUTION_DIR=str(out / 'invocations'))
     environment.pop('NEVERC_CPP_PAIR_SOURCE_TRACE', None)
     save()
+    request_stage = None
     try:
         plan = json.loads(args.plan.read_text())
         assert plan['fixture_group'] == 'bind-call-arguments-clean456' and plan['preparation_only'] is False
         assert plan['execution_binding_required'] is True and plan['source_trace_included'] is False
         assert plan['private_bind_admission_implemented'] is True and plan['bind_lowering_implemented'] is True
-        assert plan['required_requests'] == 750 and len(plan['cases']) == 125
+        assert plan['required_requests'] == 42186 and len(plan['cases']) == 7031
         assert plan['target_abis'] == ['x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'x86_64-apple-darwin', 'arm64-apple-darwin', 'x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'] and len(set(plan['target_abis'])) == 6
         assert re.fullmatch('[0-9a-f]{40}', plan['source_repair_commit'])
         assert plan['clean_source_basis'] == plan['source_repair_commit']
-        if plan.get('source_syntax_validation_pending', False):
-            assert plan['post_merge_validation'] is True
-            assert plan['actual_same_source_six_report_sha256'] is None
-            assert plan['actual_same_source_six_proof_sha256'] is None
-        else:
-            for field in ['actual_same_source_six_report_sha256', 'actual_same_source_six_proof_sha256']:
-                assert re.fullmatch('[0-9a-f]{64}', plan[field])
+        assert plan['new_sdk_observation_only'] is True
+        assert plan['requires_fresh_source_compilation'] is True
+        assert plan['old_sdk_syntax_or_execution_proofs_reused'] is False
         report['plan'] = plan
+        host = plan['host_translation_source_sha256']
+        assert set(host) == {'neverc/lib/Translate/TranslateIR.h',
+                             'neverc/lib/Translate/TranslateIR.cpp',
+                             'neverc/lib/Translate/NCEmitter.cpp'}
+        assert all(sha(root / name) == digest for name, digest in host.items())
+        report['host_translation_source_sha256'] = host
         report['revision'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
         report['source_sha256'] = {name: sha(root / name) for name in plan['candidate_source_paths']}
         inputs = plan['producer_private_input_sha256']
         assert len(inputs) == 19
         current = {name: sha(root / PREFIX / name) for name in inputs}
         changed = sorted(name for name in current if current[name] != inputs[name])
-        assert changed == plan['allowed_bridge_source_changes'] == ['Frontend.cpp', 'Frontend.h', 'Lowering.cpp', 'MathSDK.cpp']
+        assert changed == plan['allowed_bridge_source_changes'] == ['CMakeLists.txt', 'CoffWeakAliases.py', 'Frontend.cpp', 'Frontend.h', 'Lowering.cpp', 'MathSDK.cpp', 'MsvcRuntimeSymbols.py', 'RandomSDK.cpp', 'SetupGuidSymbols.py']
         assert current == plan['current_private_input_sha256']
         report['exact_private_input_sha256'] = current
         sdk = root / 'neverc/lib/Translate/Cpp/SDK'
-        assert sha(sdk / 'catalog.json') == plan['sdk_catalog_sha256'] == '1497f7d37860d32d9e53798fbcdc0fe473a4c4e66ac05fa81a45910adfb1d167'
+        assert sha(sdk / 'catalog.json') == plan['sdk_catalog_sha256'] == 'b4a7b597150882cd93285481cc060d2eab6949b5c8d50b7ce234579cc814bd77'
         catalog = json.loads((sdk / 'catalog.json').read_text())
         records = catalog['headers'] + catalog['metadata']
-        assert len(records) == 665
+        assert len(records) == 687
         for row in records:
             assert sha(sdk / row['root'] / row['path']) == row['sha256']
-        report['sdk_files_verified'] = 665
+        report['sdk_files_verified'] = 687
+        sdk_inputs = {p.relative_to(sdk).as_posix(): sha(p)
+                      for p in sdk.rglob('*') if p.is_file()}
+        assert sdk_inputs == plan['sdk_input_sha256'] and len(sdk_inputs) == 695
+        report['exact_sdk_input_sha256'] = sdk_inputs
         producer_run = api('actions/runs/' + str(plan['producer_run_id']))
         producer_job = api('actions/jobs/' + str(plan['producer_actual_job']))
         assert producer_run['head_sha'] == producer_job['head_sha'] == plan['producer_commit']
@@ -248,10 +630,15 @@ def main():
         assert sha(version_log) == producer_data['host_compiler_version_log_sha256']
         cmake = (root / PREFIX / 'CMakeLists.txt').read_text()
         ordered = re.search(r'foreach\(_input (.*?)\)\n  file\(SHA256', cmake, re.S).group(1).split()
-        assert set(ordered) == set(inputs)
+        assert ordered[0] == '../Target.h' and set(ordered[1:]) == set(inputs)
+        targets = {name: sha(root / name) for name in ('neverc/lib/Translate/Cpp/Target.h', 'neverc/include/neverc/Foundation/Target/NativeTargetABI.h')}
+        assert targets == plan['verified_target_header_sha256']
+        report['verified_target_header_sha256'] = targets
         identity = 'builtin:llvm20.1.8:' + producer_data['llvm_source_archive_sha256']
-        identity += ''.join(':' + current[name] for name in ordered)
+        identity += ':' + targets['neverc/lib/Translate/Cpp/Target.h']
+        identity += ''.join(':' + current[name] for name in ordered[1:])
         identity += ':' + plan['sdk_catalog_sha256'] + ':' + sha(sdk / 'embed.py')
+        identity += ':' + targets['neverc/include/neverc/Foundation/Target/NativeTargetABI.h']
         build_id = 'cpp-frontend-1-' + hashlib.sha256(identity.encode()).hexdigest()
         assert build_id != prior['actual_frontend_version'].split()[-1]
         include = private / 'tools/neverc_cpp'
@@ -259,7 +646,22 @@ def main():
         header = (root / PREFIX / 'BuildID.h.in').read_bytes().replace(
             b'@NEVERC_CPP_BUILD_ID@', build_id.removeprefix('cpp-frontend-1-').encode())
         (include / 'BuildID.h').write_bytes(header)
-        shutil.copyfile(generated / 'BuiltinCppSdkData.h', include / 'BuiltinCppSdkData.h')
+        # Preserve the authenticated old producer header as seed evidence.
+        # The new SDK must be embedded before any bridge source is compiled.
+        run(['python3', '-I', '-B', sdk / 'embed.py',
+             '--catalog', sdk / 'catalog.json', '--root', sdk,
+             '--output', include / 'BuiltinCppSdkData.h'], 'prepare/current-sdk-embedding', 180)
+        embedding = include / 'BuiltinCppSdkData.h'
+        assert embedding.is_file()
+        assert sha(embedding) != sha(generated / 'BuiltinCppSdkData.h')
+        assert ('CatalogSHA256[] = "' + plan['sdk_catalog_sha256'] + '"') in embedding.read_text()
+        report['current_sdk_embedding'] = {
+            'catalog_sha256': sha(sdk / 'catalog.json'), 'generator_sha256': sha(sdk / 'embed.py'),
+            'previous_producer_header_sha256': sha(generated / 'BuiltinCppSdkData.h'),
+            'new_header_sha256': sha(embedding), 'distribution_id': catalog['distribution_id'],
+            'generated_in_actions': True}
+        save()
+        assert sha(include / 'BuiltinCppSdkData.h') == plan['expected_embedding_sha256']
         report['new_build_id'] = build_id
         report['new_build_id_header_sha256'] = sha(include / 'BuildID.h')
         report['original_bridge_compile_commands'] = prior['actual_private_bridge_compile_commands']
@@ -276,6 +678,9 @@ def main():
             # directory; all flags and include paths are byte-for-byte retained.
             absolute = [str(private / item) if index and argv[index - 1] in ['-o', '-MF'] else item
                         for index, item in enumerate(argv)]
+            include_flag = '-I' + str(root / 'neverc/include')
+            assert all(item != include_flag for item in absolute)
+            absolute.insert(1, include_flag)
             run(absolute, 'compile/' + name, 900)
             assert output.is_file()
             replacements.append(output)
@@ -316,7 +721,9 @@ def main():
         assert prior_commands['build/private-system-libraries.log']['command'][1:] == ['--system-libs', '--link-static', 'support']
         report['authenticated_system_libraries'] = system.read_text()
         report['authenticated_system_libraries_sha256'] = sha(system)
-        executable = restored / 'private-frontend-source-replay'
+        executable = _isolated_link(restored, system.read_text())
+        if executable.exists() or executable.is_symlink():
+            raise RuntimeError('The new private link output must be absent')
         run(['/usr/bin/clang++-22', '-std=c++17', '-O2', '-fno-fast-math', '-ffp-contract=off',
              root / 'utils/ci/FrontendProtocolDriver.cpp', '-I' + str(root / PREFIX),
              '-Wl,--start-group', archive, '-Wl,--end-group', *shlex.split(system.read_text()), '-o', executable], 'link/real-C-entry')
@@ -328,56 +735,89 @@ def main():
         _, version = run([executable, '__neverc_cpp_frontend', '--version'], 'execute/version')
         assert version.read_text().strip() == 'neverc-cpp-frontend 20.1.8 protocol 1 ' + build_id
         catalog_rows = {(row['root'], row['path']): row['sha256'] for row in records}
-        for target in plan['target_abis']:
-            for case in plan['cases']:
-                name = case['name']
-                directory = out / 'requests' / target / name
-                directory.mkdir(parents=True)
-                source, request, response = directory / 'input.cpp', directory / 'request.json', directory / 'response.json'
-                source.write_text(case['source'])
-                assert sha(source) == case['source_sha256']
-                request.write_text(json.dumps({'protocol': 1, 'profile': 'cpp-core-v2', 'root': str(directory),
-                    'source': str(source), 'target': target, 'arguments': ['-std=c++17'],
-                    'sdk': {'distribution_id': catalog['distribution_id'], 'catalog_sha256': plan['sdk_catalog_sha256']}}) + '\n')
-                code, log = run([executable, '__neverc_cpp_frontend', '--request', request, '--output', response],
-                    'execute/' + target + '/' + name, allowed_failure=True)
-                result = json.loads(response.read_text()) if response.exists() else None
-                valid_response = bool(result and result.get('protocol') == 1 and result.get('profile') == 'cpp-core-v2'
-                    and result.get('frontend', {}).get('build') == build_id)
-                diagnostics = result.get('diagnostics') if result else None
-                if case['expected'] == 'accept':
-                    satisfied = bool(valid_response and code == 0 and diagnostics == []
-                        and result.get('target', {}).get('triple') == target
-                        and result.get('sdk_catalog_sha256') == plan['sdk_catalog_sha256'])
+        request_stage = _live_requests(out, build)
+        def observe_one(job):
+            target, case = job
+            observation = []
+            name = case['name']
+            directory = request_stage / 'requests' / target / name
+            directory.mkdir(parents=True)
+            source, request, response = directory / 'input.cpp', directory / 'request.json', directory / 'response.json'
+            source.write_text(case['source'])
+            assert sha(source) == case['source_sha256']
+            request.write_text(json.dumps({'protocol': 1, 'profile': 'cpp-core-v2', 'root': str(directory),
+                'source': str(source), 'target': target, 'arguments': ['-std=c++17'],
+                'sdk': {'distribution_id': catalog['distribution_id'], 'catalog_sha256': plan['sdk_catalog_sha256']}}) + '\n')
+            code, log = run([executable, '__neverc_cpp_frontend', '--request', request, '--output', response],
+                'execute/' + target + '/' + name, allowed_failure=True, checkpoint=False, observation=observation)
+            result = json.loads(response.read_text()) if response.exists() else None
+            valid_response = bool(result and result.get('protocol') == 1 and result.get('profile') == 'cpp-core-v2'
+                and result.get('frontend', {}).get('build') == build_id)
+            diagnostics = result.get('diagnostics') if result else None
+            if case['expected'] == 'accept':
+                satisfied = bool(valid_response and code == 0 and diagnostics == []
+                    and result.get('target', {}).get('triple') == target
+                    and result.get('sdk_catalog_sha256') == plan['sdk_catalog_sha256'])
+                if satisfied:
+                    dependencies = result.get('sdk_dependencies')
+                    satisfied = bool(isinstance(dependencies, list) and (dependencies or case.get('sdk_dependencies_may_be_empty') is True))
                     if satisfied:
-                        dependencies = result.get('sdk_dependencies')
-                        satisfied = bool(isinstance(dependencies, list) and (dependencies or case.get('sdk_dependencies_may_be_empty') is True))
-                        if satisfied:
-                            satisfied = all(catalog_rows.get((entry['root'], entry['path'])) == entry['sha256']
-                                            for entry in dependencies)
-                elif case['expected'] == 'invalid':
-                    satisfied = bool(valid_response and code == 1 and diagnostics
-                        and any(row.get('code') == 'TR0202' for row in diagnostics)
-                        and not any(field in result for field in ['functions', 'globals', 'records']))
-                else:
-                    assert case['expected'] == 'reject'
-                    satisfied = bool(valid_response and code == 1 and diagnostics
-                        and all(row.get('code') in ['TR0201', 'TR0203'] for row in diagnostics)
-                        and not any(field in result for field in ['functions', 'globals', 'records']))
-                if name == 'bind-zero-bound-invalid-ordinary-body':
-                    satisfied = bool(satisfied and diagnostics and any(
-                        row.get('code') == 'TR0201' and row.get('construct') == 'GCCAsmStmt'
-                        for row in diagnostics))
-                report['requests'].append({'name': name, 'target': target, 'expected': case['expected'],
-                    'returncode': code, 'source_sha256': sha(source), 'response_sha256': sha(response) if response.exists() else None,
-                    'diagnostics': diagnostics, 'expectation_satisfied': satisfied,
-                    'execution_log_sha256': sha(log)})
+                        satisfied = all(catalog_rows.get((entry['root'], entry['path'])) == entry['sha256']
+                                        for entry in dependencies)
+            elif case['expected'] == 'invalid':
+                satisfied = bool(valid_response and code == 1 and diagnostics
+                    and any(row.get('code') == 'TR0202' for row in diagnostics)
+                    and not any(field in result for field in ['functions', 'globals', 'records']))
+            else:
+                assert case['expected'] == 'reject'
+                satisfied = bool(valid_response and code == 1 and diagnostics
+                    and all(row.get('code') in ['TR0201', 'TR0203'] for row in diagnostics)
+                    and not any(field in result for field in ['functions', 'globals', 'records']))
+            if 'expected_diagnostics' in case:
+                wanted = set(case['expected_diagnostics'])
+                observed = {row['code'] for row in diagnostics or []}
+                satisfied = bool(satisfied and observed == wanted)
+            if name == 'bind-zero-bound-invalid-ordinary-body':
+                satisfied = bool(satisfied and diagnostics and any(
+                    row.get('code') == 'TR0201' and row.get('construct') == 'GCCAsmStmt'
+                    for row in diagnostics))
+            observed_request = {'name': name, 'target': target, 'expected': case['expected'],
+                'returncode': code, 'source_sha256': sha(source), 'response_sha256': sha(response) if response.exists() else None,
+                'diagnostics': diagnostics, 'expectation_satisfied': satisfied,
+                'execution_log_sha256': sha(log)}
+            command, = observation
+            return command, observed_request
+
+        def commit_one(target, case, observed):
+            command, row = observed
+            label = 'execute/' + target + '/' + case['name']
+            if (row['target'] != target or row['name'] != case['name']
+                    or row['source_sha256'] != case['source_sha256']
+                    or row['expected'] != case['expected']
+                    or row['returncode'] != command['returncode']
+                    or row['execution_log_sha256'] != command['log_sha256']
+                    or command['log'] != label + '.log' or command['timeout_seconds'] != 60):
+                raise ValueError('Arguments and observation disagree')
+            report['commands'].append(command)
+            print(label, command['returncode'], flush=True)
+            report['requests'].append(row)
+            if not row['expectation_satisfied']:
+                codes = [d.get('code') for d in row['diagnostics'] or [] if isinstance(d, dict)]
+                print('STL_SOURCE_MISMATCH', json.dumps(dict(target=target, case=case['name'],
+                    expected=case['expected'], exit_code=command['returncode'],
+                    source=row['source_sha256'], response=row['response_sha256'], codes=codes[:16]),
+                    sort_keys=True), flush=True)
+            if len(report['requests']) % 32 == 0:
                 save()
+
+        _ordered_observations(plan['target_abis'], plan['cases'], plan['required_requests'],
+                              observe_one, commit_one)
         report['invocation_inventory'] = [{'path': str(path.relative_to(out)), 'sha256': sha(path), 'bytes': path.stat().st_size}
             for path in sorted((out / 'invocations').rglob('*')) if path.is_file()]
-        assert len(report['requests']) == 750 and len(report['invocation_inventory']) == 3750
+        assert len(report['requests']) == 42186 and len(report['invocation_inventory']) == 210930
+        assert len(report['commands']) == plan['required_command_count'] == 42204
         passed = all(row['expectation_satisfied'] for row in report['requests'])
-        report.update(completed=True, evidence_authenticated=True, passed=passed, not_fn_private_support_complete=False, scope='original125_case_six64bit_regression750',
+        report.update(completed=True, evidence_authenticated=True, passed=passed, not_fn_private_support_complete=False, scope='r19_variant_and_any_value_categories10032', diagnostic_only=True, support_evidence=False,
                       focused_request_contract_passed=passed,
                       failure=None if passed else 'Actual request expectations failed; retain every original response for diagnosis.')
         save()
@@ -386,6 +826,9 @@ def main():
         report['failure'] = traceback.format_exc()
         save()
         raise
+    finally:
+        if request_stage is not None:
+            _collect_requests(request_stage, out)
 
 
 if __name__ == '__main__':
