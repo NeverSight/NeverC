@@ -48366,7 +48366,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
                       const CXXRecordDecl *Vector, const FieldDecl *Field,
                       QualType Element, QualType StoragePointer, bool CheckedRecordElement,
                       bool CheckedFancyPointerElement,
-                      bool CheckedFancySourceDestructor, const ASTContext &Context,
+                      bool CheckedSourceDestructor, const ASTContext &Context,
                       bool PackedWords = false) {
   const auto *Record = definedRecord(Field->getType());
   const auto Value = sourceAllocatorValueType(S, SM, Record);
@@ -48426,7 +48426,7 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
     Allocator.PointerStorage = vectorFancyPointerStorage(S, SM, StoragePointer, Pointer, Context);
     Allocator.ConstPointerStorage = vectorFancyPointerStorage(S, SM, ConstStorage, ConstPointer, Context);
     if ((!Element->isScalarType() && !CheckedFancyPointerElement &&
-         !CheckedFancySourceDestructor) ||
+         !CheckedSourceDestructor) ||
         !Allocator.PointerStorage || ConstStorage.isNull() ||
         (!Context.hasSameType(ConstStorage, ConstPointer) && !Allocator.ConstPointerStorage))
       return std::nullopt;
@@ -48495,10 +48495,11 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
           (Count == 2 && !Move &&
            !Context.hasSameType(Method->getParamDecl(1)->getType(), Fill)))
         return std::nullopt;
-      // The narrow deferred-move case is only useful for the stateful
-      // fancy-pointer fill/rollback path with a checked source destructor.
+      // A stateful fill can leave the move overload uninstantiated
+      // regardless of pointer representation. Retain the pattern proof;
+      // a deferred overload still cannot be selected for execution.
       if (!Definition &&
-          !(Move && Allocator.PointerStorage && CheckedFancySourceDestructor &&
+          !(Move && CheckedSourceDestructor &&
             !Record->isEmpty() && vectorAllocatorUninstantiatedMove(S, SM, Method)))
         return std::nullopt;
       auto &Selected = Name == "destroy" ? Allocator.Destroy
@@ -48582,10 +48583,10 @@ sourceVectorAllocator(const State &S, const SourceManager &SM,
   // selected destroy, decrement and to_address before touching a live slot.
   const bool FancyFillCleanup = Allocator.ConstructFill &&
       (!Allocator.Destroy || !Allocator.ConstructMove);
-  const bool FancySourceCleanup = CheckedFancySourceDestructor &&
+  const bool FancySourceCleanup = CheckedSourceDestructor &&
       (FancyFillCleanup || vectorFancyDefaultOnlyConstruction(Allocator));
   if (Allocator.PointerStorage &&
-      ((CheckedFancySourceDestructor && !FancySourceCleanup) ||
+      ((CheckedSourceDestructor && !FancySourceCleanup) ||
        Allocator.SelectOnCopy || Allocator.MaximumCount || Allocator.MaximumMethod ||
        (Allocator.hasLifetimeHook() && !FancySourceCleanup && !Element->isScalarType() &&
         !utilityVectorTrivialSourceRecord(S, SM, Element->getAsCXXRecordDecl()) &&
@@ -49592,11 +49593,15 @@ approvedUtilityVectorRuntimeRecord(const State &S, const SourceManager &SM,
 }
 
 namespace {
-class VectorFancyPointerSources : public RecursiveASTVisitor<VectorFancyPointerSources> {
-  Adapter &A;
+// The SDK range checker and the final translation-unit walk must agree
+// about the body of a selected pointer operation. Keep this proof free of
+// diagnostics so checking a candidate range does not commit a partial result.
+class VectorFancyPointerProof {
+  const State &S;
+  const SourceManager &SM;
   llvm::DenseMap<const CXXRecordDecl *, const FieldDecl *> Storage;
-  llvm::DenseSet<const FunctionDecl *> AllocatorMethods;
-  llvm::DenseSet<const FunctionDecl *> CheckedOperators;
+
+protected:
 
   const FieldDecl *field(QualType Type) const {
     const auto *Record = Type.getNonReferenceType()->getAsCXXRecordDecl();
@@ -49641,7 +49646,7 @@ class VectorFancyPointerSources : public RecursiveASTVisitor<VectorFancyPointerS
     const auto *Ctor = dyn_cast_or_null<CXXConstructorDecl>(Selected->getDefinition());
     if (!Ctor || !variantEmptyBody(Ctor) || Ctor->getNumCtorInitializers() != 1 ||
         Ctor->getNumParams() > 1 ||
-        !A.S.owns(A.Sources, Ctor->getLocation()) ||
+        !S.owns(SM, Ctor->getLocation()) ||
         !Ctor->getType()->castAs<FunctionProtoType>()->isNothrow())
       return false;
     const auto *Init = variantMemberInit(Ctor, Field);
@@ -49775,20 +49780,43 @@ class VectorFancyPointerSources : public RecursiveASTVisitor<VectorFancyPointerS
   }
 
 public:
-  explicit VectorFancyPointerSources(Adapter &A) : A(A) {}
+  VectorFancyPointerProof(const State &S, const SourceManager &SM) : S(S), SM(SM) {}
 
+  void addStorage(const UtilityVectorAllocator &Allocator) {
+    for (const auto *Field : {Allocator.PointerStorage, Allocator.ConstPointerStorage})
+      if (Field)
+        Storage.try_emplace(cast<CXXRecordDecl>(Field->getParent())->getCanonicalDecl(), Field);
+  }
+
+  bool empty() const { return Storage.empty(); }
+
+  bool checkedOperation(const FunctionDecl *Selected) const {
+    const auto *Definition = Selected->getDefinition();
+    return (Definition || Selected->isDefaulted()) &&
+           Selected->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+           operation(Definition ? Definition : Selected);
+  }
+};
+
+class VectorFancyPointerSources : public RecursiveASTVisitor<VectorFancyPointerSources>,
+                                  private VectorFancyPointerProof {
+  Adapter &A;
+  llvm::DenseSet<const FunctionDecl *> AllocatorMethods;
+  llvm::DenseSet<const FunctionDecl *> CheckedOperators;
+
+public:
+  explicit VectorFancyPointerSources(Adapter &A)
+      : VectorFancyPointerProof(A.S, A.Sources), A(A) {}
+
+  using VectorFancyPointerProof::empty;
   bool shouldVisitTemplateInstantiations() const { return true; }
   bool shouldVisitImplicitCode() const { return true; }
 
   void add(const UtilityVectorAllocator &Allocator) {
-    for (const auto *Field : {Allocator.PointerStorage, Allocator.ConstPointerStorage})
-      if (Field)
-        Storage.try_emplace(cast<CXXRecordDecl>(Field->getParent())->getCanonicalDecl(), Field);
+    addStorage(Allocator);
     AllocatorMethods.insert(Allocator.Allocate->getCanonicalDecl());
     AllocatorMethods.insert(Allocator.Deallocate->getCanonicalDecl());
   }
-
-  bool empty() const { return Storage.empty(); }
 
   bool VisitCXXConstructExpr(CXXConstructExpr *Construction) {
     if (!field(Construction->getType()) || !A.S.sdkFile(A.Sources, Construction->getExprLoc()))
@@ -49808,10 +49836,7 @@ public:
         !CheckedOperators.insert(Selected->getCanonicalDecl()).second)
       return true;
     A.chargeExpansion(1, Call->getExprLoc());
-    const auto *Definition = Selected->getDefinition();
-    if ((Definition || Selected->isDefaulted()) &&
-        Selected->getType()->castAs<FunctionProtoType>()->isNothrow() &&
-        operation(Definition ? Definition : Selected))
+    if (checkedOperation(Selected))
       return true;
     A.reject(Call->getExprLoc(), "vector allocator pointer",
              "The selected SDK pointer operation must match the underlying raw-pointer operation.");
@@ -51092,7 +51117,8 @@ approvedUtilityVectorConstruction(const State &S, const SourceManager &SM,
       // it. Follow the selected copy through both allocator_traits calls.
       const auto &Allocator = *Vector->Allocator;
       if (RuntimeMaximum || Allocator.MaximumCount || Allocator.Stateless ||
-          Allocator.SelectOnCopy || !Allocator.ConstructFill ||
+          !Allocator.CopySelectionSupported || Allocator.SelectOnCopy ||
+          !Allocator.ConstructFill ||
           !vectorAllocatorCopyConstruction(S, SM, Constructor, *Vector, Context))
         return false;
       if (ElementHook)
@@ -51503,10 +51529,17 @@ struct VectorAllocatorRangeSources {
   bool function(const FunctionDecl *F, unsigned Depth = 0) {
     if (!F || Depth > 64 || F->isInvalidDecl())
       return false;
-    // These leaves remain subject to the global vector-pointer source
-    // traversal, which checks the real selected constructor/operator body.
-    if (fancyLeaf(F))
-      return true;
+    // A range copy erases the pointer's traversal, including the
+    // reverse iterator used by the rollback guard. Prove its operators
+    // here, before admitting the SDK operation. The full visitor still
+    // verifies each construction and all uses outside this range.
+    if (fancyLeaf(F)) {
+      if (isa<CXXConstructorDecl>(F))
+        return true;
+      VectorFancyPointerProof Proof(S, SM);
+      Proof.addStorage(*Vector.Allocator);
+      return Proof.checkedOperation(F);
+    }
     if (const auto *Method = dyn_cast<CXXMethodDecl>(F);
         Method && Method->isDefaulted() && Method->isTrivial() &&
         !Method->isUserProvided() && !Method->isDeleted() &&
@@ -53801,8 +53834,22 @@ const CXXConstructorDecl *approvedUtilityVectorEmplaceUnwind(
         !variantParameter(MemberCall->getArg(0), Traits->getParamDecl(1)))
       return false;
     const auto *MemberBody = dyn_cast<CompoundStmt>(Member->getBody());
-    const auto *New = MemberBody && MemberBody->size() == 1
-        ? dyn_cast<CXXNewExpr>(MemberBody->body_front()) : nullptr;
+    const Stmt *PlacementStatement =
+        MemberBody && MemberBody->size() == 1 ? MemberBody->body_front() : nullptr;
+    // Clang records a full-expression lifetime marker on the new-expression
+    // for a materialized default reference. No cleanup action may be elided.
+    // The selected default and every use of its parameter are checked below.
+    if (const auto *Cleanup = dyn_cast_or_null<ExprWithCleanups>(PlacementStatement)) {
+      if (Cleanup->getNumObjects() || Cleanup->cleanupsHaveSideEffects() ||
+          Count >= Constructor->getNumParams() ||
+          llvm::none_of(Constructor->parameters().drop_front(Count),
+                        [](const ParmVarDecl *P) {
+                          return P->getType()->isLValueReferenceType();
+                        }))
+        return false;
+      PlacementStatement = Cleanup->getSubExpr();
+    }
+    const auto *New = dyn_cast_or_null<CXXNewExpr>(PlacementStatement);
     const auto *Placement = New && New->getNumPlacementArgs() == 1
         ? dyn_cast<CastExpr>(New->getPlacementArg(0)->IgnoreParens()) : nullptr;
     const auto *Construction = New ? New->getConstructExpr() : nullptr;
@@ -57858,7 +57905,10 @@ sourceAllocatorLifetime(const State &S, const SourceManager &SM,
         const auto *Written = dyn_cast_or_null<CXXDestructorDecl>(Dtor->getDefinition());
         if (!Written || !S.owns(SM, Written->getLocation()) ||
             (!ordinaryDestructor(Written) && !defaultedLifecycle(Written)) ||
-            !Dtor->getType()->getAs<FunctionProtoType>()->isNothrow())
+            (!Dtor->getType()->getAs<FunctionProtoType>()->isNothrow() &&
+             !(VectorLifetime && Record->getDestructor() &&
+               Record->getDestructor()->getCanonicalDecl() == Dtor->getCanonicalDecl() &&
+               utilityVectorCheckedSourceDestructor(S, SM, Record))))
           return std::nullopt;
       }
     }
@@ -65419,17 +65469,41 @@ static bool linkedListMovedFieldReset(const Stmt *Step, const ParmVarDecl *Input
 // A counted guard still needs the actual single-node or staged-chain
 // rollback proof. The event is emitted by the real constructor, not by
 // the rollback path: a suffix must never execute after a failed check.
-static bool linkedListGuardIncrement(const Stmt *Step, const ASTContext &Context,
-    const LinkedListRecordSource *Source) {
+static const VarDecl *linkedListGuardIncrement(
+    const Stmt *Step, const ASTContext &Context, const LinkedListRecordSource *Source) {
   const auto *Expression = dyn_cast<Expr>(Step);
   const auto *Update = Expression ? dyn_cast<UnaryOperator>(Expression->IgnoreParens()) : nullptr;
   if (!Update || (Update->getOpcode() != UO_PreInc && Update->getOpcode() != UO_PostInc) ||
       (Source && !Source->Program.owns(Source->Sources, Update->getOperatorLoc())))
-    return false;
+    return nullptr;
   const auto *Ref = dyn_cast<DeclRefExpr>(Update->getSubExpr()->IgnoreParens());
-  return Ref && (Context.hasSameType(Ref->getType(), Context.IntTy) ||
-                 Context.hasSameType(Ref->getType(), Context.UnsignedIntTy)) &&
-         linkedListDefaultGlobal(Ref, Source);
+  if (!Ref || !(Context.hasSameType(Ref->getType(), Context.IntTy) ||
+                Context.hasSameType(Ref->getType(), Context.UnsignedIntTy)) ||
+      !linkedListDefaultGlobal(Ref, Source))
+    return nullptr;
+  return cast<VarDecl>(Ref->getDecl())->getCanonicalDecl();
+}
+
+// A guarded construction and a detached chain's cleanup are separate
+// effects. Do not count a guard as an independent event if the destructor
+// itself observes the same storage, including through a redeclaration.
+static bool linkedListSeparateGuardCounter(const CXXRecordDecl *Record,
+                                           const VarDecl *Counter) {
+  if (Record->hasTrivialDestructor()) return true;
+  const auto *Destructor = Record->getDestructor();
+  const auto *Body = Destructor ? Destructor->getBody() : nullptr;
+  if (!Body) return false;
+  llvm::SmallVector<const Stmt *, 8> Pending;
+  Pending.push_back(Body);
+  while (!Pending.empty()) {
+    const auto *Current = Pending.pop_back_val();
+    if (const auto *Ref = dyn_cast<DeclRefExpr>(Current))
+      if (Ref->getDecl()->getCanonicalDecl() == Counter)
+        return false;
+    for (const auto *Child : Current->children())
+      if (Child) Pending.push_back(Child);
+  }
+  return true;
 }
 
 bool linkedListDefaultCall(const CallExpr *Call, const LinkedListRecordSource *Source);
@@ -65545,10 +65619,17 @@ LinkedTransferKind linkedListFieldTransfer(const CXXConstructorDecl *Constructor
   }
   if (Body->size() > 2)
     return LinkedTransferKind::Unsupported;
+  // The guarded copy/move proof covers a source object and by-value
+  // scalar defaults. A reference tail needs its own lifetime proof; do
+  // not import the separate scalar emplacement rule for this transfer.
+  for (unsigned I = 1; I < Constructor->getNumParams(); ++I)
+    if (Constructor->getParamDecl(I)->getType()->isReferenceType())
+      return LinkedTransferKind::Unsupported;
   const auto *Guard = dyn_cast<IfStmt>(Body->body_front());
   if (Body->size() == 2) {
     const auto *Event = Guard ? Body->body_back() : Body->body_front();
-    if (!linkedListGuardIncrement(Event, Context, Source))
+    const auto *Counter = linkedListGuardIncrement(Event, Context, Source);
+    if (!Counter || !linkedListSeparateGuardCounter(Record, Counter))
       return LinkedTransferKind::Unsupported;
     if (!Guard) Guard = dyn_cast<IfStmt>(Body->body_back());
   }
@@ -73621,14 +73702,23 @@ static bool dequeSegmentedRecordStorage(const State &S, const SourceManager &SM,
   while (!Work.empty()) {
     const auto Current = Work.pop_back_val();
     llvm::SmallVector<QualType, 4> Nested;
+    // The checked row and its immediate fields may use natural padding.
+    // Deeper subobjects still need a dense layout, including tail bytes.
+    const auto Layout = Current.Depth <= 3 ? OptionalRecordLayout::NaturallyAligned
+                                           : OptionalRecordLayout::Dense;
     if (Current.Depth > 16 || ++Budget > 256 ||
         !checkedOptionalContainerRecordFields(S, SM, Current.Type, Context,
-            OptionalRecordLayout::NaturallyAligned, OptionalRecordUse::SegmentedRow, Nested))
+            Layout, OptionalRecordUse::SegmentedRow, Nested))
       return false;
     for (const auto *Field : definedRecord(Current.Type)->fields()) {
       const auto Type = Field->getType();
       if (Type->isRecordType())
         continue; // Charged when the child is removed from Work.
+      // Wide builtins are covered by the direct row-stride proof only.
+      // Neither a nested scalar nor an enum acquires that representation
+      // proof by fitting inside the overall byte budget.
+      if ((Current.Depth > 2 || Type->isEnumeralType()) && Context.getTypeSize(Type) > 32)
+        return false;
       const unsigned Edges = Type->isEnumeralType() ? 2 : 1;
       Budget += Edges;
       if (Current.Depth + Edges > 16 || Budget > 256)
@@ -86641,8 +86731,11 @@ bool approvedUtilityManagedOptionalEmpty(const State &S, const SourceManager &SM
       Construction->getConstructionKind() != CXXConstructionKind::Complete)
     return false;
   const auto *C = Construction->getConstructor();
-  if (!C || !C->isDefaultConstructor() || Construction->getNumArgs() ||
-      !Context.hasSameType(Construction->getType(), Context.getRecordType(C->getParent())))
+  if (!C || !C->isDefaultConstructor() || Construction->getNumArgs())
+    return false;
+  const auto Type = Context.getRecordType(C->getParent());
+  if (!Context.hasSameType(Construction->getType(), Type) &&
+      !Context.hasSameType(Construction->getType(), Type.withConst()))
     return false;
   const auto Info = approvedUtilityManagedOptionalRecord(S, SM, C->getParent(), Context);
   if (!Info)
@@ -144370,12 +144463,14 @@ checkUtilityOperationSource(const State &S, const SourceManager &SM,
              .Cases("cbegin", "cend", "push_back", "pop_back", "reserve", "resize", true)
              .Default(false))
       return std::nullopt;
-    // The retained declaration is not executable. Only queries without
-    // relocation are admitted; selected fill and rollback have their own proof.
+    // A deferred move is not callable. Removing live elements, like
+    // rollback after a failed fill, uses only the checked destruction
+    // chain below; it cannot invoke construction or relocation.
     if (Vector->Allocator && vectorAllocatorHasDeferredMove(*Vector->Allocator) &&
         !(Operator && Method->getOverloadedOperator() == OO_Subscript) &&
         !llvm::StringSwitch<bool>(Name)
              .Cases("size", "capacity", "empty", "get_allocator", true)
+             .Cases("clear", "pop_back", true)
              .Default(false))
       return std::nullopt;
     if (Vector->Allocator && Vector->Allocator->PointerStorage &&
