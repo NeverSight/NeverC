@@ -20,7 +20,7 @@ class FunctionLowering {
   bool SharedConstruction = false;
   std::optional<Expression> BaseConstruction;
   json::Array Parameters, Locals, Body;
-  enum class CleanupKind { Object, Exception, UninitializedHeapVector };
+  enum class CleanupKind { Object, CheckedGuard, Exception, UninitializedHeapVector };
   struct OwnedObject {
     Expression Place, Live;
     QualType Type;
@@ -7510,9 +7510,13 @@ class FunctionLowering {
       return Place;
     }
     case UtilityOperation::MemorySourceAllocatorTraits: {
-      const auto Info =
-          approvedSourceAllocatorTraitsCall(A.S, A.Sources, Call, A.Context);
-      if (!Info)
+      const auto *Initializer = A.BoundAllocatorTargets.lookup(Call);
+      const auto *Wrapper = Initializer ? dyn_cast<FunctionDecl>(Initializer->getDecl())
+                                        : Call->getDirectCallee();
+      const auto Info = Initializer
+          ? approvedBoundAllocatorTraitsCall(A.S, A.Sources, Call, Initializer, A.Context)
+          : approvedSourceAllocatorTraitsCall(A.S, A.Sources, Call, A.Context);
+      if (!Wrapper || !Info)
         reject(L, "allocator traits callback",
                "An authenticated allocator traits operation is required.");
       const bool PropagatesException =
@@ -7522,8 +7526,8 @@ class FunctionLowering {
            !A.DirectExceptionCalls.count(Call)))
         reject(L, "allocator traits callback",
                "An escaping allocator callback requires a checked propagating traits call.");
-      const auto Return = Call->getDirectCallee()->getReturnType();
-      const auto Receiver = Call->getDirectCallee()->getParamDecl(0)->getType();
+      const auto Return = Wrapper->getReturnType();
+      const auto Receiver = Wrapper->getParamDecl(0)->getType();
       auto Bound = argument(Call->getArg(0), Receiver);
       if (Info->Maximum)
         return quantity(*Info->Maximum, type(Return, L), L);
@@ -19016,10 +19020,17 @@ class FunctionLowering {
       const auto *Object = Pointer ? Pointer : OptionalObject();
       const auto ObjectType = Pointer ? Pointer->getType()->getPointeeType()
                                       : (Object ? Object->getType() : QualType());
-      auto Optional = OptionalFor(ObjectType);
+      auto Optional = approvedUtilityOptionalCarrier(
+          A.S, A.Sources, ObjectType.isNull() ? nullptr : ObjectType->getAsCXXRecordDecl(),
+          A.Context);
       if (!Object || !Optional)
         reject(L, "utility optional operation",
                "The selected std::optional layout is unavailable.");
+      if (!Optional->Record->hasTrivialDestructor() &&
+          (Pointer || Operation == UtilityOperation::OptionalMemberSwap ||
+           Operation == UtilityOperation::OptionalValueOr ||
+           Operation == UtilityOperation::OptionalEmplaceDefault))
+        reject(L, "optional operation", "The operation requires trivial storage.");
       if (Operation == UtilityOperation::OptionalMemberSwap) {
         const auto *RightSource =
             Call->getNumArgs() ? Call->getArg(0) : nullptr;
@@ -19086,6 +19097,24 @@ class FunctionLowering {
         jump(End, L);
         label(End, L);
         return Result;
+      }
+      if (!Optional->Record->hasTrivialDestructor()) {
+        if (Operation == UtilityOperation::OptionalReset) {
+          dropOptionalPayload(dereference(std::move(ObjectAddress), L), *Optional, L);
+          return {};
+        }
+        if (Operation != UtilityOperation::OptionalEmplace || Call->getNumArgs() != 1 ||
+            !Call->getArg(0)->isXValue() ||
+            !A.Context.hasSameType(Call->getArg(0)->getType(), Optional->ElementType))
+          reject(L, "optional emplacement", "One exact, typed move argument is required.");
+        // Evaluate and retain the argument before dropping a live value.
+        // In particular an escaping argument leaves the old value in place.
+        auto Argument = argument(Call->getArg(0),
+                                 A.Context.getRValueReferenceType(Optional->ElementType));
+        dropOptionalPayload(dereference(json::Object(ObjectAddress), L), *Optional, L);
+        transferOptionalPayload(dereference(json::Object(ObjectAddress), L), *Optional,
+                                std::move(Argument), true, L);
+        return fieldStorage(dereference(std::move(ObjectAddress), L), Optional->Value, L);
       }
       if (Operation == UtilityOperation::OptionalReset) {
         assign(std::move(Engaged), boolean(false, L), L);
@@ -19333,6 +19362,24 @@ class FunctionLowering {
     default:
       reject(L, "utility operation", "Unknown approved utility operation.");
     }
+  }
+
+  Expression readBoundStringView(Expression Source, const UtilityStringViewRecord &View,
+                                 SourceLocation L) {
+    const auto *Conversion = View.Conversion;
+    if (!Conversion)
+      return dereference(std::move(Source), L);
+    if (A.ExceptionFunctions.count(Conversion->getCanonicalDecl()))
+      reject(L, "string view conversion", "The checked view conversion cannot propagate.");
+    const auto Type = Conversion->getReturnType();
+    auto Result = objectTemporary(Type, L);
+    json::Array Args;
+    Args.push_back(snapshot(address(Result, Type, L), L));
+    Args.push_back(snapshot(cast(std::move(Source), type(Conversion->getThisType(), L), L), L));
+    chargeCall(Args, L);
+    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Conversion)},
+                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+    return Result;
   }
 
   template <typename StringForFunction, typename ReadStringAtFunction, typename ReadStringSliceFunction, typename ReadStringViewAtFunction, typename StringSliceArgumentFunction, typename MemberObjectFunction>
@@ -23634,8 +23681,19 @@ class FunctionLowering {
                                   const UtilityVectorRecord &Vector, SourceLocation L,
                                   const Expr *Site = nullptr) {
     const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
+    return allocateVectorStorage(std::move(Place), std::move(Count), Vector.ElementType,
+                                 Vector.PointerType, Allocator, L, Site);
+  }
+
+  // Counts are in elements (storage words for vector<bool>). Only the
+  // default heap path converts to bytes; a source allocator receives its
+  // actual size_type and the receiver proved for that specialization.
+  Expression allocateVectorStorage(Expression Place, Expression Count,
+                                   QualType ElementType, QualType PointerType,
+                                   const UtilityVectorAllocator *Allocator,
+                                   SourceLocation L, const Expr *Site) {
     const auto *Allocate = Allocator ? static_cast<const FunctionDecl *>(Allocator->Allocate)
-                                    : A.allocatorHeapFunction(true, Vector.ElementType, L);
+                                    : A.allocatorHeapFunction(true, ElementType, L);
     json::Array Args;
     const auto Return = Allocate->getReturnType();
     const auto *PointerStorage = Allocator ? Allocator->PointerStorage : nullptr;
@@ -23649,7 +23707,7 @@ class FunctionLowering {
                              Allocator->Storage->getType(), L));
       Args.push_back(std::move(Count));
     } else {
-      Args.push_back(vectorAllocationBytes(std::move(Count), Vector.ElementType, L));
+      Args.push_back(vectorAllocationBytes(std::move(Count), ElementType, L));
     }
     const bool Propagates = Allocator && A.ExceptionFunctions.count(Allocate->getCanonicalDecl());
     if (Propagates) {
@@ -23671,14 +23729,21 @@ class FunctionLowering {
     checkCallExceptionResult(Outcome, L);
     if (PointerStorage)
       return fieldStorage(std::move(Storage), PointerStorage, L);
-    return cast(std::move(Storage), type(Vector.PointerType, L), L);
+    return cast(std::move(Storage), type(PointerType, L), L);
   }
 
   void deallocateVectorBuffer(Expression Place, Expression Begin, Expression Count,
                               const UtilityVectorRecord &Vector, SourceLocation L) {
     const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
+    deallocateVectorStorage(std::move(Place), std::move(Begin), std::move(Count),
+                            Vector.ElementType, Allocator, L);
+  }
+
+  void deallocateVectorStorage(Expression Place, Expression Begin, Expression Count,
+                               QualType ElementType, const UtilityVectorAllocator *Allocator,
+                               SourceLocation L) {
     const auto *Deallocate = Allocator ? static_cast<const FunctionDecl *>(Allocator->Deallocate)
-                                      : A.allocatorHeapFunction(false, Vector.ElementType, L);
+                                      : A.allocatorHeapFunction(false, ElementType, L);
     json::Array Args;
     if (Allocator) {
       Args.push_back(address(vectorAllocatorStorage(std::move(Place), *Allocator, L),
@@ -23695,7 +23760,7 @@ class FunctionLowering {
     } else {
       Args.push_back(cast(std::move(Begin), type(Deallocate->getParamDecl(0)->getType(), L), L));
       if (Deallocate->getNumParams() == 2)
-        Args.push_back(cast(vectorAllocationBytes(std::move(Count), Vector.ElementType, L),
+        Args.push_back(cast(vectorAllocationBytes(std::move(Count), ElementType, L),
                             type(Deallocate->getParamDecl(1)->getType(), L), L));
     }
     chargeCall(Args, L);
@@ -25904,8 +25969,9 @@ class FunctionLowering {
            !LeftCString) ||
           (SliceComparison && RightValue->getType()->isPointerType());
       auto RightView = StringComparison && RightValue && !RightCString
-                           ? StringViewFor(RightValue->getType())
-                           : std::optional<UtilityStringViewRecord>();
+          ? approvedUtilityStringViewOperand(
+                A.S, A.Sources, RightValue->getType()->getAsCXXRecordDecl(), A.Context)
+          : std::optional<UtilityStringViewRecord>();
       auto View = Object && !StringComparison
                       ? StringViewFor(Object->getType())
                       : std::optional<UtilityStringViewRecord>();
@@ -25964,12 +26030,9 @@ class FunctionLowering {
               RightSize = std::move(Right.second);
             }
           } else if (RightView) {
-            RightData = snapshot(
-                fieldStorage(dereference(json::Object(RightSource), L),
-                             RightView->Data, L), L);
-            RightSize = snapshot(
-                fieldStorage(dereference(std::move(RightSource), L),
-                             RightView->Size, L), L);
+            auto Right = readBoundStringView(std::move(RightSource), *RightView, L);
+            RightData = snapshot(fieldStorage(json::Object(Right), RightView->Data, L), L);
+            RightSize = snapshot(fieldStorage(std::move(Right), RightView->Size, L), L);
           } else {
             auto Right = ReadStringAt(std::move(RightSource), *String);
             RightData = std::move(Right.first);
@@ -26048,11 +26111,11 @@ class FunctionLowering {
                 ? snapshot(expression(LeftValue), L)
                 : snapshot(address(lvalue(LeftValue), LeftValue->getType(), L),
                            L);
-        auto RightSource =
-            (RightCString || RightView)
-                ? snapshot(expression(RightValue), L)
-                : snapshot(
-                      address(lvalue(RightValue), RightValue->getType(), L), L);
+        auto RightSource = RightCString || (RightView && !RightView->Conversion)
+            ? snapshot(expression(RightValue), L)
+            : snapshot(address(lvalue(RightValue), RightValue->getType(), L), L);
+        if (RightView && RightView->Conversion)
+          RightSource = readBoundStringView(std::move(RightSource), *RightView, L);
         auto Left = LeftCString ? ReadCStringAt(std::move(LeftSource))
                                 : ReadStringAt(std::move(LeftSource), *String);
         LeftData = std::move(Left.first);
@@ -26398,14 +26461,14 @@ class FunctionLowering {
             NeedleData = std::move(Needle.first);
             NeedleSize = std::move(Needle.second);
           }
-        } else if (auto PatternView =
-                       StringViewFor(Call->getArg(0)->getType())) {
+        } else if (auto PatternView = approvedUtilityStringViewOperand(
+                       A.S, A.Sources, Call->getArg(0)->getType()->getAsCXXRecordDecl(), A.Context)) {
           const auto *Pattern = Call->getArg(0);
           auto NeedleAddress =
               snapshot(address(lvalue(Pattern), Pattern->getType(), L), L);
           Position =
               snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
-          auto Needle = dereference(std::move(NeedleAddress), L);
+          auto Needle = readBoundStringView(std::move(NeedleAddress), *PatternView, L);
           NeedleData = snapshot(
               fieldStorage(json::Object(Needle), PatternView->Data, L), L);
           NeedleSize = snapshot(
@@ -26610,9 +26673,8 @@ class FunctionLowering {
           SetData = std::move(Set.first);
           SetSize = std::move(Set.second);
         }
-      } else if (ViewSearch || StringViewFor(Pattern->getType())) {
-        auto PatternView =
-            ViewSearch ? View : StringViewFor(Pattern->getType());
+      } else if (auto PatternView = ViewSearch ? View : approvedUtilityStringViewOperand(
+                     A.S, A.Sources, Pattern->getType()->getAsCXXRecordDecl(), A.Context)) {
         auto Set = snapshot(ViewSearch
                                 ? expression(Pattern)
                                 : address(lvalue(Pattern), Pattern->getType(), L),
@@ -26620,7 +26682,7 @@ class FunctionLowering {
         Position =
             snapshot(argument(Call->getArg(1), A.Context.getSizeType()), L);
         if (!ViewSearch)
-          Set = dereference(std::move(Set), L);
+          Set = readBoundStringView(std::move(Set), *PatternView, L);
         SetData =
             snapshot(fieldStorage(json::Object(Set), PatternView->Data, L), L);
         SetSize =
@@ -27081,40 +27143,33 @@ class FunctionLowering {
     return Recommended;
   }
 
-  void releasePackedVectorStorage(Expression Data, Expression Words, SourceLocation L) {
+  void releasePackedVectorStorage(Expression Data, Expression Words,
+                                  const UtilityPackedVectorRecord &Vector, SourceLocation L) {
     const auto Drop = labelName(), Done = labelName();
     branch(cast(Data, "bool", L), Drop, Done, L);
     label(Drop, L);
-    const auto Word = A.Context.getSizeType();
-    const auto *Deallocate = A.allocatorHeapFunction(false, Word, L);
-    json::Array Args{cast(std::move(Data), type(Deallocate->getParamDecl(0)->getType(), L), L)};
-    if (Deallocate->getNumParams() == 2)
-      Args.push_back(cast(vectorAllocationBytes(std::move(Words), Word, L),
-                          type(Deallocate->getParamDecl(1)->getType(), L), L));
-    chargeCall(Args, L);
-    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Deallocate)},
-                                {"args", std::move(Args)}, {"loc", A.loc(L)}});
+    const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
+    if (Allocator && !Allocator->Stateless)
+      reject(L, "packed vector storage", "Rebound storage must not depend on a receiver.");
+    deallocateVectorStorage({}, std::move(Data), std::move(Words),
+                            A.Context.getSizeType(), Allocator, L);
     jump(Done, L);
     label(Done, L);
   }
 
   void allocatePackedVectorStorage(Expression Data, Expression Words, Expression Requested,
-                                   QualType Pointer, SourceLocation L,
+                                   const UtilityPackedVectorRecord &Vector, SourceLocation L,
                                    std::optional<std::pair<Expression, Expression>> Source = std::nullopt) {
     const auto Word = A.Context.getSizeType();
-    const auto *Allocate = A.allocatorHeapFunction(true, Word, L);
+    const auto *Allocator = Vector.Allocator ? &*Vector.Allocator : nullptr;
+    if (Allocator && (!Allocator->Stateless || Allocator->allocationMayThrow()))
+      reject(L, "packed vector storage", "Rebound allocation must be stateless and nonthrowing.");
     auto OldData = snapshot(Data, L);
     auto OldWords = snapshot(Words, L);
     const auto &CopyData = Source ? Source->first : OldData;
     const auto &CopyWords = Source ? Source->second : OldWords;
-    const auto PointerName = type(Pointer, L);
-    auto Allocation = temporary(type(Allocate->getReturnType(), L), L);
-    json::Array Args{vectorAllocationBytes(Requested, Word, L)};
-    chargeCall(Args, L);
-    Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Allocate)},
-                                {"args", std::move(Args)}, {"target", json::Object(Allocation)},
-                                {"loc", A.loc(L)}});
-    auto Fresh = snapshot(cast(std::move(Allocation), PointerName, L), L);
+    auto Fresh = snapshot(allocateVectorStorage({}, Requested, Word, Vector.PointerType,
+                                                Allocator, L, nullptr), L);
     auto Position = temporary("u64", L);
     assign(Position, quantity(0, "u64", L), L);
     const auto Check = labelName(), Initialize = labelName(), Copy = labelName();
@@ -27137,7 +27192,7 @@ class FunctionLowering {
     label(Commit, L);
     assign(Data, std::move(Fresh), L);
     assign(Words, std::move(Requested), L);
-    releasePackedVectorStorage(std::move(OldData), std::move(OldWords), L);
+    releasePackedVectorStorage(std::move(OldData), std::move(OldWords), Vector, L);
   }
 
   Expression utilityPackedVectorOperation(const CallExpr *Call, UtilityOperation Op,
@@ -27183,7 +27238,7 @@ class FunctionLowering {
       const auto Grow = labelName(), Done = labelName();
       branch(binary(">", Requested, Capacity, "bool", L), Grow, Done, L);
       label(Grow, L);
-      allocatePackedVectorStorage(Data, Words, packedVectorWords(Requested, L), Pointer, L);
+      allocatePackedVectorStorage(Data, Words, packedVectorWords(Requested, L), *Vector, L);
       jump(Done, L);
       label(Done, L);
       return {};
@@ -27196,7 +27251,7 @@ class FunctionLowering {
       branch(binary("==", Position, Capacity, "bool", L), Grow, Append, L);
       label(Grow, L);
       auto Requested = recommendPackedVectorWords(Count, Words, L);
-      allocatePackedVectorStorage(Data, Words, Requested, Pointer, L);
+      allocatePackedVectorStorage(Data, Words, Requested, *Vector, L);
       jump(Append, L);
       label(Append, L);
       assign(Size, std::move(Count), L);
@@ -27218,7 +27273,7 @@ class FunctionLowering {
       branch(binary(">", Count, Capacity, "bool", L), Grow, Fill, L);
       label(Grow, L);
       auto Requested = recommendPackedVectorWords(Count, Words, L);
-      allocatePackedVectorStorage(Data, Words, Requested, Pointer, L);
+      allocatePackedVectorStorage(Data, Words, Requested, *Vector, L);
       jump(Fill, L);
       label(Fill, L);
       assign(Size, Count, L);
@@ -27250,7 +27305,7 @@ class FunctionLowering {
       auto OtherSize = packedVectorMember(Other, "nct_bitvector_size", Word, L);
       auto OtherWords = packedVectorMember(Other, "nct_bitvector_words", Word, L);
       auto Release = [&] {
-        releasePackedVectorStorage(Data, Words, L);
+        releasePackedVectorStorage(Data, Words, *Vector, L);
         initializeZero(Data, Pointer, L);
         initializeZero(Size, Word, L);
         initializeZero(Words, Word, L);
@@ -27277,7 +27332,7 @@ class FunctionLowering {
       branch(binary(">", Requested, Words, "bool", L), Grow, Copy, L);
       label(Grow, L);
       Release();
-      allocatePackedVectorStorage(Data, Words, Requested, Pointer, L,
+      allocatePackedVectorStorage(Data, Words, Requested, *Vector, L,
                                   std::pair{snapshot(OtherData, L), Requested});
       jump(Finish, L);
       label(Copy, L);
@@ -28032,6 +28087,33 @@ class FunctionLowering {
       const CXXConstructExpr *Construction, llvm::ArrayRef<Expression> Operands, SourceLocation L,
       std::optional<UnlinkedListAllocation> Unlinked = std::nullopt,
       llvm::function_ref<void()> RollbackPrefix = nullptr) {
+    if (const auto *Selected = approvedUtilityLinkedListOwnerTransfer(
+            A.S, A.Sources, T, Construction, A.Context)) {
+      if (Operands.size() != 1 || Unlinked || RollbackPrefix ||
+          Constructor != Construction->getConstructor())
+        reject(L, "linked-list owner construction", "One selected owner reference is required.");
+      beginFullExpression();
+      auto Source = snapshot(Operands.front(), L);
+      if (Selected == Construction) {
+        constructSelectedMemorySource(std::move(Place), T, Selected, std::move(Source), L);
+      } else {
+        const auto Row = approvedUtilityArrayRecord(
+            A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
+        if (!Row || !Row->Size || !Row->Elements ||
+            !A.Context.hasSameType(Selected->getType(), Row->ElementType))
+          reject(L, "linked-list row construction", "A selected indexed transfer is required.");
+        auto Output = fieldStorage(std::move(Place), Row->Elements, L);
+        auto Input = fieldStorage(dereference(std::move(Source), L), Row->Elements, L);
+        for (uint64_t I = 0; I < Row->Size; ++I) {
+          A.chargeExpansion(1, L);
+          auto Item = initialElement(Input, Row->ElementType, I, L);
+          constructSelectedMemorySource(initialElement(Output, Row->ElementType, I, L),
+              Row->ElementType, Selected, address(std::move(Item), Row->ElementType, L), L);
+        }
+      }
+      endFullExpression();
+      return;
+    }
     beginFullExpression();
     json::Array Args;
     Args.push_back(snapshot(address(std::move(Place), T, L), L));
@@ -28039,8 +28121,22 @@ class FunctionLowering {
       const auto Parameter = Constructor->getParamDecl(I)->getType();
       if (I < Operands.size()) {
         const auto *Forward = llvm::cast<CallExpr>(Construction->getArg(I)->IgnoreParenImpCasts());
-        Args.push_back(utilityInvocationArgument(json::Object(Operands[I]),
-            Forward->getDirectCallee()->getReturnType(), Parameter, nullptr, L));
+        if (const auto *Convert = dyn_cast_or_null<CXXConversionDecl>(Forward->getDirectCallee())) {
+          // The user conversion belongs to the element construction, after
+          // node allocation. Invoke it on the captured object, not on a copy.
+          if (A.ExceptionFunctions.count(Convert->getCanonicalDecl()))
+            reject(L, "linked-list conversion", "The selected conversion cannot propagate.");
+          json::Array Inputs{cast(json::Object(Operands[I]), type(Convert->getThisType(), L), L)};
+          auto Result = temporary(type(Convert->getReturnType(), L), L);
+          chargeCall(Inputs, L);
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Convert)},
+                                      {"args", std::move(Inputs)}, {"target", json::Object(Result)},
+                                      {"loc", A.loc(L)}});
+          Args.push_back(std::move(Result));
+        } else {
+          Args.push_back(utilityInvocationArgument(json::Object(Operands[I]),
+              Forward->getDirectCallee()->getReturnType(), Parameter, nullptr, L));
+        }
       } else {
         const auto *Default = Construction ? Construction->getArg(I) :
             defaultArgumentInitializer(Constructor->getParamDecl(I), A.Context);
@@ -28259,7 +28355,8 @@ class FunctionLowering {
                             : forwardListInputValue(std::move(Reference), Input.PointerElement, Element, L);
     auto Target = forwardListValue(Output, Element, L);
     if (Assignment)
-      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L,
+                         /*LinkedPrefix=*/true);
     else
       assign(std::move(Target), std::move(Value), L);
     advanceForwardListInput(Input, Info, L);
@@ -28460,9 +28557,46 @@ class FunctionLowering {
     jump(Check, L); label(Done, L);
     releaseForwardListChain(Removed, A.zero(A.Context.VoidPtrTy, L), Info, L);
   }
+  // For a checked fresh pair the SDK calls the named comparator once.
+  // Its by-value parameters have separate caller-owned storage. Invoke
+  // the actual selected copy constructor for each; neither a raw load
+  // nor a pointer to the node models its observable effects.
+  Expression linkedListOrder(Expression Callable, QualType Callback,
+      Expression First, Expression Second, const CXXConstructExpr *Copy,
+      SourceLocation L) {
+    if (!Copy)
+      return emitBinaryPredicate(std::move(Callable), Callback,
+                                 std::move(First), std::move(Second), L);
+    const auto *Ctor = Copy->getConstructor();
+    const auto *Record = Ctor->getParent();
+    const auto T = A.Context.getRecordType(Record);
+    const auto *Prototype = Callback->isFunctionPointerType()
+        ? Callback->getPointeeType()->getAs<FunctionProtoType>() : nullptr;
+    if (!Prototype || Prototype->isVariadic() || Prototype->getNumParams() != 2 ||
+        !Prototype->getReturnType()->isBooleanType() ||
+        !A.Context.hasSameType(Prototype->getParamType(0), T) ||
+        !A.Context.hasSameType(Prototype->getParamType(1), T) ||
+        !Ctor->isCopyConstructor() || Ctor->getNumParams() != 1 ||
+        !A.Context.hasSameType(Ctor->getParamDecl(0)->getType(),
+                               A.Context.getLValueReferenceType(T.withConst())) ||
+        !Record->hasTrivialDestructor() || First.getString("type") != type(T, L) ||
+        Second.getString("type") != type(T, L))
+      reject(L, "list order", "A checked pair of value parameters is required.");
+    json::Array Arguments;
+    for (auto *Value : {&First, &Second}) {
+      auto Place = objectTemporary(T, L);
+      constructMemorySource(Place, T, Ctor, address(std::move(*Value), T.withConst(), L),
+                            L, Copy);
+      Arguments.push_back(snapshot(address(std::move(Place), T, L), L));
+    }
+    return emitIndirectCall(std::move(Callable), std::move(Arguments),
+                            Prototype->getReturnType(), L);
+  }
+
   Expression mergeForwardListChains(Expression LeftHead, Expression RightHead,
                                     const std::optional<Expression> &Comparator, QualType ComparatorType, QualType Element,
-                                    SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison) {
+                                    SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison,
+                                    const CXXConstructExpr *OrderCopy = nullptr) {
     auto Left = snapshot(std::move(LeftHead), L), Right = snapshot(std::move(RightHead), L);
     auto Head = temporary("ptr:void", L);
     auto Link = snapshot(address(Head, A.Context.VoidPtrTy, L), L);
@@ -28477,7 +28611,8 @@ class FunctionLowering {
     auto RightValue = forwardListValue(Right, Element.withConst(), L);
     auto LeftValue = forwardListValue(Left, Element.withConst(), L);
     auto PickSource = Comparator
-        ? emitBinaryPredicate(*Comparator, ComparatorType, std::move(RightValue), std::move(LeftValue), L)
+        ? linkedListOrder(*Comparator, ComparatorType, std::move(RightValue),
+                          std::move(LeftValue), OrderCopy, L)
         : compareLinkedListElements(Descending ? ">" : "<", std::move(RightValue),
                                     std::move(LeftValue), DefaultComparison, L);
     branch(std::move(PickSource), PickRight, PickLeft, L);
@@ -28522,7 +28657,8 @@ class FunctionLowering {
     return Rest;
   }
   void sortForwardListStorage(Expression Place, const std::optional<Expression> &Comparator,
-                              QualType ComparatorType, QualType Element, SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison) {
+                              QualType ComparatorType, QualType Element, SourceLocation L, bool Descending, const FunctionDecl *DefaultComparison,
+                              const CXXConstructExpr *OrderCopy) {
     auto Head = snapshot(forwardListMember(Place, false, L), L);
     auto Width = snapshot(quantity(1, "u64", L), L);
     auto Unsorted = temporary("ptr:void", L);
@@ -28544,7 +28680,8 @@ class FunctionLowering {
     auto Right = splitForwardListRun(Left, Width, L);
     auto Rest = splitForwardListRun(Right, Width, L);
     assign(More, combineForwardListConditions("|", More, cast(Rest, "bool", L), L), L);
-    auto Merged = mergeForwardListChains(Left, Right, Comparator, ComparatorType, Element, L, Descending, DefaultComparison);
+    auto Merged = mergeForwardListChains(Left, Right, Comparator, ComparatorType, Element, L, Descending,
+                                          DefaultComparison, OrderCopy);
     assign(dereference(Link, L), Merged, L);
     auto Current = snapshot(Merged, L);
     jump(Walk, L); label(Walk, L);
@@ -28842,7 +28979,8 @@ class FunctionLowering {
       ComparatorType = Method->getParamDecl(Index)->getType();
     }
     if (CustomSort || Operation == UtilityForwardListOperation::Sort) {
-      sortForwardListStorage(Place, Comparator, ComparatorType, Element, L, Descending, DefaultComparison);
+      sortForwardListStorage(Place, Comparator, ComparatorType, Element, L, Descending,
+                             DefaultComparison, Proof->OrderParameterCopy);
       return Expression{};
     }
     if (CustomMerge || Operation == UtilityForwardListOperation::Merge) {
@@ -30461,11 +30599,13 @@ class FunctionLowering {
 
   Expression listNodePrecedes(const Expression &Right, const Expression &Left, QualType Element,
       const std::optional<Expression> &Comparator, QualType ComparatorType, bool Descending,
-      const FunctionDecl *DefaultComparison, SourceLocation L) {
+      const FunctionDecl *DefaultComparison, SourceLocation L,
+      const CXXConstructExpr *OrderCopy = nullptr) {
     auto RightValue = listValue(Right, Element, true, L);
     auto LeftValue = listValue(Left, Element, true, L);
     if (Comparator)
-      return emitBinaryPredicate(*Comparator, ComparatorType, std::move(RightValue), std::move(LeftValue), L);
+      return linkedListOrder(*Comparator, ComparatorType, std::move(RightValue),
+                             std::move(LeftValue), OrderCopy, L);
     return compareLinkedListElements(Descending ? ">" : "<", std::move(RightValue),
                                      std::move(LeftValue), DefaultComparison, L);
   }
@@ -30503,7 +30643,8 @@ class FunctionLowering {
 
   void listSortValueStorage(Expression Place, QualType Element,
       const std::optional<Expression> &Comparator, QualType ComparatorType, bool Descending,
-      const FunctionDecl *DefaultComparison, SourceLocation L) {
+      const FunctionDecl *DefaultComparison, SourceLocation L,
+      const CXXConstructExpr *OrderCopy) {
     const auto Size = type(A.Context.getSizeType(), L);
     auto Length = snapshot(listMember(Place, "nct_list_size", L), L);
     auto End = snapshot(listSentinel(Place, L), L);
@@ -30539,7 +30680,8 @@ class FunctionLowering {
     label(CheckLeft, L);
     branch(binary("!=", LeftCount, quantity(0, Size, L), "bool", L), Compare, Advance, L);
     label(Compare, L);
-    branch(listNodePrecedes(Right, Left, Element, Comparator, ComparatorType, Descending, DefaultComparison, L), Transfer, Keep, L);
+    branch(listNodePrecedes(Right, Left, Element, Comparator, ComparatorType, Descending, DefaultComparison, L,
+                            OrderCopy), Transfer, Keep, L);
     label(Transfer, L);
     auto Node = snapshot(Right, L);
     auto After = snapshot(listLink(Node, false, L), L);
@@ -30813,7 +30955,8 @@ class FunctionLowering {
       Value = cast(std::move(Value), type(Element, L), L);
     auto Target = listValue(Output, Element, false, L);
     if (Assignment)
-      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L);
+      assignMemorySource(std::move(Target), Element, Assignment, std::move(Value), L,
+                         /*LinkedPrefix=*/true);
     else
       assign(std::move(Target), std::move(Value), L);
     advanceListAssignmentInput(Input, L);
@@ -31004,7 +31147,8 @@ class FunctionLowering {
       if (Merge)
         listMergeValueStorage(Place, dereference(Operands[0], L), Element, Comparator, ComparatorType, Descending, DefaultComparison, L);
       else
-        listSortValueStorage(Place, Element, Comparator, ComparatorType, Descending, DefaultComparison, L);
+        listSortValueStorage(Place, Element, Comparator, ComparatorType, Descending, DefaultComparison, L,
+                             Proof->OrderParameterCopy);
       return Expression{};
     }
     if (Operation == UtilityListOperation::Swap) {
@@ -31591,6 +31735,57 @@ class FunctionLowering {
     jump(Continue, L); label(Continue, L);
     jump(CheckValue, L); label(Done, L);
   }
+  // The storage is live exactly when the flag is set. Neither reset nor
+  // cleanup may inspect a disengaged payload, including during unwinding.
+  void dropOptionalPayload(Expression Place, const UtilityOptionalRecord &Info,
+                           SourceLocation L) {
+    auto Engaged = fieldStorage(json::Object(Place), Info.Engaged, L);
+    const auto Live = labelName(), Done = labelName();
+    branch(json::Object(Engaged), Live, Done, L);
+    label(Live, L);
+    destroy(fieldStorage(std::move(Place), Info.Value, L), Info.ElementType, L);
+    assign(std::move(Engaged), boolean(false, L), L);
+    jump(Done, L);
+    label(Done, L);
+  }
+
+  // Source is the (stabilized) address of an active T, not an optional
+  // carrier. Publish the engagement flag only after T has been constructed.
+  void transferOptionalPayload(Expression Place, const UtilityOptionalRecord &Info,
+                               Expression Source, bool Move, SourceLocation L) {
+    const auto T = Info.ElementType;
+    const auto *R = T->getAsCXXRecordDecl();
+    auto Slot = fieldStorage(json::Object(Place), Info.Value, L);
+    if (const auto String = approvedUtilityStringRecord(A.S, A.Sources, R, A.Context)) {
+      if (Move)
+        moveStringAt(std::move(Slot), T, *String, std::move(Source), L);
+      else
+        copyStringAt(std::move(Slot), T, *String, std::move(Source), L);
+    } else if (const auto Unique = approvedUtilityUniquePtrRecord(A.S, A.Sources, R, A.Context)) {
+      if (!Move)
+        reject(L, "optional construction", "An owning pointer requires a move.");
+      moveUniquePtrAt(std::move(Slot), *Unique, std::move(Source), L);
+    } else {
+      reject(L, "optional construction", "Expected a checked string or single owner.");
+    }
+    assign(fieldStorage(std::move(Place), Info.Engaged, L), boolean(true, L), L);
+  }
+
+  void constructOptionalEndpoint(Expression Place, const UtilityOptionalRecord &Info,
+                                 Expression Source, bool Move, SourceLocation L) {
+    assign(fieldStorage(json::Object(Place), Info.Engaged, L), boolean(false, L), L);
+    const auto Live = labelName(), Done = labelName();
+    branch(fieldStorage(json::Object(Source), Info.Engaged, L), Live, Done, L);
+    label(Live, L);
+    auto Input = fieldStorage(std::move(Source), Info.Value, L);
+    auto Pointer = snapshot(address(std::move(Input),
+                                    Move ? Info.ElementType : Info.ElementType.withConst(), L), L);
+    transferOptionalPayload(std::move(Place), Info, std::move(Pointer), Move, L);
+    // A move changes T but not the engagement of its source optional.
+    jump(Done, L);
+    label(Done, L);
+  }
+
   void destroyDequeStorage(Expression Place, QualType Element, SourceLocation L) {
     const auto Size = type(A.Context.getSizeType(), L);
     const auto Diff = type(A.Context.getPointerDiffType(), L);
@@ -32980,6 +33175,17 @@ class FunctionLowering {
     const bool PushBack = Operation == UtilityDequeOperation::PushBack ||
         Operation == UtilityDequeOperation::EmplaceBack;
     if (PushFront || PushBack) {
+      if (Emplace && !A.Context.hasSameType(Owner->ElementType, A.Context.IntTy)) {
+        if (Operands.size() != Method->getNumParams() || Operands.size() > 1 ||
+            (Operands.empty() && !Owner->ElementType->isScalarType()) ||
+            (!Operands.empty() &&
+             (!Method->getParamDecl(0)->getType()->isReferenceType() ||
+              !A.Context.hasSameUnqualifiedType(
+                  Method->getParamDecl(0)->getType()->getPointeeType(), Owner->ElementType))) ||
+            !A.Context.hasSameType(Method->getReturnType(),
+                                    A.Context.getLValueReferenceType(Owner->ElementType)))
+          reject(L, "deque endpoint emplacement", "Expected a scalar initializer or one exact reference and a typed result.");
+      }
       const auto Grow = labelName(), Store = labelName();
       auto Spare = PushFront ? dequeOwnerMember(Place, "nct_deque_start", L) : dequeBackSpare(Place, Owner->ElementType, L);
       branch(binary("==", std::move(Spare), quantity(0, Size, L), "bool", L), Grow, Store, L);
@@ -33013,6 +33219,50 @@ class FunctionLowering {
         if (!Selected)
           reject(L, "deque tuple construction", "The selected tuple construction is required.");
         constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
+      } else if (const auto Optional = approvedUtilityManagedOptionalRecord(
+                     A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
+        if (Emplace || Operands.size() != 1 || Method->getNumParams() != 1)
+          reject(L, "deque optional construction", "Expected one optional reference.");
+        const auto Parameter = Method->getParamDecl(0)->getType();
+        const bool Move = Parameter->isRValueReferenceType();
+        const auto Reference = Move ? A.Context.getRValueReferenceType(Owner->ElementType)
+                                    : A.Context.getLValueReferenceType(Owner->ElementType.withConst());
+        if (!A.Context.hasSameType(Parameter, Reference))
+          reject(L, "deque optional construction", "The selected reference changed.");
+        constructOptionalEndpoint(std::move(Slot), *Optional, dereference(Operands[0], L), Move, L);
+      } else if (const auto &Array = Owner->OwningArray) {
+        const auto *SlotRecord = Array->ElementType->getAsCXXRecordDecl();
+        const auto RowString = approvedUtilityStringRecord(A.S, A.Sources, SlotRecord, A.Context);
+        const auto RowUnique = approvedUtilityUniquePtrRecord(A.S, A.Sources, SlotRecord, A.Context);
+        if (Emplace || Operands.size() != 1 || Method->getNumParams() != 1 ||
+            static_cast<bool>(RowString) == static_cast<bool>(RowUnique))
+          reject(L, "deque array construction", "A single indexed owner transfer is required.");
+        const auto Parameter = Method->getParamDecl(0)->getType();
+        const bool Move = Parameter->isRValueReferenceType();
+        const auto Reference = Move ? A.Context.getRValueReferenceType(Owner->ElementType)
+                                    : A.Context.getLValueReferenceType(Owner->ElementType.withConst());
+        if ((!Move && !RowString) || !A.Context.hasSameType(Parameter, Reference))
+          reject(L, "deque array construction", "The selected copy or move parameter changed.");
+        // Block growth preserves references, including an alias into this deque.
+        // Stabilize the reference once and transfer individual slots, never the
+        // representation of the row (even for a short string).
+        auto Target = fieldStorage(std::move(Slot), Array->Elements, L);
+        auto Source = fieldStorage(dereference(snapshot(Operands[0], L), L), Array->Elements, L);
+        for (uint64_t I = 0; I < Array->Size; ++I) {
+          A.chargeExpansion(1, L);
+          auto Input = initialElement(Source, Array->ElementType, I, L);
+          auto Pointer = snapshot(address(std::move(Input), Array->ElementType, L), L);
+          auto Output = initialElement(Target, Array->ElementType, I, L);
+          if (RowUnique)
+            moveUniquePtrAt(std::move(Output), *RowUnique, std::move(Pointer), L);
+          else if (Move)
+            moveStringAt(std::move(Output), Array->ElementType, *RowString, std::move(Pointer), L);
+          else
+            copyStringAt(std::move(Output), Array->ElementType, *RowString, std::move(Pointer), L);
+        }
+      } else if (Emplace && Operands.empty() &&
+                 !A.Context.hasSameType(Owner->ElementType, A.Context.IntTy)) {
+        initializeZero(std::move(Slot), Owner->ElementType, L);
       } else {
         auto Value = Operands.empty() ? quantity(0, "int", L) : dereference(Operands[0], L);
         assign(std::move(Slot), std::move(Value), L);
@@ -37087,7 +37337,7 @@ class FunctionLowering {
     auto ReadStringViewAt = [&](unsigned Index, bool Slice,
                                 std::optional<Expression> BoundView = std::nullopt) {
       const auto *Argument = Call->getArg(Index);
-      const auto View = approvedUtilityStringViewRecord(
+      const auto View = approvedUtilityStringViewOperand(
           A.S, A.Sources, Argument->getType()->getAsCXXRecordDecl(), A.Context);
       if (!View)
         reject(L, "string view source",
@@ -37099,9 +37349,12 @@ class FunctionLowering {
             snapshot(address(lvalue(Argument), Argument->getType(), L), L);
         Position = StringSliceArgument(Index + 1);
         Requested = StringSliceArgument(Index + 2);
-        Value = snapshot(dereference(std::move(Address), L), L);
+        Value = snapshot(readBoundStringView(std::move(Address), *View, L), L);
       } else if (BoundView) {
-        Value = snapshot(dereference(std::move(*BoundView), L), L);
+        Value = snapshot(readBoundStringView(std::move(*BoundView), *View, L), L);
+      } else if (View->Conversion) {
+        auto Address = snapshot(address(lvalue(Argument), Argument->getType(), L), L);
+        Value = readBoundStringView(std::move(Address), *View, L);
       } else {
         Value = snapshot(expression(Argument), L);
       }
@@ -39097,17 +39350,22 @@ class FunctionLowering {
 
   Expression call(const CallExpr *Call,
                   std::optional<Expression> Destination = std::nullopt) {
+    if (A.BoundAllocatorTargets.count(Call))
+      return utilityOperation(Call, UtilityOperation::MemorySourceAllocatorTraits,
+                              std::move(Destination));
     auto L = Call->getExprLoc();
     // Function-reference call results are function lvalues in the source AST.
     // Their runtime result uses the same checked callback value as a binding.
     auto T = A.S.coreV2() && Call->getType()->isFunctionType()
                  ? type(A.Context.getLValueReferenceType(Call->getType()), L)
                  : type(Call->getType(), L, true);
-    auto *Callee = Call->getDirectCallee();
+    const auto *Bound = A.BoundExceptionTargets.lookup(Call);
+    const auto *Callee = Bound ? Bound : Call->getDirectCallee();
     const auto *Method = dyn_cast_or_null<CXXMethodDecl>(Callee);
     const bool PropagatesException = Callee &&
         A.ExceptionFunctions.count(Callee->getCanonicalDecl());
-    if (PropagatesException && !A.DirectExceptionCalls.count(Call))
+    if ((Bound && !PropagatesException) ||
+        (PropagatesException && !A.DirectExceptionCalls.count(Call)))
       reject(L, "exception call",
              "Exception propagation requires a checked direct call.");
     if (A.S.coreV2()) {
@@ -40230,10 +40488,19 @@ class FunctionLowering {
           auto RightAllocator = cast(address(Allocator(RightAddress), T, L), Pointer, L);
           json::Array Arguments{std::move(LeftAllocator), std::move(RightAllocator)};
           auto Result = temporary("bool", L);
+          const auto *Compare = Assignment->AllocatorNotEqual;
+          const bool Propagates = A.ExceptionFunctions.count(Compare->getCanonicalDecl());
+          if (Propagates && (!A.DirectExceptionCalls.count(Call) ||
+              !llvm::is_contained(A.allocatorCallbacks(Call), dyn_cast<CXXMethodDecl>(Compare))))
+            reject(L, "allocator comparison", "Expected the checked vector move comparison.");
+          auto Outcome = appendCallExceptionResult(Arguments, Propagates, L);
           chargeCall(Arguments, L);
-          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Assignment->AllocatorNotEqual)},
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(Compare)},
                                      {"args", std::move(Arguments)}, {"target", json::Object(Result)},
                                      {"loc", A.loc(L)}});
+          // Neither allocator nor buffer has changed yet. Resolve the
+          // exceptional exit before reading the comparison's bool result.
+          checkCallExceptionResult(Outcome, L);
           return Result;
         };
         auto Move = [&] {
@@ -40606,7 +40873,7 @@ class FunctionLowering {
                           Copy->Type, Copy->Source->getType(), L);
         return cast(std::move(To), type(Call->getType(), L), L);
       }
-    if (A.S.coreV2() && !directFunctionReference(Call) &&
+    if (A.S.coreV2() && !Bound && !directFunctionReference(Call) &&
         Call->getCallee()->getType()->isFunctionPointerType()) {
       return indirectCall(Call, std::move(Destination));
     }
@@ -41175,6 +41442,15 @@ class FunctionLowering {
     auto L = E->getExprLoc();
     auto T = type(E->getType(), L, true);
     if (A.S.coreV2()) {
+      // A predicate is not a call. Only erase the exact test after every
+      // use of its initializer has qualified and the slot itself was elided.
+      if (!A.ElidedExceptionPointers.empty() || !A.ElidedAllocatorPointers.empty()) {
+        if (const auto Test = localPointerTest(A.S, A.Sources, E, A.Context)) {
+          const auto *Slot = llvm::cast<VarDecl>(Test->Read->getDecl());
+          if (A.ElidedExceptionPointers.count(Slot) || A.ElidedAllocatorPointers.count(Slot))
+            return boolean(Test->IfPresent, L);
+        }
+      }
       if (const auto *N = dyn_cast<CXXNewExpr>(E))
         return allocate(N);
       if (const auto *D = dyn_cast<CXXDeleteExpr>(E)) {
@@ -41648,7 +41924,8 @@ class FunctionLowering {
     return index(decay(std::move(Place), "ptr:" + T, L),
                  A.literal(llvm::APSInt(llvm::APInt(32, N), false), "int", L), T, L);
   }
-  void destroy(Expression Place, QualType T, SourceLocation L) {
+  void destroy(Expression Place, QualType T, SourceLocation L,
+               bool CheckedGuard = false, bool Unwinding = false) {
     if (!A.S.coreV2() || !needsDestruction(T))
       return;
     if (const auto *Array = A.Context.getAsConstantArrayType(T)) {
@@ -41668,13 +41945,31 @@ class FunctionLowering {
     if (approvedUtilityAnyRecord(A.S, A.Sources, Record, A.Context))
       return;
     A.requireDestruction(Record, L);
+    const auto *Destructor = Record->getDefinition()->getDestructor();
+    const bool Propagates = Destructor && A.ExceptionFunctions.count(Destructor->getCanonicalDecl());
+    if (Propagates != CheckedGuard || (Propagates && ExceptionTargets.empty()))
+      reject(L, "destructor call", "Only a checked automatic object in its protected scope can propagate.");
     json::Array Args;
     Args.push_back(snapshot(address(std::move(Place), T.getUnqualifiedType(), L), L));
+    auto Outcome = appendCallExceptionResult(Args, Propagates, L);
     chargeCall(Args, L);
     Body.push_back(json::Object{{"op", "call"},
                                 {"callee", A.destructionName(Record)},
                                 {"args", std::move(Args)},
                                 {"loc", A.loc(L)}});
+    if (Outcome && Unwinding) {
+      // A second exception escaping a cleanup does not replace the
+      // exception already in flight. This is also the recursion boundary
+      // when generating the ordinary destructor call's failure path.
+      const auto Failed = labelName(), Done = labelName();
+      branch(binary("!=", *Outcome, A.zero(A.Context.VoidPtrTy, L),
+                    "bool", L), Failed, Done, L);
+      label(Failed, L);
+      terminateException(L);
+      label(Done, L);
+    } else {
+      checkCallExceptionResult(Outcome, L);
+    }
   }
   Expression constructStringBytes(Expression Place, QualType T,
                             const UtilityStringRecord *String, Expression Input,
@@ -43363,6 +43658,11 @@ class FunctionLowering {
     }
     if (!Place)
       reject(L, "vector destruction", "The selected allocator requires the original vector storage.");
+    // Cleanup has no exception-result slot. A body-proved hook must also
+    // have no escaping exception in the final, transitive call graph.
+    if (!Allocator->Destroy->getType()->castAs<FunctionProtoType>()->isNothrow() &&
+        A.ExceptionFunctions.count(Allocator->Destroy->getCanonicalDecl()))
+      reject(L, "vector destruction", "An allocator cleanup call cannot propagate an exception.");
     json::Array Args{address(vectorAllocatorStorage(*Place, *Allocator, L),
                              Allocator->Storage->getType(), L),
                      std::move(Pointer)};
@@ -43435,7 +43735,7 @@ class FunctionLowering {
     assign(Live, boolean(true, L), L);
     Frame.Objects.push_back({std::move(Place), std::move(Live), T, L, Kind, Deallocation});
   }
-  void cleanup(const CleanupFrame &Frame) {
+  void cleanup(const CleanupFrame &Frame, bool Unwinding = false) {
     for (auto I = Frame.Objects.rbegin(); I != Frame.Objects.rend(); ++I) {
       auto Yes = labelName(), End = labelName();
       A.chargeExpansion(4 + generatedNodes(I->Live), I->Location);
@@ -43448,14 +43748,14 @@ class FunctionLowering {
         releaseSingleAllocation(I->Place, I->Type.getUnqualifiedType(),
                                 I->Deallocation, I->Location);
       else
-        destroy(I->Place, I->Type, I->Location);
+        destroy(I->Place, I->Type, I->Location, I->Kind == CleanupKind::CheckedGuard, Unwinding);
       jump(End, I->Location);
       label(End, I->Location);
     }
   }
-  void cleanupScopes(std::size_t Depth) {
+  void cleanupScopes(std::size_t Depth, bool Unwinding = false) {
     for (std::size_t I = Scopes.size(); I > Depth; --I)
-      cleanup(Scopes[I - 1]);
+      cleanup(Scopes[I - 1], Unwinding);
   }
   void beginFullExpression() { FullExpressions.emplace_back(); }
   void endFullExpression() {
@@ -43601,11 +43901,11 @@ class FunctionLowering {
 
   void propagateException(Expression Object, SourceLocation L) {
     for (auto I = FullExpressions.rbegin(); I != FullExpressions.rend(); ++I)
-      cleanup(*I);
+      cleanup(*I, true);
     if (!ExceptionTargets.empty()) {
       const auto &Target = ExceptionTargets.back();
       assign(Target.Object, std::move(Object), L);
-      cleanupScopes(Target.ScopeDepth);
+      cleanupScopes(Target.ScopeDepth, true);
       jump(Target.Handler, L);
       return;
     }
@@ -43615,7 +43915,7 @@ class FunctionLowering {
       return;
     }
     assign(dereference(*ExceptionResult, L), std::move(Object), L);
-    cleanupScopes(0);
+    cleanupScopes(0, true);
     json::Object Return{{"op", "return"}, {"loc", A.loc(L)}};
     if (!ResultPlace && !Function->getReturnType()->isVoidType())
       Return["value"] = A.zero(Function->getReturnType(), L);
@@ -44314,12 +44614,14 @@ class FunctionLowering {
   }
   void assignMemorySource(Expression Place, QualType T,
                           const CXXMethodDecl *Method, Expression Source,
-                          SourceLocation L) {
+                          SourceLocation L, bool LinkedPrefix = false) {
+    const bool VoidPrefix = LinkedPrefix && Method && Method->isCopyAssignmentOperator() &&
+                            ordinaryOperator(Method) && Method->getReturnType()->isVoidType();
     if (!Method || !T->isRecordType() ||
         T->getAsCXXRecordDecl()->getCanonicalDecl() !=
             Method->getParent()->getCanonicalDecl() ||
-        Place.getString("type") != type(T, L) || !supportedAssignment(Method) ||
-        Method->getNumParams() != 1)
+        Place.getString("type") != type(T, L) ||
+        (!VoidPrefix && !supportedAssignment(Method)) || Method->getNumParams() != 1)
       reject(L, "memory assignment",
              "Selected assignment and destination types differ.");
     if (Method->isTrivial()) {
@@ -44337,12 +44639,15 @@ class FunctionLowering {
         cast(address(std::move(Source), Referent, L), type(Parameter, L), L),
         L));
     chargeCall(Args, L);
-    Body.push_back(json::Object{
-        {"op", "call"},
-        {"callee", A.name(Method)},
-        {"args", std::move(Args)},
-        {"target", temporary(type(Method->getReturnType(), L, true), L)},
-        {"loc", A.loc(L)}});
+    json::Object Instruction{{"op", "call"},
+                             {"callee", A.name(Method)},
+                             {"args", std::move(Args)},
+                             {"loc", A.loc(L)}};
+    // Prefix reuse discards the assignment expression, but the ABI must
+    // still agree with the selected function's actual result.
+    if (!VoidPrefix)
+      Instruction["target"] = temporary(type(Method->getReturnType(), L, true), L);
+    Body.push_back(std::move(Instruction));
   }
   bool recordValue(QualType T) const {
     return A.S.coreV2() && T->isRecordType();
@@ -45880,15 +46185,19 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         label(Ready, L);
       } else if (*Kind == UtilityStringConstruction::View ||
                  *Kind == UtilityStringConstruction::ViewSubstring) {
-        auto View = approvedUtilityStringViewRecord(
+        auto View = approvedUtilityStringViewOperand(
             A.S, A.Sources, C->getArg(0)->getType()->getAsCXXRecordDecl(),
             A.Context);
         if (!View)
           reject(L, "string construction",
                  "The selected std::string_view layout is unavailable.");
+        if (!DeferredSource && View->Conversion) {
+          const auto *Value = C->getArg(0);
+          DeferredSource = snapshot(address(lvalue(Value), Value->getType(), L), L);
+        }
         auto Source = snapshot(DeferredSource
-                                   ? dereference(json::Object(*DeferredSource), L)
-                                   : expression(C->getArg(0)), L);
+            ? readBoundStringView(json::Object(*DeferredSource), *View, L)
+            : expression(C->getArg(0)), L);
         assign(Input, fieldStorage(json::Object(Source), View->Data, L), L);
         assign(Length, fieldStorage(std::move(Source), View->Size, L), L);
       } else if (*Kind == UtilityStringConstruction::Fill) {
@@ -46215,7 +46524,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Copy, Done, L);
         label(Copy, L);
         auto Requested = snapshot(packedVectorWords(Count, L), L);
-        allocatePackedVectorStorage(Data, Words, Requested, Pointer, L,
+        allocatePackedVectorStorage(Data, Words, Requested, *Vector, L,
                                     std::pair{snapshot(SourceData, L), Requested});
         assign(Size, Count, L);
         jump(Done, L);
@@ -46233,7 +46542,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       const auto Allocate = labelName(), Done = labelName();
       branch(binary("!=", Count, quantity(0, "u64", L), "bool", L), Allocate, Done, L);
       label(Allocate, L);
-      allocatePackedVectorStorage(Data, Words, packedVectorWords(Count, L), Pointer, L);
+      allocatePackedVectorStorage(Data, Words, packedVectorWords(Count, L), *Vector, L);
       assign(Size, Count, L);
       if (Fill) {
         auto Position = temporary("u64", L);
@@ -46806,19 +47115,42 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                                       cast(json::Object(Count), DifferenceType,
                                            L), PointerType, L), L);
         assign(Member("nct_vector_begin"), json::Object(NewBegin), L);
-        assign(Member("nct_vector_end"), json::Object(NewEnd), L);
+        // A range hook runs before the transaction publishes its new end.
+        assign(Member("nct_vector_end"), ElementHook ? json::Object(NewBegin)
+                                                     : json::Object(NewEnd), L);
         assign(Member("nct_vector_capacity"), std::move(NewEnd), L);
         auto SourceCurrent = temporary(PointerType, L);
         auto TargetCurrent = temporary(PointerType, L);
         assign(SourceCurrent, std::move(OldBegin), L);
-        assign(TargetCurrent, std::move(NewBegin), L);
+        assign(TargetCurrent, json::Object(NewBegin), L);
         const auto Check = labelName(), Advance = labelName();
+        const auto Complete = ElementHook ? labelName() : Done;
         jump(Check, L);
         label(Check, L);
         branch(binary("!=", json::Object(SourceCurrent), json::Object(OldEnd),
-                      "bool", L), Advance, Done, L);
+                      "bool", L), Advance, Complete, L);
         label(Advance, L);
-        if (Vector->OwningElement)
+        if (ElementHook) {
+          const auto &Allocator = *Vector->Allocator;
+          const bool Throws = A.ExceptionFunctions.count(ElementHook->getCanonicalDecl());
+          if (Throws && !A.ExceptionVectorConstructions.count(C))
+            reject(L, "vector copy construction",
+                   "Allocator exceptions require a checked automatic vector initializer.");
+          json::Array Args{
+              address(vectorAllocatorStorage(Place, Allocator, L), Allocator.Storage->getType(), L),
+              json::Object(TargetCurrent),
+              cast(json::Object(SourceCurrent), type(ElementHook->getParamDecl(1)->getType(), L), L)};
+          auto Outcome = appendCallExceptionResult(Args, Throws, L);
+          chargeCall(Args, L);
+          Body.push_back(json::Object{{"op", "call"}, {"callee", A.name(ElementHook)},
+                                      {"args", std::move(Args)}, {"loc", A.loc(L)}});
+          checkCallExceptionResult(Outcome, L, [&] {
+            // Roll back only the completed prefix. The enclosing allocation
+            // still has the source size, not the number of successful copies.
+            destroyVectorElements(NewBegin, TargetCurrent, *Vector, L, &Place);
+            deallocateVectorBuffer(Place, NewBegin, Count, *Vector, L);
+          });
+        } else if (Vector->OwningElement)
           copyVectorElement(dereference(json::Object(TargetCurrent), L),
                                   dereference(json::Object(SourceCurrent), L),
                                   *Vector, L);
@@ -46832,6 +47164,10 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
                binary("+", json::Object(TargetCurrent),
                       quantity(1, DifferenceType, L), PointerType, L), L);
         jump(Check, L);
+        if (ElementHook) {
+          label(Complete, L);
+          assign(Member("nct_vector_end"), std::move(TargetCurrent), L);
+        }
         label(Done, L);
         return;
       }
@@ -47111,6 +47447,14 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
       }
       reject(L, "string view construction",
              "Unknown approved std::string_view construction.");
+    }
+    if (approvedUtilityManagedOptionalEmpty(A.S, A.Sources, C, A.Context)) {
+      const auto Optional = approvedUtilityManagedOptionalRecord(
+          A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
+      if (!Optional)
+        reject(L, "optional construction", "The managed storage proof is missing.");
+      assign(fieldStorage(std::move(Place), Optional->Engaged, L), boolean(false, L), L);
+      return;
     }
     if (auto Kind =
             approvedUtilityOptionalConstruction(A.S, A.Sources, C, A.Context)) {
@@ -47880,6 +48224,8 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
     label(Ready, L);
   }
   void declaration(const VarDecl *V) {
+    if (A.ElidedExceptionPointers.count(V) || A.ElidedAllocatorPointers.count(V))
+      return;
     auto L = V->getLocation();
     const auto *Decomposition = A.decomposition(V);
     if (isa<DecompositionDecl>(V) && (!Decomposition || !Decomposition->Complete))
@@ -47924,7 +48270,9 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
         if (V->getInit() && !DefaultOnly)
           initialize(Place, V->getInit(), L);
         if (A.S.coreV2() && needsDestruction(V->getType()))
-          own(Place, V->getType(), L, Scopes.back());
+          own(Place, V->getType(), L, Scopes.back(),
+              A.CheckedAutomaticDestructions.count(V->getCanonicalDecl())
+                  ? CleanupKind::CheckedGuard : CleanupKind::Object);
       }
       if (Decomposition && !Decomposition->TupleLike) {
         for (const auto &Entry : Decomposition->Bindings) {
@@ -48399,6 +48747,8 @@ public:
     if (DestroyedRecord) {
       ThisPointer = parameter(A.Context.getPointerType(
                                   A.Context.getRecordType(DestroyedRecord)), L);
+      if (Function && A.ExceptionFunctions.count(Function->getCanonicalDecl()))
+        ExceptionResult = parameter(A.Context.getPointerType(A.Context.VoidPtrTy), L);
       DestructionEnd = labelName();
     } else {
       if (recordValue(Function->getReturnType()))
@@ -48553,6 +48903,12 @@ public:
         releaseRandomVector(dereference(*ThisPointer, L), Owner->Container, L);
       } else if (auto Owner = approvedUtilityDequeRecord(A.S, A.Sources, DestroyedRecord, A.Context)) {
         destroyDequeStorage(dereference(*ThisPointer, L), Owner->ElementType, L);
+      } else if (const auto Optional = approvedUtilityManagedOptionalRecord(
+                     A.S, A.Sources, DestroyedRecord, A.Context)) {
+        if (!approvedUtilityManagedOptionalDestructor(
+                A.S, A.Sources, DestroyedRecord->getDestructor(), A.Context))
+          reject(L, "optional destructor", "The selected guarded destruction is required.");
+        dropOptionalPayload(dereference(*ThisPointer, L), *Optional, L);
       } else if (const auto Info = approvedUtilityGSliceRecord(A.S, A.Sources, DestroyedRecord, A.Context)) {
         auto Fields = valarrayGSliceFields(dereference(*ThisPointer, L), *Info, L);
         const auto Index = A.Context.getSizeType();
@@ -48566,7 +48922,7 @@ public:
         auto Place = dereference(*ThisPointer, L);
         auto Data = packedVectorMember(Place, "nct_bitvector_data", Packed->PointerType, L);
         auto Words = packedVectorMember(Place, "nct_bitvector_words", A.Context.getSizeType(), L);
-        releasePackedVectorStorage(std::move(Data), std::move(Words), L);
+        releasePackedVectorStorage(std::move(Data), std::move(Words), *Packed, L);
       } else if (auto Vector = approvedUtilityVectorRuntimeRecord(
                      A.S, A.Sources,
                      approvedSeedSequenceRecord(A.S, A.Sources, DestroyedRecord, A.Context)
