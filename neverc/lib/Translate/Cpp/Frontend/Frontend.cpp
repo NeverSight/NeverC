@@ -11249,6 +11249,65 @@ static bool utilityPriorityQueueDestructionSource(Adapter &A, const CXXRecordDec
          approvedUtilityPriorityQueueDestructor(A.S, A.Sources, D, A.Context);
 }
 
+// Check ownership requirements at the selected member call, before the
+// general template walk. These are lifetime and argument restrictions,
+// not failures to retain the spelling of a deduced template argument.
+static bool checkOwnerMemberArguments(Adapter &A, const CallExpr *Call) {
+  const auto *Member = dyn_cast<CXXMemberCallExpr>(Call);
+  const auto *Method = Member ? Member->getMethodDecl() : nullptr;
+  if (!Method || !Method->getIdentifier() || !Method->getParent()->getIdentifier() ||
+      !A.S.owns(A.Sources, Call->getExprLoc()))
+    return true;
+  const auto Name = Method->getName();
+  const auto *Record = Method->getParent();
+  if (Record->getName() == "optional" && Name == "emplace") {
+    const auto Payload = approvedUtilityManagedOptionalRecord(A.S, A.Sources, Record, A.Context);
+    if (Payload && (Call->getNumArgs() != 1 || !Call->getArg(0)->isXValue() ||
+                    !A.Context.hasSameType(Call->getArg(0)->getType(), Payload->ElementType))) {
+      A.reject(Call->getExprLoc(), "managed optional emplacement",
+               "Replacing an owning payload requires one exact xvalue before reset.", "TR0203");
+      return false;
+    }
+    return true;
+  }
+  if (Record->getName() != "deque" ||
+      (Name != "emplace_front" && Name != "emplace_back" && Name != "push_front" &&
+       Name != "push_back" && Name != "erase" && Name != "insert"))
+    return true;
+  const auto Owner = approvedUtilityDequeRecord(A.S, A.Sources, Record, A.Context);
+  if (!Owner)
+    return true;
+  if ((Name == "emplace_front" || Name == "emplace_back") &&
+      approvedUtilityManagedOptionalRecord(A.S, A.Sources,
+                                           Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
+    A.reject(Call->getExprLoc(), "deque optional emplacement",
+             "Use a checked endpoint push of the owning optional, not in-place construction.",
+             "TR0203");
+    return false;
+  }
+  if (!Owner->OwningArray)
+    return true;
+  if (Name == "insert" || Name == "erase") {
+    A.reject(Call->getExprLoc(), "deque array ownership",
+             "Shifting live array elements requires checked per-slot assignment and cleanup.");
+    return false;
+  }
+  // A traits tag can be used by a standalone string. Transferring
+  // multiple live strings additionally needs its per-slot traits proof.
+  const auto *Slot = Owner->OwningArray->ElementType->getAsCXXRecordDecl();
+  if (const auto *String = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Slot);
+      String && String->getTemplateArgs().size() == 3 &&
+      approvedUtilityStringRecord(A.S, A.Sources, String, A.Context)) {
+    const auto Traits = String->getTemplateArgs().get(1).getAsType();
+    if (approvedUtilityStringTraitsTag(A.S, A.Sources, Traits->getAsCXXRecordDecl())) {
+      A.reject(Call->getExprLoc(), "deque array string traits",
+               "Transferring an owning string row requires the pinned char_traits<char>.");
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool utilityDequeDestructionSource(Adapter &A, const CXXRecordDecl *Record) {
   const auto Info = approvedUtilityDequeRecord(A.S, A.Sources, Record, A.Context);
   if (!Info) return false;
@@ -32491,6 +32550,8 @@ public:
           approvedUtilityConstant(A.S, A.Sources, C, A.Context,
                                   UtilityValue))
         return true;
+      if (A.S.coreV2() && !checkOwnerMemberArguments(A, C))
+        return false;
       UtilityOperationIssue OperationIssue;
       if (A.S.coreV2())
         if (auto Operation =
@@ -33821,6 +33882,15 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     auto Plain = [&](const Stmt *Step, bool Last) {
       if (isa<NullStmt>(Step) || guardControlEffect(A, Step))
         return true;
+      // Reading an integer field of the live init-statement guard is
+      // safe here, just as in a condition or scalar initializer. Keep
+      // stores restricted to named scalar objects, not the guard itself.
+      if (const auto *Write = dyn_cast<BinaryOperator>(Step);
+          Write && Write->getOpcode() == BO_Assign && HeaderValue(Write->getRHS())) {
+        const auto *Target = guardControlObject(A, Write->getLHS());
+        return Target && Target->getType()->isIntegerType() &&
+               !Target->getType().isConstQualified();
+      }
       if (const auto *Decl = dyn_cast<DeclStmt>(Step))
         return Decl->isSingleDecl() && HeaderScalar(dyn_cast<VarDecl>(Decl->getSingleDecl()));
       if (!Last)
@@ -33962,6 +34032,66 @@ static const CXXDestructorDecl *automaticGuardDestructor(
   return nullptr;
 }
 
+// Calls made while evaluating these arguments finish before any container
+// storage is acquired or a live payload is reset. Keep their exception
+// sites separate from constructors and from allocator callbacks.
+static void collectMaskedCountCalls(
+    const Expr *Count, llvm::SmallVectorImpl<const CallExpr *> &Calls) {
+  auto Inspect = [&](const Expr *Operand) {
+    const auto *Mask = dyn_cast<BinaryOperator>(Operand->IgnoreParenImpCasts());
+    if (!Mask || Mask->getOpcode() != BO_And || !Mask->getType()->isIntegerType())
+      return;
+    const Expr *Left = Mask->getLHS()->IgnoreParenImpCasts();
+    const Expr *Right = Mask->getRHS()->IgnoreParenImpCasts();
+    if (isa<IntegerLiteral>(Left))
+      std::swap(Left, Right);
+    const auto *Call = dyn_cast<CallExpr>(Left);
+    if (Call && Call->getType()->isIntegerType() && isa<IntegerLiteral>(Right))
+      Calls.push_back(Call);
+  };
+  // Record possible sites, not evaluations. Normal expression lowering
+  // still evaluates only the selected arm, exactly once.
+  if (const auto *Choice = dyn_cast<ConditionalOperator>(Count->IgnoreParenImpCasts())) {
+    Inspect(Choice->getTrueExpr());
+    Inspect(Choice->getFalseExpr());
+  } else {
+    Inspect(Count);
+  }
+}
+
+static const CallExpr *checkedEmplacementBorrow(const Adapter &A,
+                                                 const CallExpr *Outer) {
+  if (!isa<CXXMemberCallExpr>(Outer) || Outer->getNumArgs() != 1)
+    return nullptr;
+  const auto *Arg = dyn_cast<CallExpr>(Outer->getArg(0)->IgnoreParenImpCasts());
+  if (!Arg)
+    return nullptr;
+  const auto *Borrow = Arg;
+  if (Arg->isXValue() && Arg->getNumArgs() == 1)
+    Borrow = dyn_cast<CallExpr>(Arg->getArg(0)->IgnoreParenImpCasts());
+  const auto *F = Borrow ? Borrow->getDirectCallee() : nullptr;
+  if (!F || isa<CXXMethodDecl>(F) || !F->getIdentifier() || !F->hasBody() ||
+      !A.S.owns(A.Sources, F->getLocation()) || !Borrow->isLValue() ||
+      !F->getReturnType()->isLValueReferenceType() ||
+      Borrow->getType().isVolatileQualified() ||
+      !A.Context.hasSameType(Borrow->getType(), Arg->getType()))
+    return nullptr;
+  const auto Operation = approvedUtilityOperation(A.S, A.Sources, Outer, A.Context);
+  if (Operation == UtilityOperation::Deque && Borrow == Arg &&
+      Borrow->getType()->isScalarType()) {
+    const auto Endpoint = approvedUtilityDequeCall(A.S, A.Sources, Outer, A.Context);
+    if (Endpoint && (Endpoint->Operation == UtilityDequeOperation::EmplaceFront ||
+                     Endpoint->Operation == UtilityDequeOperation::EmplaceBack))
+      return Borrow;
+  }
+  if (Operation == UtilityOperation::OptionalEmplace && Borrow != Arg &&
+      approvedUtilityOperation(A.S, A.Sources, Arg, A.Context) == UtilityOperation::Move &&
+      approvedUtilityStringRecord(A.S, A.Sources,
+                                  Borrow->getType()->getAsCXXRecordDecl(), A.Context))
+    return Borrow;
+  return nullptr;
+}
+
 static bool qualifyExceptionCalls(Adapter &A) {
   struct ProtectedRegion {
     const CXXTryStmt *Try;
@@ -34035,6 +34165,7 @@ static bool qualifyExceptionCalls(Adapter &A) {
   };
   llvm::SmallPtrSet<const CallExpr *, 16> DirectRecordResults;
   llvm::SmallPtrSet<const CallExpr *, 8> DirectEmplacementInitializers;
+  llvm::SmallPtrSet<const CallExpr *, 8> ContainerArguments;
   // A source-defined element constructor can also be called directly to
   // initialize a named automatic object. Require the same checked overload,
   // not just the same record. A failed complete-object constructor must not
@@ -34093,6 +34224,18 @@ static bool qualifyExceptionCalls(Adapter &A) {
           A.reject(Throw->getThrowLoc(), "rethrow", "A rethrow requires an active local handler.");
       }
       if (const auto *Call = dyn_cast<CallExpr>(Node)) {
+        if (CheckedContext && isa<CXXMemberCallExpr>(Call) && Call->getNumArgs() == 1) {
+          if (const auto *Borrow = checkedEmplacementBorrow(A, Call))
+            ContainerArguments.insert(Borrow);
+          llvm::SmallVector<const CallExpr *, 2> Counts;
+          collectMaskedCountCalls(Call->getArg(0), Counts);
+          if (!Counts.empty()) {
+            const auto Operation = approvedUtilityOperation(A.S, A.Sources, Call, A.Context);
+            if (Operation == UtilityOperation::VectorReserve ||
+                Operation == UtilityOperation::VectorResize)
+              ContainerArguments.insert(Counts.begin(), Counts.end());
+          }
+        }
         const auto *LengthHandler = Region && CheckedContext &&
             A.LocalVectorLengthSources.count(Call) && A.S.owns(A.Sources, Call->getExprLoc())
                 ? FindHandler(Region, Adapter::VectorLengthErrorTag, Call->getExprLoc())
@@ -34115,7 +34258,8 @@ static bool qualifyExceptionCalls(Adapter &A) {
         if (!Callee)
           Callee = Bindings.lookup(Call).Target;
         if (Callee)
-          Calls[Callee->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
+          Calls[Callee->getCanonicalDecl()].push_back(
+              {{F, Region}, Call, CheckedContext || ContainerArguments.contains(Call)});
         for (const auto *Callback : A.allocatorCallbacks(Call))
           Calls[Callback->getCanonicalDecl()].push_back({{F, Region}, Call, CheckedContext});
         if (const auto *Constructor = A.CheckedEmplacementConstructors.lookup(Call))
@@ -34182,6 +34326,19 @@ static bool qualifyExceptionCalls(Adapter &A) {
             if (const auto *Construction = dyn_cast<CXXConstructExpr>(Init);
                 Construction && A.VectorConstructionHooks.count(Construction))
               LocalVectors.insert(Construction);
+            // A nonthrowing allocator need not register a hook. Qualify
+            // the count on the named complete object independently.
+            if (const auto *Object = dyn_cast<CXXConstructExpr>(Init);
+                Object && !isa<CXXTemporaryObjectExpr>(Object) && Object->getNumArgs() &&
+                Variable->getType()->isRecordType() && !Variable->getType().isVolatileQualified() &&
+                A.Context.hasSameUnqualifiedType(Variable->getType(), Object->getType())) {
+              llvm::SmallVector<const CallExpr *, 2> Counts;
+              collectMaskedCountCalls(Object->getArg(0), Counts);
+              if (!Counts.empty() &&
+                  approvedUtilityVectorConstruction(A.S, A.Sources, Object, A.Context) ==
+                      UtilityVectorConstruction::Count)
+                ContainerArguments.insert(Counts.begin(), Counts.end());
+            }
             if (const auto *Object = dyn_cast<CXXConstructExpr>(Init);
                 Object && !isa<CXXTemporaryObjectExpr>(Object) &&
                 Object->getConstructionKind() == CXXConstructionKind::Complete &&
@@ -34253,6 +34410,14 @@ static bool qualifyExceptionCalls(Adapter &A) {
     const auto *Constructor = dyn_cast<CXXConstructorDecl>(F);
     const auto &Sites = Calls[F->getCanonicalDecl()];
     auto Result = F->getReturnType();
+    // The lvalue is returned in the existing pointer carrier. On failure
+    // the caller checks the exception slot before using that pointer.
+    const bool BorrowedResult = Result->isLValueReferenceType() && !Sites.empty() &&
+        llvm::all_of(Sites, [&](const CallSite &Site) {
+          const auto *Call = dyn_cast<CallExpr>(Site.Operation);
+          return Call && ContainerArguments.contains(Call) && Call->getDirectCallee() &&
+                 Call->getDirectCallee()->getCanonicalDecl() == F->getCanonicalDecl();
+        });
     const bool VectorResult = Result->isRecordType() &&
         approvedUtilityVectorRuntimeRecord(A.S, A.Sources,
                                            Result->getAsCXXRecordDecl(), A.Context);
@@ -34309,12 +34474,13 @@ static bool qualifyExceptionCalls(Adapter &A) {
         (Constructor && (!ordinaryConstructor(Constructor) || Sites.empty())) ||
         (Method && !Constructor && !AllocatorComparison && !Automatic && !ordinaryMethod(Method)) ||
         !Prototype || Prototype->isNothrow() ||
-        !(Result->isVoidType() || Result->isScalarType() || VectorResult || AllocatorPointerResult) ||
+        !(Result->isVoidType() || Result->isScalarType() || VectorResult ||
+          AllocatorPointerResult || BorrowedResult) ||
         llvm::any_of(F->parameters(), [](const ParmVarDecl *P) {
           return P->getType()->isRecordType();
         })) {
       A.reject(F->getLocation(), "exception function",
-               "Propagation requires a checked C++ function with a scalar, void, supported vector or checked allocator pointer result and without by-value record parameters.");
+               "Propagation requires a checked C++ function with a scalar, void, supported vector, checked emplacement reference or checked allocator pointer result and without by-value record parameters.");
       return false;
     }
     std::set<const Expr *> Direct;

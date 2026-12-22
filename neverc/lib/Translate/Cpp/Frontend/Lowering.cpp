@@ -585,6 +585,14 @@ class FunctionLowering {
     }
     return Value;
   }
+  // Source array decay must preserve the element qualifiers. initialElement
+  // instead addresses unqualified destination storage during construction.
+  Expression sourceArrayElement(Expression From, QualType Element, unsigned N,
+                                SourceLocation L) {
+    return index(decay(std::move(From), type(A.Context.getPointerType(Element), L), L),
+                 A.literal(llvm::APSInt(llvm::APInt(32, N), false), "int", L),
+                 type(Element, L), L);
+  }
   void copyAssignedArray(Expression To, Expression From, QualType T,
                          QualType SourceType, SourceLocation L) {
     const auto *Array = A.Context.getAsConstantArrayType(T);
@@ -600,10 +608,7 @@ class FunctionLowering {
     for (unsigned N = 0; N < Count; ++N) {
       A.chargeExpansion(1, L);
       auto Destination = initialElement(To, Element, N, L);
-      auto Source = index(
-          decay(From, type(A.Context.getPointerType(SourceElement), L), L),
-          A.literal(llvm::APSInt(llvm::APInt(32, N), false), "int", L),
-          type(SourceElement, L), L);
+      auto Source = sourceArrayElement(From, SourceElement, N, L);
       if (Element->isArrayType())
         copyAssignedArray(std::move(Destination), std::move(Source),
                           Element, SourceElement, L);
@@ -28062,7 +28067,7 @@ class FunctionLowering {
   Expression forwardListInputValue(Expression Reference, QualType InputElement,
                                    QualType Element, SourceLocation L) {
     auto Value = dereference(std::move(Reference), L);
-    if (!InputElement.isNull() && !A.Context.hasSameType(InputElement, Element))
+    if (!InputElement.isNull() && !A.Context.hasSameUnqualifiedType(InputElement, Element))
       return cast(std::move(Value), type(Element, L), L);
     return Value;
   }
@@ -28102,13 +28107,16 @@ class FunctionLowering {
         if (!Row || !Row->Size || !Row->Elements ||
             !A.Context.hasSameType(Selected->getType(), Row->ElementType))
           reject(L, "linked-list row construction", "A selected indexed transfer is required.");
+        const auto SourceElement = Constructor->isMoveConstructor()
+                                       ? Row->ElementType
+                                       : Row->ElementType.withConst();
         auto Output = fieldStorage(std::move(Place), Row->Elements, L);
         auto Input = fieldStorage(dereference(std::move(Source), L), Row->Elements, L);
         for (uint64_t I = 0; I < Row->Size; ++I) {
           A.chargeExpansion(1, L);
-          auto Item = initialElement(Input, Row->ElementType, I, L);
+          auto Item = sourceArrayElement(Input, SourceElement, I, L);
           constructSelectedMemorySource(initialElement(Output, Row->ElementType, I, L),
-              Row->ElementType, Selected, address(std::move(Item), Row->ElementType, L), L);
+              Row->ElementType, Selected, address(std::move(Item), SourceElement, L), L);
         }
       }
       endFullExpression();
@@ -28218,8 +28226,10 @@ class FunctionLowering {
     return {std::move(Current), std::move(Remaining), ForwardListInput::CountedArray};
   }
   ForwardListInput forwardListPointerInput(Expression First, Expression End, QualType PointerType, SourceLocation L) {
-    const auto Element = PointerType->getPointeeType().getUnqualifiedType();
-    const auto Pointer = type(A.Context.getPointerType(Element.withConst()), L);
+    // A mutable pointer range can select operator=(T&) for prefix reuse,
+    // even when constructing the remaining nodes takes const T&.
+    const auto Element = PointerType->getPointeeType();
+    const auto Pointer = type(PointerType, L);
     auto Current = snapshot(cast(std::move(First), Pointer, L), L);
     auto Last = snapshot(cast(std::move(End), Pointer, L), L);
     return {std::move(Current), std::move(Last), ForwardListInput::PointerRange, Element};
@@ -28248,9 +28258,9 @@ class FunctionLowering {
     if (Input.Mode != ForwardListInput::RepeatedValue) {
       auto One = quantity(1, type(A.Context.getPointerDiffType(), L), L);
       const auto Element = Input.Mode == ForwardListInput::PointerRange
-          ? Input.PointerElement : Info.Value->getType();
+          ? Input.PointerElement : Info.Value->getType().withConst();
       auto Next = index(Input.Current, std::move(One), type(Element, L), L);
-      assign(Input.Current, address(std::move(Next), Element.withConst(), L), L);
+      assign(Input.Current, address(std::move(Next), Element, L), L);
     }
     if (Input.Mode != ForwardListInput::PointerRange)
       assign(*Input.Limit, binary("-", *Input.Limit, quantity(1, "u64", L), "u64", L), L);
@@ -30326,7 +30336,7 @@ class FunctionLowering {
       return Node;
     }
     auto Value = dereference(std::move(*ValueReference), L);
-    if (!InputElement.isNull() && !A.Context.hasSameType(InputElement, Element))
+    if (!InputElement.isNull() && !A.Context.hasSameUnqualifiedType(InputElement, Element))
       Value = cast(std::move(Value), type(Element, L), L);
     assign(std::move(Target), std::move(Value), L);
     return Node;
@@ -30770,8 +30780,10 @@ class FunctionLowering {
 
   ListAssignmentInput listAssignmentInput(Expression First, Expression Last,
       QualType PointerElement, SourceLocation L) {
+    // The cursor's pointee, not the suffix constructor, determines whether
+    // an assignment may bind a mutable reference to an existing input.
     const auto Carrier = PointerElement.isNull() ? "ptr:void" :
-        type(A.Context.getPointerType(PointerElement.withConst()), L);
+        type(A.Context.getPointerType(PointerElement), L);
     auto Current = temporary(Carrier, L);
     assign(Current, PointerElement.isNull() ? std::move(First) : cast(std::move(First), Carrier, L), L);
     auto End = snapshot(PointerElement.isNull() ? std::move(Last) : cast(std::move(Last), Carrier, L), L);
@@ -30812,7 +30824,7 @@ class FunctionLowering {
     }
     auto One = quantity(1, type(A.Context.getPointerDiffType(), L), L);
     auto Value = index(Input.Current, std::move(One), type(Input.PointerElement, L), L);
-    assign(Input.Current, address(std::move(Value), Input.PointerElement.withConst(), L), L);
+    assign(Input.Current, address(std::move(Value), Input.PointerElement, L), L);
   }
 
   ListAssignmentInput listInitializerInput(Expression Operand,
@@ -30833,13 +30845,13 @@ class FunctionLowering {
     assign(Last, address(index(First, std::move(Offset), type(Element, L), L), Element.withConst(), L), L);
     jump(Ready, L);
     label(Ready, L);
-    return listAssignmentInput(std::move(First), std::move(Last), Element, L);
+    return listAssignmentInput(std::move(First), std::move(Last), Element.withConst(), L);
   }
 
   ListAssignmentInput listRangeInput(Expression First, Expression Last, QualType Type, SourceLocation L) {
     if (Type->isPointerType())
       return listAssignmentInput(std::move(First), std::move(Last),
-                                 Type->getPointeeType().getUnqualifiedType(), L);
+                                 Type->getPointeeType(), L);
     return listAssignmentInput(listIteratorMember(dereference(std::move(First), L), L),
                                listIteratorMember(dereference(std::move(Last), L), L), {}, L);
   }
@@ -30951,7 +30963,8 @@ class FunctionLowering {
     label(Store, L);
     const auto Element = Info.Value->getType();
     auto Value = dereference(listAssignmentReference(Input, Element, L), L);
-    if (!Assignment && !Input.PointerElement.isNull() && !A.Context.hasSameType(Input.PointerElement, Element))
+    if (!Assignment && !Input.PointerElement.isNull() &&
+        !A.Context.hasSameUnqualifiedType(Input.PointerElement, Element))
       Value = cast(std::move(Value), type(Element, L), L);
     auto Target = listValue(Output, Element, false, L);
     if (Assignment)
@@ -33246,12 +33259,13 @@ class FunctionLowering {
         // Block growth preserves references, including an alias into this deque.
         // Stabilize the reference once and transfer individual slots, never the
         // representation of the row (even for a short string).
+        const auto SourceElement = Move ? Array->ElementType : Array->ElementType.withConst();
         auto Target = fieldStorage(std::move(Slot), Array->Elements, L);
         auto Source = fieldStorage(dereference(snapshot(Operands[0], L), L), Array->Elements, L);
         for (uint64_t I = 0; I < Array->Size; ++I) {
           A.chargeExpansion(1, L);
-          auto Input = initialElement(Source, Array->ElementType, I, L);
-          auto Pointer = snapshot(address(std::move(Input), Array->ElementType, L), L);
+          auto Input = sourceArrayElement(Source, SourceElement, I, L);
+          auto Pointer = snapshot(address(std::move(Input), SourceElement, L), L);
           auto Output = initialElement(Target, Array->ElementType, I, L);
           if (RowUnique)
             moveUniquePtrAt(std::move(Output), *RowUnique, std::move(Pointer), L);
