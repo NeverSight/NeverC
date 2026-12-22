@@ -1,5 +1,13 @@
 # NeverC Progress
 
+## Current snapshot — 2026-12-22T01:00:00Z
+
+- Dev `e53684f3` did not advance during this reporting window. Reviewed the [R19 linked-rebind registry](https://github.com/NeverSight/NeverC/blob/e53684f3c0c307e9f20f2394e504e96639e0c619/utils/ci/r19-linked-rebind-gtests.json); both actual native C++ and generated C23 execution counters remain zero. This was a targeted registry/CI review, not a whole-source scan.
+- Indexed ten open issues, no new or closed issues, no open product PR, and no product PR opening, merge or unmerged closure in the reporting window. [#50](https://github.com/NeverSight/NeverC/pull/50) remains documentation-only. No product review pending was visible.
+- Existing exact-head [HTTP/3 and other network coverage](https://github.com/NeverSight/NeverC/actions/runs/50879374403) does not replace R19. [Plugin ASan/UBSan](https://github.com/NeverSight/NeverC/actions/runs/50839494340/job/156907580325) failed in testing after build; the failing case was unavailable. TSan plugin and resource coverage passed with fuzzing disabled.
+- Suggested priorities: (1) capture the first sanitizer failure; (2) compare pinned native C++ and generated C23 at O0/O2; (3) verify false-branch allocation and release after a partial-construction throw.
+- No product patch, build, test, benchmark or manual CI in this static review.
+
 ## Current snapshot — 2026-12-21T01:05:59Z
 
 - Static review sampled the R19 segment-member and related focused registries between [8106337d](https://github.com/NeverSight/NeverC/commit/8106337df0a1a1680ed05211c8fc25932726e966) and [e53684f3](https://github.com/NeverSight/NeverC/commit/e53684f3c0c307e9f20f2394e504e96639e0c619). The segment-member manifest still records zero actual native C++ and generated C23 runs. The comparison lists six commits and 15 changed paths; this was not an exhaustive scan. No product patch from this review.
@@ -1862,3 +1870,7 @@ See the 2026-12-06T01:03:10Z static review and existing CI snapshot above. No pr
 ## 2026-12-21 — static review
 
 - Reviewed R19 coverage and CI scope. Native parity and the sanitizer diagnostic remain pending.
+
+## 2026-12-22 — static review
+
+- See the snapshot above for the scoped findings, existing CI, and pending validation.
