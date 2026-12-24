@@ -33725,13 +33725,10 @@ static bool guardControlEffect(const Adapter &A, const Stmt *Step) {
          !Target->getType().isConstQualified();
 }
 
-// An automatic guard in a checked lexical scope is destroyed while the
-// handler for that block is still active. Do not infer a cleanup target
-// from the destructor alone: a temporary, subobject or container element
-// can have the same type and a different lifetime and exception policy.
-static const CXXDestructorDecl *automaticGuardDestructor(
-    const Adapter &A, const VarDecl *Variable, const DeclStmt *Declaration,
-    const CXXTryStmt *Try) {
+// A companion and a propagating guard share the same scalar aggregate
+// layout. Only the latter can transfer control to an enclosing handler.
+static const CXXDestructorDecl *guardAggregateDestructor(
+    const Adapter &A, const VarDecl *Variable) {
   const auto Type = Variable->getType();
   if (!Type->isRecordType() ||
       Type.isVolatileQualified() || Variable->hasAttrs() ||
@@ -33750,7 +33747,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
       !A.S.owns(A.Sources, D->getLocation()))
     return nullptr;
   const auto *Proto = D->getType()->getAs<FunctionProtoType>();
-  if (!Proto || isUnresolvedExceptionSpec(Proto->getExceptionSpecType()) || Proto->isNothrow())
+  if (!Proto || isUnresolvedExceptionSpec(Proto->getExceptionSpecType()))
     return nullptr;
   // Exceptional return can skip the ordinary member teardown only when
   // the record has no base and every field has trivial scalar lifetime.
@@ -33759,6 +33756,21 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         Field->hasAttrs() || Field->hasInClassInitializer() ||
         Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
       return nullptr;
+  return D;
+}
+
+// An automatic guard in a checked lexical scope is destroyed while the
+// handler for that block is still active. Do not infer a cleanup target
+// from the destructor alone: a temporary, subobject or container element
+// can have the same type and a different lifetime and exception policy.
+static const CXXDestructorDecl *automaticGuardDestructor(
+    const Adapter &A, const VarDecl *Variable, const DeclStmt *Declaration,
+    const CXXTryStmt *Try) {
+  const auto *D = guardAggregateDestructor(A, Variable);
+  if (!D || D->getType()->castAs<FunctionProtoType>()->isNothrow())
+    return nullptr;
+  const auto Type = Variable->getType();
+  const auto *Record = D->getParent();
   // Each declarator has its own live bit, set after initialization and
   // cleared before destruction. A throw therefore unwinds just the preceding
   // live objects, including the earlier declarators of the same statement.
@@ -33783,8 +33795,33 @@ static const CXXDestructorDecl *automaticGuardDestructor(
            A.S.owns(A.Sources, Local->getLocation()) && Local->hasInit() &&
            guardControlInput(A, Local->getInit());
   };
+  // A nonthrowing companion is owned by its own lexical cleanup frame,
+  // not by the guard. In a control header it outlives the selected body;
+  // in the body it must be destroyed before a header guard can throw.
+  // Require direct, complete scalar initialization. In particular, a
+  // potentially throwing constructor or temporary needs a separate proof.
+  auto Companion = [&](const Stmt *Step) {
+    const auto *Decl = dyn_cast_or_null<DeclStmt>(Step);
+    if (!Decl || !Decl->isSingleDecl())
+      return false;
+    const auto *V = dyn_cast<VarDecl>(Decl->getSingleDecl());
+    if (!V || V->getKind() != Decl::Var || V->isImplicit() ||
+        V->getDeclContext() != Variable->getDeclContext() ||
+        !V->hasLocalStorage() || !V->hasInit())
+      return false;
+    const auto *Drop = guardAggregateDestructor(A, V);
+    if (!Drop || !Drop->getType()->castAs<FunctionProtoType>()->isNothrow())
+      return false;
+    const auto *R = Drop->getParent();
+    const auto *List = cast<InitListExpr>(V->getInit()->IgnoreImplicit()->IgnoreParens());
+    const auto Fields = std::distance(R->field_begin(), R->field_end());
+    return List->getNumInits() == static_cast<unsigned>(Fields) &&
+           llvm::all_of(List->inits(), [&](const Expr *Value) {
+             return Value && guardControlInput(A, Value);
+           });
+  };
   auto SimpleInit = [&](const Stmt *Init) {
-    if (!Init || guardControlEffect(A, Init))
+    if (!Init || guardControlEffect(A, Init) || Companion(Init))
       return true;
     const auto *Decl = dyn_cast<DeclStmt>(Init);
     return Decl && Decl->isSingleDecl() &&
@@ -33813,7 +33850,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
 
   // A branch inside a live guard may update scalar state and either
   // rejoin its enclosing block or leave through the ordinary exit path.
-  // A nested declaration or a call needs its own cleanup proof.
+  // Nested declarations need their own nonthrowing cleanup proof.
   auto Branch = [&](const Stmt *Action) {
     if (Exit(Action) || guardControlEffect(A, Action))
       return true;
@@ -33821,7 +33858,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     if (!Block || Block->body_empty() || Block->size() > 64)
       return false;
     for (const auto *Step : Block->body())
-      if (!guardControlEffect(A, Step) &&
+      if (!guardControlEffect(A, Step) && !Companion(Step) &&
           (Step != Block->body_back() || !Exit(Step)))
         return false;
     return true;
@@ -33878,7 +33915,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
     if (!Arm)
       return true;
     // Permit one more branch depth, but never descend into another
-    // loop, case label, owner or destructor-producing expression.
+    // loop, case label or potentially throwing cleanup.
     auto Plain = [&](const Stmt *Step, bool Last) {
       if (isa<NullStmt>(Step) || guardControlEffect(A, Step))
         return true;
@@ -33892,7 +33929,8 @@ static const CXXDestructorDecl *automaticGuardDestructor(
                !Target->getType().isConstQualified();
       }
       if (const auto *Decl = dyn_cast<DeclStmt>(Step))
-        return Decl->isSingleDecl() && HeaderScalar(dyn_cast<VarDecl>(Decl->getSingleDecl()));
+        return Companion(Decl) ||
+               (Decl->isSingleDecl() && HeaderScalar(dyn_cast<VarDecl>(Decl->getSingleDecl())));
       if (!Last)
         return false;
       if (isa<BreakStmt, ContinueStmt>(Step))
@@ -33966,6 +34004,10 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         if (const auto *Choice = dyn_cast<IfStmt>(Step)) {
           if (!OrdinaryIf(Choice) || !Branch(Choice->getThen()) ||
               (Choice->getElse() && !Branch(Choice->getElse())))
+            return nullptr;
+        } else if (const auto *Inner = dyn_cast<CompoundStmt>(Step)) {
+          if (Inner->body_empty() || Inner->size() > 64 ||
+              !llvm::all_of(Inner->body(), Companion))
             return nullptr;
         } else if (Step != Block->body_back() || !Exit(Step)) {
           return nullptr;
