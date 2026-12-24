@@ -19263,3 +19263,45 @@ For deque elements, the checked std::array path keeps element boundaries when a 
 For list and forward_list, selected direct transfers also cover pointer, floating-point and fixed-enum fields. A failing range copy releases the completed prefix of a detached chain before propagating the exception. Assignments to an existing prefix are not undone. The rebound node allocator must match both allocation and release.
 
 For checked constructors, a trailing literal default belongs to the selected overload. Passing an xvalue to a vector allocator hook taking const T& does not turn the copy inside that hook into a move. The scaled-allocation path checks the admitted size expression; it does not accept arbitrary arithmetic on allocator requests.
+
+## Allocator selection and element lifetimes in generated C23
+
+For a vector of user records, passing a const lvalue and passing an rvalue to `push_back` need not select the same constructor. The translator follows the overload selected by the SDK through `allocator_traits` and placement. On reallocation, constructing the new element and moving or copying the existing prefix are distinct operations. If construction fails, cleanup releases the completed elements and storage, not the unfinished slot.
+
+The checked allocator paths preserve observable constructor, comparison, allocation and destroy calls. A failed comparison does not transfer ownership. Packed `vector<bool>` storage requires the matching word allocator. A bounded size expression is evaluated once at the original call site. A bound on a widened value is not enough if an intermediate can wrap before conversion.
+
+For `list` and `forward_list`, the selected copy can depend on the source's const qualification. A default argument that updates a counter runs for each node, not once for the entire insertion. Assigning to an existing node is distinct from constructing a new one. For two freshly initialized nodes, the checked by-value comparison also performs the parameter copies selected by the SDK.
+
+Segmented deque transfers preserve field offsets, alignment and array boundaries across blocks. For the supported arrays of scalar pointers the elements being copied are the addresses, not the pointed-to objects. A padded optional payload needs its own layout proof. The string-view conversion path is limited to checked literal-backed views.
+
+A local function pointer may identify an allocator or propagating call when its target is unique and its bindings stay local and unchanged. This does not cover data-dependent dispatch. A guard in a loop body is destroyed on exit from that body, including `break` and `continue`. A return computes the result before cleanup. If a guard throws, it is no longer live when the remaining objects unwind. A second escaping exception during unwinding terminates rather than replacing the first.
+
+A checked guard in an `if` initializer is alive through the selected arm. A `for` initializer constructs its owner once: `continue` ends the body but does not release that owner. A bounded allocator count can come from a read-only local snapshot if the local cannot be modified through an alias.
+
+A record key may order two nodes by pointer only when both keys are known positions in one live array. This does not order unrelated pointers. For `queue` and `stack` over the checked deque representation, removal uses the front and the back respectively. The checked `push` overload adds at the back. The element and the selected deque operation must both have a supported representation.
+
+Testing a checked function pointer against null need not discard the known target. The translator still emits the test. A by-value copy must have the same pointer type. Reassigning a slot or letting its address escape invalidates the proof. A call that returns a null pointer is not a null literal: it can have side effects.
+
+The lifetime of a guard in a statement initializer also covers evaluation of the condition. For nested statements, a jump releases only the guards whose scopes it leaves. The iteration expression of a `for` runs with its initializer still live.
+
+For a checked range insertion, a node under construction is not yet part of the destination. If a selected element copy throws, cleanup frees that node's storage and destroys the elements already constructed in the detached chain. It does not destroy an element for the failed copy. The tests use an initialized field and a literal threshold to make the failure point observable.
+
+A non-propagating allocator can record a destruction even for a trivial element. The checked vector paths invoke the selected nonthrowing `destroy` hook on the live elements, using the correct allocator during rollback and replacement. This does not permit an effectful pointer conversion to be skipped.
+
+For a signed count, `n % 5` alone could be negative. `(n & 7) % 5` is in the range 0 through 4 for a checked `int`, even if `n` was negative. The translator uses that fact to check the allocator's limit. It keeps the original expression, including the selected conditional arm and any call that might throw before allocation.
+
+A deque can take a fixed array of checked single-object `unique_ptr` values by move at either end. The moved-from pointers become empty. A reference to an existing element still designates that element when the deque adds a storage block; the transfer does not copy the pointer representation of the whole array.
+
+The checked `list` and `forward_list` insertion paths can construct a string, a single-object `unique_ptr`, or a fixed array of these elements in a new node. Copying a string preserves the original, while moving a unique pointer transfers ownership. Unlinking and destroying a node releases only its live elements. These paths do not imply support for an arbitrary node allocator or every range overload.
+
+For a deque of fixed string arrays, `values.push_back(values.front())` copies each string into the new row. Changing one row does not change the other. The selected move overload instead transfers each string. The array must have one through 64 elements and a checked layout. Automatic cleanup does not authorize an explicit destructor call on an owning SDK array.
+
+For a checked C++17 deque, `auto& item = items.emplace_front(...)` refers to the new front element. The corresponding back operation returns a reference to the new back element. The covered scalar, string and single-object owner paths construct the element once; using the returned reference does not make another copy.
+
+In a deque of checked optional strings or single-object owners, an empty slot has no payload to release. `reset()` destroys an engaged payload once. Moving the payload out of an engaged optional does not disengage the source: `has_value()` still reports true even when the moved-from `unique_ptr` is null. A moved-from string remains valid, but its contents are unspecified.
+
+For a supported vector copy with a custom allocator, the selected allocator hook may throw while constructing an element. If the third construction throws, the destination releases the second and first constructed elements in reverse order, then returns its storage. It must not run a destructor for the failed third construction. Overload selection, hook effects and the storage count are checked separately; this does not enable arbitrary allocator hooks or general exception handling.
+
+For move assignment between vectors with unequal, non-propagating allocators, the destination cannot take the source buffer. In the checked record case, assignment replaces the live prefix. The allocator's move-construction hook builds the remaining elements in uninitialized storage. If that hook throws, cleanup destroys the newly constructed suffix in reverse order. It does not undo assignments to the old prefix, and it never destroys the failed slot. When growth requires a new buffer, there is no live prefix in that buffer.
+
+Moving the checked default-allocator deque follows a different path. The pinned SDK clears the destination before it transfers the source's blocks. A reference into a transferred block still points to the same element, now in the destination. For example, after `to = std::move(from)`, a pointer saved from `&from.front()` before the assignment equals `&to.front()` for distinct deques and a nonempty source. This path does not copy a string, duplicate a unique owner, or disengage an optional. A const source can select copy assignment instead. The block-transfer check is not a proof for that overload or for a user-defined allocator.

@@ -830,6 +830,9 @@ struct SourceAllocatorTraitsCall {
 std::optional<SourceAllocatorTraitsCall> approvedSourceAllocatorTraitsCall(
     const State &S, const clang::SourceManager &SM, const clang::CallExpr *Call,
     const clang::ASTContext &Context);
+std::optional<SourceAllocatorTraitsCall> approvedBoundAllocatorTraitsCall(
+    const State &S, const clang::SourceManager &SM, const clang::CallExpr *Call,
+    const clang::DeclRefExpr *Initializer, const clang::ASTContext &Context);
 enum class UtilityAllocatorConstruction {
   Default,
   CopyOrMove,
@@ -3808,6 +3811,11 @@ std::optional<UtilityArrayRecord>
 approvedUtilityArrayRecord(const State &S, const clang::SourceManager &SM,
                            const clang::CXXRecordDecl *Record,
                            const clang::ASTContext &Context);
+// A nonempty SDK row requiring per-element ownership transfers and cleanup.
+std::optional<UtilityArrayRecord>
+approvedUtilityManagedArrayRecord(const State &S, const clang::SourceManager &SM,
+                           const clang::CXXRecordDecl *Record,
+                           const clang::ASTContext &Context);
 struct UtilityArraySwapQuery {
   std::vector<const clang::TypeTraitExpr *> Operations;
 };
@@ -3932,6 +3940,11 @@ approvedUtilityInitializerListExpression(
 struct UtilityStringViewRecord {
   const clang::CXXRecordDecl *Record;
   const clang::FieldDecl *Data, *Size;
+  // Only set by approvedUtilityStringViewOperand, never by a layout query.
+  const clang::CXXConversionDecl *Conversion = nullptr;
+  const clang::CXXRecordDecl *sourceRecord() const {
+    return Conversion ? Conversion->getParent() : Record;
+  }
 };
 struct UtilityStringRecord {
   const clang::CXXRecordDecl *Record;
@@ -3989,9 +4002,40 @@ struct UtilityBitsetProxyRecord {
   const clang::FieldDecl *Mask = nullptr;
   bool ReadOnly = false;
 };
+struct UtilityVectorAllocator {
+  const clang::FieldDecl *Storage;
+  const clang::CXXMethodDecl *Allocate, *Deallocate;
+  const clang::ClassTemplateSpecializationDecl *Traits;
+  const clang::CXXMethodDecl *SelectOnCopy = nullptr;
+  bool CopySelectionSupported = true;
+  const clang::CXXMethodDecl *ConstructDefault = nullptr;
+  const clang::CXXMethodDecl *ConstructFill = nullptr;
+  const clang::CXXMethodDecl *ConstructMove = nullptr;
+  const clang::CXXMethodDecl *Destroy = nullptr;
+  std::optional<uint64_t> MaximumCount = std::nullopt;
+  // Keep the exact selected definition even when its literal can be folded.
+  // Only MaximumMethod denotes a callback which must run at the SDK site.
+  const clang::CXXMethodDecl *LiteralMaximumMethod = nullptr;
+  const clang::CXXMethodDecl *MaximumMethod = nullptr;
+  std::optional<uint64_t> MinimumCount = std::nullopt;
+  const clang::FieldDecl *PointerStorage = nullptr;
+  const clang::FieldDecl *ConstPointerStorage = nullptr;
+  bool Stateless = false;
+
+  bool allocationMayThrow() const {
+    return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
+  }
+  const clang::CXXMethodDecl *constructionForValue(bool RValue) const {
+    return RValue && ConstructMove ? ConstructMove : ConstructFill;
+  }
+  bool hasConstructionHook() const { return ConstructDefault || ConstructFill || ConstructMove; }
+  bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
+};
+
 struct UtilityPackedVectorRecord {
   const clang::CXXRecordDecl *Record;
   clang::QualType PointerType;
+  std::optional<UtilityVectorAllocator> Allocator = std::nullopt;
 };
 enum class UtilityPackedVectorConstruction { Default, Count, Fill, Copy, Move };
 std::optional<UtilityPackedVectorRecord> approvedUtilityPackedVectorRecord(
@@ -4064,6 +4108,11 @@ struct UtilityForwardListIteratorRecord {
 bool approvedUtilityLinkedListAllocator(
     const State &S, const clang::SourceManager &SM, const clang::CXXRecordDecl *Record,
     const clang::ASTContext &Context, const char **Reason = nullptr);
+// A node either owns one selected object or a fixed row. For a fixed
+// row return the selection inside the compiler-generated indexed loop.
+const clang::CXXConstructExpr *approvedUtilityLinkedListOwnerTransfer(
+    const State &S, const clang::SourceManager &SM, clang::QualType Type,
+    const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 bool approvedUtilityLinkedListOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);
@@ -4100,6 +4149,7 @@ struct UtilityForwardListCall {
   const clang::CXXConstructExpr *EmplacedRecordConstruction = nullptr;
   const clang::CXXMethodDecl *SelectedRecordAssignment = nullptr;
   bool NeedsRawNodeRollback = false;
+  const clang::CXXConstructExpr *OrderParameterCopy = nullptr;
 };
 std::optional<UtilityForwardListConstruction> approvedUtilityForwardListConstruction(
     const State &S, const clang::SourceManager &SM,
@@ -4157,6 +4207,7 @@ struct UtilityListCall {
   const clang::CXXConstructExpr *EmplacedRecordConstruction = nullptr;
   const clang::CXXMethodDecl *SelectedRecordAssignment = nullptr;
   bool NeedsRawNodeRollback = false;
+  const clang::CXXConstructExpr *OrderParameterCopy = nullptr;
 };
 std::optional<UtilityListConstruction> approvedUtilityListConstruction(
     const State &S, const clang::SourceManager &SM,
@@ -4186,6 +4237,7 @@ struct UtilityDequeRecord {
   clang::QualType ElementType;
   std::optional<UtilityPairRecord> OwningPair = std::nullopt;
   std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
+  std::optional<UtilityArrayRecord> OwningArray = std::nullopt;
 };
 struct UtilityDequeIteratorRecord {
   const clang::CXXRecordDecl *Record = nullptr;
@@ -4336,35 +4388,6 @@ std::optional<UtilityGSliceRecord> approvedUtilityGSliceRecord(
 bool approvedUtilityGSliceConstruction(const State &S, const clang::SourceManager &SM,
     const clang::CXXConstructExpr *Construction, const clang::ASTContext &Context);
 
-struct UtilityVectorAllocator {
-  const clang::FieldDecl *Storage;
-  const clang::CXXMethodDecl *Allocate, *Deallocate;
-  const clang::ClassTemplateSpecializationDecl *Traits;
-  const clang::CXXMethodDecl *SelectOnCopy = nullptr;
-  bool CopySelectionSupported = true;
-  const clang::CXXMethodDecl *ConstructDefault = nullptr;
-  const clang::CXXMethodDecl *ConstructFill = nullptr;
-  const clang::CXXMethodDecl *ConstructMove = nullptr;
-  const clang::CXXMethodDecl *Destroy = nullptr;
-  std::optional<uint64_t> MaximumCount = std::nullopt;
-  // Keep the exact selected definition even when its literal can be folded.
-  // Only MaximumMethod denotes a callback which must run at the SDK site.
-  const clang::CXXMethodDecl *LiteralMaximumMethod = nullptr;
-  const clang::CXXMethodDecl *MaximumMethod = nullptr;
-  std::optional<uint64_t> MinimumCount = std::nullopt;
-  const clang::FieldDecl *PointerStorage = nullptr;
-  const clang::FieldDecl *ConstPointerStorage = nullptr;
-  bool Stateless = false;
-
-  bool allocationMayThrow() const {
-    return !Allocate->getType()->castAs<clang::FunctionProtoType>()->isNothrow();
-  }
-  const clang::CXXMethodDecl *constructionForValue(bool RValue) const {
-    return RValue && ConstructMove ? ConstructMove : ConstructFill;
-  }
-  bool hasConstructionHook() const { return ConstructDefault || ConstructFill || ConstructMove; }
-  bool hasLifetimeHook() const { return hasConstructionHook() || Destroy; }
-};
 struct UtilityVectorRecord {
   const clang::CXXRecordDecl *Record;
   clang::QualType ElementType, PointerType;
@@ -4379,6 +4402,8 @@ struct UtilityVectorRecord {
   bool CopyOnRelocation = false;
   std::optional<UtilityPairRecord> OwningPair = std::nullopt;
   std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
+  // Nontrivial move construction must stay on the selected allocator path.
+  bool RequiresMoveConstructionHook = false;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
@@ -4570,6 +4595,10 @@ std::optional<UtilityStringViewRecord>
 approvedUtilityStringViewRecord(const State &S, const clang::SourceManager &SM,
                                 const clang::CXXRecordDecl *Record,
                                 const clang::ASTContext &Context);
+std::optional<UtilityStringViewRecord>
+approvedUtilityStringViewOperand(const State &S, const clang::SourceManager &SM,
+                                 const clang::CXXRecordDecl *Record,
+                                 const clang::ASTContext &Context);
 enum class UtilityStringViewConstruction {
   Default,
   CopyOrMove,
@@ -4612,6 +4641,25 @@ std::optional<UtilityOptionalRecord>
 approvedUtilityOptionalRecord(const State &S, const clang::SourceManager &SM,
                               const clang::CXXRecordDecl *Record,
                               const clang::ASTContext &Context);
+// Layout, element lifetime, and the right to copy a representation are
+// independent. Use the carrier only for field layout and typed accesses.
+std::optional<UtilityOptionalRecord>
+approvedUtilityManagedOptionalRecord(const State &S, const clang::SourceManager &SM,
+                                     const clang::CXXRecordDecl *Record,
+                                     const clang::ASTContext &Context);
+std::optional<UtilityOptionalRecord>
+approvedUtilityOptionalCarrier(const State &S, const clang::SourceManager &SM,
+                               const clang::CXXRecordDecl *Record,
+                               const clang::ASTContext &Context);
+bool approvedUtilityManagedOptionalDestructor(const State &S, const clang::SourceManager &SM,
+                                              const clang::CXXDestructorDecl *Destructor,
+                                              const clang::ASTContext &Context);
+bool approvedUtilityManagedOptionalEmpty(const State &S, const clang::SourceManager &SM,
+                                         const clang::CXXConstructExpr *Construction,
+                                         const clang::ASTContext &Context);
+bool approvedUtilityManagedOptionalTransfer(const State &S, const clang::SourceManager &SM,
+                                            const clang::CXXConstructExpr *Construction,
+                                            bool Move, const clang::ASTContext &Context);
 bool approvedUtilityTrivialScalarOptionalStorage(
     const State &S, const clang::SourceManager &SM, clang::QualType Type,
     const clang::ASTContext &Context);
@@ -5208,7 +5256,24 @@ bool needsDestruction(clang::QualType Type);
 const clang::CXXPseudoDestructorExpr *scalarDestruction(
     const clang::CallExpr *Call, clang::ASTContext &Context);
 const clang::Expr *directMethodReference(const clang::CallExpr *Call);
+// Only the built-in null test is recognized here. The binding pass must
+// still prove a unique non-weak initializer and every use of the slot.
+struct LocalPointerTest {
+  const clang::DeclRefExpr *Read;
+  bool IfPresent;
+};
+std::optional<LocalPointerTest> localPointerTest(const State &S,
+    const clang::SourceManager &SM, const clang::Expr *E,
+    const clang::ASTContext &Context);
 const clang::Expr *directFunctionReference(const clang::CallExpr *Call);
+const clang::DeclRefExpr *localFunctionPointerLoad(const State &S,
+    const clang::SourceManager &SM, const clang::CallExpr *Call,
+    const clang::ASTContext &Context);
+// Shared by binding discovery and the independent SDK call validator.
+inline constexpr unsigned LocalFunctionPointerCopyLimit = 8;
+const clang::DeclRefExpr *copiedFunctionPointerSource(const State &S,
+    const clang::SourceManager &SM, const clang::VarDecl *Slot,
+    const clang::ASTContext &Context);
 
 // Canonical integral carrier spellings after Clang resolves source types.
 inline unsigned integerBits(llvm::StringRef T) {
@@ -5291,6 +5356,11 @@ public:
   std::map<unsigned, clang::QualType> ExceptionDestructions;
   std::set<const clang::FunctionDecl *> ExceptionFunctions;
   std::set<const clang::CallExpr *> DirectExceptionCalls;
+  std::set<const clang::VarDecl *> CheckedAutomaticDestructions;
+  llvm::DenseMap<const clang::CallExpr *, const clang::FunctionDecl *> BoundExceptionTargets;
+  std::set<const clang::VarDecl *> ElidedExceptionPointers;
+  llvm::DenseMap<const clang::CallExpr *, const clang::DeclRefExpr *> BoundAllocatorTargets;
+  std::set<const clang::VarDecl *> ElidedAllocatorPointers;
   llvm::DenseMap<const clang::CallExpr *, unsigned> ContainerExceptionSources;
   std::set<const clang::CallExpr *> LocalVectorLengthSources;
   llvm::DenseMap<const clang::CallExpr *, const clang::VarDecl *> VectorExceptionObservers;
