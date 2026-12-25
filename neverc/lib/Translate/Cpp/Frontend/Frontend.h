@@ -4089,11 +4089,20 @@ std::optional<UtilityBitsetCall> approvedUtilityBitsetCall(
 
 
 
+// Rebinding changes the allocated type, not the identity or order of
+// source-visible effects. Iterator layout alone supplies no heap hooks.
+struct UtilityLinkedNodeEvents {
+  const clang::Expr *BeforeAllocate = nullptr;
+  const clang::Expr *BeforeDeallocate = nullptr;
+  const clang::Expr *AfterDeallocate = nullptr;
+  const clang::CXXRecordDecl *Rebound = nullptr;
+};
 struct UtilityForwardListNodeRecord {
   const clang::CXXRecordDecl *Record = nullptr;
   const clang::CXXRecordDecl *BeginNode = nullptr;
   const clang::FieldDecl *Next = nullptr;
   const clang::FieldDecl *Value = nullptr;
+  UtilityLinkedNodeEvents Events{};
 };
 struct UtilityForwardListRecord {
   const clang::CXXRecordDecl *Record = nullptr;
@@ -4168,6 +4177,7 @@ struct UtilityListNodeRecord {
   const clang::FieldDecl *Prev = nullptr;
   const clang::FieldDecl *Next = nullptr;
   const clang::FieldDecl *Value = nullptr;
+  UtilityLinkedNodeEvents Events{};
 };
 struct UtilityListRecord {
   const clang::CXXRecordDecl *Record = nullptr;
@@ -4404,6 +4414,8 @@ struct UtilityVectorRecord {
   std::optional<UtilityTupleRecord> OwningTuple = std::nullopt;
   // Nontrivial move construction must stay on the selected allocator path.
   bool RequiresMoveConstructionHook = false;
+  // Reusing initialized vector storage must call the selected operator=.
+  bool RequiresSourceCopyAssignment = false;
 };
 std::optional<UtilityVectorRecord>
 approvedUtilityVectorRecord(const State &S, const clang::SourceManager &SM,
@@ -4579,7 +4591,8 @@ struct UtilityVectorAssignment {
 std::optional<UtilityVectorAssignment>
 approvedUtilityVectorAssignment(const State &S, const clang::SourceManager &SM,
                                 const clang::CXXOperatorCallExpr *Assignment,
-                                const clang::ASTContext &Context);
+                                const clang::ASTContext &Context,
+                                const char **Unsupported = nullptr);
 bool approvedUtilityVectorDestructor(const State &S,
                                      const clang::SourceManager &SM,
                                      const clang::CXXDestructorDecl *Destructor,
@@ -4620,6 +4633,9 @@ struct UtilityOptionalRecord {
   const clang::FieldDecl *Value, *Engaged;
   clang::QualType ElementType;
   uint64_t TailPaddingBytes = 0;
+  // A source aggregate with implicit scalar copy and a checked destructor.
+  // Only an active payload may be read; the carrier is never copied whole.
+  bool ScalarPayload = false;
 };
 std::optional<FunctionalReferenceRecord>
 approvedUtilityOptionalReferenceEmplace(const State &S,

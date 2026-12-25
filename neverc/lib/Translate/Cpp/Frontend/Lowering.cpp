@@ -28078,14 +28078,15 @@ class FunctionLowering {
   struct UnlinkedListAllocation {
     Expression Pointer;
     const CXXRecordDecl *Record;
+    UtilityLinkedNodeEvents Events;
   };
   std::optional<UnlinkedListAllocation> checkedUnlinkedNodeAllocation(
       Expression Node, const CXXRecordDecl *Record, const CXXConstructExpr *Construction,
-      const CallExpr *EmplaceCall) {
+      const CallExpr *EmplaceCall, const UtilityLinkedNodeEvents &Events) {
     const auto *Selected = EmplaceCall ? A.CheckedEmplacementConstructors.lookup(EmplaceCall) : nullptr;
     if (Construction && Selected && A.DirectExceptionCalls.count(EmplaceCall) &&
         Selected->getCanonicalDecl() == Construction->getConstructor()->getCanonicalDecl())
-      return UnlinkedListAllocation{std::move(Node), Record};
+      return UnlinkedListAllocation{std::move(Node), Record, Events};
     return std::nullopt;
   }
   void constructLinkedListRecord(Expression Place, QualType T, const CXXConstructorDecl *Constructor,
@@ -28100,7 +28101,12 @@ class FunctionLowering {
       beginFullExpression();
       auto Source = snapshot(Operands.front(), L);
       if (Selected == Construction) {
-        constructSelectedMemorySource(std::move(Place), T, Selected, std::move(Source), L);
+        if (const auto Optional = approvedUtilityManagedOptionalRecord(
+                A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context))
+          constructOptionalEndpoint(std::move(Place), *Optional, dereference(std::move(Source), L),
+                                    Constructor->isMoveConstructor(), L);
+        else
+          constructSelectedMemorySource(std::move(Place), T, Selected, std::move(Source), L);
       } else {
         const auto Row = approvedUtilityArrayRecord(
             A.S, A.Sources, T->getAsCXXRecordDecl(), A.Context);
@@ -28176,8 +28182,12 @@ class FunctionLowering {
         // The node was never linked and its value lifetime did not start.
         // Release it first, then destroy only the already constructed nodes
         // in the insertion's detached prefix before unwinding the caller.
+        if (Unlinked->Events.BeforeDeallocate)
+          discard(Unlinked->Events.BeforeDeallocate);
         unorderedHeapRelease(Unlinked->Pointer, A.Context.getRecordType(Unlinked->Record),
                             linkedListNodeSize(Unlinked->Record, L), L);
+        if (Unlinked->Events.AfterDeallocate)
+          discard(Unlinked->Events.AfterDeallocate);
         if (RollbackPrefix) RollbackPrefix();
         propagateException(*Outcome, L);
         label(Continue, L);
@@ -28189,6 +28199,8 @@ class FunctionLowering {
       const UtilityForwardListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
       const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
       const CallExpr *EmplaceCall = nullptr, llvm::function_ref<void()> RollbackPrefix = nullptr) {
+    if (Info.Events.BeforeAllocate)
+      discard(Info.Events.BeforeAllocate);
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     assign(forwardListNext(Node, L), std::move(Next), L);
@@ -28199,7 +28211,8 @@ class FunctionLowering {
     if (Construction)
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
                                 Construction, Inputs, L,
-                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall),
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall,
+                                                              Info.Events),
                                 RollbackPrefix);
     else if (ValueReference)
       assign(std::move(Target),
@@ -28303,8 +28316,12 @@ class FunctionLowering {
                               SourceLocation L) {
     const auto Element = Info.Value->getType();
     destroy(forwardListValue(Node, Element, L), Element, L);
+    if (Info.Events.BeforeDeallocate)
+      discard(Info.Events.BeforeDeallocate);
     unorderedHeapRelease(std::move(Node), A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L);
+    if (Info.Events.AfterDeallocate)
+      discard(Info.Events.AfterDeallocate);
   }
   void releaseForwardListChain(Expression Head, Expression End, const UtilityForwardListNodeRecord &Info,
                                SourceLocation L) {
@@ -28478,6 +28495,11 @@ class FunctionLowering {
     // The linked-list SDK source proof selected the default element
     // constructor. A checked optional uses its synthetic value/engagement
     // storage, not a call to a source-owned constructor.
+    if (const auto Optional = approvedUtilityManagedOptionalRecord(A.S, A.Sources, Record, A.Context)) {
+      // The selected empty constructor leaves the owner payload inactive.
+      assign(fieldStorage(std::move(Place), Optional->Engaged, L), boolean(false, L), L);
+      return;
+    }
     if (approvedUtilityLinkedListOptionalStorage(A.S, A.Sources, Element, A.Context)) {
       const auto Optional = approvedUtilityOptionalRecord(A.S, A.Sources, Record, A.Context);
       if (!Optional)
@@ -30318,6 +30340,8 @@ class FunctionLowering {
       const UtilityListNodeRecord &Info, SourceLocation L, QualType InputElement = {},
       const CXXConstructExpr *Construction = nullptr, llvm::ArrayRef<Expression> Inputs = {},
       const CallExpr *EmplaceCall = nullptr, llvm::function_ref<void()> RollbackPrefix = nullptr) {
+    if (Info.Events.BeforeAllocate)
+      discard(Info.Events.BeforeAllocate);
     auto Node = snapshot(cast(unorderedHeapAllocate(A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L), "ptr:void", L), L);
     initializeZero(listLink(Node, true, L), A.Context.VoidPtrTy, L);
@@ -30327,7 +30351,8 @@ class FunctionLowering {
     if (Construction) {
       constructLinkedListRecord(std::move(Target), Element, Construction->getConstructor(),
                                 Construction, Inputs, L,
-                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall),
+                                checkedUnlinkedNodeAllocation(Node, Info.Record, Construction, EmplaceCall,
+                                                              Info.Events),
                                 RollbackPrefix);
       return Node;
     }
@@ -30344,8 +30369,12 @@ class FunctionLowering {
   void listReleaseNode(Expression Node, const UtilityListNodeRecord &Info, SourceLocation L) {
     const auto Element = Info.Value->getType();
     destroy(listValue(Node, Element, false, L), Element, L);
+    if (Info.Events.BeforeDeallocate)
+      discard(Info.Events.BeforeDeallocate);
     unorderedHeapRelease(std::move(Node), A.Context.getRecordType(Info.Record),
         linkedListNodeSize(Info.Record, L), L);
+    if (Info.Events.AfterDeallocate)
+      discard(Info.Events.AfterDeallocate);
   }
   void listInsertNode(Expression Place, Expression Position, Expression Node, SourceLocation L) {
     auto Prev = snapshot(listLink(Position, true, L), L);
@@ -31778,8 +31807,12 @@ class FunctionLowering {
       if (!Move)
         reject(L, "optional construction", "An owning pointer requires a move.");
       moveUniquePtrAt(std::move(Slot), *Unique, std::move(Source), L);
+    } else if (Info.ScalarPayload) {
+      // The SDK selected the same implicit const copy even for an
+      // xvalue. Do not clear the source or assign the entire optional.
+      assign(std::move(Slot), dereference(std::move(Source), L), L);
     } else {
-      reject(L, "optional construction", "Expected a checked string or single owner.");
+      reject(L, "optional construction", "Expected a checked string, single owner or scalar record.");
     }
     assign(fieldStorage(std::move(Place), Info.Engaged, L), boolean(true, L), L);
   }
@@ -32683,10 +32716,18 @@ class FunctionLowering {
     branch(binary("<", Position, Limit, "bool", L), Store, Done, L);
     label(Store, L);
     auto Slot = dequeOwnerValue(Place, Position, Element, L);
-    if (FillReference)
+    const auto Optional = Element->isRecordType()
+        ? approvedUtilityManagedOptionalRecord(A.S, A.Sources, Element->getAsCXXRecordDecl(), A.Context)
+        : std::nullopt;
+    if (Optional) {
+      if (FillReference)
+        reject(L, "deque optional fill", "Only disengaged default placement has been proved.");
+      assign(fieldStorage(std::move(Slot), Optional->Engaged, L), boolean(false, L), L);
+    } else if (FillReference) {
       assign(std::move(Slot), dereference(*FillReference, L), L);
-    else
+    } else {
       initializeZero(std::move(Slot), Element, L);
+    }
     assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
     jump(Check, L); label(Done, L);
   }
@@ -32696,6 +32737,20 @@ class FunctionLowering {
     const auto Erase = labelName(), Check = labelName(), Release = labelName(), Done = labelName();
     branch(binary("<", Count, OldSize, "bool", L), Erase, Done, L);
     label(Erase, L);
+    if (Element->isRecordType() &&
+        approvedUtilityManagedOptionalRecord(A.S, A.Sources, Element->getAsCXXRecordDecl(), A.Context)) {
+      // __erase_to_end visits [count, old_size) before releasing any
+      // block. A disengaged slot owns nothing, even after reuse.
+      auto Position = temporary(Size, L);
+      assign(Position, Count, L);
+      const auto Drop = labelName(), Advance = labelName(), Commit = labelName();
+      jump(Drop, L); label(Drop, L);
+      branch(binary("<", Position, OldSize, "bool", L), Advance, Commit, L);
+      label(Advance, L);
+      destroy(dequeOwnerValue(Place, Position, Element, L), Element, L);
+      assign(Position, binary("+", Position, quantity(1, Size, L), Size, L), L);
+      jump(Drop, L); label(Commit, L);
+    }
     // The SDK commits the new size before any back-spare deallocation callback.
     assign(dequeOwnerMember(Place, "nct_deque_size", L), Count, L);
     jump(Check, L); label(Check, L);
@@ -33234,27 +33289,27 @@ class FunctionLowering {
         constructSelectedTupleFields(std::move(Slot), dereference(Operands[0], L), *Tuple, *Selected, L, 0);
       } else if (const auto Optional = approvedUtilityManagedOptionalRecord(
                      A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
-        if (Emplace || Operands.size() != 1 || Method->getNumParams() != 1)
+        if (Operands.size() != 1 || Method->getNumParams() != 1)
           reject(L, "deque optional construction", "Expected one optional reference.");
         const auto Parameter = Method->getParamDecl(0)->getType();
         const bool Move = Parameter->isRValueReferenceType();
         const auto Reference = Move ? A.Context.getRValueReferenceType(Owner->ElementType)
                                     : A.Context.getLValueReferenceType(Owner->ElementType.withConst());
-        if (!A.Context.hasSameType(Parameter, Reference))
+        if ((Emplace && !Move) || !A.Context.hasSameType(Parameter, Reference))
           reject(L, "deque optional construction", "The selected reference changed.");
         constructOptionalEndpoint(std::move(Slot), *Optional, dereference(Operands[0], L), Move, L);
       } else if (const auto &Array = Owner->OwningArray) {
         const auto *SlotRecord = Array->ElementType->getAsCXXRecordDecl();
         const auto RowString = approvedUtilityStringRecord(A.S, A.Sources, SlotRecord, A.Context);
         const auto RowUnique = approvedUtilityUniquePtrRecord(A.S, A.Sources, SlotRecord, A.Context);
-        if (Emplace || Operands.size() != 1 || Method->getNumParams() != 1 ||
+        if (Operands.size() != 1 || Method->getNumParams() != 1 ||
             static_cast<bool>(RowString) == static_cast<bool>(RowUnique))
           reject(L, "deque array construction", "A single indexed owner transfer is required.");
         const auto Parameter = Method->getParamDecl(0)->getType();
         const bool Move = Parameter->isRValueReferenceType();
         const auto Reference = Move ? A.Context.getRValueReferenceType(Owner->ElementType)
                                     : A.Context.getLValueReferenceType(Owner->ElementType.withConst());
-        if ((!Move && !RowString) || !A.Context.hasSameType(Parameter, Reference))
+        if ((!Move && (Emplace || !RowString)) || !A.Context.hasSameType(Parameter, Reference))
           reject(L, "deque array construction", "The selected copy or move parameter changed.");
         // Block growth preserves references, including an alias into this deque.
         // Stabilize the reference once and transfer individual slots, never the
@@ -40628,6 +40683,10 @@ class FunctionLowering {
           label(Overwrite, L);
           if (MoveOwner) {
             moveAssignUniquePtr(TargetCurrent, *MoveOwner, SourceCurrent, *MoveOwner, L);
+          } else if (Vector->RequiresSourceCopyAssignment) {
+            assignMemorySource(dereference(json::Object(TargetCurrent), L), Vector->ElementType,
+                               Vector->CopyElementAssignment,
+                               dereference(json::Object(SourceCurrent), L), L);
           } else if (const auto &Pair = Assignment->PairPrefixAssignment) {
             // A live pair uses its proved operator=, not construction or a
             // whole-struct store that can copy the other object's padding.
