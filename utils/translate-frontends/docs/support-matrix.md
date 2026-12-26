@@ -1674,3 +1674,7 @@ The six 64-bit source targets passed 25,200 checks (18,906 translations and 6,29
 ## R19 Moving owned storage and unwinding partial construction
 
 The six 64-bit source targets passed 42,186 checks (29,760 translations and 12,426 expected rejections), plus the 750 original requests. The focused checks cover 1,809 programs and 1,131 negative guards. On Linux x86-64 the six test partitions passed 7,128 registered tests. Of the 4,296 previous tests, 108 now require execution rather than rejection of the same input. The forwarding-constructor fixture also gains its first registered execution. Generated C23 and native C++ were compared for 4,973 programs at both -O0 and -O2. These counts describe the tested cases, not all ISO C++ library facilities.
+
+## R19 Allocator state, moved elements and scoped cleanup
+
+The six 64-bit source targets passed 48,252 checks (33,612 translations and 14,640 expected rejections), plus the 750 original requests. The focused checks cover 642 programs and 409 negative guards. On Linux x86-64 the six test partitions passed 8,139 registered tests. Of the 7,128 previous tests, 40 now require execution rather than rejection of the same input. Generated C23 and native C++ were compared for 5,615 programs at both -O0 and -O2. These counts describe the tested cases, not all ISO C++ library facilities.
