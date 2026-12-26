@@ -11303,18 +11303,22 @@ static bool checkOwnerMemberArguments(Adapter &A, const CallExpr *Call) {
   const auto Owner = approvedUtilityDequeRecord(A.S, A.Sources, Record, A.Context);
   if (!Owner)
     return true;
-  if (EmplaceEndpoint &&
-      approvedUtilityManagedOptionalRecord(A.S, A.Sources,
-                                           Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
-    // Only forward the complete, deduced xvalue. The normal operation
-    // check still proves the SDK endpoint, allocator and selected move.
-    const auto *Ref = dyn_cast<MemberExpr>(Call->getCallee()->IgnoreParenImpCasts());
-    if (!Ref || Ref->hasExplicitTemplateArgs() || Call->getNumArgs() != 1 ||
-        !Call->getArg(0)->isXValue() ||
-        !A.Context.hasSameType(Call->getArg(0)->getType(), Owner->ElementType)) {
-      A.reject(Call->getExprLoc(), "deque optional emplacement",
-               "Pass one exact optional xvalue without explicit template arguments.", "TR0203");
-      return false;
+  if (EmplaceEndpoint) {
+    const auto Optional = approvedUtilityManagedOptionalRecord(
+        A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context);
+    if (Optional) {
+      // A deduced empty pack must select the disengaged constructor.
+      // It is not forwarding the payload and needs no source object.
+      const auto *Ref = dyn_cast<MemberExpr>(Call->getCallee()->IgnoreParenImpCasts());
+      const bool Empty = !Call->getNumArgs() && !Optional->ScalarPayload;
+      const bool Transfer = Call->getNumArgs() == 1 && Call->getArg(0)->isXValue() &&
+                            A.Context.hasSameType(Call->getArg(0)->getType(), Owner->ElementType);
+      if (!Ref || Ref->hasExplicitTemplateArgs() || (!Empty && !Transfer)) {
+        A.reject(Call->getExprLoc(), "deque optional emplacement",
+                 "Use an empty pack or one exact optional xvalue without explicit template arguments.",
+                 "TR0203");
+        return false;
+      }
     }
   }
   if (!Owner->OwningArray)
@@ -33765,13 +33769,8 @@ static bool guardControlEffect(const Adapter &A, const Stmt *Step) {
 
 // A companion and a propagating guard share the same scalar aggregate
 // layout. Only the latter can transfer control to an enclosing handler.
-static const CXXDestructorDecl *guardAggregateDestructor(
-    const Adapter &A, const VarDecl *Variable) {
-  const auto Type = Variable->getType();
-  if (!Type->isRecordType() ||
-      Type.isVolatileQualified() || Variable->hasAttrs() ||
-      !A.S.owns(A.Sources, Variable->getLocation()) ||
-      !isa<InitListExpr>(Variable->getInit()->IgnoreImplicit()->IgnoreParens()))
+static const CXXDestructorDecl *guardElementDestructor(const Adapter &A, QualType Type) {
+  if (!Type->isRecordType() || Type.isVolatileQualified())
     return nullptr;
   const auto *Record = Type->getAsCXXRecordDecl();
   Record = Record ? Record->getDefinition() : nullptr;
@@ -33795,6 +33794,46 @@ static const CXXDestructorDecl *guardAggregateDestructor(
         Field->getType().hasQualifiers() || !Field->getType()->isIntegerType())
       return nullptr;
   return D;
+}
+
+static const CXXDestructorDecl *guardAggregateDestructor(
+    const Adapter &A, const VarDecl *Variable) {
+  if (Variable->hasAttrs() || !A.S.owns(A.Sources, Variable->getLocation()) ||
+      !Variable->hasInit() ||
+      !isa<InitListExpr>(Variable->getInit()->IgnoreImplicit()->IgnoreParens()))
+    return nullptr;
+  return guardElementDestructor(A, Variable->getType());
+}
+
+// The ordinary automatic array cleanup already visits the live elements
+// in reverse order. Only use it when every element is directly initialized,
+// no construction can throw, and no element can propagate during teardown.
+static bool guardCompanionArray(const Adapter &A, const VarDecl *V,
+                                const clang::ConstantArrayType *Array) {
+  const auto Count = Array->getSize().getLimitedValue(9);
+  const auto Element = Array->getElementType();
+  if (!Count || Count > 8 || V->hasAttrs() || V->getType().isVolatileQualified() ||
+      !A.S.owns(A.Sources, V->getLocation()))
+    return false;
+  const auto *Drop = guardElementDestructor(A, Element);
+  const auto *List = dyn_cast<InitListExpr>(V->getInit()->IgnoreImplicit()->IgnoreParens());
+  if (!Drop || !Drop->getType()->castAs<FunctionProtoType>()->isNothrow() ||
+      !List || List->hasArrayFiller() || List->getNumInits() != Count)
+    return false;
+  const auto *R = Drop->getParent();
+  const auto Fields = static_cast<unsigned>(std::distance(R->field_begin(), R->field_end()));
+  for (const auto *Init : List->inits()) {
+    const auto *Row = Init ? dyn_cast<InitListExpr>(Init->IgnoreImplicit()->IgnoreParens()) : nullptr;
+    if (!Row || Row->getNumInits() != Fields ||
+        !A.Context.hasSameUnqualifiedType(Row->getType(), Element) ||
+        !A.S.owns(A.Sources, Row->getLBraceLoc()) ||
+        !A.S.owns(A.Sources, Row->getRBraceLoc()))
+      return false;
+    for (const auto *Value : Row->inits())
+      if (!Value || !guardControlInput(A, Value))
+        return false;
+  }
+  return true;
 }
 
 // An automatic guard in a checked lexical scope is destroyed while the
@@ -33847,6 +33886,8 @@ static const CXXDestructorDecl *automaticGuardDestructor(
         V->getDeclContext() != Variable->getDeclContext() ||
         !V->hasLocalStorage() || !V->hasInit())
       return false;
+    if (const auto *Array = A.Context.getAsConstantArrayType(V->getType()))
+      return guardCompanionArray(A, V, Array);
     const auto *Drop = guardAggregateDestructor(A, V);
     if (!Drop || !Drop->getType()->castAs<FunctionProtoType>()->isNothrow())
       return false;
