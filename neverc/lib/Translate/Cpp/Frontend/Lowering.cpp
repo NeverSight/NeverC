@@ -33243,13 +33243,19 @@ class FunctionLowering {
     const bool PushBack = Operation == UtilityDequeOperation::PushBack ||
         Operation == UtilityDequeOperation::EmplaceBack;
     if (PushFront || PushBack) {
-      const auto EmptyOptional = Emplace && Operands.empty() && Owner->ElementType->isRecordType()
+      const bool EmptyOwner = Emplace && Operands.empty() && Owner->ElementType->isRecordType();
+      const auto EmptyOptional = EmptyOwner
           ? approvedUtilityManagedOptionalRecord(
                 A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)
           : std::nullopt;
+      const auto &Row = Owner->OwningArray;
+      const auto EmptyString = EmptyOwner && !EmptyOptional
+          ? approvedUtilityStringRecord(A.S, A.Sources,
+                (Row ? Row->ElementType : Owner->ElementType)->getAsCXXRecordDecl(), A.Context)
+          : std::nullopt;
       if (Emplace && !A.Context.hasSameType(Owner->ElementType, A.Context.IntTy)) {
         if (Operands.size() != Method->getNumParams() || Operands.size() > 1 ||
-            (Operands.empty() && !Owner->ElementType->isScalarType() &&
+            (Operands.empty() && !Owner->ElementType->isScalarType() && !EmptyString &&
              (!EmptyOptional || EmptyOptional->ScalarPayload)) ||
             (!Operands.empty() &&
              (!Method->getParamDecl(0)->getType()->isReferenceType() ||
@@ -33258,7 +33264,7 @@ class FunctionLowering {
             !A.Context.hasSameType(Method->getReturnType(),
                                     A.Context.getLValueReferenceType(Owner->ElementType)))
           reject(L, "deque endpoint emplacement",
-                 "Expected scalar initialization, a disengaged optional or one exact reference.");
+                 "Expected scalar or checked empty-owner initialization, or one exact reference.");
       }
       const auto Grow = labelName(), Store = labelName();
       auto Spare = PushFront ? dequeOwnerMember(Place, "nct_deque_start", L) : dequeBackSpare(Place, Owner->ElementType, L);
@@ -33273,6 +33279,16 @@ class FunctionLowering {
       if (EmptyOptional) {
         // A popped slot may still contain old bytes. No payload is live.
         assign(fieldStorage(std::move(Slot), EmptyOptional->Engaged, L), boolean(false, L), L);
+      } else if (EmptyString && Row) {
+        // A reused slot can still contain a released long-string pointer.
+        // Initialize the actual words of every string before publishing size.
+        auto Target = fieldStorage(std::move(Slot), Row->Elements, L);
+        for (uint64_t I = 0; I < Row->Size; ++I) {
+          A.chargeExpansion(1, L);
+          defaultStringAt(initialElement(Target, Row->ElementType, I, L), *EmptyString, L);
+        }
+      } else if (EmptyString) {
+        defaultStringAt(std::move(Slot), *EmptyString, L);
       } else if (const auto String = approvedUtilityStringRecord(
                      A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
         if (Method->getParamDecl(0)->getType()->isRValueReferenceType())
@@ -44259,6 +44275,16 @@ class FunctionLowering {
     jump(Done, L); label(Done, L);
   }
 
+  void defaultStringAt(Expression Place, const UtilityStringRecord &String, SourceLocation L) {
+    const llvm::StringRef Pointer = String.AlternateLayout ? "nct_string_word0" : "nct_string_word2";
+    for (const char *Name : {"nct_string_word0", "nct_string_word1", "nct_string_word2"}) {
+      const auto WordType = Pointer == Name ? String.PointerType : A.Context.getSizeType();
+      Expression Word{{"kind", "member"}, {"type", type(WordType, L)}, {"name", Name},
+                      {"args", json::Array{json::Object(Place)}}, {"loc", A.loc(L)}};
+      initializeZero(std::move(Word), WordType, L);
+    }
+  }
+
   void moveStringAt(Expression Place, QualType T,
                     const UtilityStringRecord &String, Expression SourceAddress,
                     SourceLocation L) {
@@ -46179,9 +46205,7 @@ if (const auto Piecewise = approvedUtilityPairPiecewiseConstruction(
           *Kind == UtilityStringConstruction::AllocatorDefault) {
         if (*Kind == UtilityStringConstruction::AllocatorDefault)
           discard(C->getArg(0));
-        for (const char *Name : {"nct_string_word0", "nct_string_word1",
-                                 "nct_string_word2"})
-          initializeZero(Word(Name), WordType(Name), L);
+        defaultStringAt(std::move(Place), *String, L);
         return;
       }
       auto Input = temporary(ConstPointerType, L);

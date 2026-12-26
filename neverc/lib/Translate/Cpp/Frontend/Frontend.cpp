@@ -33877,11 +33877,7 @@ static const CXXDestructorDecl *automaticGuardDestructor(
   // in the body it must be destroyed before a header guard can throw.
   // Require direct, complete scalar initialization. In particular, a
   // potentially throwing constructor or temporary needs a separate proof.
-  auto Companion = [&](const Stmt *Step) {
-    const auto *Decl = dyn_cast_or_null<DeclStmt>(Step);
-    if (!Decl || !Decl->isSingleDecl())
-      return false;
-    const auto *V = dyn_cast<VarDecl>(Decl->getSingleDecl());
+  auto CompanionVariable = [&](const VarDecl *V) {
     if (!V || V->getKind() != Decl::Var || V->isImplicit() ||
         V->getDeclContext() != Variable->getDeclContext() ||
         !V->hasLocalStorage() || !V->hasInit())
@@ -33898,6 +33894,27 @@ static const CXXDestructorDecl *automaticGuardDestructor(
            llvm::all_of(List->inits(), [&](const Expr *Value) {
              return Value && guardControlInput(A, Value);
            });
+  };
+  auto Companion = [&](const Stmt *Step) {
+    const auto *Decl = dyn_cast_or_null<DeclStmt>(Step);
+    if (!Decl)
+      return false;
+    if (Decl->isSingleDecl())
+      return CompanionVariable(dyn_cast<VarDecl>(Decl->getSingleDecl()));
+    // The lexical cleanup stack records each declarator separately. Check
+    // every initializer before relying on reverse-order nonthrowing cleanup;
+    // a pointer, array or reference can share the same declaration specifier.
+    QualType Type;
+    unsigned Count = 0;
+    for (const auto *Item : Decl->decls()) {
+      const auto *V = dyn_cast<VarDecl>(Item);
+      if (++Count > 8 || !V || !V->getType()->isRecordType() ||
+          (!Type.isNull() && !A.Context.hasSameType(V->getType(), Type)) ||
+          !CompanionVariable(V))
+        return false;
+      Type = V->getType();
+    }
+    return Count >= 2;
   };
   auto SimpleInit = [&](const Stmt *Init) {
     if (!Init || guardControlEffect(A, Init) || Companion(Init))

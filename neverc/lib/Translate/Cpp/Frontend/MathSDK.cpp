@@ -48728,17 +48728,24 @@ static bool vectorAllocatorStateUpdates(
   for (const auto *Step : Body->body()) {
     const Expr *Destination = nullptr;
     int64_t Amount = 0;
-    bool Assign = false;
+    BinaryOperatorKind Operation = BO_AddAssign;
     if (const auto *Update = dyn_cast<UnaryOperator>(Step)) {
       if (!Update->isIncrementDecrementOp())
         return false;
       Destination = Update->getSubExpr();
       Amount = Update->isIncrementOp() ? 1 : -1;
     } else if (const auto *Write = dyn_cast<BinaryOperator>(Step)) {
-      Assign = Write->getOpcode() == BO_Assign;
-      if (!Assign && Write->getOpcode() != BO_AddAssign && Write->getOpcode() != BO_SubAssign)
-        return false;
+      Operation = Write->getOpcode();
       Destination = Write->getLHS();
+      if (Operation == BO_MulAssign || Operation == BO_DivAssign) {
+        // Both operands must be signed int. Widening makes even INT_MIN / -1
+        // representable during the proof; it must fail the range test below.
+        if (!Context.hasSameType(Destination->getType(), Context.IntTy))
+          return false;
+      } else if (Operation != BO_Assign && Operation != BO_AddAssign &&
+                 Operation != BO_SubAssign) {
+        return false;
+      }
       // Keep the operand's type. A conversion, computed expression or
       // second unary operator is not a same-type signed literal.
       const auto *Operand = Write->getRHS()->IgnoreParens();
@@ -48757,7 +48764,7 @@ static bool vectorAllocatorStateUpdates(
           (Sign && (Literal->getExprLoc().isMacroID() ||
                     !Context.hasSameType(Literal->getType(), Sign->getType()))))
         return false;
-      if (!Assign) {
+      if (Operation != BO_Assign) {
         const auto *Compound = dyn_cast<CompoundAssignOperator>(Write);
         if (!Compound ||
             !Context.hasSameType(Compound->getComputationLHSType(), Destination->getType()) ||
@@ -48769,7 +48776,7 @@ static bool vectorAllocatorStateUpdates(
       Amount = Literal->getValue().getZExtValue();
       if (Sign && Sign->getOpcode() == UO_Minus)
         Amount = -Amount;
-      if (Write->getOpcode() == BO_SubAssign)
+      if (Operation == BO_SubAssign)
         Amount = -Amount;
     } else {
       return false;
@@ -48782,7 +48789,16 @@ static bool vectorAllocatorStateUpdates(
     auto Slot = Current.find(Field);
     if (Slot == Current.end())
       return false;
-    const int64_t Next = Assign ? Amount : Slot->second + Amount;
+    int64_t Next;
+    if (Operation == BO_DivAssign) {
+      if (!Amount)
+        return false;
+      Next = Slot->second / Amount;
+    } else if (Operation == BO_MulAssign) {
+      Next = Slot->second * Amount;
+    } else {
+      Next = Operation == BO_Assign ? Amount : Slot->second + Amount;
+    }
     if (Context.hasSameType(Field->getType(), Context.UnsignedIntTy)) {
       Slot->second = static_cast<uint32_t>(Next);
     } else {
@@ -73869,7 +73885,13 @@ static bool dequeForwardedEndpoint(const State &S, const SourceManager &SM,
       return true;
     if (!Element->isRecordType() || pinnedContainerOptionalStorageRecord(S, SM, Element, Context))
       return false;
-    const auto Optional = approvedUtilityManagedOptionalRecord(S, SM, dequeRecordType(Element), Context);
+    const auto *Record = dequeRecordType(Element);
+    if (approvedUtilityStringRecord(S, SM, Record, Context))
+      return true;
+    if (const auto Row = approvedUtilityManagedArrayRecord(S, SM, Record, Context))
+      return approvedUtilityStringRecord(
+          S, SM, Row->ElementType->getAsCXXRecordDecl(), Context).has_value();
+    const auto Optional = approvedUtilityManagedOptionalRecord(S, SM, Record, Context);
     return Optional && !Optional->ScalarPayload;
   }
   const auto &Only = *Argument.pack_begin();
@@ -73888,9 +73910,9 @@ static bool dequeForwardedEndpoint(const State &S, const SourceManager &SM,
 // Prove that the empty endpoint pack reaches the typed slot with no
 // forwarded argument. The graph also checks the allocator and the actual
 // placement constructor, including its exception specification.
-static bool dequeEmptyOptionalDispatch(const State &S, const SourceManager &SM,
-                                       const UtilityDequeRecord &Owner,
-                                       const CXXMethodDecl *Method, const ASTContext &Context) {
+static bool dequeEmptyOwnerDispatch(const State &S, const SourceManager &SM,
+                                    const UtilityDequeRecord &Owner,
+                                    const CXXMethodDecl *Method, const ASTContext &Context) {
   const auto *Def = Method->getDefinition();
   const auto *Body = Def ? dyn_cast_or_null<CompoundStmt>(Def->getBody()) : nullptr;
   const bool Front = Method->getName() == "emplace_front";
@@ -73922,6 +73944,55 @@ static bool dequeEmptyOptionalDispatch(const State &S, const SourceManager &SM,
       return false;
   }
   return true;
+}
+
+// The endpoint's signature alone does not prove value initialization.
+// For a string row Clang represents the one implicit array-field initializer
+// by a construction of T[N], selecting T's default constructor for each slot.
+static bool dequeDefaultStrings(const State &S, const SourceManager &SM,
+                                const UtilityDequeRecord &Owner,
+                                const CXXConstructExpr *Selected, const ASTContext &Context) {
+  auto Default = [&](const CXXConstructExpr *C, const CXXRecordDecl *R, llvm::StringRef Header) {
+    if (!C || !R || C->getNumArgs() || C->isTypeDependent() || C->isValueDependent() ||
+        C->isInstantiationDependent() || C->getConstructionKind() != CXXConstructionKind::Complete)
+      return false;
+    const auto *Ctor = C->getConstructor();
+    const auto *Proto = Ctor ? Ctor->getType()->getAs<FunctionProtoType>() : nullptr;
+    return Ctor && Ctor->isDefaultConstructor() && !Ctor->getNumParams() &&
+           !Ctor->isDeleted() && !Ctor->isInvalidDecl() && !Ctor->isVariadic() &&
+           Ctor->hasBody() && Ctor->getAccess() == AS_public &&
+           Ctor->getParent()->getCanonicalDecl() == R->getCanonicalDecl() &&
+           Proto && !isUnresolvedExceptionSpec(Proto->getExceptionSpecType()) &&
+           Proto->isNothrow() && llvm::all_of(Ctor->redecls(), [&](const FunctionDecl *D) {
+             return dequePinned(S, SM, D, Header);
+           });
+  };
+  if (!Selected || !Context.hasSameType(Selected->getType(), Owner.ElementType))
+    return false;
+  const auto &Row = Owner.OwningArray;
+  if (!Row)
+    return Default(Selected, dequeRecordType(Owner.ElementType), "string") &&
+           approvedUtilityStringConstruction(S, SM, Selected, Context) ==
+               UtilityStringConstruction::Default;
+  if (!Default(Selected, Row->Record, "array"))
+    return false;
+  const auto *Ctor = Selected->getConstructor();
+  const auto *Body = dyn_cast_or_null<CompoundStmt>(Ctor->getBody());
+  if (!Ctor->isImplicit() || !Ctor->isDefaulted() || Ctor->isTrivial() ||
+      !Body || !Body->body_empty() || Ctor->getNumCtorInitializers() != 1)
+    return false;
+  const auto *Init = *Ctor->init_begin();
+  const auto *Slots = Context.getAsConstantArrayType(Row->Elements->getType());
+  if (!Init || !Init->isMemberInitializer() || Init->getMember() != Row->Elements ||
+      Init->isWritten() || !Init->getInit() || !Slots ||
+      Slots->getSize().getLimitedValue() != Row->Size ||
+      !Context.hasSameType(Slots->getElementType(), Row->ElementType))
+    return false;
+  const auto *Elements = dyn_cast<CXXConstructExpr>(Init->getInit()->IgnoreParenImpCasts());
+  const auto *String = Row->ElementType->getAsCXXRecordDecl();
+  return Elements && Context.hasSameType(Elements->getType(), Row->Elements->getType()) &&
+         approvedUtilityStringRecord(S, SM, String, Context) &&
+         Default(Elements, String, "string");
 }
 
 // Only the propagating default-allocator path transfers the segmented
@@ -77400,11 +77471,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
        CountOperation == UtilityDequeOperation::EmplaceBack) &&
       dequeForwardedEndpoint(S, SM, RootMethod, Context);
   const bool NeedsScalarPlacement = ForwardedOwner && Owner && BlockElement->isScalarType();
-  const bool EmptyOptionalEndpoint =
+  const bool EmptyRecordEndpoint =
       ForwardedOwner && Owner && !RootMethod->getNumParams() && BlockElement->isRecordType();
+  const bool EmptyStringEndpoint = EmptyRecordEndpoint && (StringElement || Owner->OwningArray);
   bool ProvedScalarPlacement = false;
   if (Owner && Owner->ElementType->isRecordType() && !TrivialElement && !OptionalElement) {
-    if ((ForwardedOwner && !EmptyOptionalEndpoint) ||
+    if ((ForwardedOwner && !EmptyRecordEndpoint) ||
         CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
       const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
@@ -77443,7 +77515,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   }
   const auto *DefaultOptional = OptionalElement;
   if (!DefaultOptional && Owner &&
-      (RootConstructor || CountOperation == UtilityDequeOperation::Resize || EmptyOptionalEndpoint) &&
+      (RootConstructor || CountOperation == UtilityDequeOperation::Resize || EmptyRecordEndpoint) &&
       BlockElement->isRecordType() &&
       approvedUtilityManagedOptionalRecord(S, SM, dequeRecordType(BlockElement), Context))
     DefaultOptional = dequeRecordType(BlockElement);
@@ -77455,13 +77527,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
       (!Owner || !dequeOptionalCountDispatch(S, SM, *Owner, RootMethod,
                      CountOperation == UtilityDequeOperation::Resize, Context)))
     return false;
-  if (EmptyOptionalEndpoint &&
-      (!DefaultOptional || OptionalElement ||
-       !dequeEmptyOptionalDispatch(S, SM, *Owner, RootMethod, Context)))
+  if (EmptyRecordEndpoint &&
+      ((!DefaultOptional && !EmptyStringEndpoint) || OptionalElement ||
+       !dequeEmptyOwnerDispatch(S, SM, *Owner, RootMethod, Context)))
     return false;
-  // Both operations must reach the actual zero-argument placement below.
-  const bool NeedOptionalDefault = CountedOptional || EmptyOptionalEndpoint;
-  std::set<const CXXConstructExpr *> OptionalDefaults;
+  const bool NeedOptionalDefault = CountedOptional || (EmptyRecordEndpoint && DefaultOptional);
+  std::set<const CXXConstructExpr *> PlacementDefaults;
   bool ProvedElementConstruction = false;
   bool ProvedElementDestructor = false;
   const auto *BoundsFailure = CountOperation == UtilityDequeOperation::At
@@ -77746,7 +77817,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         // This exact empty SDK functor has no arguments, initializers or state;
         // its complete construction proof is a separately authenticated leaf.
         if (dequeClosedLessConstruction(S, SM, C, Context)) return true;
-        if (OptionalDefaults.count(C)) return true;
+        if (PlacementDefaults.count(C)) return true;
         if (ElementConstruction && Context.hasSameType(C->getType(), BlockElement)) {
           if (ElementConstruction == ElementConstructionKind::OptionalMove ||
               ElementConstruction == ElementConstructionKind::OptionalCopy) {
@@ -77825,6 +77896,12 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
           }
           ProvedScalarPlacement = true;
         }
+        if (EmptyStringEndpoint && Context.hasSameType(N->getAllocatedType(), BlockElement)) {
+          const auto *Selected = N->getConstructExpr();
+          if (!dequeDefaultStrings(S, SM, *Owner, Selected, Context))
+            return false;
+          PlacementDefaults.insert(Selected);
+        }
         if (NeedOptionalDefault && Context.hasSameType(N->getAllocatedType(), BlockElement)) {
           const auto *Selected = N->getConstructExpr();
           const auto *Constructor = Selected ? Selected->getConstructor() : nullptr;
@@ -77844,7 +77921,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
               !llvm::all_of(Constructor->redecls(), [&](const FunctionDecl *D) {
                 return dequePinned(S, SM, D, "optional");
               })) return false;
-          OptionalDefaults.insert(Selected);
+          PlacementDefaults.insert(Selected);
         }
       }
       if (DequeAllocatorConstruction &&
@@ -77888,7 +77965,7 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
                                              : dequeFunctionDeclarations(S, SM, Root)) && Function(Root, 0) &&
       (!NeedsScalarPlacement || ProvedScalarPlacement) &&
       (!ElementConstruction || ProvedElementConstruction) && (!NeedElementDestructor || ProvedElementDestructor) &&
-      (!NeedOptionalDefault || !OptionalDefaults.empty()) &&
+      (!(NeedOptionalDefault || EmptyStringEndpoint) || !PlacementDefaults.empty()) &&
       (!RequiresSegmentTransfer || SegmentTailBytes.has_value());
   if (Approved && RootSegmentTailBytes)
     *RootSegmentTailBytes = SegmentTailBytes;
