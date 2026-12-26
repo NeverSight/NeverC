@@ -33243,16 +33243,22 @@ class FunctionLowering {
     const bool PushBack = Operation == UtilityDequeOperation::PushBack ||
         Operation == UtilityDequeOperation::EmplaceBack;
     if (PushFront || PushBack) {
+      const auto EmptyOptional = Emplace && Operands.empty() && Owner->ElementType->isRecordType()
+          ? approvedUtilityManagedOptionalRecord(
+                A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)
+          : std::nullopt;
       if (Emplace && !A.Context.hasSameType(Owner->ElementType, A.Context.IntTy)) {
         if (Operands.size() != Method->getNumParams() || Operands.size() > 1 ||
-            (Operands.empty() && !Owner->ElementType->isScalarType()) ||
+            (Operands.empty() && !Owner->ElementType->isScalarType() &&
+             (!EmptyOptional || EmptyOptional->ScalarPayload)) ||
             (!Operands.empty() &&
              (!Method->getParamDecl(0)->getType()->isReferenceType() ||
               !A.Context.hasSameUnqualifiedType(
                   Method->getParamDecl(0)->getType()->getPointeeType(), Owner->ElementType))) ||
             !A.Context.hasSameType(Method->getReturnType(),
                                     A.Context.getLValueReferenceType(Owner->ElementType)))
-          reject(L, "deque endpoint emplacement", "Expected a scalar initializer or one exact reference and a typed result.");
+          reject(L, "deque endpoint emplacement",
+                 "Expected scalar initialization, a disengaged optional or one exact reference.");
       }
       const auto Grow = labelName(), Store = labelName();
       auto Spare = PushFront ? dequeOwnerMember(Place, "nct_deque_start", L) : dequeBackSpare(Place, Owner->ElementType, L);
@@ -33264,8 +33270,11 @@ class FunctionLowering {
           : dequeOwnerMember(Place, "nct_deque_size", L);
       // Keep the argument as a reference until capacity allocation has returned.
       auto Slot = dequeOwnerValue(Place, Position, Owner->ElementType, L);
-      if (const auto String = approvedUtilityStringRecord(
-              A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
+      if (EmptyOptional) {
+        // A popped slot may still contain old bytes. No payload is live.
+        assign(fieldStorage(std::move(Slot), EmptyOptional->Engaged, L), boolean(false, L), L);
+      } else if (const auto String = approvedUtilityStringRecord(
+                     A.S, A.Sources, Owner->ElementType->getAsCXXRecordDecl(), A.Context)) {
         if (Method->getParamDecl(0)->getType()->isRValueReferenceType())
           moveStringAt(std::move(Slot), Owner->ElementType, *String, Operands[0], L);
         else

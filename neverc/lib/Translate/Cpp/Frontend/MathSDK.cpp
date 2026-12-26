@@ -48739,10 +48739,23 @@ static bool vectorAllocatorStateUpdates(
       if (!Assign && Write->getOpcode() != BO_AddAssign && Write->getOpcode() != BO_SubAssign)
         return false;
       Destination = Write->getLHS();
-      const auto *Literal = dyn_cast<IntegerLiteral>(Write->getRHS()->IgnoreParens());
+      // Keep the operand's type. A conversion, computed expression or
+      // second unary operator is not a same-type signed literal.
+      const auto *Operand = Write->getRHS()->IgnoreParens();
+      const auto *Sign = dyn_cast<UnaryOperator>(Operand);
+      if (Sign) {
+        if ((Sign->getOpcode() != UO_Minus && Sign->getOpcode() != UO_Plus) ||
+            !Context.hasSameType(Sign->getType(), Context.IntTy) ||
+            Sign->getOperatorLoc().isMacroID() || !S.owns(SM, Sign->getOperatorLoc()))
+          return false;
+        Operand = Sign->getSubExpr()->IgnoreParens();
+      }
+      const auto *Literal = dyn_cast<IntegerLiteral>(Operand);
       if (!Literal || !S.owns(SM, Literal->getExprLoc()) ||
           Literal->getValue().getBitWidth() != 32 ||
-          !Context.hasSameType(Literal->getType(), Destination->getType()))
+          !Context.hasSameType(Literal->getType(), Destination->getType()) ||
+          (Sign && (Literal->getExprLoc().isMacroID() ||
+                    !Context.hasSameType(Literal->getType(), Sign->getType()))))
         return false;
       if (!Assign) {
         const auto *Compound = dyn_cast<CompoundAssignOperator>(Write);
@@ -48751,7 +48764,11 @@ static bool vectorAllocatorStateUpdates(
             !Context.hasSameType(Compound->getComputationResultType(), Destination->getType()))
           return false;
       }
+      // Negate in the widened domain, including for x -= -n. The
+      // per-step int32 range proof below still precedes every later store.
       Amount = Literal->getValue().getZExtValue();
+      if (Sign && Sign->getOpcode() == UO_Minus)
+        Amount = -Amount;
       if (Write->getOpcode() == BO_SubAssign)
         Amount = -Amount;
     } else {
@@ -73823,8 +73840,8 @@ bool dequePositionalEmplaceTemplate(const State &S, const SourceManager &SM,
 // A scalar value initialization or an exact reference can reuse the typed
 // endpoint transfer. Do not infer a conversion, an arbitrary constructor,
 // or an adaptor operation from the name alone.
-static bool dequeForwardedEndpoint(const CXXMethodDecl *Method,
-                                   const ASTContext &Context) {
+static bool dequeForwardedEndpoint(const State &S, const SourceManager &SM,
+                                   const CXXMethodDecl *Method, const ASTContext &Context) {
   if (!Method || !Method->getIdentifier() || Method->isStatic() || Method->isConst() ||
       Method->isVolatile() || Method->isVariadic() || Method->getRefQualifier() != RQ_None ||
       (Method->getName() != "emplace_front" && Method->getName() != "emplace_back") ||
@@ -73847,8 +73864,14 @@ static bool dequeForwardedEndpoint(const CXXMethodDecl *Method,
   if (!Pack || !Pack->isParameterPack() || Argument.getKind() != TemplateArgument::Pack ||
       Argument.pack_size() != Method->getNumParams())
     return false;
-  if (!Method->getNumParams())
-    return Element->isScalarType();
+  if (!Method->getNumParams()) {
+    if (Element->isScalarType())
+      return true;
+    if (!Element->isRecordType() || pinnedContainerOptionalStorageRecord(S, SM, Element, Context))
+      return false;
+    const auto Optional = approvedUtilityManagedOptionalRecord(S, SM, dequeRecordType(Element), Context);
+    return Optional && !Optional->ScalarPayload;
+  }
   const auto &Only = *Argument.pack_begin();
   if (Only.getKind() != TemplateArgument::Type)
     return false;
@@ -73862,6 +73885,44 @@ static bool dequeForwardedEndpoint(const CXXMethodDecl *Method,
          Context.hasSameType(Parameter, Context.getRValueReferenceType(Element));
 }
 
+// Prove that the empty endpoint pack reaches the typed slot with no
+// forwarded argument. The graph also checks the allocator and the actual
+// placement constructor, including its exception specification.
+static bool dequeEmptyOptionalDispatch(const State &S, const SourceManager &SM,
+                                       const UtilityDequeRecord &Owner,
+                                       const CXXMethodDecl *Method, const ASTContext &Context) {
+  const auto *Def = Method->getDefinition();
+  const auto *Body = Def ? dyn_cast_or_null<CompoundStmt>(Def->getBody()) : nullptr;
+  const bool Front = Method->getName() == "emplace_front";
+  if (!Body || Body->size() != (Front ? 7u : 6u) || Method->getNumParams() ||
+      !dequePinned(S, SM, Def, "deque") ||
+      Method->getParent()->getCanonicalDecl() != Owner.Record->getCanonicalDecl() ||
+      !Context.hasSameType(Method->getReturnType(), Context.getLValueReferenceType(Owner.ElementType)))
+    return false;
+  const auto Steps = Body->body_begin();
+  auto Call = [](const Stmt *Step, llvm::StringRef Name, unsigned Count) -> const CallExpr * {
+    const auto *C = variantVisitCall(dyn_cast_or_null<Expr>(Step));
+    const auto *F = C ? C->getDirectCallee() : nullptr;
+    return F && F->getIdentifier() && F->getName() == Name && C->getNumArgs() == Count ? C : nullptr;
+  };
+  const auto *Grow = dyn_cast<IfStmt>(Steps[1]);
+  const auto *Construct = Call(Steps[3], "construct", 2);
+  const auto *Address = Construct ? Call(Construct->getArg(1), "addressof", 1) : nullptr;
+  const auto *Size = dyn_cast<UnaryOperator>(Steps[Front ? 5 : 4]);
+  if (!isa<DeclStmt>(Steps[0]) || !Grow || Grow->getElse() ||
+      !Call(Grow->getThen(), Front ? "__add_front_capacity" : "__add_back_capacity", 0) ||
+      !Call(Steps[2], Front ? "__annotate_increase_front" : "__annotate_increase_back", 1) ||
+      !Address || !Context.hasSameType(Address->getType(), Context.getPointerType(Owner.ElementType)) ||
+      !Size || Size->getOpcode() != UO_PreInc || !Call(Size->getSubExpr(), "__size", 0) ||
+      !isa<ReturnStmt>(Body->body_back()))
+    return false;
+  if (Front) {
+    const auto *Start = dyn_cast<UnaryOperator>(Steps[4]);
+    if (!Start || Start->getOpcode() != UO_PreDec)
+      return false;
+  }
+  return true;
+}
 
 // Only the propagating default-allocator path transfers the segmented
 // storage. Prove selection and ordering here; dequeSourceGraph still
@@ -73975,7 +74036,7 @@ static bool dequeBlockMoveAssignment(const State &S, const SourceManager &SM,
 
 std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const SourceManager &SM,
     const CXXMethodDecl *M, const ASTContext &Context) {
-  const bool ForwardedEndpoint = dequeForwardedEndpoint(M, Context);
+  const bool ForwardedEndpoint = dequeForwardedEndpoint(S, SM, M, Context);
   if (!M || M->isStatic() || M->isVolatile() ||
       (M->getPrimaryTemplate() && !ForwardedEndpoint && !dequeEmplaceTemplate(M, Context) &&
        !dequePositionalEmplaceTemplate(S, SM, M, Context) &&
@@ -73986,7 +74047,7 @@ std::optional<UtilityDequeOperation> dequeMethodSignature(const State &S, const 
       const auto Element = Owner->ElementType;
       if (!Context.hasSameType(Element, M->getReturnType()->getPointeeType()))
         return std::nullopt;
-      if (!Element->isScalarType()) {
+      if (!Element->isScalarType() && M->getNumParams()) {
         const auto *Record = dequeRecordType(Element);
         if (!approvedUtilityStringRecord(S, SM, Record, Context)) {
           // Forward only an exact owner rvalue. The graph checks the
@@ -77337,11 +77398,14 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
   const bool ForwardedOwner =
       (CountOperation == UtilityDequeOperation::EmplaceFront ||
        CountOperation == UtilityDequeOperation::EmplaceBack) &&
-      dequeForwardedEndpoint(RootMethod, Context);
+      dequeForwardedEndpoint(S, SM, RootMethod, Context);
   const bool NeedsScalarPlacement = ForwardedOwner && Owner && BlockElement->isScalarType();
+  const bool EmptyOptionalEndpoint =
+      ForwardedOwner && Owner && !RootMethod->getNumParams() && BlockElement->isRecordType();
   bool ProvedScalarPlacement = false;
   if (Owner && Owner->ElementType->isRecordType() && !TrivialElement && !OptionalElement) {
-    if (ForwardedOwner || CountOperation == UtilityDequeOperation::PushFront ||
+    if ((ForwardedOwner && !EmptyOptionalEndpoint) ||
+        CountOperation == UtilityDequeOperation::PushFront ||
         CountOperation == UtilityDequeOperation::PushBack) {
       const bool Move = RootMethod->getParamDecl(0)->getType()->isRValueReferenceType();
       if (StringElement)
@@ -77378,18 +77442,25 @@ bool dequeSourceGraph(const State &S, const SourceManager &SM,
         CountOperation == UtilityDequeOperation::MoveAssign;
   }
   const auto *DefaultOptional = OptionalElement;
-  if (!DefaultOptional && Owner && (RootConstructor || CountOperation == UtilityDequeOperation::Resize) &&
+  if (!DefaultOptional && Owner &&
+      (RootConstructor || CountOperation == UtilityDequeOperation::Resize || EmptyOptionalEndpoint) &&
       BlockElement->isRecordType() &&
       approvedUtilityManagedOptionalRecord(S, SM, dequeRecordType(BlockElement), Context))
     DefaultOptional = dequeRecordType(BlockElement);
-  const bool NeedOptionalDefault = DefaultOptional &&
+  const bool CountedOptional = DefaultOptional &&
       (CountOperation == UtilityDequeOperation::Resize ||
        (RootConstructor && dequeConstructorSignature(S, SM, RootConstructor, Context) ==
             UtilityDequeConstruction::Count));
-  if (NeedOptionalDefault && !OptionalElement &&
+  if (CountedOptional && !OptionalElement &&
       (!Owner || !dequeOptionalCountDispatch(S, SM, *Owner, RootMethod,
                      CountOperation == UtilityDequeOperation::Resize, Context)))
     return false;
+  if (EmptyOptionalEndpoint &&
+      (!DefaultOptional || OptionalElement ||
+       !dequeEmptyOptionalDispatch(S, SM, *Owner, RootMethod, Context)))
+    return false;
+  // Both operations must reach the actual zero-argument placement below.
+  const bool NeedOptionalDefault = CountedOptional || EmptyOptionalEndpoint;
   std::set<const CXXConstructExpr *> OptionalDefaults;
   bool ProvedElementConstruction = false;
   bool ProvedElementDestructor = false;
@@ -77895,7 +77966,7 @@ std::optional<UtilityDequeCall> approvedUtilityDequeCall(
     Offset = 1;
   }
   if (!Receiver || !dequeOperandTypes(Call, Function, Offset, Context)) return std::nullopt;
-  if (dequeForwardedEndpoint(Method, Context)) {
+  if (dequeForwardedEndpoint(S, SM, Method, Context)) {
     const auto *Member = dyn_cast_or_null<MemberExpr>(directMethodReference(Call));
     if (!Member || Offset || Member->hasExplicitTemplateArgs() || !Call->isLValue() ||
         !Context.hasSameType(Call->getType(), Method->getReturnType()->getPointeeType()))
