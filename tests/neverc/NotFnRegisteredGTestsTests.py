@@ -44,6 +44,13 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         cls.adapter = module('registered_not_fn', 'utils/ci/not_fn_registered_gtests.py')
         cls.extractor = module('original_cpp_gtests', 'utils/ci/extract_cpp_gtests.py')
         cls.registered = (ROOT / 'tests/neverc/TranslateTests.cpp').read_bytes()
+        cls.allocator_deque_array_registered = cls.registered
+        cls.allocator_deque_array_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
+        cls.allocator_deque_array_maintained = cls.adapter.restore_original_gtests(
+            cls.registered, cls.allocator_deque_array_suffix)
+        cls.allocator_deque_array_predecessor = cls.adapter.restore_allocator_deque_array_predecessor(
+            cls.registered, cls.allocator_deque_array_suffix)
+        cls.registered = cls.allocator_deque_array_predecessor
         cls.guard_lifetimes_registered = cls.registered
         cls.guard_lifetimes_suffix = (ROOT / 'utils/ci/stl-one-hundred-nine-formal-additions.cpp').read_bytes()
         cls.guard_lifetimes_maintained = cls.adapter.restore_original_gtests(
@@ -8141,6 +8148,22 @@ class RegisteredNotFnGTestsTests(unittest.TestCase):
         self.assertEqual(report['original_test_names'], 15927)
         self.assertFalse(report['selected_bodies_modified'])
         self.assertEqual(hashlib.sha256(source).hexdigest(), 'f337ab2382a7748b6a8d99f82b18db6b915a4099e601e8f1b7c01aef8a2793de')
+
+
+    def test_allocator_deque_array_preserves_historical_guards(self):
+        self.assertEqual(self.allocator_deque_array_maintained + self.allocator_deque_array_suffix,
+                         self.allocator_deque_array_registered)
+        self.assertEqual(hashlib.sha256(self.allocator_deque_array_predecessor).hexdigest(), '53b104fa5cc46f50574eba726bf9be768082b8f0aff1547eb60cb9d89473cdf6')
+        with self.assertRaises(AssertionError):
+            self.adapter.restore_allocator_deque_array_predecessor(
+                self.allocator_deque_array_registered + b'!', self.allocator_deque_array_suffix)
+
+    def test_allocator_deque_array_preserves_every_selected_body(self):
+        source, report = self.extractor.extract(self.allocator_deque_array_maintained, ['TranslateTest.CoreV2DequeEmplacedBackOptionalEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2DequeEmplacedFrontOptionalEmptyRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalCountedTextEmptyEmplaceRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalCountedUniqueEmptyEmplaceRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyTextBackGrowRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyTextBackReuseRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyTextBackUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyTextFrontGrowRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyTextFrontReuseRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyTextFrontUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyUniqueBackGrowRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyUniqueBackReuseRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyUniqueBackUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyUniqueFrontGrowRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyUniqueFrontReuseRunAtBothOptimizations', 'TranslateTest.CoreV2DequeOptionalEmptyUniqueFrontUnwindRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayInnerForBreakRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayInnerForRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayInnerIfReturnRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayInnerIfRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayOuterForReturnRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayOuterForThrowSecondRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayOuterIfElseRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayOuterIfRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayOuterSwitchRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayPostIfJoinRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayPostPairRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionArrayPostSimpleRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionBranchArrayRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionForSwitchArrayRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionHeaderArrayRunAtBothOptimizations', 'TranslateTest.CoreV2GuardCompanionLaterArrayRunAtBothOptimizations', 'TranslateTest.CoreV2RejectDequeOptionalEmptyTextBackExplicitRejected', 'TranslateTest.CoreV2RejectDequeOptionalEmptyTextBackPayloadRejected', 'TranslateTest.CoreV2RejectDequeOptionalEmptyTextFrontExplicitRejected', 'TranslateTest.CoreV2RejectDequeOptionalEmptyUniqueBackExplicitRejected', 'TranslateTest.CoreV2RejectDequeOptionalEmptyUniqueFrontExplicitRejected', 'TranslateTest.CoreV2RejectGuardCompanionArrayComputedRejected', 'TranslateTest.CoreV2RejectGuardCompanionArrayEffectRejected', 'TranslateTest.CoreV2RejectGuardCompanionArrayMissingRejected', 'TranslateTest.CoreV2RejectGuardCompanionArrayNestedRejected', 'TranslateTest.CoreV2RejectGuardCompanionArrayPartialRejected', 'TranslateTest.CoreV2RejectVectorSignedStateCastRejected', 'TranslateTest.CoreV2RejectVectorSignedStateDoubleNegationRejected', 'TranslateTest.CoreV2RejectVectorSignedStateOverflowRejected', 'TranslateTest.CoreV2RejectVectorSignedStateUnderflowResetRejected', 'TranslateTest.CoreV2RejectVectorSignedStateUnsignedRejected', 'TranslateTest.CoreV2VectorSignedStateGroupedRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateIncrementNegativeRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateLimitRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateOrderedRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateOtherLimitRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStatePositiveRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateRestoreRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateSeedInterleavedRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateSeedRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateStoreRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateSubtractNegativeRunAtBothOptimizations', 'TranslateTest.CoreV2VectorSignedStateZeroRunAtBothOptimizations', 'TranslateTest.CoreV2VectorStateStepsDeclaredNegativeLiteralRunAtBothOptimizations'])
+        self.assertEqual(report['selected_count'], 60)
+        self.assertEqual(report['original_test_names'], 15978)
+        self.assertFalse(report['selected_bodies_modified'])
+        self.assertEqual(hashlib.sha256(source).hexdigest(), 'cb9f661fa995929ff001ce9ae9b3ca95ed89f90fd006a8276938757f054a787c')
 
 
     def test_checks_the_current_and_archived_sources_before_replaying_history(self):

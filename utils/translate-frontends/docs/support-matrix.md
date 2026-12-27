@@ -1678,3 +1678,17 @@ The six 64-bit source targets passed 42,186 checks (29,760 translations and 12,4
 ## R19 Allocator state, moved elements and scoped cleanup
 
 The six 64-bit source targets passed 48,252 checks (33,612 translations and 14,640 expected rejections), plus the 750 original requests. The focused checks cover 642 programs and 409 negative guards. On Linux x86-64 the six test partitions passed 8,139 registered tests. Of the 7,128 previous tests, 40 now require execution rather than rejection of the same input. Generated C23 and native C++ were compared for 5,615 programs at both -O0 and -O2. These counts describe the tested cases, not all ISO C++ library facilities.
+
+## R19 Empty optional emplacement, signed allocator state and guard cleanup
+
+Nine previously rejected inputs now translate and run. Another 51 cases
+cover empty deque endpoints, signed allocator updates and cleanup of
+aggregate arrays, including 15 cases that must still be rejected.
+
+Across six 64-bit targets, the cumulative checks passed 48,558 requests:
+33,882 translations and 14,676 expected rejections. The separate 750
+original checks also passed. On Linux x86-64, 8,190 registered tests
+passed in six partitions. The results of 5,660 generated C23 programs
+matched native C++ at both `-O0` and `-O2` (11,320 comparisons), including
+62 programs with nonzero exit codes. The other five targets were checked
+for translation, not runtime equivalence.

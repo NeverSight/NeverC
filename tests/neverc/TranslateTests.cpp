@@ -673636,7 +673636,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectDequeOptionalCountedTextEmptyEmplaceRejected) {
+TEST_F(TranslateTest, CoreV2DequeOptionalCountedTextEmptyEmplaceRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-deque-optional-counted-text-empty-emplace.cpp");
   writeFile(Source, R"r19containers(#include <deque>
 #include <memory>
@@ -673654,9 +673654,17 @@ int main() {
   return rows.empty() ? 0 : 1;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-deque-optional-counted-text-empty-emplace.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-deque-optional-counted-text-empty-emplace" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 1) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectDequeOptionalCountedTextPayloadEmplaceRejected) {
@@ -673751,7 +673759,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectDequeOptionalCountedUniqueEmptyEmplaceRejected) {
+TEST_F(TranslateTest, CoreV2DequeOptionalCountedUniqueEmptyEmplaceRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-deque-optional-counted-unique-empty-emplace.cpp");
   writeFile(Source, R"r19containers(#include <deque>
 #include <memory>
@@ -673768,9 +673776,17 @@ int main() {
   return rows.empty() ? 0 : 1;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-deque-optional-counted-unique-empty-emplace.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-deque-optional-counted-unique-empty-emplace" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 1) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectDequeOptionalCountedUniquePayloadEmplaceRejected) {
@@ -714357,7 +714373,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectDequeEmplacedFrontOptionalEmptyRejected) {
+TEST_F(TranslateTest, CoreV2DequeEmplacedFrontOptionalEmptyRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-deque-emplaced-front-optional-empty.cpp");
   writeFile(Source, R"r19containers(#include <deque>
 #include <optional>
@@ -714379,9 +714395,17 @@ int main() {
   return rows.front()->size() == 36 && (*rows.front())[1] == 'b' ? 0 : 2;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-deque-emplaced-front-optional-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-deque-emplaced-front-optional-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 1) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectDequeEmplacedFrontOptionalPayloadRejected) {
@@ -714638,7 +714662,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectDequeEmplacedBackOptionalEmptyRejected) {
+TEST_F(TranslateTest, CoreV2DequeEmplacedBackOptionalEmptyRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-deque-emplaced-back-optional-empty.cpp");
   writeFile(Source, R"r19containers(#include <deque>
 #include <optional>
@@ -714660,9 +714684,17 @@ int main() {
   return rows.back()->size() == 36 && (*rows.back())[1] == 'b' ? 0 : 2;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-deque-emplaced-back-optional-empty.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-deque-emplaced-back-optional-empty" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 1) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectDequeEmplacedBackOptionalPayloadRejected) {
@@ -717056,7 +717088,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectGuardCompanionHeaderArrayRejected) {
+TEST_F(TranslateTest, CoreV2GuardCompanionHeaderArrayRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-guard-companion-header-array.cpp");
   writeFile(Source, R"r19containers(#include <array>
 int order;
@@ -717085,12 +717117,20 @@ int main() {
   return 52;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-guard-companion-header-array.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-guard-companion-header-array" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 51) << Run.out << Run.err;
+  }
 }
 
-TEST_F(TranslateTest, CoreV2RejectGuardCompanionLaterArrayRejected) {
+TEST_F(TranslateTest, CoreV2GuardCompanionLaterArrayRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-guard-companion-later-array.cpp");
   writeFile(Source, R"r19containers(#include <array>
 int order;
@@ -717119,12 +717159,20 @@ int main() {
   return 52;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-guard-companion-later-array.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-guard-companion-later-array" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 51) << Run.out << Run.err;
+  }
 }
 
-TEST_F(TranslateTest, CoreV2RejectGuardCompanionBranchArrayRejected) {
+TEST_F(TranslateTest, CoreV2GuardCompanionBranchArrayRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-guard-companion-branch-array.cpp");
   writeFile(Source, R"r19containers(#include <array>
 int order;
@@ -717153,9 +717201,17 @@ int main() {
   return 52;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-guard-companion-branch-array.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-guard-companion-branch-array" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 51) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectGuardCompanionHeaderComputedRejected) {
@@ -717532,7 +717588,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectGuardCompanionForSwitchArrayRejected) {
+TEST_F(TranslateTest, CoreV2GuardCompanionForSwitchArrayRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-guard-companion-for-switch-array.cpp");
   writeFile(Source, R"r19containers(#include <array>
 int order;
@@ -717561,9 +717617,17 @@ int main() {
   return 52;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-guard-companion-for-switch-array.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-guard-companion-for-switch-array" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 51) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectGuardCompanionForHeaderCommaRejected) {
@@ -720328,7 +720392,7 @@ int main() {
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
 }
 
-TEST_F(TranslateTest, CoreV2RejectVectorStateStepsDeclaredNegativeLiteralRejected) {
+TEST_F(TranslateTest, CoreV2VectorStateStepsDeclaredNegativeLiteralRunAtBothOptimizations) {
   const auto Source = tmpFile("reject-vector-state-steps-declared-negative-literal.cpp");
   writeFile(Source, R"r19containers(#include <cstdlib>
 #include <vector>
@@ -720366,9 +720430,17 @@ int main() {
   return observed != 0;
 }
 )r19containers");
-  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
-  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
-  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+  const auto Output = tmpFile("reject-vector-state-steps-declared-negative-literal.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("reject-vector-state-steps-declared-negative-literal" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 2) << Run.out << Run.err;
+  }
 }
 
 TEST_F(TranslateTest, CoreV2RejectVectorStateStepsImplicitMultiplyRejected) {
@@ -720842,6 +720914,2094 @@ int main() {
   auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
   ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
   EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateStoreRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-store.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -1; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != -1) return 2;
+  if (empty.get_allocator().group != -1 || values.get_allocator().group != -1) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-store.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-store" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateIncrementNegativeRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-increment-negative.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() : group(5), tag(17u), ready(true) { group += -9; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != -4) return 2;
+  if (empty.get_allocator().group != -4 || values.get_allocator().group != -4) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-increment-negative.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-increment-negative" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateSubtractNegativeRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-subtract-negative.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group -= -6; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 11) return 2;
+  if (empty.get_allocator().group != 11 || values.get_allocator().group != 11) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-subtract-negative.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-subtract-negative" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStatePositiveRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-positive.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = +8; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 8) return 2;
+  if (empty.get_allocator().group != 8 || values.get_allocator().group != 8) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-positive.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-positive" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateGroupedRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-grouped.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -(10); group -= (-3); }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != -2) return 2;
+  if (empty.get_allocator().group != -2 || values.get_allocator().group != -2) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-grouped.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-grouped" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateZeroRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-zero.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -0; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 0) return 2;
+  if (empty.get_allocator().group != 0 || values.get_allocator().group != 0) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-zero.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-zero" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateOrderedRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-ordered.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() : group(5), tag(17u), ready(true) { group = -5; group += +8; group -= -3; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 6) return 2;
+  if (empty.get_allocator().group != 6 || values.get_allocator().group != 6) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-ordered.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-ordered" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateLimitRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-limit.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() : group(5), tag(17u), ready(true) { group = -2147483647; --group; group += 9; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != -2147483639) return 2;
+  if (empty.get_allocator().group != -2147483639 || values.get_allocator().group != -2147483639) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-limit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-limit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateOtherLimitRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-other-limit.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -1; group -= -2147483647; ++group; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 2147483647) return 2;
+  if (empty.get_allocator().group != 2147483647 || values.get_allocator().group != 2147483647) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-other-limit.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-other-limit" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateRestoreRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-restore.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() : group(5), tag(17u), ready(true) { group += -5; group = +5; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;
+  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-restore.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-restore" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateSeedRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-seed.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() : group(seed()), tag(17u), ready(true) { group += -9; --group; ++group; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != -4) return 2;
+  if (empty.get_allocator().group != -4 || values.get_allocator().group != -4) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-seed.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-seed" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2VectorSignedStateSeedInterleavedRunAtBothOptimizations) {
+  const auto Source = tmpFile("vector-signed-state-seed-interleaved.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(seed()), tag(17u), ready(true) { group = -7; ++tag; group -= -5; --tag; group += +3; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 1) return 2;
+  if (empty.get_allocator().group != 1 || values.get_allocator().group != 1) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 3;
+}
+)r19containers");
+  const auto Output = tmpFile("vector-signed-state-seed-interleaved.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("vector-signed-state-seed-interleaved" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorSignedStateUnsignedRejected) {
+  const auto Source = tmpFile("reject-vector-signed-state-unsigned.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { tag -= -1u; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;
+  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorSignedStateCastRejected) {
+  const auto Source = tmpFile("reject-vector-signed-state-cast.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -static_cast<int>(1u); }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;
+  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorSignedStateDoubleNegationRejected) {
+  const auto Source = tmpFile("reject-vector-signed-state-double-negation.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -(-1); }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;
+  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorSignedStateOverflowRejected) {
+  const auto Source = tmpFile("reject-vector-signed-state-overflow.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group -= -2147483647; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;
+  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectVectorSignedStateUnderflowResetRejected) {
+  const auto Source = tmpFile("reject-vector-signed-state-underflow-reset.cpp");
+  writeFile(Source, R"r19containers(#include <cstdlib>
+#include <vector>
+
+int observed;
+int seed() { observed++; return 5; }
+
+template<class T>
+struct Arena {
+  using value_type = T;
+  using size_type = decltype(sizeof(0));
+  int group;
+  unsigned tag;
+  bool ready;
+
+  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -2147483647; group += -2; group = 5; }
+
+  T* allocate(size_type size) noexcept {
+    return static_cast<T*>(std::malloc(size * sizeof(T)));
+  }
+
+  void deallocate(T* storage, size_type) noexcept {
+    std::free(storage);
+  }
+};
+
+int main() {
+  using Values = std::vector<int, Arena<int>>;
+  Values blank, empty(0), values(3);
+  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;
+  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;
+  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;
+  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||
+      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;
+  return observed != 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyTextFrontReuseRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-text-front-reuse.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_front();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned("abcdefghijklmnopqrstuvwxyz0123456789");
+  cell.emplace(std::move(owned));
+  if (!rows.front().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;
+  rows.pop_front();
+  rows.emplace_front();
+  return rows.size() == 1 && !rows.front().has_value() ? 0 : 3;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-text-front-reuse.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-text-front-reuse" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyTextFrontGrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-text-front-grow.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_front();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned("abcdefghijklmnopqrstuvwxyz0123456789");
+  cell.emplace(std::move(owned));
+  if (!rows.front().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;
+  for (int n = 0; n < 545; ++n)
+    rows.emplace_back();
+  if (rows.size() != 546 || rows.back().has_value()) return 3;
+  if (!cell.has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 4;
+  cell.reset();
+  return rows.front().has_value() ? 5 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-text-front-grow.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-text-front-grow" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyTextFrontUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-text-front-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows(3);
+  try {
+    Rows scratch;
+    auto& item = scratch.emplace_front();
+    if (item.has_value()) return 1;
+    Item owned("abcdefghijklmnopqrstuvwxyz0123456789");
+    item.emplace(std::move(owned));
+    rows.emplace_front(std::move(item));
+    scratch.emplace_back();
+    throw 54;
+  } catch (int value) {
+    if (value != 54 || rows.size() != 4) return 2;
+  }
+  if (!rows.front().has_value() || rows.front()->size() != 36 || (*rows.front())[2] != 'c') return 3;
+  return rows.back().has_value() ? 4 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-text-front-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-text-front-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeOptionalEmptyTextFrontExplicitRejected) {
+  const auto Source = tmpFile("reject-deque-optional-empty-text-front-explicit.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  rows.emplace_front<>();
+  return rows.size() != 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyTextBackReuseRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-text-back-reuse.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_back();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned("abcdefghijklmnopqrstuvwxyz0123456789");
+  cell.emplace(std::move(owned));
+  if (!rows.back().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;
+  rows.pop_back();
+  rows.emplace_back();
+  return rows.size() == 1 && !rows.back().has_value() ? 0 : 3;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-text-back-reuse.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-text-back-reuse" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyTextBackGrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-text-back-grow.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_back();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned("abcdefghijklmnopqrstuvwxyz0123456789");
+  cell.emplace(std::move(owned));
+  if (!rows.back().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;
+  for (int n = 0; n < 545; ++n)
+    rows.emplace_front();
+  if (rows.size() != 546 || rows.front().has_value()) return 3;
+  if (!cell.has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 4;
+  cell.reset();
+  return rows.back().has_value() ? 5 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-text-back-grow.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-text-back-grow" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyTextBackUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-text-back-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows(3);
+  try {
+    Rows scratch;
+    auto& item = scratch.emplace_back();
+    if (item.has_value()) return 1;
+    Item owned("abcdefghijklmnopqrstuvwxyz0123456789");
+    item.emplace(std::move(owned));
+    rows.emplace_back(std::move(item));
+    scratch.emplace_front();
+    throw 54;
+  } catch (int value) {
+    if (value != 54 || rows.size() != 4) return 2;
+  }
+  if (!rows.back().has_value() || rows.back()->size() != 36 || (*rows.back())[2] != 'c') return 3;
+  return rows.front().has_value() ? 4 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-text-back-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-text-back-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeOptionalEmptyTextBackExplicitRejected) {
+  const auto Source = tmpFile("reject-deque-optional-empty-text-back-explicit.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  rows.emplace_back<>();
+  return rows.size() != 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeOptionalEmptyTextBackPayloadRejected) {
+  const auto Source = tmpFile("reject-deque-optional-empty-text-back-payload.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+using Item = std::string;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  rows.emplace_back(std::in_place, 10u, 'b');
+  return rows.empty() ? 1 : 0;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyUniqueFrontReuseRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-unique-front-reuse.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_front();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned(new int(37));
+  cell.emplace(std::move(owned));
+  if (!rows.front().has_value() || **cell != 37) return 2;
+  rows.pop_front();
+  rows.emplace_front();
+  return rows.size() == 1 && !rows.front().has_value() ? 0 : 3;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-unique-front-reuse.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-unique-front-reuse" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyUniqueFrontGrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-unique-front-grow.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_front();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned(new int(37));
+  cell.emplace(std::move(owned));
+  if (!rows.front().has_value() || **cell != 37) return 2;
+  for (int n = 0; n < 545; ++n)
+    rows.emplace_back();
+  if (rows.size() != 546 || rows.back().has_value()) return 3;
+  if (!cell.has_value() || **cell != 37) return 4;
+  cell.reset();
+  return rows.front().has_value() ? 5 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-unique-front-grow.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-unique-front-grow" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyUniqueFrontUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-unique-front-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows(3);
+  try {
+    Rows scratch;
+    auto& item = scratch.emplace_front();
+    if (item.has_value()) return 1;
+    Item owned(new int(37));
+    item.emplace(std::move(owned));
+    rows.emplace_front(std::move(item));
+    scratch.emplace_back();
+    throw 54;
+  } catch (int value) {
+    if (value != 54 || rows.size() != 4) return 2;
+  }
+  if (!rows.front().has_value() || **rows.front() != 37) return 3;
+  return rows.back().has_value() ? 4 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-unique-front-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-unique-front-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeOptionalEmptyUniqueFrontExplicitRejected) {
+  const auto Source = tmpFile("reject-deque-optional-empty-unique-front-explicit.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  rows.emplace_front<>();
+  return rows.size() != 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyUniqueBackReuseRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-unique-back-reuse.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_back();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned(new int(37));
+  cell.emplace(std::move(owned));
+  if (!rows.back().has_value() || **cell != 37) return 2;
+  rows.pop_back();
+  rows.emplace_back();
+  return rows.size() == 1 && !rows.back().has_value() ? 0 : 3;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-unique-back-reuse.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-unique-back-reuse" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyUniqueBackGrowRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-unique-back-grow.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  auto& cell = rows.emplace_back();
+  if (cell.has_value() || rows.size() != 1) return 1;
+  Item owned(new int(37));
+  cell.emplace(std::move(owned));
+  if (!rows.back().has_value() || **cell != 37) return 2;
+  for (int n = 0; n < 545; ++n)
+    rows.emplace_front();
+  if (rows.size() != 546 || rows.front().has_value()) return 3;
+  if (!cell.has_value() || **cell != 37) return 4;
+  cell.reset();
+  return rows.back().has_value() ? 5 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-unique-back-grow.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-unique-back-grow" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2DequeOptionalEmptyUniqueBackUnwindRunAtBothOptimizations) {
+  const auto Source = tmpFile("deque-optional-empty-unique-back-unwind.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows(3);
+  try {
+    Rows scratch;
+    auto& item = scratch.emplace_back();
+    if (item.has_value()) return 1;
+    Item owned(new int(37));
+    item.emplace(std::move(owned));
+    rows.emplace_back(std::move(item));
+    scratch.emplace_front();
+    throw 54;
+  } catch (int value) {
+    if (value != 54 || rows.size() != 4) return 2;
+  }
+  if (!rows.back().has_value() || **rows.back() != 37) return 3;
+  return rows.front().has_value() ? 4 : 0;
+}
+)r19containers");
+  const auto Output = tmpFile("deque-optional-empty-unique-back-unwind.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("deque-optional-empty-unique-back-unwind" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectDequeOptionalEmptyUniqueBackExplicitRejected) {
+  const auto Source = tmpFile("reject-deque-optional-empty-unique-back-explicit.cpp");
+  writeFile(Source, R"r19containers(#include <deque>
+#include <memory>
+#include <optional>
+#include <utility>
+
+using Item = std::unique_ptr<int>;
+using Cell = std::optional<Item>;
+using Rows = std::deque<Cell>;
+
+int main() {
+  Rows rows;
+  rows.emplace_back<>();
+  return rows.size() != 1;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0203"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayOuterIfRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-outer-if.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[2]{{1}, {3}}; input[0]) { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 231 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-outer-if.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-outer-if" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayOuterIfElseRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-outer-if-else.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[2]{{4}, {5}}; !input[0]) ++caught; else { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 254 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-outer-if-else.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-outer-if-else" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayOuterForReturnRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-outer-for-return.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    for (Mark m[3]{{1}, {3}, {5}}; caught < 1; ++caught) { Final guard{input[0]}; return 6; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 2531 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-outer-for-return.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-outer-for-return" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayOuterForThrowSecondRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-outer-for-throw-second.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    for (Mark m[2]{{1}, {4}}; caught < 2; ++caught) { Final guard{caught}; Mark next{5}; }
+  } catch (int error) {
+    return error != 1 || count != 2 || order != 525241 || caught != 1;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-outer-for-throw-second.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-outer-for-throw-second" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayOuterSwitchRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-outer-switch.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    switch (Mark m[2]{{4}, {7}}; input[0]) { case 7: { Final guard{input[0]}; break; } }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 274 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-outer-switch.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-outer-switch" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayPostSimpleRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-post-simple.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    Final guard{input[0]}; { Mark after[2]{{3}, {1}}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 132 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-post-simple.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-post-simple" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayPostPairRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-post-pair.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    Final guard{input[0]}; { Mark after[2]{{1}, {3}}; Mark next{5}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 5312 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-post-pair.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-post-pair" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayPostIfJoinRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-post-if-join.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    Final guard{input[0]}; if (input[0]) { Mark next[2]{{5}, {1}}; } else { Mark after{3}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 152 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-post-if-join.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-post-if-join" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayInnerIfRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-inner-if.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Final first{input[0]}; first.id) { Mark after[2]{{3}, {input[0]}}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 732 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-inner-if.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-inner-if" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayInnerIfReturnRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-inner-if-return.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Final first{input[0]}; first.id) { Mark after[2]{{3}, {1}}; Mark next{5}; return 8; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 5132 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-inner-if-return.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-inner-if-return" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayInnerForRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-inner-for.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    for (Final first{input[0]}; caught < 2; ++caught) { Mark after[2]{{3}, {6}}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 63632 || caught != 2;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-inner-for.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-inner-for" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2GuardCompanionArrayInnerForBreakRunAtBothOptimizations) {
+  const auto Source = tmpFile("guard-companion-array-inner-for-break.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    for (Final first{input[0]}; int key = first.id; ++caught) { Mark m[2]{{key}, {3}}; break; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 372 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  const auto Output = tmpFile("guard-companion-array-inner-for-break.nc");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "-o", Output.string()});
+  ASSERT_EQ(Result.exitCode, 0) << Result.out << Result.err;
+  for (const std::string &Optimization : {"-O0", "-O2"}) {
+    SCOPED_TRACE(Optimization);
+    const auto Executable = tmpFile("guard-companion-array-inner-for-break" + Optimization);
+    auto Compile = compileGeneratedWithMath(Output, Executable, Optimization);
+    ASSERT_EQ(Compile.exitCode, 0) << Compile.out << Compile.err;
+    auto Run = exec(Executable.string(), {});
+    EXPECT_EQ(Run.exitCode, 0) << Run.out << Run.err;
+  }
+}
+
+TEST_F(TranslateTest, CoreV2RejectGuardCompanionArrayPartialRejected) {
+  const auto Source = tmpFile("reject-guard-companion-array-partial.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[2]{{3}}; input[0]) { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 21 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectGuardCompanionArrayNestedRejected) {
+  const auto Source = tmpFile("reject-guard-companion-array-nested.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[1][1]{{{3}}}; input[0]) { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 21 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectGuardCompanionArrayEffectRejected) {
+  const auto Source = tmpFile("reject-guard-companion-array-effect.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[2]{{3}, {++caught}}; input[0]) { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 21 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectGuardCompanionArrayComputedRejected) {
+  const auto Source = tmpFile("reject-guard-companion-array-computed.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[2]{{3}, {input[0]+1}}; input[0]) { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 21 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
+}
+
+TEST_F(TranslateTest, CoreV2RejectGuardCompanionArrayMissingRejected) {
+  const auto Source = tmpFile("reject-guard-companion-array-missing.cpp");
+  writeFile(Source, R"r19containers(#include <array>
+int order;
+int count;
+int caught;
+void signal_value(int value) { throw value; }
+struct Mark {
+  int number;
+  ~Mark() noexcept { order = order * 10 + number; }
+};
+struct Final {
+  int id;
+  ~Final() noexcept(false) {
+    ++count;
+    order = order * 10 + 2;
+    if (id) throw id;
+  }
+};
+int main() {
+  std::array<int, 1> input{7};
+  try {
+    if (Mark m[2]{{1}, {}}; input[0]) { Final guard{input[0]}; }
+  } catch (int error) {
+    return error != 7 || count != 1 || order != 21 || caught != 0;
+  }
+  return 52;
+}
+)r19containers");
+  auto Result = translate(Source, {"--profile", "cpp-core-v2", "--check"});
+  ASSERT_NE(Result.exitCode, 0) << Result.out << Result.err;
+  EXPECT_NE(Result.err.find("TR0201"), std::string::npos) << Result.err;
 }
 
 TEST_F(TranslateTest, CoreV2NotFnFunctionPointerRunsAtBothOptimizations) {

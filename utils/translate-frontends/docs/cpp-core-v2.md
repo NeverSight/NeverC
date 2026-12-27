@@ -19323,3 +19323,29 @@ This check does not infer a general forwarding constructor. Passing the optional
 A checked default allocator constructor can also update its own initialized 32-bit `int` and `unsigned int` fields. For example, `group = 3; ++group; group += 5;` leaves `group` equal to 9. The check follows up to eight built-in steps in order: increment, decrement, and assignment, addition or subtraction with a same-type integer literal. Unsigned operations wrap. Each signed result must be in range, even if the next step overwrites it. This proof does not replace the constructor with its final values. An accepted seed function still runs once per construction, including for an empty vector.
 
 A nonthrowing automatic object can share a protected scope with a guard whose destructor can throw. With `if (Mark outer{1}; ready) { Final guard{7}; }`, a throw from `guard` still destroys `outer` before the matching handler runs. Reversing the positions puts the nonthrowing object in the body, so it is destroyed before the guard. A `for` initializer lives across iterations; body objects do not. The additional cleanup check requires an ordinary source aggregate, direct initialization of its integer fields and a checked nonthrowing destructor. It does not cover reference-bound temporaries or arrays of guards.
+
+## Empty deque elements, signed allocator updates and array cleanup
+
+For a checked `std::deque<std::optional<std::string>>` or
+`std::deque<std::optional<std::unique_ptr<int>>>`, calling
+`emplace_front()` or `emplace_back()` without arguments adds a disengaged
+optional. The returned reference designates the new element, so the caller
+can construct its payload later. Reusing a slot after a pop does not bring
+the old payload back to life. This check does not accept a payload in place
+of the optional or explicit forwarding template arguments.
+
+A checked vector allocator can assign, add or subtract an `int` literal
+with a single unary sign in its default constructor. Starting from 5,
+`group -= -6;` leaves 11. The translator checks each intermediate value:
+a later assignment cannot repair an earlier signed overflow. This rule
+does not cover casts, a second sign or signed operands for unsigned fields.
+
+A guard with a potentially throwing destructor can share a checked
+`if`, `switch` or `for` scope with a fixed array of one to eight
+nonthrowing aggregate companions. Each element needs a complete,
+direct initializer. For example, in
+`if (Mark m[2]{{1}, {3}}; ready) { Final guard{7}; }`, the guard is
+destroyed first. If that destructor throws, the two marks are still
+destroyed in order 3, 1 before control reaches the handler. Partial and
+nested arrays and throwing array element destructors remain outside this
+rule.
