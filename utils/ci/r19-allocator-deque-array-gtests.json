@@ -1,0 +1,2462 @@
+{
+  "actual_cpp_runs": 0,
+  "actual_generated_C23_runs": 0,
+  "allocator_event_exit_codes": {
+    "reject-deque-emplaced-back-optional-empty": 1,
+    "reject-deque-emplaced-front-optional-empty": 1,
+    "reject-deque-optional-counted-text-empty-emplace": 1,
+    "reject-deque-optional-counted-unique-empty-emplace": 1,
+    "reject-guard-companion-branch-array": 51,
+    "reject-guard-companion-for-switch-array": 51,
+    "reject-guard-companion-header-array": 51,
+    "reject-guard-companion-later-array": 51,
+    "reject-vector-state-steps-declared-negative-literal": 2
+  },
+  "current_python_registry_tests": 686,
+  "current_registry_count": 15978,
+  "exact_predecessor_registered_sha256": "53b104fa5cc46f50574eba726bf9be768082b8f0aff1547eb60cb9d89473cdf6",
+  "expected_exact_prior_scope": 48252,
+  "expected_private_source_basis": "9b89a5bfeb70f95335db0fe681c234f1151a69c5",
+  "focused_cases": [
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-deque-optional-counted-text-empty-emplace",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows(1);\n  rows.emplace_front();\n  return rows.empty() ? 0 : 1;\n}\n",
+      "source_sha256": "2c096d5eb11cf2e49cc6f036881c5aa43ca2741a1b985472118d35519c9fa132"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-deque-optional-counted-unique-empty-emplace",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows(1);\n  rows.emplace_front();\n  return rows.empty() ? 0 : 1;\n}\n",
+      "source_sha256": "7bc14fffef2275ee2a1fc8ca8a18f97c1d61ca47b8e9a26d3151e8ba3f6fbaa7"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-deque-emplaced-front-optional-empty",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  Item text(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  Cell x;\n  x.emplace(std::move(text));\n  rows.emplace_front();\n  if (!x.has_value() || !rows.front().has_value()) return 1;\n  x.reset();\n  return rows.front()->size() == 36 && (*rows.front())[1] == 'b' ? 0 : 2;\n}\n",
+      "source_sha256": "0c48c51632906ed979639ab16b74f175bf1d6fb75f0e809a19072adc98bb41aa"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-deque-emplaced-back-optional-empty",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  Item text(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  Cell x;\n  x.emplace(std::move(text));\n  rows.emplace_back();\n  if (!x.has_value() || !rows.back().has_value()) return 1;\n  x.reset();\n  return rows.back()->size() == 36 && (*rows.back())[1] == 'b' ? 0 : 2;\n}\n",
+      "source_sha256": "4bb34fde3ca9e04462e30075ed6e4f01700a158f4fb005957df3e88b1af9af3e"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-guard-companion-header-array",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[1]{{1}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return 51;\n  }\n  return 52;\n}\n",
+      "source_sha256": "d46247ef6234ccccd449d6be1029b7bbc77a74b91c1ce65ffe695ff76a7fa679"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-guard-companion-later-array",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    Final guard{input[0]}; { Mark m[1]{{1}}; }\n  } catch (int error) {\n    return 51;\n  }\n  return 52;\n}\n",
+      "source_sha256": "3a23abcd164265566fc1b6b8c3ee5cfb0fb232163fe08c710eeb18bfe803208b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-guard-companion-branch-array",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Final first{input[0]}; first.id) { Mark m[1]{{1}}; }\n  } catch (int error) {\n    return 51;\n  }\n  return 52;\n}\n",
+      "source_sha256": "c856356f6ef62a97953bce8f031af65ebf7289f6056c9dc2a89fc8f60f224b69"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-guard-companion-for-switch-array",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    switch (Mark guards[2]{{1}, {3}}; input[0]) { case 7: { Final guard{input[0]}; break; } }\n  } catch (int error) {\n    return 51;\n  }\n  return 52;\n}\n",
+      "source_sha256": "24b98862fdf99a42e5357236cdc049f052cc4358283eea21cef05d910ae6c767"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "reject-vector-state-steps-declared-negative-literal",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -1; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "539585b5b709305ae01844e3b97e17482c7a3d67d7fddab7bb346d9aa865d422"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-store",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -1; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != -1) return 2;\n  if (empty.get_allocator().group != -1 || values.get_allocator().group != -1) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "165cdd863b8a29cacbc129df52736d248591abcf35415b96cf80660bb5a3b3a0"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-increment-negative",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() : group(5), tag(17u), ready(true) { group += -9; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != -4) return 2;\n  if (empty.get_allocator().group != -4 || values.get_allocator().group != -4) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "25e7ab2c001d4f4aea752e79e5b3451c1cb906e3a8072192108af85bcf3fc860"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-subtract-negative",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group -= -6; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 11) return 2;\n  if (empty.get_allocator().group != 11 || values.get_allocator().group != 11) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "0f58df47c5653d70b38e354b54eff78c6d7659289581b4a831a378e28c3db094"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-positive",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = +8; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 8) return 2;\n  if (empty.get_allocator().group != 8 || values.get_allocator().group != 8) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "e15b9d7a037edb6ea4cb35777605056722b1bcced7e2efae937ccaabf194c2f1"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-grouped",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -(10); group -= (-3); }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != -2) return 2;\n  if (empty.get_allocator().group != -2 || values.get_allocator().group != -2) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "dc28997741ec67fbf8e036057d479be3aaebc452b873f8e052be1922709ac4f0"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-zero",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -0; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 0) return 2;\n  if (empty.get_allocator().group != 0 || values.get_allocator().group != 0) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "e61e6e89e25fc24601e8793d5fd8d45a0eaf605497bfeb8a53cbed879501cacb"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-ordered",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() : group(5), tag(17u), ready(true) { group = -5; group += +8; group -= -3; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 6) return 2;\n  if (empty.get_allocator().group != 6 || values.get_allocator().group != 6) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "bf761b5a9e55013021fb907e585f9f2bd153156febd3f6a8bf937e51c68e2948"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-limit",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() : group(5), tag(17u), ready(true) { group = -2147483647; --group; group += 9; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != -2147483639) return 2;\n  if (empty.get_allocator().group != -2147483639 || values.get_allocator().group != -2147483639) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "9521b1c0b750836a512131547aa4ce5db2743ff35cb1d3205706c5da2fdb0f69"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-other-limit",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -1; group -= -2147483647; ++group; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 2147483647) return 2;\n  if (empty.get_allocator().group != 2147483647 || values.get_allocator().group != 2147483647) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "0b7a8c78bf3916b4bf8582ce54c9795dd27f1b475458144e27cbc171c2635a79"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-restore",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() : group(5), tag(17u), ready(true) { group += -5; group = +5; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "f19bb8cef899bd418d776bca8d0e1b146a1f6e4a97f9155a277d79ddb8cea6b8"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-seed",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() : group(seed()), tag(17u), ready(true) { group += -9; --group; ++group; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != -4) return 2;\n  if (empty.get_allocator().group != -4 || values.get_allocator().group != -4) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 3;\n}\n",
+      "source_sha256": "af23746e3e950c4e157d98b51e861938e57115e7084c75bda3243b9d690dfb3b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "vector-signed-state-seed-interleaved",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(seed()), tag(17u), ready(true) { group = -7; ++tag; group -= -5; --tag; group += +3; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 1) return 2;\n  if (empty.get_allocator().group != 1 || values.get_allocator().group != 1) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 3;\n}\n",
+      "source_sha256": "fc2eb48a8a6272070c4fe0e3675a149e3a2511650af49e31237c175c35f33b8f"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-signed-state-unsigned",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { tag -= -1u; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "1fcfd1b46e0fa88a11da82d4aa55c97bad99556e6338bb46df0e139297497298"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-signed-state-cast",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -static_cast<int>(1u); }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "dc86c44fcda2026079b8f070306bb4511092df682ce8d4b59925bd2be499ac63"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-signed-state-double-negation",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group += -(-1); }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "4d02c129059b0c7db6ab356642113607d61e0c4951f1c3cbbc95b36152d0f356"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-signed-state-overflow",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group -= -2147483647; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "2cb6dfd7c636f451272db7c5563765766e537f5e7c4adf713a10508376ff734f"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-vector-signed-state-underflow-reset",
+      "public_header": "vector",
+      "source": "#include <cstdlib>\n#include <vector>\n\nint observed;\nint seed() { observed++; return 5; }\n\ntemplate<class T>\nstruct Arena {\n  using value_type = T;\n  using size_type = decltype(sizeof(0));\n  int group;\n  unsigned tag;\n  bool ready;\n\n  Arena() noexcept(false) : group(5), tag(17u), ready(true) { group = -2147483647; group += -2; group = 5; }\n\n  T* allocate(size_type size) noexcept {\n    return static_cast<T*>(std::malloc(size * sizeof(T)));\n  }\n\n  void deallocate(T* storage, size_type) noexcept {\n    std::free(storage);\n  }\n};\n\nint main() {\n  using Values = std::vector<int, Arena<int>>;\n  Values blank, empty(0), values(3);\n  if (!blank.empty() || !empty.empty() || values.size() != 3) return 1;\n  if (values[0] || values[2] || blank.get_allocator().group != 5) return 2;\n  if (empty.get_allocator().group != 5 || values.get_allocator().group != 5) return 3;\n  if (blank.get_allocator().tag != 17u || empty.get_allocator().tag != 17u ||\n      values.get_allocator().tag != 17u || !values.get_allocator().ready) return 4;\n  return observed != 0;\n}\n",
+      "source_sha256": "005e1645b457ca3ce2dfd2a0715895fc6c0db6187b392d1517e53952a9337ecc"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-text-front-reuse",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_front();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  cell.emplace(std::move(owned));\n  if (!rows.front().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;\n  rows.pop_front();\n  rows.emplace_front();\n  return rows.size() == 1 && !rows.front().has_value() ? 0 : 3;\n}\n",
+      "source_sha256": "37911bfc82f98f1a1c4ee3a7068005820412db5b1724a517ed44d55e430b454a"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-text-front-grow",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_front();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  cell.emplace(std::move(owned));\n  if (!rows.front().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;\n  for (int n = 0; n < 545; ++n)\n    rows.emplace_back();\n  if (rows.size() != 546 || rows.back().has_value()) return 3;\n  if (!cell.has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 4;\n  cell.reset();\n  return rows.front().has_value() ? 5 : 0;\n}\n",
+      "source_sha256": "9bdc4d0d7a021c6c4aa8527054c8adefb16e7267ac68c9641cebe834acee425b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-text-front-unwind",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows(3);\n  try {\n    Rows scratch;\n    auto& item = scratch.emplace_front();\n    if (item.has_value()) return 1;\n    Item owned(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n    item.emplace(std::move(owned));\n    rows.emplace_front(std::move(item));\n    scratch.emplace_back();\n    throw 54;\n  } catch (int value) {\n    if (value != 54 || rows.size() != 4) return 2;\n  }\n  if (!rows.front().has_value() || rows.front()->size() != 36 || (*rows.front())[2] != 'c') return 3;\n  return rows.back().has_value() ? 4 : 0;\n}\n",
+      "source_sha256": "5a1eca6f5fd2f963f59380d182ec1177ada34e5d75a43ec000c345b13d2a3486"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-optional-empty-text-front-explicit",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  rows.emplace_front<>();\n  return rows.size() != 1;\n}\n",
+      "source_sha256": "7c35d33aba7e7f95f74b1ea80eb6d0219b587430b7d1475e226f7d599a10b4ff"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-text-back-reuse",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_back();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  cell.emplace(std::move(owned));\n  if (!rows.back().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;\n  rows.pop_back();\n  rows.emplace_back();\n  return rows.size() == 1 && !rows.back().has_value() ? 0 : 3;\n}\n",
+      "source_sha256": "9febbc0029505d64405493d497df6f8f4d0380d5320586568c7176de4354e23f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-text-back-grow",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_back();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n  cell.emplace(std::move(owned));\n  if (!rows.back().has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 2;\n  for (int n = 0; n < 545; ++n)\n    rows.emplace_front();\n  if (rows.size() != 546 || rows.front().has_value()) return 3;\n  if (!cell.has_value() || cell->size() != 36 || (*cell)[2] != 'c') return 4;\n  cell.reset();\n  return rows.back().has_value() ? 5 : 0;\n}\n",
+      "source_sha256": "bc803de95dad31672ac1a3af003150fad6f8fa6bb25847ae675e61318b47baf6"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-text-back-unwind",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows(3);\n  try {\n    Rows scratch;\n    auto& item = scratch.emplace_back();\n    if (item.has_value()) return 1;\n    Item owned(\"abcdefghijklmnopqrstuvwxyz0123456789\");\n    item.emplace(std::move(owned));\n    rows.emplace_back(std::move(item));\n    scratch.emplace_front();\n    throw 54;\n  } catch (int value) {\n    if (value != 54 || rows.size() != 4) return 2;\n  }\n  if (!rows.back().has_value() || rows.back()->size() != 36 || (*rows.back())[2] != 'c') return 3;\n  return rows.front().has_value() ? 4 : 0;\n}\n",
+      "source_sha256": "6457287ad4da7743752af26558d741865f077a268a3567e7855b5c7fad648cd4"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-optional-empty-text-back-explicit",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  rows.emplace_back<>();\n  return rows.size() != 1;\n}\n",
+      "source_sha256": "d8bce342bd37d85e480340ba1f527dd5e06ee9fe5202bb49d889549a766ccbaa"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-optional-empty-text-back-payload",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <string>\n#include <utility>\n\nusing Item = std::string;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  rows.emplace_back(std::in_place, 10u, 'b');\n  return rows.empty() ? 1 : 0;\n}\n",
+      "source_sha256": "9f529ba83bb828ca477415d86d196863662f5e7b337708bf98671b2dae77d544"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-unique-front-reuse",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_front();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(new int(37));\n  cell.emplace(std::move(owned));\n  if (!rows.front().has_value() || **cell != 37) return 2;\n  rows.pop_front();\n  rows.emplace_front();\n  return rows.size() == 1 && !rows.front().has_value() ? 0 : 3;\n}\n",
+      "source_sha256": "8b16c506f8144847b8f10bdeda65386dc5ddef80aa22d440343e15272c74b18e"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-unique-front-grow",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_front();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(new int(37));\n  cell.emplace(std::move(owned));\n  if (!rows.front().has_value() || **cell != 37) return 2;\n  for (int n = 0; n < 545; ++n)\n    rows.emplace_back();\n  if (rows.size() != 546 || rows.back().has_value()) return 3;\n  if (!cell.has_value() || **cell != 37) return 4;\n  cell.reset();\n  return rows.front().has_value() ? 5 : 0;\n}\n",
+      "source_sha256": "6260671ea5892969a5f3b133815bd390d51c88dfc6a494e1eb152995438dcdb1"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-unique-front-unwind",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows(3);\n  try {\n    Rows scratch;\n    auto& item = scratch.emplace_front();\n    if (item.has_value()) return 1;\n    Item owned(new int(37));\n    item.emplace(std::move(owned));\n    rows.emplace_front(std::move(item));\n    scratch.emplace_back();\n    throw 54;\n  } catch (int value) {\n    if (value != 54 || rows.size() != 4) return 2;\n  }\n  if (!rows.front().has_value() || **rows.front() != 37) return 3;\n  return rows.back().has_value() ? 4 : 0;\n}\n",
+      "source_sha256": "532f86363cad0d672f0adac34e8b2f5c11b2d25641cc7f50553b9dc442389ad5"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-optional-empty-unique-front-explicit",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  rows.emplace_front<>();\n  return rows.size() != 1;\n}\n",
+      "source_sha256": "52f1e985c59b01acddd8354b78e6fe9c6578489027792145c79516fa6ba304ac"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-unique-back-reuse",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_back();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(new int(37));\n  cell.emplace(std::move(owned));\n  if (!rows.back().has_value() || **cell != 37) return 2;\n  rows.pop_back();\n  rows.emplace_back();\n  return rows.size() == 1 && !rows.back().has_value() ? 0 : 3;\n}\n",
+      "source_sha256": "77c1f38a67b53d23691181ea5f0508edb20582f4941e6a9f11057e468dd5f33b"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-unique-back-grow",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  auto& cell = rows.emplace_back();\n  if (cell.has_value() || rows.size() != 1) return 1;\n  Item owned(new int(37));\n  cell.emplace(std::move(owned));\n  if (!rows.back().has_value() || **cell != 37) return 2;\n  for (int n = 0; n < 545; ++n)\n    rows.emplace_front();\n  if (rows.size() != 546 || rows.front().has_value()) return 3;\n  if (!cell.has_value() || **cell != 37) return 4;\n  cell.reset();\n  return rows.back().has_value() ? 5 : 0;\n}\n",
+      "source_sha256": "c11f7f2eabaf08e1ddb4faa2394d9e776e233367d35e5356c645fceaf1bccb88"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "deque-optional-empty-unique-back-unwind",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows(3);\n  try {\n    Rows scratch;\n    auto& item = scratch.emplace_back();\n    if (item.has_value()) return 1;\n    Item owned(new int(37));\n    item.emplace(std::move(owned));\n    rows.emplace_back(std::move(item));\n    scratch.emplace_front();\n    throw 54;\n  } catch (int value) {\n    if (value != 54 || rows.size() != 4) return 2;\n  }\n  if (!rows.back().has_value() || **rows.back() != 37) return 3;\n  return rows.front().has_value() ? 4 : 0;\n}\n",
+      "source_sha256": "99dbd1219dedcc222c78aafb6cc92ecb8f2c947eb1d0ea43717da865ba94ae05"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0203"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-deque-optional-empty-unique-back-explicit",
+      "public_header": "deque",
+      "source": "#include <deque>\n#include <memory>\n#include <optional>\n#include <utility>\n\nusing Item = std::unique_ptr<int>;\nusing Cell = std::optional<Item>;\nusing Rows = std::deque<Cell>;\n\nint main() {\n  Rows rows;\n  rows.emplace_back<>();\n  return rows.size() != 1;\n}\n",
+      "source_sha256": "d7793eeaa3645b2e14bac3e6949ed966db8d3c987ad4670a62b82b85a573f0c7"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-outer-if",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[2]{{1}, {3}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 231 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "5739910787372a58c74d112bb73b88f9a34aa97bd980bcb1ea0e236130780592"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-outer-if-else",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[2]{{4}, {5}}; !input[0]) ++caught; else { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 254 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "bd7a517a83968057e52067da6efe684c5e892f435c4b3f62af9dcb244a4bb784"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-outer-for-return",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    for (Mark m[3]{{1}, {3}, {5}}; caught < 1; ++caught) { Final guard{input[0]}; return 6; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 2531 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "a41ef59ce8ff262e24db1456c9113fe7f18b0d773f811ffbf5ffbf202950ded4"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-outer-for-throw-second",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    for (Mark m[2]{{1}, {4}}; caught < 2; ++caught) { Final guard{caught}; Mark next{5}; }\n  } catch (int error) {\n    return error != 1 || count != 2 || order != 525241 || caught != 1;\n  }\n  return 52;\n}\n",
+      "source_sha256": "b3025e1f5317fb92ffd9b04c72a55cba42ce5c69250c6b83340229d195ed104f"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-outer-switch",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    switch (Mark m[2]{{4}, {7}}; input[0]) { case 7: { Final guard{input[0]}; break; } }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 274 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "3314dfd59743c6b0eaed93d90833834cab51b3b3ddc887e553a62fc9641e4e68"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-post-simple",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    Final guard{input[0]}; { Mark after[2]{{3}, {1}}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 132 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "c59b37be171ee798f7291dadd644ffcc73b45dd62c67c17ce7105e4f9b6c1723"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-post-pair",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    Final guard{input[0]}; { Mark after[2]{{1}, {3}}; Mark next{5}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 5312 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "0ba391a2ce4b5dd4036de66e9389dbebdc47d9072f31f2379eb19ec07d606e48"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-post-if-join",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    Final guard{input[0]}; if (input[0]) { Mark next[2]{{5}, {1}}; } else { Mark after{3}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 152 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "c245b19f5daabaea83febe295ca227be426b5c6f61967aeb6bd4ec67b1fc4744"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-inner-if",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Final first{input[0]}; first.id) { Mark after[2]{{3}, {input[0]}}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 732 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "704454e94c63ddc533d3dbfb77d59f18276c599c69c5401c18f877b16e7a8cdc"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-inner-if-return",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Final first{input[0]}; first.id) { Mark after[2]{{3}, {1}}; Mark next{5}; return 8; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 5132 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "809c37175b3e8bb408c10def0eef9a930ee0c403bc5c8da07fb925f49c69c6d6"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-inner-for",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    for (Final first{input[0]}; caught < 2; ++caught) { Mark after[2]{{3}, {6}}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 63632 || caught != 2;\n  }\n  return 52;\n}\n",
+      "source_sha256": "8548e4b35f21d9b6683654a9c0cd61f0e7ff9d5a2fcc8c841e286c2d28a6f0a4"
+    },
+    {
+      "expected": "accept",
+      "expected_diagnostics": [],
+      "kind": "cpp17-operation",
+      "name": "guard-companion-array-inner-for-break",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    for (Final first{input[0]}; int key = first.id; ++caught) { Mark m[2]{{key}, {3}}; break; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 372 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "b3936154a43474d7438e1fa2ee50ba768a9e5cb209edf53efbac1cf94a4d472c"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-guard-companion-array-partial",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[2]{{3}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 21 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "9750a3c24fc7ca1c6f02155b5c5d2e834030635e2d57174b9cdb3400ab8dddb0"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-guard-companion-array-nested",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[1][1]{{{3}}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 21 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "e93c2818371f6d924dd469a4701941e3bdae06dc1d150e6ea899bc1190248a93"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-guard-companion-array-effect",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[2]{{3}, {++caught}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 21 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "f9bb16ce8b1d1b0b9d90f79f6c97964f89fdc701d4704ac89b0b6a0fc19600c3"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-guard-companion-array-computed",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[2]{{3}, {input[0]+1}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 21 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "99ece2d688aacd54bae4cd86d8bf1ec2a35dd325bc635ec04fde4d622f7d1f4f"
+    },
+    {
+      "expected": "reject",
+      "expected_diagnostics": [
+        "TR0201"
+      ],
+      "kind": "source-body-guard",
+      "name": "reject-guard-companion-array-missing",
+      "public_header": "array",
+      "source": "#include <array>\nint order;\nint count;\nint caught;\nvoid signal_value(int value) { throw value; }\nstruct Mark {\n  int number;\n  ~Mark() noexcept { order = order * 10 + number; }\n};\nstruct Final {\n  int id;\n  ~Final() noexcept(false) {\n    ++count;\n    order = order * 10 + 2;\n    if (id) throw id;\n  }\n};\nint main() {\n  std::array<int, 1> input{7};\n  try {\n    if (Mark m[2]{{1}, {}}; input[0]) { Final guard{input[0]}; }\n  } catch (int error) {\n    return error != 7 || count != 1 || order != 21 || caught != 0;\n  }\n  return 52;\n}\n",
+      "source_sha256": "55cbe148f5a82f7fdc696ac2a0d352ea4aa5629278fcbc6cd0ff275fd9e47be2"
+    }
+  ],
+  "focused_source_sha256": "acd5b8302132b6bd680a1c62dbeee261934f1d366762f33686e578eeb980ca97",
+  "full_stl_complete": false,
+  "maintained_original_sha256": "02833b638610c487eb87498dee16a633f041ca5541450b89e9d73c946a46a063",
+  "native_reference_authentication_sha256": "c02804629572f62686a014e94420a0ca4960cfdd9621bcecb328c60d1cf9554a",
+  "native_reference_proofs": {
+    "allocator-deque-array": "09c495da6556340d9a4de56d6e52022fe312d8cf69e41ce4415e1b78f4836131"
+  },
+  "native_reference_sources": {
+    "deque-optional-empty-text-back-grow": "bc803de95dad31672ac1a3af003150fad6f8fa6bb25847ae675e61318b47baf6",
+    "deque-optional-empty-text-back-reuse": "9febbc0029505d64405493d497df6f8f4d0380d5320586568c7176de4354e23f",
+    "deque-optional-empty-text-back-unwind": "6457287ad4da7743752af26558d741865f077a268a3567e7855b5c7fad648cd4",
+    "deque-optional-empty-text-front-grow": "9bdc4d0d7a021c6c4aa8527054c8adefb16e7267ac68c9641cebe834acee425b",
+    "deque-optional-empty-text-front-reuse": "37911bfc82f98f1a1c4ee3a7068005820412db5b1724a517ed44d55e430b454a",
+    "deque-optional-empty-text-front-unwind": "5a1eca6f5fd2f963f59380d182ec1177ada34e5d75a43ec000c345b13d2a3486",
+    "deque-optional-empty-unique-back-grow": "c11f7f2eabaf08e1ddb4faa2394d9e776e233367d35e5356c645fceaf1bccb88",
+    "deque-optional-empty-unique-back-reuse": "77c1f38a67b53d23691181ea5f0508edb20582f4941e6a9f11057e468dd5f33b",
+    "deque-optional-empty-unique-back-unwind": "99dbd1219dedcc222c78aafb6cc92ecb8f2c947eb1d0ea43717da865ba94ae05",
+    "deque-optional-empty-unique-front-grow": "6260671ea5892969a5f3b133815bd390d51c88dfc6a494e1eb152995438dcdb1",
+    "deque-optional-empty-unique-front-reuse": "8b16c506f8144847b8f10bdeda65386dc5ddef80aa22d440343e15272c74b18e",
+    "deque-optional-empty-unique-front-unwind": "532f86363cad0d672f0adac34e8b2f5c11b2d25641cc7f50553b9dc442389ad5",
+    "guard-companion-array-inner-for": "8548e4b35f21d9b6683654a9c0cd61f0e7ff9d5a2fcc8c841e286c2d28a6f0a4",
+    "guard-companion-array-inner-for-break": "b3936154a43474d7438e1fa2ee50ba768a9e5cb209edf53efbac1cf94a4d472c",
+    "guard-companion-array-inner-if": "704454e94c63ddc533d3dbfb77d59f18276c599c69c5401c18f877b16e7a8cdc",
+    "guard-companion-array-inner-if-return": "809c37175b3e8bb408c10def0eef9a930ee0c403bc5c8da07fb925f49c69c6d6",
+    "guard-companion-array-outer-for-return": "a41ef59ce8ff262e24db1456c9113fe7f18b0d773f811ffbf5ffbf202950ded4",
+    "guard-companion-array-outer-for-throw-second": "b3025e1f5317fb92ffd9b04c72a55cba42ce5c69250c6b83340229d195ed104f",
+    "guard-companion-array-outer-if": "5739910787372a58c74d112bb73b88f9a34aa97bd980bcb1ea0e236130780592",
+    "guard-companion-array-outer-if-else": "bd7a517a83968057e52067da6efe684c5e892f435c4b3f62af9dcb244a4bb784",
+    "guard-companion-array-outer-switch": "3314dfd59743c6b0eaed93d90833834cab51b3b3ddc887e553a62fc9641e4e68",
+    "guard-companion-array-post-if-join": "c245b19f5daabaea83febe295ca227be426b5c6f61967aeb6bd4ec67b1fc4744",
+    "guard-companion-array-post-pair": "0ba391a2ce4b5dd4036de66e9389dbebdc47d9072f31f2379eb19ec07d606e48",
+    "guard-companion-array-post-simple": "c59b37be171ee798f7291dadd644ffcc73b45dd62c67c17ce7105e4f9b6c1723",
+    "reject-deque-emplaced-back-optional-empty": "4bb34fde3ca9e04462e30075ed6e4f01700a158f4fb005957df3e88b1af9af3e",
+    "reject-deque-emplaced-front-optional-empty": "0c48c51632906ed979639ab16b74f175bf1d6fb75f0e809a19072adc98bb41aa",
+    "reject-deque-optional-counted-text-empty-emplace": "2c096d5eb11cf2e49cc6f036881c5aa43ca2741a1b985472118d35519c9fa132",
+    "reject-deque-optional-counted-unique-empty-emplace": "7bc14fffef2275ee2a1fc8ca8a18f97c1d61ca47b8e9a26d3151e8ba3f6fbaa7",
+    "reject-guard-companion-branch-array": "c856356f6ef62a97953bce8f031af65ebf7289f6056c9dc2a89fc8f60f224b69",
+    "reject-guard-companion-for-switch-array": "24b98862fdf99a42e5357236cdc049f052cc4358283eea21cef05d910ae6c767",
+    "reject-guard-companion-header-array": "d46247ef6234ccccd449d6be1029b7bbc77a74b91c1ce65ffe695ff76a7fa679",
+    "reject-guard-companion-later-array": "3a23abcd164265566fc1b6b8c3ee5cfb0fb232163fe08c710eeb18bfe803208b",
+    "reject-vector-state-steps-declared-negative-literal": "539585b5b709305ae01844e3b97e17482c7a3d67d7fddab7bb346d9aa865d422",
+    "vector-signed-state-grouped": "dc28997741ec67fbf8e036057d479be3aaebc452b873f8e052be1922709ac4f0",
+    "vector-signed-state-increment-negative": "25e7ab2c001d4f4aea752e79e5b3451c1cb906e3a8072192108af85bcf3fc860",
+    "vector-signed-state-limit": "9521b1c0b750836a512131547aa4ce5db2743ff35cb1d3205706c5da2fdb0f69",
+    "vector-signed-state-ordered": "bf761b5a9e55013021fb907e585f9f2bd153156febd3f6a8bf937e51c68e2948",
+    "vector-signed-state-other-limit": "0b7a8c78bf3916b4bf8582ce54c9795dd27f1b475458144e27cbc171c2635a79",
+    "vector-signed-state-positive": "e15b9d7a037edb6ea4cb35777605056722b1bcced7e2efae937ccaabf194c2f1",
+    "vector-signed-state-restore": "f19bb8cef899bd418d776bca8d0e1b146a1f6e4a97f9155a277d79ddb8cea6b8",
+    "vector-signed-state-seed": "af23746e3e950c4e157d98b51e861938e57115e7084c75bda3243b9d690dfb3b",
+    "vector-signed-state-seed-interleaved": "fc2eb48a8a6272070c4fe0e3675a149e3a2511650af49e31237c175c35f33b8f",
+    "vector-signed-state-store": "165cdd863b8a29cacbc129df52736d248591abcf35415b96cf80660bb5a3b3a0",
+    "vector-signed-state-subtract-negative": "0f58df47c5653d70b38e354b54eff78c6d7659289581b4a831a378e28c3db094",
+    "vector-signed-state-zero": "e61e6e89e25fc24601e8793d5fd8d45a0eaf605497bfeb8a53cbed879501cacb"
+  },
+  "original750_proof_sha256": "403f822c72c0d06c6472dd96fbb303c774ee2ac043363448a265747b55627026",
+  "passed": true,
+  "post_change_source_proof_pending": false,
+  "previous_published_registered_sha256": "53b104fa5cc46f50574eba726bf9be768082b8f0aff1547eb60cb9d89473cdf6",
+  "provisional_local_only": false,
+  "published_to_dev": false,
+  "registered_source_sha256": "4e9f2a255b2410e934acdc91ff537ec1d79663431f94b59d8c07f97932311e90",
+  "runtime": {
+    "historical_nonzero": 62,
+    "paired_executions": 11320,
+    "source_only": 22,
+    "tests": 8190
+  },
+  "selected": {
+    "deque-optional-empty-text-back-grow": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyTextBackGrowRunAtBothOptimizations",
+      "gtest_body_sha256": "05b549d715edc31554edaa553216d19fe54dc88f6515cffb7f22fea896495c9a",
+      "source_sha256": "bc803de95dad31672ac1a3af003150fad6f8fa6bb25847ae675e61318b47baf6"
+    },
+    "deque-optional-empty-text-back-reuse": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyTextBackReuseRunAtBothOptimizations",
+      "gtest_body_sha256": "33a6cba7d8a13577d5bb6e40a3e3ce78409b69ef6a26d8197fd74855e149d3f0",
+      "source_sha256": "9febbc0029505d64405493d497df6f8f4d0380d5320586568c7176de4354e23f"
+    },
+    "deque-optional-empty-text-back-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyTextBackUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "ab7ddc4495c6f4fb8639a45dc8497910d69f105a8d6bb7f919a3ff310c697b2a",
+      "source_sha256": "6457287ad4da7743752af26558d741865f077a268a3567e7855b5c7fad648cd4"
+    },
+    "deque-optional-empty-text-front-grow": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyTextFrontGrowRunAtBothOptimizations",
+      "gtest_body_sha256": "92393ade5adb606bafa2dcb300cb0c163e8fda556941fcfef596a08e2a2ddfe3",
+      "source_sha256": "9bdc4d0d7a021c6c4aa8527054c8adefb16e7267ac68c9641cebe834acee425b"
+    },
+    "deque-optional-empty-text-front-reuse": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyTextFrontReuseRunAtBothOptimizations",
+      "gtest_body_sha256": "e271480677edc4a9519b0804077ac9e6559828097c2dcedc1b84dde1dc8263ce",
+      "source_sha256": "37911bfc82f98f1a1c4ee3a7068005820412db5b1724a517ed44d55e430b454a"
+    },
+    "deque-optional-empty-text-front-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyTextFrontUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "04582d1bad5d867bd53f7c1af2f192e342b92f6878cbc693a6a74ebb3bfe741b",
+      "source_sha256": "5a1eca6f5fd2f963f59380d182ec1177ada34e5d75a43ec000c345b13d2a3486"
+    },
+    "deque-optional-empty-unique-back-grow": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyUniqueBackGrowRunAtBothOptimizations",
+      "gtest_body_sha256": "478c11705b5c3ea2ba741a859e73ba54c234e24553879bcc83c3b0e90b805eca",
+      "source_sha256": "c11f7f2eabaf08e1ddb4faa2394d9e776e233367d35e5356c645fceaf1bccb88"
+    },
+    "deque-optional-empty-unique-back-reuse": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyUniqueBackReuseRunAtBothOptimizations",
+      "gtest_body_sha256": "d9f68082e56c31fa21e8ae737ad18ca5395c8a2a49c29f257a3b7349c0e7888b",
+      "source_sha256": "77c1f38a67b53d23691181ea5f0508edb20582f4941e6a9f11057e468dd5f33b"
+    },
+    "deque-optional-empty-unique-back-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyUniqueBackUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "96b3b61e810147501ca712193ad03655dc8dadc8bd2e503e672349610d7cb0e0",
+      "source_sha256": "99dbd1219dedcc222c78aafb6cc92ecb8f2c947eb1d0ea43717da865ba94ae05"
+    },
+    "deque-optional-empty-unique-front-grow": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyUniqueFrontGrowRunAtBothOptimizations",
+      "gtest_body_sha256": "0604ae68c8b39b7137b8c76d00899d2a8fd4762c8f1ee3c033876055bb49007b",
+      "source_sha256": "6260671ea5892969a5f3b133815bd390d51c88dfc6a494e1eb152995438dcdb1"
+    },
+    "deque-optional-empty-unique-front-reuse": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyUniqueFrontReuseRunAtBothOptimizations",
+      "gtest_body_sha256": "5f3a617b79144099c1a68562b63cfb3ec6097146e97148e69f9176fbda65c45e",
+      "source_sha256": "8b16c506f8144847b8f10bdeda65386dc5ddef80aa22d440343e15272c74b18e"
+    },
+    "deque-optional-empty-unique-front-unwind": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalEmptyUniqueFrontUnwindRunAtBothOptimizations",
+      "gtest_body_sha256": "716011b1c11cfa7c04322c6d0d7fc2ebd60a8acb6f52ab690ee9d1ccce0df459",
+      "source_sha256": "532f86363cad0d672f0adac34e8b2f5c11b2d25641cc7f50553b9dc442389ad5"
+    },
+    "guard-companion-array-inner-for": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayInnerForRunAtBothOptimizations",
+      "gtest_body_sha256": "ef267e53a07cbde7e226c1c446cc51b254be79db95cf22eee1243d685de641d7",
+      "source_sha256": "8548e4b35f21d9b6683654a9c0cd61f0e7ff9d5a2fcc8c841e286c2d28a6f0a4"
+    },
+    "guard-companion-array-inner-for-break": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayInnerForBreakRunAtBothOptimizations",
+      "gtest_body_sha256": "69b1ef4d7b274a474160ca35f7cf2074decbfe67fc9496f3e21c17b9ed5dba84",
+      "source_sha256": "b3936154a43474d7438e1fa2ee50ba768a9e5cb209edf53efbac1cf94a4d472c"
+    },
+    "guard-companion-array-inner-if": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayInnerIfRunAtBothOptimizations",
+      "gtest_body_sha256": "32d8684820ac4f081535d26ed8bcc22c44fc1e57b71307fb040d4358128d0aae",
+      "source_sha256": "704454e94c63ddc533d3dbfb77d59f18276c599c69c5401c18f877b16e7a8cdc"
+    },
+    "guard-companion-array-inner-if-return": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayInnerIfReturnRunAtBothOptimizations",
+      "gtest_body_sha256": "49563be5128bcc808c94df74655bf130f84543e12c5e3ad79acaa751957a17c0",
+      "source_sha256": "809c37175b3e8bb408c10def0eef9a930ee0c403bc5c8da07fb925f49c69c6d6"
+    },
+    "guard-companion-array-outer-for-return": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayOuterForReturnRunAtBothOptimizations",
+      "gtest_body_sha256": "229433d6a6196e45af0d53a0791bf46b9f00a023eabb41c1ab229d9bc22f2d0d",
+      "source_sha256": "a41ef59ce8ff262e24db1456c9113fe7f18b0d773f811ffbf5ffbf202950ded4"
+    },
+    "guard-companion-array-outer-for-throw-second": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayOuterForThrowSecondRunAtBothOptimizations",
+      "gtest_body_sha256": "fd55dd02cac97b971dc6359137c15cbfd0a4f6353b8b7fbcfad7ac1e722c5ec2",
+      "source_sha256": "b3025e1f5317fb92ffd9b04c72a55cba42ce5c69250c6b83340229d195ed104f"
+    },
+    "guard-companion-array-outer-if": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayOuterIfRunAtBothOptimizations",
+      "gtest_body_sha256": "248cc758fc440f74e43b96463e55c7edae3bce3435cafbc70a997af797a462cc",
+      "source_sha256": "5739910787372a58c74d112bb73b88f9a34aa97bd980bcb1ea0e236130780592"
+    },
+    "guard-companion-array-outer-if-else": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayOuterIfElseRunAtBothOptimizations",
+      "gtest_body_sha256": "54d39fe2baef6c5dc29e5ed5346c6781ee0c4a9738a24b893707444394bda219",
+      "source_sha256": "bd7a517a83968057e52067da6efe684c5e892f435c4b3f62af9dcb244a4bb784"
+    },
+    "guard-companion-array-outer-switch": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayOuterSwitchRunAtBothOptimizations",
+      "gtest_body_sha256": "41b00d4be4b519fed074c1f02c654dbbb0a9924267ef8c26ecad775402badf80",
+      "source_sha256": "3314dfd59743c6b0eaed93d90833834cab51b3b3ddc887e553a62fc9641e4e68"
+    },
+    "guard-companion-array-post-if-join": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayPostIfJoinRunAtBothOptimizations",
+      "gtest_body_sha256": "99b6a23fbff123c85929030e05d2a8fbda5effde4e76d94dd04c246ec964f5fd",
+      "source_sha256": "c245b19f5daabaea83febe295ca227be426b5c6f61967aeb6bd4ec67b1fc4744"
+    },
+    "guard-companion-array-post-pair": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayPostPairRunAtBothOptimizations",
+      "gtest_body_sha256": "082c234279a8f5fdc16c50ddcf5717968646c06fe60641324158a1167a99d329",
+      "source_sha256": "0ba391a2ce4b5dd4036de66e9389dbebdc47d9072f31f2379eb19ec07d606e48"
+    },
+    "guard-companion-array-post-simple": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionArrayPostSimpleRunAtBothOptimizations",
+      "gtest_body_sha256": "b94c3ba023046de29cc70198681f1a757f1d800dd785badf3013861e56c54ae4",
+      "source_sha256": "c59b37be171ee798f7291dadd644ffcc73b45dd62c67c17ce7105e4f9b6c1723"
+    },
+    "reject-deque-emplaced-back-optional-empty": {
+      "expected": "accept",
+      "expected_exit_code": 1,
+      "formal_test_name": "TranslateTest.CoreV2DequeEmplacedBackOptionalEmptyRunAtBothOptimizations",
+      "gtest_body_sha256": "8a3c9c6c165ab0a502caf497c14d1f6552ba73fdfe8352ec708b2e0eb4b41161",
+      "source_sha256": "4bb34fde3ca9e04462e30075ed6e4f01700a158f4fb005957df3e88b1af9af3e"
+    },
+    "reject-deque-emplaced-front-optional-empty": {
+      "expected": "accept",
+      "expected_exit_code": 1,
+      "formal_test_name": "TranslateTest.CoreV2DequeEmplacedFrontOptionalEmptyRunAtBothOptimizations",
+      "gtest_body_sha256": "5a87ab9008801cef4990c75ab01e0b13cc61284ba05d5ab20f56fe969ee8ef09",
+      "source_sha256": "0c48c51632906ed979639ab16b74f175bf1d6fb75f0e809a19072adc98bb41aa"
+    },
+    "reject-deque-optional-counted-text-empty-emplace": {
+      "expected": "accept",
+      "expected_exit_code": 1,
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalCountedTextEmptyEmplaceRunAtBothOptimizations",
+      "gtest_body_sha256": "277f5993d395f0461b73bb80d31a2b8b7a45300d4e4b9f6a7313209659c85ca4",
+      "source_sha256": "2c096d5eb11cf2e49cc6f036881c5aa43ca2741a1b985472118d35519c9fa132"
+    },
+    "reject-deque-optional-counted-unique-empty-emplace": {
+      "expected": "accept",
+      "expected_exit_code": 1,
+      "formal_test_name": "TranslateTest.CoreV2DequeOptionalCountedUniqueEmptyEmplaceRunAtBothOptimizations",
+      "gtest_body_sha256": "cd73d3878e7da07eb1cbddd4531f949784767f9a283eaf53f238d80c52a91f6d",
+      "source_sha256": "7bc14fffef2275ee2a1fc8ca8a18f97c1d61ca47b8e9a26d3151e8ba3f6fbaa7"
+    },
+    "reject-deque-optional-empty-text-back-explicit": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalEmptyTextBackExplicitRejected",
+      "gtest_body_sha256": "c86ce2fb5d056bc477083b4bfb890eba6ec2ca71d4b085e1f9ce300276ce00f9",
+      "source_sha256": "d8bce342bd37d85e480340ba1f527dd5e06ee9fe5202bb49d889549a766ccbaa"
+    },
+    "reject-deque-optional-empty-text-back-payload": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalEmptyTextBackPayloadRejected",
+      "gtest_body_sha256": "4d1657dfd689f268888e9ace99290e89c840c5c1f280e2eccd65021eeb83863e",
+      "source_sha256": "9f529ba83bb828ca477415d86d196863662f5e7b337708bf98671b2dae77d544"
+    },
+    "reject-deque-optional-empty-text-front-explicit": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalEmptyTextFrontExplicitRejected",
+      "gtest_body_sha256": "89b608d1f8ccf3580608b8d03eeae9969dd9c8de62c955c68cbdee0841c96ae2",
+      "source_sha256": "7c35d33aba7e7f95f74b1ea80eb6d0219b587430b7d1475e226f7d599a10b4ff"
+    },
+    "reject-deque-optional-empty-unique-back-explicit": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalEmptyUniqueBackExplicitRejected",
+      "gtest_body_sha256": "b4f0e5289fd0e9fed7c271c904ded0daf0992f9dd4e451f02a493866f2a24056",
+      "source_sha256": "d7793eeaa3645b2e14bac3e6949ed966db8d3c987ad4670a62b82b85a573f0c7"
+    },
+    "reject-deque-optional-empty-unique-front-explicit": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectDequeOptionalEmptyUniqueFrontExplicitRejected",
+      "gtest_body_sha256": "147f831573f1f6079eea1a2e3ce9decdcc21cbc03ccea00b22df6a58179c291d",
+      "source_sha256": "52f1e985c59b01acddd8354b78e6fe9c6578489027792145c79516fa6ba304ac"
+    },
+    "reject-guard-companion-array-computed": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectGuardCompanionArrayComputedRejected",
+      "gtest_body_sha256": "49fd972a2aab34257cc599aac9cf055df283bbbe7c731658fdccaee4f5434073",
+      "source_sha256": "99ece2d688aacd54bae4cd86d8bf1ec2a35dd325bc635ec04fde4d622f7d1f4f"
+    },
+    "reject-guard-companion-array-effect": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectGuardCompanionArrayEffectRejected",
+      "gtest_body_sha256": "a246f0a1b7464e028afd408f07e86674ff47d80dc17f025f209f36b2acdd73e4",
+      "source_sha256": "f9bb16ce8b1d1b0b9d90f79f6c97964f89fdc701d4704ac89b0b6a0fc19600c3"
+    },
+    "reject-guard-companion-array-missing": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectGuardCompanionArrayMissingRejected",
+      "gtest_body_sha256": "51146e017d488b9980e3b1de95e27022957c2319db335af424fddeaacef5fb85",
+      "source_sha256": "55cbe148f5a82f7fdc696ac2a0d352ea4aa5629278fcbc6cd0ff275fd9e47be2"
+    },
+    "reject-guard-companion-array-nested": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectGuardCompanionArrayNestedRejected",
+      "gtest_body_sha256": "23eaa115f9f1e5bec424bf4e56381f3e0005ca488e5036945821572975064378",
+      "source_sha256": "e93c2818371f6d924dd469a4701941e3bdae06dc1d150e6ea899bc1190248a93"
+    },
+    "reject-guard-companion-array-partial": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectGuardCompanionArrayPartialRejected",
+      "gtest_body_sha256": "aa547c77f911f6391ab50f8889839d38b5a3a2f210697c24b18be799772a17d2",
+      "source_sha256": "9750a3c24fc7ca1c6f02155b5c5d2e834030635e2d57174b9cdb3400ab8dddb0"
+    },
+    "reject-guard-companion-branch-array": {
+      "expected": "accept",
+      "expected_exit_code": 51,
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionBranchArrayRunAtBothOptimizations",
+      "gtest_body_sha256": "93e8543c4d62c80a03464efdddb4b3937d235891e3f66c5e43e86a4dc5d4be24",
+      "source_sha256": "c856356f6ef62a97953bce8f031af65ebf7289f6056c9dc2a89fc8f60f224b69"
+    },
+    "reject-guard-companion-for-switch-array": {
+      "expected": "accept",
+      "expected_exit_code": 51,
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionForSwitchArrayRunAtBothOptimizations",
+      "gtest_body_sha256": "5dbec2df22a792ad64b103ab83635c231bd40967799569b130d6602c5ef28bf3",
+      "source_sha256": "24b98862fdf99a42e5357236cdc049f052cc4358283eea21cef05d910ae6c767"
+    },
+    "reject-guard-companion-header-array": {
+      "expected": "accept",
+      "expected_exit_code": 51,
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionHeaderArrayRunAtBothOptimizations",
+      "gtest_body_sha256": "674e1c4eb200016c4aae1e06de4f7c8d9bb44c19d8e345682d4c8e3e37051cc4",
+      "source_sha256": "d46247ef6234ccccd449d6be1029b7bbc77a74b91c1ce65ffe695ff76a7fa679"
+    },
+    "reject-guard-companion-later-array": {
+      "expected": "accept",
+      "expected_exit_code": 51,
+      "formal_test_name": "TranslateTest.CoreV2GuardCompanionLaterArrayRunAtBothOptimizations",
+      "gtest_body_sha256": "240f5ce37f4fa1c5ffd85dc2baffe81163fec1796c559ab13ac790262803e67d",
+      "source_sha256": "3a23abcd164265566fc1b6b8c3ee5cfb0fb232163fe08c710eeb18bfe803208b"
+    },
+    "reject-vector-signed-state-cast": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSignedStateCastRejected",
+      "gtest_body_sha256": "c2853217381bc39edbef719ca1a74bcfca3d2d1b165804df987d6a998a7fde41",
+      "source_sha256": "dc86c44fcda2026079b8f070306bb4511092df682ce8d4b59925bd2be499ac63"
+    },
+    "reject-vector-signed-state-double-negation": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSignedStateDoubleNegationRejected",
+      "gtest_body_sha256": "3bb11763563e99ad97de4343b803b47961cd936ce0b9d289c330431e411f4d77",
+      "source_sha256": "4d02c129059b0c7db6ab356642113607d61e0c4951f1c3cbbc95b36152d0f356"
+    },
+    "reject-vector-signed-state-overflow": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSignedStateOverflowRejected",
+      "gtest_body_sha256": "d0d05c2c569d3093a4a94f168d4047a64e511720629366675019f43ef2509cc1",
+      "source_sha256": "2cb6dfd7c636f451272db7c5563765766e537f5e7c4adf713a10508376ff734f"
+    },
+    "reject-vector-signed-state-underflow-reset": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSignedStateUnderflowResetRejected",
+      "gtest_body_sha256": "42da981eb18479c5f32625b471fef2da92c53a1561e9ca59d2fba7d7f2dff205",
+      "source_sha256": "005e1645b457ca3ce2dfd2a0715895fc6c0db6187b392d1517e53952a9337ecc"
+    },
+    "reject-vector-signed-state-unsigned": {
+      "expected": "reject",
+      "formal_test_name": "TranslateTest.CoreV2RejectVectorSignedStateUnsignedRejected",
+      "gtest_body_sha256": "6d8e5ec2be3d262ca82e722bded731067ca8f06ef4f34836c4f9d4cda2337f7f",
+      "source_sha256": "1fcfd1b46e0fa88a11da82d4aa55c97bad99556e6338bb46df0e139297497298"
+    },
+    "reject-vector-state-steps-declared-negative-literal": {
+      "expected": "accept",
+      "expected_exit_code": 2,
+      "formal_test_name": "TranslateTest.CoreV2VectorStateStepsDeclaredNegativeLiteralRunAtBothOptimizations",
+      "gtest_body_sha256": "f2823f2b4d225031f6569d8c1b81cdf1c6874c1d31144ad2941f7694607e07bb",
+      "source_sha256": "539585b5b709305ae01844e3b97e17482c7a3d67d7fddab7bb346d9aa865d422"
+    },
+    "vector-signed-state-grouped": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateGroupedRunAtBothOptimizations",
+      "gtest_body_sha256": "639d55c4505137d8dd6f4ca63880e1e4ddb2462cff23293ca7c47bbe846c2df7",
+      "source_sha256": "dc28997741ec67fbf8e036057d479be3aaebc452b873f8e052be1922709ac4f0"
+    },
+    "vector-signed-state-increment-negative": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateIncrementNegativeRunAtBothOptimizations",
+      "gtest_body_sha256": "12f55cf9490b03ae8ae659e9d66e69533e11ec26ded7dfc98e4d29e35a4196a7",
+      "source_sha256": "25e7ab2c001d4f4aea752e79e5b3451c1cb906e3a8072192108af85bcf3fc860"
+    },
+    "vector-signed-state-limit": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateLimitRunAtBothOptimizations",
+      "gtest_body_sha256": "cf3224ddca7f11298335912a98aecbaae90a518ddb0fb29a0c8fc2e3671d15d2",
+      "source_sha256": "9521b1c0b750836a512131547aa4ce5db2743ff35cb1d3205706c5da2fdb0f69"
+    },
+    "vector-signed-state-ordered": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateOrderedRunAtBothOptimizations",
+      "gtest_body_sha256": "ab082c504fe2f51a26d4d1f40a2793c9b201e455635b848b4e2a3eb92707fe10",
+      "source_sha256": "bf761b5a9e55013021fb907e585f9f2bd153156febd3f6a8bf937e51c68e2948"
+    },
+    "vector-signed-state-other-limit": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateOtherLimitRunAtBothOptimizations",
+      "gtest_body_sha256": "c03ff1fda28e6d1be97366c338e196ee8c2198ba126f3f4d8778c360c9f08d1b",
+      "source_sha256": "0b7a8c78bf3916b4bf8582ce54c9795dd27f1b475458144e27cbc171c2635a79"
+    },
+    "vector-signed-state-positive": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStatePositiveRunAtBothOptimizations",
+      "gtest_body_sha256": "2446757717f4476e16cc2cb0e0480b895b27b3457d18feac412c5cefe4932f22",
+      "source_sha256": "e15b9d7a037edb6ea4cb35777605056722b1bcced7e2efae937ccaabf194c2f1"
+    },
+    "vector-signed-state-restore": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateRestoreRunAtBothOptimizations",
+      "gtest_body_sha256": "4b6428ef83a0e8977f4b47ceffc817d44b1589e41c8a01093d5aa191b15da089",
+      "source_sha256": "f19bb8cef899bd418d776bca8d0e1b146a1f6e4a97f9155a277d79ddb8cea6b8"
+    },
+    "vector-signed-state-seed": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateSeedRunAtBothOptimizations",
+      "gtest_body_sha256": "ace0a2285c28b134a50012a920efef8a9c8f9af9a3962589d33d31f7df576071",
+      "source_sha256": "af23746e3e950c4e157d98b51e861938e57115e7084c75bda3243b9d690dfb3b"
+    },
+    "vector-signed-state-seed-interleaved": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateSeedInterleavedRunAtBothOptimizations",
+      "gtest_body_sha256": "9a896a906b59fb4a3f322e0d740059c7f4cf16b4ba87b5d72177bc7f7a542bad",
+      "source_sha256": "fc2eb48a8a6272070c4fe0e3675a149e3a2511650af49e31237c175c35f33b8f"
+    },
+    "vector-signed-state-store": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateStoreRunAtBothOptimizations",
+      "gtest_body_sha256": "4f35a6f4058ccac0ce690d87c5efd990b2b2314a4aa653b08c656fd952c2b27d",
+      "source_sha256": "165cdd863b8a29cacbc129df52736d248591abcf35415b96cf80660bb5a3b3a0"
+    },
+    "vector-signed-state-subtract-negative": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateSubtractNegativeRunAtBothOptimizations",
+      "gtest_body_sha256": "8d4015f99937cd682a148a62aa178ddc220cc25a83b7efd2bdea06e17e999d3f",
+      "source_sha256": "0f58df47c5653d70b38e354b54eff78c6d7659289581b4a831a378e28c3db094"
+    },
+    "vector-signed-state-zero": {
+      "expected": "accept",
+      "formal_test_name": "TranslateTest.CoreV2VectorSignedStateZeroRunAtBothOptimizations",
+      "gtest_body_sha256": "538491640881081012d8b4adfc94e3e93e68c967076762383ee398ffe35720c6",
+      "source_sha256": "e61e6e89e25fc24601e8793d5fd8d45a0eaf605497bfeb8a53cbed879501cacb"
+    }
+  },
+  "source_promotions": [
+    {
+      "case": "reject-vector-at-explicit-std-out-of-range",
+      "from": "reject",
+      "source_sha256": "2e623e3e310ceb34dc8c2ee59e40f9790303809f1c917f12e20a6a62f08b5ef4",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-source-allocator-copy-with-lifetime-hooks",
+      "from": "reject",
+      "source_sha256": "04c2df4d6ec11c1d4289fb191bb70e30f83f62cf31e5ce4e32942c415a6c9782",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-small-array-copy-assignment-without-byte-proof",
+      "from": "reject",
+      "source_sha256": "c7b43343311c1e61a69d5aba79fe609f5b877736de46886dfcf52060a7b8a840",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-wide-array-copy-assignment-without-byte-proof",
+      "from": "reject",
+      "source_sha256": "00dd325fad5150668bf3e0aeb5c6fa1eda9bb56eac2f0b9b9058ca0a9d6a0ec8",
+      "to": "accept"
+    },
+    {
+      "case": "reject-linked-optional-bool-array-without-layout-proof",
+      "from": "reject",
+      "source_sha256": "5168969c4017bda4b6ccb458ad4cb822fa0dcdf1cd006d71791f66870f98a9de",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-optional-pointer-to-record-array-unproved",
+      "from": "reject",
+      "source_sha256": "b601366a14afb065427beca8e53211fd54515b620eb2e53c59eb20dd136feb2d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-allocator-throwing-construction-dynamic-owner",
+      "from": "reject",
+      "source_sha256": "088b052fb6f6483672af8bf1bd7fe0d032fd1c31acedfa9c53243a0afe8ccf8b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-optional-record-element",
+      "from": "reject",
+      "source_sha256": "5d03ba6035ef7ae0999db718e475ff152640141394a38bb6d381c4b5f24e1625",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-default-optional-record-payload",
+      "from": "reject",
+      "source_sha256": "c64fcab002d26bbb59dd369954f0e8d033e4183d059fe984cb47a74b7b2c405c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-count-source-record",
+      "from": "reject",
+      "source_sha256": "79d99e8b8db6fe6eeea3cb6b8fa10b1b917df0a4b30354d6917af8f0c6d99e20",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-source-record",
+      "from": "reject",
+      "source_sha256": "2fdf577417ff15e9fd4717801e916ea5c25c75a4191bc3a73307d4887e5436d2",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-optional-record-allocator-hooks",
+      "from": "reject",
+      "source_sha256": "1ec90a9b27931bd5917f8f950d6ec2f69a736a373d35282c52b0c1cbd1894a39",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-potentially-throwing-source-allocator",
+      "from": "reject",
+      "source_sha256": "88f130257e8f05a349caf580970723c1729b645f42bc14a3ba494dc55886c551",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-throwing-constructor-with-three-scalars",
+      "from": "reject",
+      "source_sha256": "408205b31b6d1782c22a48be7b9fc3a635685d64484170d2427d7eaea5732d40",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-two-scalar-throwing-emplacement-with-default",
+      "from": "reject",
+      "source_sha256": "acbcc8a2bf71a3f78056f7f04367a5d8c0e3bb701c712dedce9ab5aedc544a10",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-raw-record-pointer-array-does-not-inherit-optional-proof",
+      "from": "reject",
+      "source_sha256": "a25cbc63aa981734e56c23eb827a095947601c3c4e38ba582c4c35c75b9d7190",
+      "to": "accept"
+    },
+    {
+      "case": "reject-throwing-vector-new-inside-conditional",
+      "from": "reject",
+      "source_sha256": "84a439f5bac0aaf1fa3c689d851edafbac70f307ad8031f86c8dda3ece6d2a82",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-direct-record-nested",
+      "from": "reject",
+      "source_sha256": "c0a26e90b336fe6bb009113fc5585c95e91060ff4983eb4dc4202e26f8929e01",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-conditional-heap-owner-nested-alternative",
+      "from": "reject",
+      "source_sha256": "5f1b4b8d8d9df5c3dd214dc5c4b3fa5847eb41c08e3ac58ddd19d825a17e47dd",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-nested-key-too-deep",
+      "from": "reject",
+      "source_sha256": "b5e980635e9e3b844d632507cb136ced8fb83b5f9b1646225ad1a07a3f4e91ba",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-nested-choice-over-depth",
+      "from": "reject",
+      "source_sha256": "ba2cebe513ae4302f2cfa771fa2c7973883c97858b282620220c1a312d253df7",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-push-front-potentially-throwing-record-copy",
+      "from": "reject",
+      "source_sha256": "f59e970fcdf57e31d740759feeb99062e74b7b8ac22b30a6540bc6d8ae706c81",
+      "to": "accept"
+    },
+    {
+      "case": "list-resize-fill-potentially-throwing-record-copy",
+      "from": "reject",
+      "source_sha256": "1d622c16a304e1fc14967fd5a5ed8a5dbf02294125a15aa2add81b8c939336dc",
+      "to": "accept"
+    },
+    {
+      "case": "list-insert-count-potentially-throwing-record-copy",
+      "from": "reject",
+      "source_sha256": "18177cc472cfbeeb7cfed11c2a37e59a77fc8b564c9998173245bea90147a529",
+      "to": "accept"
+    },
+    {
+      "case": "list-insert-pointer-range-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "dc96baf965ea1b804675d103feb6c66c65bcedf87b22dc90dc9ee8c6fed17d62",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-insert-iterator-range-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "0809619d5cbbf151e2d84428647fcda5e7e1ca4539ed457ccde8cf17214ebb0a",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-insert-initializer-list-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "2f0cf9033f169fc7193b40dd502205578e5684dba7003eb48776f5032965dcba",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-initializer-list-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "aebdc5f011081d4e57186c198f16e3c984e86e7bd599b69607cc7d633c3f5ff3",
+      "to": "accept"
+    },
+    {
+      "case": "list-count-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "c509f4b3bdb8ae2002012bfd665c5c589d74758d9c0e39d3dc2af50b8f474018",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-count-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "f3f43f71a681f4e9c33b60da757cfd9bf57677bfc55e98d9bac4186f357d816a",
+      "to": "accept"
+    },
+    {
+      "case": "list-range-construction-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "1d26c3b2517bd1c2ff2f6726de208bde770914ff26b00a8df137b0959e63dcec",
+      "to": "accept"
+    },
+    {
+      "case": "list-count-assignment-potentially-throwing-growth-copy",
+      "from": "reject",
+      "source_sha256": "10404d52473293419ab5be920b13806e641ccb26b8b384a0ea6aa08763393f66",
+      "to": "accept"
+    },
+    {
+      "case": "list-range-assignment-potentially-throwing-growth-copy",
+      "from": "reject",
+      "source_sha256": "fa905c4e7f999ef0996cc6ded30d4a742c35e8d9586223484f5f00d546045cd8",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-emplace-potentially-throwing-record-move",
+      "from": "reject",
+      "source_sha256": "3f986a90f03fa283b843818d71ab1df3b6e25eefd3b9fce34a92aa8c815c745f",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-push-front-potentially-throwing-record-move",
+      "from": "reject",
+      "source_sha256": "c44e3966e146dc49feada5fa2f6044c7dab068b517336d0273bbc8a9060be0ef",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-throwing-emplace-default-conversion",
+      "from": "reject",
+      "source_sha256": "b37ae4494548f585e51dd02d15ca21d28360880ef1f860194281ad57dfe3ca4d",
+      "to": "accept"
+    },
+    {
+      "case": "list-user-defined-integer-allocator-guard",
+      "from": "reject",
+      "source_sha256": "c5787342500a0eb9d8d937f12456c0b1a3cafa080be89ff226f3fef2947bdd7f",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-long-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "db046815229f40625a3e7d3a930114b3045c0bcd4aa8eafe78d572fbb29cb347",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-copy-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "0e03829cafb7fbe90b5c25870ef2697f5d8ca335470f12cd148867348e7a6def",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-erase-range-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "bb700fc4f2bc544d9accf9d9ebf7a38eae22879cf5de7707f2cc099d0c1784c9",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-splice-single-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "2bcf6058aff3a5085417a2d814ca29a1ff429d3d584c3651a56be0931e64f94d",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-free-swap-source-allocator-guard",
+      "from": "reject",
+      "source_sha256": "025437d088c0898613655dc71829321f281999f6548ec64aae3c68c3f592e186",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-source-allocator-copy-relocation-hook",
+      "from": "reject",
+      "source_sha256": "75a37d43cc7bd8dfd1c5960bc8defbf39ff3ce4fce4fa74fbc239ba928093972",
+      "to": "accept"
+    },
+    {
+      "case": "reject-direct-throwing-vector-element-construction",
+      "from": "reject",
+      "source_sha256": "aafcf0640e6751bd7c0c62c6fdfb3008d7c0747db5f566114ffaf3178c16f7d7",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-middle-emplace-throwing-element",
+      "from": "reject",
+      "source_sha256": "96ad7a13c579ff154062cf4f7350409b313e2f22e9e5e3f235cc59aeab6aa3c7",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-throwing-direct-move",
+      "from": "reject",
+      "source_sha256": "b80be6d198f1ec8074fe9c415f689ed7964c26b53666b58238bbfa983047323d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-source-allocator-reserve-over-max-size",
+      "from": "reject",
+      "source_sha256": "9e30746260cf46ecd2b5bd72e8a0415e3cdc62e4f2134bcb2fecabc89063443f",
+      "to": "accept"
+    },
+    {
+      "case": "string-initializer-list-rejects-custom-allocator",
+      "from": "reject",
+      "source_sha256": "b44a408944d126ed4aa178ae404fed915958fe4b7ed7dedcb2cb66eaba1f51f4",
+      "to": "accept"
+    },
+    {
+      "case": "string-owning-suffix-rejects-user-allocator",
+      "from": "reject",
+      "source_sha256": "80c1a937da29fc5679160e12c3ee0407b30dc8b09cc15cff24625f719d5ace00",
+      "to": "accept"
+    },
+    {
+      "case": "string-counted-pointer-rejects-user-allocator",
+      "from": "reject",
+      "source_sha256": "8ae0d08e9a991f735fb10c93c127c8dbf9683065d82f8e60b5a15e05a0b4f262",
+      "to": "accept"
+    },
+    {
+      "case": "string-allocator-move-rejects-user-allocator",
+      "from": "reject",
+      "source_sha256": "70dd8629247b6c078b576b6a1887bfe329655a1c7cd85f426e3baa3326b4e5cc",
+      "to": "accept"
+    },
+    {
+      "case": "string-direct-move-assignment-rejects-user-allocator",
+      "from": "reject",
+      "source_sha256": "42f846ada3e5387ad94172e55d08115c0c47ccf32bde2f33d10d90251f45731f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-array-padded-copy-assignment",
+      "from": "reject",
+      "source_sha256": "5b3a23a676012de6852651ae38a128b5623c2053df13b8942f38ec11f6f3c88c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-bool-array-bytewise-copy",
+      "from": "reject",
+      "source_sha256": "f24ca2c32b88c1cf5524b3d6cfa0e9496ae814850be8a7feed3a9632509c181f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-through-constructor-initializer",
+      "from": "reject",
+      "source_sha256": "ab55055e2fa9a0efdfaba0f3a1ab6a6c664d1ec52e74cb05f22ceed1c6f405c5",
+      "to": "accept"
+    },
+    {
+      "case": "list-trivial-defaulted-move-guard-potentially-throwing-move",
+      "from": "reject",
+      "source_sha256": "f3598245b1c647513e1a067ca8a7b88b5e071a9ba0969b3978009c9b8c4d719f",
+      "to": "accept"
+    },
+    {
+      "case": "list-out-of-line-move-guard-potentially-throwing-move",
+      "from": "reject",
+      "source_sha256": "5e0c3cfebd24e4b41d82449a5bdfa34a645f02169e54608deb56be07a837e7e9",
+      "to": "accept"
+    },
+    {
+      "case": "list-out-of-line-copy-guard-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "157e0e3ae656050a403b1a3bbfb1cac45556c6074620c7fa4188b5defb131b29",
+      "to": "accept"
+    },
+    {
+      "case": "string-initializer-list-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "1ef5eb9beceda2f918ca2b2fbff9d33aa61889d2c20794563e1d4ce635162691",
+      "to": "accept"
+    },
+    {
+      "case": "string-substring-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "ed3b9f2238c6db24665fbe2d246afb572a23c5d4ab6e49f06f61344abb32ea51",
+      "to": "accept"
+    },
+    {
+      "case": "string-replace-slice-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "0808a926f3cb2a2d4dacaaa92eaf50d6aaee3cb694f919862fbbc30ae87aa9d6",
+      "to": "accept"
+    },
+    {
+      "case": "string-comparison-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "a702a0fbade5b2b7d1d6561e5ed7dcf44dfc6c03b2a1a2b58e4d9f45751f9685",
+      "to": "accept"
+    },
+    {
+      "case": "string-allocator-range-rejects-custom-traits",
+      "from": "reject",
+      "source_sha256": "01b778e31ab73d225de70e90bbd5f6bb89c19922f208225f76754609dfdc97e9",
+      "to": "accept"
+    },
+    {
+      "case": "string-allocator-copy-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "a3b390468344f4143b72ca9f39d89f6bff90f64881ee45cfc1bcda959b271ded",
+      "to": "accept"
+    },
+    {
+      "case": "string-view-assignment-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "32a513233eca6510cca30caab19783f4831e9b45de8c97fe864fcb6fe4195388",
+      "to": "accept"
+    },
+    {
+      "case": "string-direct-plus-equal-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "9c6dfefe2cc68a581cfe486e1132d6283fb29c1814c9580717aeb1537163f564",
+      "to": "accept"
+    },
+    {
+      "case": "string-named-move-assignment-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "7a97dc71870977f8fc687f83b3e7739bb51c5a83c581c71ccd44fa8d340de037",
+      "to": "accept"
+    },
+    {
+      "case": "string-iterator-replace-rejects-custom-character-traits",
+      "from": "reject",
+      "source_sha256": "967fd986db384b1293665821e4fd3aa4d1243fcdb6538c62b96832f91a436c61",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-unwind-copy-defaulted-extra-argument",
+      "from": "reject",
+      "source_sha256": "2ed77fcf5f1958bd26e0d1fc23d8007939120c191cc3bdf3ecd72f0c36b7e2dc",
+      "to": "accept"
+    },
+    {
+      "case": "vector-positional-element-reject-default-parameter",
+      "from": "reject",
+      "source_sha256": "ba5f41c6bf1ca6e211c1e43624dec76b8f006ebeff333d54dd7551949593ca55",
+      "to": "accept"
+    },
+    {
+      "case": "vector-direct-move-reject-default-argument",
+      "from": "reject",
+      "source_sha256": "68d71bbd3e6c07c44a16133b0f3cba39a7953682c6bb01fea0ce136fc6f1cb93",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-unwind-copy-unproved-range",
+      "from": "reject",
+      "source_sha256": "8881e44d3d9091fc04a4d384be6e8092dddd2d03c4b745620c838c1e8c331419",
+      "to": "accept"
+    },
+    {
+      "case": "list-count-assign-potentially-throwing-selected-assignment",
+      "from": "reject",
+      "source_sha256": "21b65b46e16247a4cd741858f4cda3670d82ffcbd1cb70f6480c71872e9e3b8e",
+      "to": "accept"
+    },
+    {
+      "case": "list-assign-pointer-range-potentially-throwing-copy-assignment",
+      "from": "reject",
+      "source_sha256": "905d0d34b4cf6bf43cc97c39d0aadd99ea973745c946a7141a08cda5fdf991bb",
+      "to": "accept"
+    },
+    {
+      "case": "list-assign-iterator-range-potentially-throwing-element-assignment",
+      "from": "reject",
+      "source_sha256": "cf9c8f896ca2917454a46a9084bf36a8c80c8f33075020b6db3072f1ffd51d70",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-assign-iterator-range-potentially-throwing-element-assignment",
+      "from": "reject",
+      "source_sha256": "723cea81e77cd53ddb4e29b4a506533b80fe29ea2f32b9ac10a7a8638aca23c1",
+      "to": "accept"
+    },
+    {
+      "case": "list-initializer-assignment-potentially-throwing-element-assignment",
+      "from": "reject",
+      "source_sha256": "663e784484b730cb6726a49556751d96ddb1dd3a01759837b1b707c3c716f683",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-owner-copy-assignment-potentially-throwing-element-assignment",
+      "from": "reject",
+      "source_sha256": "3c8dc197b7c6fca5a90b5d1d1f3fbbc607ac6f1581fccb90058bc487859f8e8d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-const-hook-rvalue-append",
+      "from": "reject",
+      "source_sha256": "1c2dfedd8c7af1e48b5d7b7eb2c645627da5f067a9bbc33769e83f77d163d170",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-pool-custom-allocation",
+      "from": "reject",
+      "source_sha256": "9653955233e9f30395a0619c271fe2a30306b780f0c8a8c57164bb5bdb51a74e",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-effectful-member-order-guard",
+      "from": "reject",
+      "source_sha256": "575ab6a1c977009c9c86dfe762e0a50cfda3e7082c7a2b3e77e35f56211b5298",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-record-by-value-effectful-copy-guard",
+      "from": "reject",
+      "source_sha256": "15ae60affc88b99e098b1a03d69f062cf5ecfc1073f5ce631c96c8bdf2d99621",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-potentially-throwing-destructor-guard",
+      "from": "reject",
+      "source_sha256": "7d37949263db01638fa31a982816dc2964a8fdd16f88f292eb9131a31fa8aed1",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-record-destructor-with-custom-copy-guard",
+      "from": "reject",
+      "source_sha256": "aa8de6a6c0bb1e17fef8fc137c3079e52440930411dee076f75fd4396c26f21f",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-mutating-default-guard",
+      "from": "reject",
+      "source_sha256": "49ef8aa8c69f7b05d54cbf2fcc4cf313cfb55654b491880086f1e192e281d6e3",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-effectful-integral-comparison-result-guard",
+      "from": "reject",
+      "source_sha256": "beb86854f1a975f14769ada460db400e3b3f9c31c034c3a912b36a5a939884b3",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-indirect-default-call-guard",
+      "from": "reject",
+      "source_sha256": "6e55f7e6f6968c44be7d3217e1b40fb94396ebb6b276a496e8bfc4d9b3635a89",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-default-with-throwing-destructor-guard",
+      "from": "reject",
+      "source_sha256": "055875ae083fc234ef6b068a1ad9d9b4d52646b5fa67821f933d10c8abbf7659",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-effectful-float-comparison-result-guard",
+      "from": "reject",
+      "source_sha256": "e4238b83b5a2d83014cd52940d8de2987796e690ba915c54a9f1304c3a2b3e5b",
+      "to": "accept"
+    },
+    {
+      "case": "list-node-default-indirect-call-guard",
+      "from": "reject",
+      "source_sha256": "76de1de575e0c4c7a5bee0cc6b17fb73230dc1e5bcfc913ca25d1ea4f3e51141",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-node-default-writing-member-guard",
+      "from": "reject",
+      "source_sha256": "a9f66cee1a45b2ad5d4d458ca10d7865491f508ad122302406feb1b0da5e5661",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-default-call-reference-argument-guard",
+      "from": "reject",
+      "source_sha256": "ddc72e475277fe06d450dc83a9cfebd5363ea930bb4b9398644e70ae19885cf7",
+      "to": "accept"
+    },
+    {
+      "case": "list-record-selected-default-indirect-call-guard",
+      "from": "reject",
+      "source_sha256": "c1d75e99b0146a3b54a6bff6944b680b72ddf79832a611632134a4302a06efb7",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-record-selected-default-reference-guard",
+      "from": "reject",
+      "source_sha256": "8da47373d1c15da1d7502354460949cbd05af7b445f3d03eeb3b09462b29c146",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-nested-indirect-default-call-guard",
+      "from": "reject",
+      "source_sha256": "2c67394c53c2c7a792c63879c8b8f4a43d1769afdddb3f938f0de727b485daa5",
+      "to": "accept"
+    },
+    {
+      "case": "list-emplace-user-scalar-conversion-guard",
+      "from": "reject",
+      "source_sha256": "494c2194de03ff7cb498aa5a736cdef1f34df20092db0e71792d0a5fcbe6d2ca",
+      "to": "accept"
+    },
+    {
+      "case": "list-plain-default-ctor-indirect-body-call",
+      "from": "reject",
+      "source_sha256": "55d5b4cff98bc097c7152495f693ffdc54481d318809bb6b499004d01d9ed0fa",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-plain-default-ctor-nonconstant-initializer-call",
+      "from": "reject",
+      "source_sha256": "091a09a9f7efb69f4b4776395f6861031e42a5e63ba05a09b7becc97d9d815e6",
+      "to": "accept"
+    },
+    {
+      "case": "list-default-constructor-reference-temporary-guard",
+      "from": "reject",
+      "source_sha256": "aa60afb9442d701deb42c0e01db5c8ae3791f8cafa1eaac3a1a0d12892a51597",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-default-constructor-reference-dereference-guard",
+      "from": "reject",
+      "source_sha256": "657902ce26a414eac82cacaf58f3f8cce4a0c894d48cbb5cc4779336cca3eea5",
+      "to": "accept"
+    },
+    {
+      "case": "list-default-constructor-two-effectful-defaults-guard",
+      "from": "reject",
+      "source_sha256": "43f669fbf1e2745ea94e26c2fedf59156e38a20f79b9ed48c531c242c4efbe61",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-default-constructor-indirect-call-argument-guard",
+      "from": "reject",
+      "source_sha256": "eb46e5a60f1a0c11cff229ed40912d647446acd3951d9af37713d9ab36e2a3c5",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-range-construction-mutable-copy-overload",
+      "from": "reject",
+      "source_sha256": "72731f23dc5c792e4a02cc58b78aff971393022471efebdaa8eb86112ae91b19",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-range-assignment-selects-nontrivial-mutable-overload",
+      "from": "reject",
+      "source_sha256": "44d4fed10f664a0821a7e4f33ef9f8501dd5dac2df91daf63194d7c94444cf22",
+      "to": "accept"
+    },
+    {
+      "case": "list-count-assignment-with-user-copy-operator-and-throwing-growth-copy",
+      "from": "reject",
+      "source_sha256": "c26599e313f5fcb9813f3223e396f4f5b207c83e1792d0870c31a6b97ce8e075",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-pointer-assignment-potentially-throwing-prefix-assignment",
+      "from": "reject",
+      "source_sha256": "b410fbb605414de927b06917ccf5126476d82d153386a50890d77b337151cdeb",
+      "to": "accept"
+    },
+    {
+      "case": "linked-list-combined-copy-destruction-potentially-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "bb035f2c19cc5761d6cf4495eccc000af6cf78a9ccae3156443e517ff97539ad",
+      "to": "accept"
+    },
+    {
+      "case": "linked-list-combined-copy-destruction-potentially-throwing-copy-constructor",
+      "from": "reject",
+      "source_sha256": "aa1e897e8ce223ec75ab57f1b77120e28ae5d5d509e439d7ccd2d7821507cb47",
+      "to": "accept"
+    },
+    {
+      "case": "list-checked-element-potentially-throwing-move-assignment",
+      "from": "reject",
+      "source_sha256": "2a8b1238a57244c3a4043f78d58648db0fdd5bf259d28bdff9520693a704be9f",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-checked-element-move-assignment-void-result",
+      "from": "reject",
+      "source_sha256": "1059c47ecdbcd24b1b294448a18484c9fd2559e9c8d5a8b29218600da0107de8",
+      "to": "accept"
+    },
+    {
+      "case": "list-defaulted-record-rejects-potentially-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "9ccf1f867e38294af1f028b929bfade23e6e1b0c1f56fa7e7811ae18c219ba51",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-defaulted-record-rejects-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "37dc37e5b669197c483e6d8a72e58524c49f4d4ee529aeb0f0da2fd7981b3f64",
+      "to": "accept"
+    },
+    {
+      "case": "list-move-only-element-potentially-throwing-move-constructor",
+      "from": "reject",
+      "source_sha256": "ff94b43661c69d979c4cc5bad658720b2c102a7f7eca5392a60c5f24351e38fc",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-move-only-element-potentially-throwing-move-assignment",
+      "from": "reject",
+      "source_sha256": "c773c72b29ad6f6095d3b3881c4509bd3e70636038dd2e1587a9bc73d03b0c6c",
+      "to": "accept"
+    },
+    {
+      "case": "list-move-only-without-default-rejects-throwing-emplacement",
+      "from": "reject",
+      "source_sha256": "7a9fdce9d65d95869dbd1cc467705ad746ef109d9d5565b0e6a257aa327b6b22",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-move-only-without-default-rejects-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "c71ab2061f1bde7751076a41c5f03a0013b2b09363d203acd6f6810a75bcf4d3",
+      "to": "accept"
+    },
+    {
+      "case": "list-immovable-element-rejects-throwing-move",
+      "from": "reject",
+      "source_sha256": "5a48522f709d289e44f62a6f2004d2e4adae178fb3a51b39f360cf3f9a4a2428",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-immovable-element-rejects-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "a4919cf99a5c150405e117ea2f404ed1e44c409e79776ad6c2fc5c88b3139703",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-trivial-defaulted-move-guard-potentially-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "38b7753ec05bceb50f2c44a33dcc8fbf97ace90f95050fdb5902fb6965bd5ae7",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-out-of-line-defaulted-move-guard-potentially-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "bfad1ec60a492d38c012085a495a3f5caa7531b31797410b7d383886b34bb7cb",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-out-of-line-defaulted-copy-guard-potentially-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "0fc5a0f5d4d02ccf639e7255a95386a48e85e09e39a5be3a880174195243d79d",
+      "to": "accept"
+    },
+    {
+      "case": "list-out-of-line-move-assignment-guard-potentially-throwing-assignment",
+      "from": "reject",
+      "source_sha256": "9fc21e4566c83bffb75024039c165f8bbfb135d840658ff8f3a83ed4018681b3",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-out-of-line-defaulted-move-assignment-guard-potentially-throwing-destructor",
+      "from": "reject",
+      "source_sha256": "23efa872dbb754cccae636fb35ee3d560c5a7c0b84f4a02cf0d9a9ba65181019",
+      "to": "accept"
+    },
+    {
+      "case": "list-copy-without-default-rejects-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "6433a2c679cf2ae84d7c1ff1d039eb6de840f2fa2036b26be1346acc59b952ba",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-copy-without-default-rejects-potentially-throwing-assignment",
+      "from": "reject",
+      "source_sha256": "bf14708dbde9bdd8270ef0da60ad24e501b06808aa2222b5f4429a35d1320020",
+      "to": "accept"
+    },
+    {
+      "case": "list-selected-assignment-without-default-rejects-potentially-throwing-copy",
+      "from": "reject",
+      "source_sha256": "e1222ce7625581c2eb3fe5d265abcc006a5667acf12f93c995440827ef6c63e3",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-selected-assignment-without-default-rejects-potentially-throwing-assignment",
+      "from": "reject",
+      "source_sha256": "748700528b6442bce82978a45223be3f799fe4da57c7bb387a281307eacca850",
+      "to": "accept"
+    },
+    {
+      "case": "list-defaultless-copy-rejects-nonconst-only-copy",
+      "from": "reject",
+      "source_sha256": "952cb7606b476032af032e8b4f0bbd3aee9120bc6ec66a7074fdd8775ac16d6a",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-defaultless-copy-rejects-potentially-throwing-move-assignment",
+      "from": "reject",
+      "source_sha256": "8a8dcbefd385ddf1f5d5034b344b5f28725a764ffbd75059cf3f6da4ed6456c6",
+      "to": "accept"
+    },
+    {
+      "case": "string-substring-rejects-user-defined-view-conversion",
+      "from": "reject",
+      "source_sha256": "8e7973e55b86bae4b94aa7e73482b523e80a325dddead9e2edbd72944ffa2fd8",
+      "to": "accept"
+    },
+    {
+      "case": "string-whole-view-allocator-rejects-user-conversion",
+      "from": "reject",
+      "source_sha256": "7b398f7268e276457fe86a964a6cbcb61e9f0ec6c3b01be1568ec19b0f34557a",
+      "to": "accept"
+    },
+    {
+      "case": "string-assign-slice-rejects-user-view-conversion",
+      "from": "reject",
+      "source_sha256": "75d304ebda3494ef0cf66e4848b27458ecee25b1eb6c21a788443cb52694b5df",
+      "to": "accept"
+    },
+    {
+      "case": "string-find-rejects-user-view-conversion",
+      "from": "reject",
+      "source_sha256": "ab202ea538f44184da798b6a473b1e58c10153c4e468b884de8bc6e88fdf94fc",
+      "to": "accept"
+    },
+    {
+      "case": "string-view-assignment-rejects-user-defined-conversion",
+      "from": "reject",
+      "source_sha256": "8026d33494a963caa8c4bc4365a4526d22200158c0576d2b6a4e992e5bea2800",
+      "to": "accept"
+    },
+    {
+      "case": "string-plus-equal-rejects-user-defined-view-conversion",
+      "from": "reject",
+      "source_sha256": "a52f4072c8fa17d980d34bc3e207ea53e891cedbfd7c7990421c07f1fb9c23c4",
+      "to": "accept"
+    },
+    {
+      "case": "string-iterator-replace-rejects-user-view-conversion",
+      "from": "reject",
+      "source_sha256": "34e5848cf9554ed44a7a1d461ad944c2b433945420e574a02f2afdb197cc191d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-allocator-indirect",
+      "from": "reject",
+      "source_sha256": "82cf70f22d9d2335f325658292f887d5a702afaa90583e9bb1cf96f76b2a6af9",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-indirect-call",
+      "from": "reject",
+      "source_sha256": "d151f2c589cd399c519b6cd0779875580708feb0713ebea610ca9cff7af05465",
+      "to": "accept"
+    },
+    {
+      "case": "reject-packed-vector-unchecked-bit-allocator",
+      "from": "reject",
+      "source_sha256": "9437031ddbe97b74b793ab033ae884173d75c4a84bcbdb06809ef5847d6ca8c3",
+      "to": "accept"
+    },
+    {
+      "case": "reject-source-vector-allocator-unchecked-comparison",
+      "from": "reject",
+      "source_sha256": "55c36f1c5c1fcbd930439de48d5091667014f0a8649e6396774bab438cda270b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-indirect-scalar-initializer",
+      "from": "reject",
+      "source_sha256": "6d91bd9be5a8b2f2f6a81e15b2deab65c878ae60f90d0befde6096591105d47a",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-lifecycle-escape",
+      "from": "reject",
+      "source_sha256": "bba14dc9f2d7866f2666354bea90c953c58ff65117df9b1ce54da1cfbb3cb55c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-indirect-scalar-argument",
+      "from": "reject",
+      "source_sha256": "24402c30fa20dd171e6cbaee6498bc6e65bbfa42d2975970d1f63ee006fc158e",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-allocator-throwing-destruction-hook",
+      "from": "reject",
+      "source_sha256": "2564b00e5cf95925902f931dc452daee830f055607f3933f0c901a5389578017",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-copy-only-forwarding-constructor",
+      "from": "reject",
+      "source_sha256": "a4ab2e2a43b8ac75aeee2a3bcdaa1671e8ee149d693fab743dbb14040cc07fce",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-array-of-record-with-enum-and-padding",
+      "from": "reject",
+      "source_sha256": "a0a3885e067d3439c20a0bc79ad01ae621ecfb316ec6351e1285344642d60a77",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-fancy-allocator-potentially-throwing-element-destructor",
+      "from": "reject",
+      "source_sha256": "493d997287869145787db2ac2d3a589ed10c71beb0ef9993e2adf63181be5ee5",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-potentially-throwing-element-destructor",
+      "from": "reject",
+      "source_sha256": "2b7911d3b350887f25130c6b7a7404b9f829d2855b8f6d1f43aba9deea5c450b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-array-of-padded-source-record",
+      "from": "reject",
+      "source_sha256": "ceb947b9e6424315beba390c502028af0dacd677a5baa686ed1a321d8e423a65",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-array-with-ieee-record-padding",
+      "from": "reject",
+      "source_sha256": "c7ecce571f91dbf55b16b33c59a88fe7a213970ecc6cb4a2ea7d9fc51ed86a8e",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-direct-record-padding",
+      "from": "reject",
+      "source_sha256": "313bc95e3ee7e2bc3f52c06ddd9a6c0e7b3fb4d0203d40d59d688930cbfa3d8d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-optional-direct-record-padding",
+      "from": "reject",
+      "source_sha256": "b1295824820b858d586d4fdb3c578ec36894ed6988a7c338c4e3d9042b75a74f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-allocator-observable-init-call",
+      "from": "reject",
+      "source_sha256": "fdbe27e70cd084807306c710a2cad39c5b42ac15c041b16944de989038b5c2ef",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-allocator-nonempty-body",
+      "from": "reject",
+      "source_sha256": "3e684f871edb2995fda3e5374ba3b08baeec218bec8aa71001397fb456acedf4",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-allocator-explicit-potential-throw",
+      "from": "reject",
+      "source_sha256": "4e229d4475a43976df2689eb2a00b00d1f0764a665679b36837995a27e37f1dc",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-throwing-emplace-default-reference",
+      "from": "reject",
+      "source_sha256": "eb7a347cfba06ab0463c6161c2085ccc40d994775386c97632077b2a210c1a07",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-nested-key-inner-padding",
+      "from": "reject",
+      "source_sha256": "dbe311649ab29cdd6c672375aa5729178d11e26fde62f7340ba34f460d12de21",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-optional-nested-key-padding",
+      "from": "reject",
+      "source_sha256": "2d893f5eeaa3242d0e55af7f27372cdbe76351c8f790a7c0b934bc4f457a3def",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-optional-nested-key-tail-padding",
+      "from": "reject",
+      "source_sha256": "f922905e51dd408c77e1567dc3340b8e5678f6ce1eb3c5afe1863ac3f088770f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-emplace-integer-default-expression",
+      "from": "reject",
+      "source_sha256": "27db84b7969646dcdbcb02ad50c340d92243e3161d17e20d618ad86e93191b7d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-unwind-copy-extra-statement",
+      "from": "reject",
+      "source_sha256": "661857970e58262bad739f95ff0897c6226ff608e67b20a6dfaa0cbb375f295a",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-unwind-copy-guard-call",
+      "from": "reject",
+      "source_sha256": "a7e0f1dc7e86c81786b26e7d1a38d41886d1a5166626e65fd7556b1d1a49f111",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-pool-owning-throwing-element-destructor",
+      "from": "reject",
+      "source_sha256": "5e3c662a4bcdfb56d18df778458ea60c09632600f8e99f0155aae4a066ebc29c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-array-segment-pointer",
+      "from": "reject",
+      "source_sha256": "1f6abc2ba57c51bba226f141c4374b2d563f6525ded767c3847445385b90bc47",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-array-segment-wide-padded",
+      "from": "reject",
+      "source_sha256": "83c1252ab97f9012d3d732baf046edba742b65a74d281931b28b6a6f34862f77",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-array-segment-nested",
+      "from": "reject",
+      "source_sha256": "e13cd0aebfc89ebc8d4c1aa5c056e2843a4178b03d360e1228b8faf15e9c0006",
+      "to": "accept"
+    },
+    {
+      "case": "reject-scalar-member-body-effect",
+      "from": "reject",
+      "source_sha256": "c16b9b0fb8e96e02f06ee104cdc08303fffda9656a3a4b39f4e8663655051c01",
+      "to": "accept"
+    },
+    {
+      "case": "reject-scalar-member-arithmetic",
+      "from": "reject",
+      "source_sha256": "4d371a29b188588abd44834d114de80648bfbf305da26963287bc58ad4392ae5",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-position-default-call",
+      "from": "reject",
+      "source_sha256": "432c5b9e5ced55ee6f79486fb73f2d300a41c7427034a3d209e48088508cb1de",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-position-default-expression",
+      "from": "reject",
+      "source_sha256": "8d92c27e5b6a2be1ab99d47ae7f9e90309481493df4126a18df00246d4df58f1",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-position-default-reference",
+      "from": "reject",
+      "source_sha256": "45ddd09ed18f15617f218a67fa1fa224bf8ca55c9cded8757b3fb73a8fa74616",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-move-default-call",
+      "from": "reject",
+      "source_sha256": "82e2c7f4b1590bac645781cbe2f03e35aec62ea979f706e37719a66096d42aaa",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-move-default-reference",
+      "from": "reject",
+      "source_sha256": "b3b75ac397d03b6a95e90b3c3a8a39b67e9bd9aea5b8d690cbc227b3d48c6f77",
+      "to": "accept"
+    },
+    {
+      "case": "forward-list-record-pointer-field-order-guard",
+      "from": "reject",
+      "source_sha256": "a4700e8785188eb788fcdf80f04d7c8caeccb5dfe84c1f83010a91b7321220f5",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-copy-range-guard-call",
+      "from": "reject",
+      "source_sha256": "eec26142cc783eb60262160bf4b6a890c044a62b3b228f8f2448de2abe733b38",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-copy-range-guard-other",
+      "from": "reject",
+      "source_sha256": "96f56d105b1233eb4153543f841bb3e9cbf6a0164a9d22d9a688700cdf20a0ee",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-copy-range-guard-call",
+      "from": "reject",
+      "source_sha256": "9256270cf0448999f909fd016589638360324c73afbcab7f2df622db72ceb63f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-copy-range-guard-other",
+      "from": "reject",
+      "source_sha256": "abc09cf4a988a988fa6b80a0fd7ccef64eebcb09f7a50dfd108f18c3ad682b2d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-fancy-default-hook-potentially-throwing-destroy",
+      "from": "reject",
+      "source_sha256": "d71f1d17c0fef36182604370d3e7c493da962aa8687549c462bb220f58ee1238",
+      "to": "accept"
+    },
+    {
+      "case": "reject-fancy-fill-potentially-throwing-destroy",
+      "from": "reject",
+      "source_sha256": "33d44930627dd46c4d9dec9e1db6bca873795949b716823988e256946faa765e",
+      "to": "accept"
+    },
+    {
+      "case": "reject-fancy-dual-count-allocator-possibly-throwing-destroy",
+      "from": "reject",
+      "source_sha256": "9114e979fcf8d0f1751960fe1dcf480be72d90fab63bc5189ccf38193ce63380",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-const-hook-throwing-destroy",
+      "from": "reject",
+      "source_sha256": "cd1fd6386222656d3444f99946415d1ae8ff2204cc087d53218cd157c7e56c68",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-hook-rvalue-throw-destroy",
+      "from": "reject",
+      "source_sha256": "f897dcb6082c43718388e0492b5689c2442957cff438fbcbad2ab04ad094245b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-owning-array-elements",
+      "from": "reject",
+      "source_sha256": "cf5449cbffd1f76a858e14836c8227dc043282fa9a0a252c6becac5e4b57f1ee",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-owning-array-elements",
+      "from": "reject",
+      "source_sha256": "27c6636c0644fc5e19b48acd15c37f3d34ede6cc685c96ff94dd25ea0d65163d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-owning-array-elements",
+      "from": "reject",
+      "source_sha256": "b34d271f53b0c11160181fe64983556940caaa22e53d40a3811a835e935d39ec",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-owning-payload",
+      "from": "reject",
+      "source_sha256": "b72daf7e05389b9b76c4677b069262f3471a88237bd85224724d929b8be5723b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-fancy-allocator-lazy-move-overload-with-vector-copy",
+      "from": "reject",
+      "source_sha256": "3e158a03bae7c6bd4eb6788eab2bc436e3eb76b8beb56937063a0019c8dba176",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-allocator-unproved-nontrivial-move-construction",
+      "from": "reject",
+      "source_sha256": "9492ef602b9f68de71177c33dec30b728efd19c28342dc81ce5d853041674ba3",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-default-optional-owning-payload",
+      "from": "reject",
+      "source_sha256": "1930434cf1a6ba4a322914e22fc183408f2e4ef9558add75f86913117e1d33b7",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-direct-record-effectful-destructor",
+      "from": "reject",
+      "source_sha256": "8744d89d230771a3e53952f21e3345297dac40051036906882752c3859fdbd8a",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-padded-optional-owning",
+      "from": "reject",
+      "source_sha256": "a86b01cb87002c85a8d59af9e2b0c523e073117ae1521a1ef9aa85c56d01b51c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-direct-allocate-counter",
+      "from": "reject",
+      "source_sha256": "97a5ace186c04ec554ab7940b42725e865223b7ca3e620b5f8a4866775085209",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-direct-deallocate-counter",
+      "from": "reject",
+      "source_sha256": "7b93b0d5e0f0baba52bf190d39ba2687fc88d32809ec6e04acb5697dd5f31ea8",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-direct-allocate-counter",
+      "from": "reject",
+      "source_sha256": "1412ccea1ac75ffd93be2c8ce151d6dfdfc0f5448662293bcbe07aa7a704a00b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-direct-deallocate-counter",
+      "from": "reject",
+      "source_sha256": "33465b0fc7e6cbccb9846c2782db6f6b5815666d5962c1ca9ef65be9fab4d91f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-nontrivial-record-assignment-under-copy-hook",
+      "from": "reject",
+      "source_sha256": "e73b2921f45b78eb0ccdf3329cd57e37fe233368b3226f2b56f3e87e214a7918",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-bool-pair-allocator-copy-hooks",
+      "from": "reject",
+      "source_sha256": "e2f392e6d995a1db1c0d15a0db26274bfa8138751f1c0513ee61be3e71619b4d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-void-assignment-potentially-throwing",
+      "from": "reject",
+      "source_sha256": "d7081ab7e83f53b005a9f5247f9da9c82bab4cea6b5bfb831348ad9821c28967",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-void-assignment-copy-potentially-throwing",
+      "from": "reject",
+      "source_sha256": "17e69beb9bff727ad8c4579831dc9750434df9ce818f8e6391d795319f9e977c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-void-assignment-potentially-throwing",
+      "from": "reject",
+      "source_sha256": "2002283a167d21c56c99cde9a4672ce35cd47979b842a261b64d3cc142d061bc",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-void-assignment-copy-potentially-throwing",
+      "from": "reject",
+      "source_sha256": "cd92b098354f7b90f471fd919baf94cfac42333a71093a1f1b651715fdb7717c",
+      "to": "accept"
+    },
+    {
+      "case": "ordered-map-enum-mapped-value-guard",
+      "from": "reject",
+      "source_sha256": "e4909773673dc9f29734f935c460b9135f8bc1013f5ee221540de69c74b62767",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-rebind-effectful-deallocate",
+      "from": "reject",
+      "source_sha256": "e9a1d1479c65474686f537cbbd119063b74e4f780123be9e1feec7a63ecc25af",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-throwing-emplace-default-calls-helper",
+      "from": "reject",
+      "source_sha256": "58191056447e461e7a33d4dc1fdcf416b1e772516f9507d60f14087bc3f7aeff",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-placement-helper-event",
+      "from": "reject",
+      "source_sha256": "6c487b6b3aa4617d676824e001d9a5add75dc4528b9f9c547e5b110356039b45",
+      "to": "accept"
+    },
+    {
+      "case": "reject-forward-list-placement-helper-event",
+      "from": "reject",
+      "source_sha256": "97fd965da5a52042bd3e53c40132514ab0fe66a20bf635840ce0351d6d9ed8d5",
+      "to": "accept"
+    },
+    {
+      "case": "reject-list-pool-owning-value-destroy-hook",
+      "from": "reject",
+      "source_sha256": "8654415cd324c13814189da00f5939ee5307c2302e6dcab6fdb5029661ba7cd3",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-destroy-proof-before-and-after",
+      "from": "reject",
+      "source_sha256": "8732fedebb1028ee89d7ac530dd8496f342a9f36d5105d591713e8a87308ba0f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-destroy-proof-order",
+      "from": "reject",
+      "source_sha256": "6c5e9c84929ec2b977555c330ea0b40d7db64001b1b8e418468a6d0e584a6e6f",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-owned-row-emplace-front",
+      "from": "reject",
+      "source_sha256": "8d5725c36994ae843169e0f291aeb6194eee29217943f60a26d945c2ca0cf2c1",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-owned-row-emplace-back",
+      "from": "reject",
+      "source_sha256": "6c9c7a324c7dfe3c3705075abc63caaf93ab0ce6634d0ce71bdcc7cc6fa14f07",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-owner-front-row-emplacement",
+      "from": "reject",
+      "source_sha256": "57a3088d69a6199db31068c6e896e443394b1bb32a732e3ec964dfa5e78da8d8",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-owner-back-row-emplacement",
+      "from": "reject",
+      "source_sha256": "edf8a89f0ea349f34c766976d013220235f350309abd3086f50c4765fd3b0f6e",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-guard-scope-block-after",
+      "from": "reject",
+      "source_sha256": "54b682c2e4b4c0c80bdc16d66a9d16c2fe095da14c706202a104880263c4e1d3",
+      "to": "accept"
+    },
+    {
+      "case": "reject-exception-loop-guard-if-record-init",
+      "from": "reject",
+      "source_sha256": "1b2f700495d1cc2b756ce726fae5d5087cc72611a5e2d92ef9edfc531ed3db92",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-control-for-missing-test-init",
+      "from": "reject",
+      "source_sha256": "78dddc2a6863046f7203f707056718ff96164b188e9f90ff4688d02273665378",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-control-switch-record-init",
+      "from": "reject",
+      "source_sha256": "e0958d872f3df93bb61c68ea1a5fe4a8318d62a118eddd3dc676db310dc9848d",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-control-after-live-record",
+      "from": "reject",
+      "source_sha256": "da89a6f9a66236ebc1ffdab4fabdee99af3e9f4173f1b5859ecff0395ac2067c",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-init-if-owned-object",
+      "from": "reject",
+      "source_sha256": "72d89597d57d354741188a2e94f020562c115859fff408dfd65e082a30ea8157",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-init-if-bad-else",
+      "from": "reject",
+      "source_sha256": "950bdca397fe1810d5006c542ac04b54b53037ff74363b49f661ee7f3eb730ef",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-init-for-after-scope",
+      "from": "reject",
+      "source_sha256": "9651d78a33eb23a6cc485073a54fdb3af3943af842dc0eb97cfb98d3ffc69004",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-condition-if-nested-owner",
+      "from": "reject",
+      "source_sha256": "31056f71dba54bfee74fd4afa05deb2524cfe6b2ecbb5175db0384c8c5071f29",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-condition-if-nested-else",
+      "from": "reject",
+      "source_sha256": "b6042385aa2525c7035969d6766ab3225eb44b4bf69297472960400a0a3c934b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-condition-for-nested-stack",
+      "from": "reject",
+      "source_sha256": "f457517ade4b1092a225c289b65d0440e3e2e268fabd24655857a35558cae7eb",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-effects-second-update",
+      "from": "reject",
+      "source_sha256": "57f61db52c024b3d3418fe2c2e527c14339efcbf739042e62b33b0eb5c94c2c3",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-effects-fixed-step",
+      "from": "reject",
+      "source_sha256": "ccaca0d5f25b88ee74c4bbc468945662ce5cfbb1ea17941587661c4e5047afcc",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-effects-reassign",
+      "from": "reject",
+      "source_sha256": "21fdfcf782f25bd1bfe7e079d0bfafe9b92e32da677adce099d56b380e2f0ddf",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-default-effects-tag-type",
+      "from": "reject",
+      "source_sha256": "e8b1d327f111fbd3669271cc8ebd8b2550d037bb1c07c91b70c7083189990931",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-counted-text-empty-emplace",
+      "from": "reject",
+      "source_sha256": "2c096d5eb11cf2e49cc6f036881c5aa43ca2741a1b985472118d35519c9fa132",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-optional-counted-unique-empty-emplace",
+      "from": "reject",
+      "source_sha256": "7bc14fffef2275ee2a1fc8ca8a18f97c1d61ca47b8e9a26d3151e8ba3f6fbaa7",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-emplaced-front-optional-empty",
+      "from": "reject",
+      "source_sha256": "0c48c51632906ed979639ab16b74f175bf1d6fb75f0e809a19072adc98bb41aa",
+      "to": "accept"
+    },
+    {
+      "case": "reject-deque-emplaced-back-optional-empty",
+      "from": "reject",
+      "source_sha256": "4bb34fde3ca9e04462e30075ed6e4f01700a158f4fb005957df3e88b1af9af3e",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-companion-header-array",
+      "from": "reject",
+      "source_sha256": "d46247ef6234ccccd449d6be1029b7bbc77a74b91c1ce65ffe695ff76a7fa679",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-companion-later-array",
+      "from": "reject",
+      "source_sha256": "3a23abcd164265566fc1b6b8c3ee5cfb0fb232163fe08c710eeb18bfe803208b",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-companion-branch-array",
+      "from": "reject",
+      "source_sha256": "c856356f6ef62a97953bce8f031af65ebf7289f6056c9dc2a89fc8f60f224b69",
+      "to": "accept"
+    },
+    {
+      "case": "reject-guard-companion-for-switch-array",
+      "from": "reject",
+      "source_sha256": "24b98862fdf99a42e5357236cdc049f052cc4358283eea21cef05d910ae6c767",
+      "to": "accept"
+    },
+    {
+      "case": "reject-vector-state-steps-declared-negative-literal",
+      "from": "reject",
+      "source_sha256": "539585b5b709305ae01844e3b97e17482c7a3d67d7fddab7bb346d9aa865d422",
+      "to": "accept"
+    }
+  ],
+  "source_proof_gate_pending": false,
+  "source_proof_sha256": "59ba451a0ffb4a6fd1cd0abdc31f2e142dd9f21cc4b97baae6ba38d502f97a41"
+}
