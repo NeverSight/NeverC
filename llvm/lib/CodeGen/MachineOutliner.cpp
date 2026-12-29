@@ -9,10 +9,8 @@
 /// \file
 /// Replaces repeated sequences of instructions with function calls.
 ///
-/// This works by placing every instruction from every basic block in a
-/// suffix tree, and repeatedly querying that tree for repeated sequences of
-/// instructions. If a sequence of instructions appears often, then it ought
-/// to be beneficial to pull out into a function.
+/// Map instructions to integers and use a suffix array to find repeated
+/// sequences. The target decides whether replacing them with calls saves space.
 ///
 /// The MachineOutliner communicates with a given target using hooks defined in
 /// TargetInstrInfo.h. The target supplies the outliner with information on how
@@ -40,22 +38,14 @@
 ///
 /// http://www.llvm.org/devmtg/2016-11/Slides/Paquette-Outliner.pdf
 ///
-/// The talk provides an overview of how the outliner finds candidates and
-/// ultimately outlines them. It describes how the main data structure for this
-/// pass, the suffix tree, is queried and purged for candidates. It also gives
-/// a simplified suffix tree construction algorithm for suffix trees based off
-/// of the algorithm actually used here, Ukkonen's algorithm.
-///
 /// For the original RFC for this pass, please see
 ///
 /// http://lists.llvm.org/pipermail/llvm-dev/2016-August/104170.html
 ///
-/// For more information on the suffix tree data structure, please see
-/// https://www.cs.helsinki.fi/u/ukkonen/SuffixT1withFigs.pdf
-///
 //===----------------------------------------------------------------------===//
 #include "llvm/CodeGen/MachineOutliner.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/Twine.h"
@@ -72,11 +62,12 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
-#include "llvm/Support/SuffixTree.h"
+#include "llvm/Support/SuffixArray.h"
 #include "llvm/Support/raw_ostream.h"
 #include <functional>
+#include <limits>
 #include <numeric>
-#include <tuple>
+#include <utility>
 #include <vector>
 
 #define DEBUG_TYPE "machine-outliner"
@@ -126,19 +117,18 @@ namespace {
 /// Maps \p MachineInstrs to unsigned integers and stores the mappings.
 struct InstructionMapper {
 
-  /// The next available integer to assign to a \p MachineInstr that
-  /// cannot be outlined.
-  ///
-  /// Set to -3 for compatability with \p DenseMapInfo<unsigned>.
-  unsigned IllegalInstrNumber = -3;
+  /// Use one dense alphabet for instructions and unique range boundaries.
+  /// Zero is reserved for the final boundary, and -1 marks outlined ranges.
+  unsigned NextSymbol = 1;
 
-  /// The next available integer to assign to a \p MachineInstr that can
-  /// be outlined.
-  unsigned LegalInstrNumber = 0;
+  unsigned allocateSymbol() {
+    if (NextSymbol == std::numeric_limits<unsigned>::max() - 1)
+      report_fatal_error("Instruction mapping overflow!");
+    return NextSymbol++;
+  }
 
-  /// Correspondence from \p MachineInstrs to unsigned integers.
-  DenseMap<MachineInstr *, unsigned, MachineInstrExpressionTrait>
-      InstructionIntegerMap;
+  using InstructionMap =
+      DenseMap<MachineInstr *, unsigned, MachineInstrExpressionTrait>;
 
   /// Correspondence between \p MachineBasicBlocks and target-defined flags.
   DenseMap<MachineBasicBlock *, unsigned> MBBFlagsMap;
@@ -156,112 +146,13 @@ struct InstructionMapper {
   // than one illegal number per range.
   bool AddedIllegalLastTime = false;
 
-  /// Maps \p *It to a legal integer.
-  ///
-  /// Updates \p CanOutlineWithPrevInstr, \p HaveLegalRange, \p InstrListForMBB,
-  /// \p UnsignedVecForMBB, \p InstructionIntegerMap, and \p LegalInstrNumber.
-  ///
-  /// \returns The integer that \p *It was mapped to.
-  unsigned mapToLegalUnsigned(
-      MachineBasicBlock::iterator &It, bool &CanOutlineWithPrevInstr,
-      bool &HaveLegalRange, unsigned &NumLegalInBlock,
-      SmallVector<unsigned> &UnsignedVecForMBB,
-      SmallVector<MachineBasicBlock::iterator> &InstrListForMBB) {
-    // We added something legal, so we should unset the AddedLegalLastTime
-    // flag.
-    AddedIllegalLastTime = false;
-
-    // If we have at least two adjacent legal instructions (which may have
-    // invisible instructions in between), remember that.
-    if (CanOutlineWithPrevInstr)
-      HaveLegalRange = true;
-    CanOutlineWithPrevInstr = true;
-
-    // Keep track of the number of legal instructions we insert.
-    NumLegalInBlock++;
-
-    // Get the integer for this instruction or give it the current
-    // LegalInstrNumber.
-    InstrListForMBB.push_back(It);
-    MachineInstr &MI = *It;
-    bool WasInserted;
-    DenseMap<MachineInstr *, unsigned, MachineInstrExpressionTrait>::iterator
-        ResultIt;
-    std::tie(ResultIt, WasInserted) =
-        InstructionIntegerMap.insert(std::make_pair(&MI, LegalInstrNumber));
-    unsigned MINumber = ResultIt->second;
-
-    // There was an insertion.
-    if (WasInserted)
-      LegalInstrNumber++;
-
-    UnsignedVecForMBB.push_back(MINumber);
-
-    // Make sure we don't overflow or use any integers reserved by the DenseMap.
-    if (LegalInstrNumber >= IllegalInstrNumber)
-      report_fatal_error("Instruction mapping overflow!");
-
-    assert(LegalInstrNumber != DenseMapInfo<unsigned>::getEmptyKey() &&
-           "Tried to assign DenseMap tombstone or empty key to instruction.");
-    assert(LegalInstrNumber != DenseMapInfo<unsigned>::getTombstoneKey() &&
-           "Tried to assign DenseMap tombstone or empty key to instruction.");
-
-    // Statistics.
-    ++NumLegalInUnsignedVec;
-    return MINumber;
-  }
-
-  /// Maps \p *It to an illegal integer.
-  ///
-  /// Updates \p InstrListForMBB, \p UnsignedVecForMBB, and \p
-  /// IllegalInstrNumber.
-  ///
-  /// \returns The integer that \p *It was mapped to.
-  unsigned mapToIllegalUnsigned(
-      MachineBasicBlock::iterator &It, bool &CanOutlineWithPrevInstr,
-      SmallVector<unsigned> &UnsignedVecForMBB,
-      SmallVector<MachineBasicBlock::iterator> &InstrListForMBB) {
-    // Can't outline an illegal instruction. Set the flag.
-    CanOutlineWithPrevInstr = false;
-
-    // Only add one illegal number per range of legal numbers.
-    if (AddedIllegalLastTime)
-      return IllegalInstrNumber;
-
-    // Remember that we added an illegal number last time.
-    AddedIllegalLastTime = true;
-    unsigned MINumber = IllegalInstrNumber;
-
-    InstrListForMBB.push_back(It);
-    UnsignedVecForMBB.push_back(IllegalInstrNumber);
-    IllegalInstrNumber--;
-    // Statistics.
-    ++NumIllegalInUnsignedVec;
-
-    assert(LegalInstrNumber < IllegalInstrNumber &&
-           "Instruction mapping overflow!");
-
-    assert(IllegalInstrNumber != DenseMapInfo<unsigned>::getEmptyKey() &&
-           "IllegalInstrNumber cannot be DenseMap tombstone or empty key!");
-
-    assert(IllegalInstrNumber != DenseMapInfo<unsigned>::getTombstoneKey() &&
-           "IllegalInstrNumber cannot be DenseMap tombstone or empty key!");
-
-    return MINumber;
-  }
-
   /// Transforms a \p MachineBasicBlock into a \p vector of \p unsigneds
   /// and appends it to \p UnsignedVec and \p InstrList.
   ///
-  /// Two instructions are assigned the same integer if they are identical.
-  /// If an instruction is deemed unsafe to outline, then it will be assigned an
-  /// unique integer. The resulting mapping is placed into a suffix tree and
-  /// queried for candidates.
-  ///
-  /// \param MBB The \p MachineBasicBlock to be translated into integers.
-  /// \param TII \p TargetInstrInfo for the function.
-  void convertToUnsignedVec(MachineBasicBlock &MBB,
-                            const TargetInstrInfo &TII) {
+  /// Identical legal instructions share a symbol. Each range boundary
+  /// gets a fresh symbol so a repeat cannot straddle it.
+  void convertToUnsignedVec(MachineBasicBlock &MBB, const TargetInstrInfo &TII,
+                            InstructionMap &Symbols) {
     LLVM_DEBUG(dbgs() << "*** Converting MBB '" << MBB.getName()
                       << "' to unsigned vector ***\n");
     unsigned Flags = 0;
@@ -276,14 +167,7 @@ struct InstructionMapper {
     if (OutlinableRanges.empty())
       return;
 
-    // Store info for the MBB for later outlining.
-    MBBFlagsMap[&MBB] = Flags;
-
     MachineBasicBlock::iterator It = MBB.begin();
-
-    // The number of instructions in this block that will be considered for
-    // outlining.
-    unsigned NumLegalInBlock = 0;
 
     // True if we have at least two legal instructions which aren't separated
     // by an illegal instruction.
@@ -295,8 +179,25 @@ struct InstructionMapper {
 
     // FIXME: Should this all just be handled in the target, rather than using
     // repeated calls to getOutliningType?
-    SmallVector<unsigned> UnsignedVecForMBB;
     SmallVector<MachineBasicBlock::iterator> InstrListForMBB;
+    SmallVector<bool> Legal;
+    auto MapLegal = [&] {
+      AddedIllegalLastTime = false;
+      HaveLegalRange |= CanOutlineWithPrevInstr;
+      CanOutlineWithPrevInstr = true;
+      InstrListForMBB.push_back(It);
+      Legal.push_back(true);
+      ++NumLegalInUnsignedVec;
+    };
+    auto MapIllegal = [&] {
+      CanOutlineWithPrevInstr = false;
+      if (AddedIllegalLastTime)
+        return;
+      AddedIllegalLastTime = true;
+      InstrListForMBB.push_back(It);
+      Legal.push_back(false);
+      ++NumIllegalInUnsignedVec;
+    };
 
     LLVM_DEBUG(dbgs() << "*** Mapping outlinable ranges ***\n");
     for (auto &OutlinableRange : OutlinableRanges) {
@@ -314,8 +215,7 @@ struct InstructionMapper {
 #ifndef NDEBUG
         ++NumSkippedInRange;
 #endif
-        mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                             InstrListForMBB);
+        MapIllegal();
       }
 #ifndef NDEBUG
       LLVM_DEBUG(dbgs() << "Skipped " << NumSkippedInRange
@@ -328,29 +228,16 @@ struct InstructionMapper {
         // Keep track of where this instruction is in the module.
         switch (TII.getOutliningType(It, Flags)) {
         case InstrType::Illegal:
-          mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                               InstrListForMBB);
+          MapIllegal();
           break;
-
         case InstrType::Legal:
-          mapToLegalUnsigned(It, CanOutlineWithPrevInstr, HaveLegalRange,
-                             NumLegalInBlock, UnsignedVecForMBB,
-                             InstrListForMBB);
+          MapLegal();
           break;
-
         case InstrType::LegalTerminator:
-          mapToLegalUnsigned(It, CanOutlineWithPrevInstr, HaveLegalRange,
-                             NumLegalInBlock, UnsignedVecForMBB,
-                             InstrListForMBB);
-          // The instruction also acts as a terminator, so we have to record
-          // that in the string.
-          mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                               InstrListForMBB);
+          MapLegal();
+          MapIllegal();
           break;
-
         case InstrType::Invisible:
-          // Normally this is set by mapTo(Blah)Unsigned, but we just want to
-          // skip this instruction. So, unset the flag here.
           ++NumInvisible;
           AddedIllegalLastTime = false;
           break;
@@ -360,40 +247,34 @@ struct InstructionMapper {
 
     LLVM_DEBUG(dbgs() << "HaveLegalRange = " << HaveLegalRange << "\n");
 
-    // Are there enough legal instructions in the block for outlining to be
-    // possible?
-    if (HaveLegalRange) {
-      // After we're done every insertion, uniquely terminate this part of the
-      // "string". This makes sure we won't match across basic block or function
-      // boundaries since the "end" is encoded uniquely and thus appears in no
-      // repeated substring.
-      mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
-                           InstrListForMBB);
-      ++NumSentinels;
-      append_range(InstrList, InstrListForMBB);
-      append_range(UnsignedVec, UnsignedVecForMBB);
-    }
-  }
+    if (!HaveLegalRange)
+      return;
 
-  InstructionMapper() {
-    // Make sure that the implementation of DenseMapInfo<unsigned> hasn't
-    // changed.
-    assert(DenseMapInfo<unsigned>::getEmptyKey() == (unsigned)-1 &&
-           "DenseMapInfo<unsigned>'s empty key isn't -1!");
-    assert(DenseMapInfo<unsigned>::getTombstoneKey() == (unsigned)-2 &&
-           "DenseMapInfo<unsigned>'s tombstone key isn't -2!");
+    // Terminate even the last legal range in the block. Only allocate
+    // symbols for retained blocks so the bucket count is bounded by the
+    // length of the instruction string.
+    MapIllegal();
+    ++NumSentinels;
+    MBBFlagsMap[&MBB] = Flags;
+    append_range(InstrList, InstrListForMBB);
+    for (auto [MI, IsLegal] : zip_equal(InstrListForMBB, Legal)) {
+      if (!IsLegal) {
+        UnsignedVec.push_back(allocateSymbol());
+        continue;
+      }
+      unsigned &Symbol = Symbols[&*MI];
+      if (!Symbol)
+        Symbol = allocateSymbol();
+      UnsignedVec.push_back(Symbol);
+    }
   }
 };
 
 /// An interprocedural pass which finds repeated sequences of
 /// instructions and replaces them with calls to functions.
 ///
-/// Each instruction is mapped to an unsigned integer and placed in a string.
-/// The resulting mapping is then placed in a \p SuffixTree. The \p SuffixTree
-/// is then repeatedly queried for repeated sequences of instructions. Each
-/// non-overlapping repeated sequence is then placed in its own
-/// \p MachineFunction and each instance is then replaced with a call to that
-/// function.
+/// The suffix array locates matching instruction sequences. Each selected
+/// sequence becomes a MachineFunction, and each instance a call to it.
 struct MachineOutliner : public ModulePass {
 
   static char ID;
@@ -433,15 +314,7 @@ struct MachineOutliner : public ModulePass {
   /// Remark output explaining that a function was outlined.
   void emitOutlinedFunctionRemark(OutlinedFunction &OF);
 
-  /// Find all repeated substrings that satisfy the outlining cost model by
-  /// constructing a suffix tree.
-  ///
-  /// If a substring appears at least twice, then it must be represented by
-  /// an internal node which appears in at least two suffixes. Each suffix
-  /// is represented by a leaf node. To do this, we visit each internal node
-  /// in the tree, using the leaf children of each internal node. If an
-  /// internal node represents a beneficial substring, then we use each of
-  /// its leaf children to find the locations of its substring.
+  /// Find repeated sequences that satisfy the target's outlining cost model.
   ///
   /// \param Mapper Contains outlining mapping information.
   /// \param[out] FunctionList Filled with a list of \p OutlinedFunctions
@@ -466,8 +339,7 @@ struct MachineOutliner : public ModulePass {
   /// Calls 'doOutline()' 1 + OutlinerReruns times.
   bool runOnModule(Module &M) override;
 
-  /// Construct a suffix tree on the instructions in \p M and outline repeated
-  /// strings from that tree.
+  /// Find and outline repeated sequences of instructions in \p M.
   bool doOutline(Module &M, unsigned &OutlinedFunctionNum);
 
   /// Return a DISubprogram for OF if one exists, and null otherwise. Helper
@@ -480,8 +352,7 @@ struct MachineOutliner : public ModulePass {
     return nullptr;
   }
 
-  /// Populate and \p InstructionMapper with instruction-to-integer mappings.
-  /// These are used to construct a suffix tree.
+  /// Map the instructions in the module to a string of integers.
   void populateMapper(InstructionMapper &Mapper, Module &M,
                       MachineModuleInfo &MMI);
 
@@ -576,65 +447,28 @@ void MachineOutliner::emitOutlinedFunctionRemark(OutlinedFunction &OF) {
 void MachineOutliner::findCandidates(
     InstructionMapper &Mapper, std::vector<OutlinedFunction> &FunctionList) {
   FunctionList.clear();
-  SuffixTree ST(Mapper.UnsignedVec);
+  if (Mapper.UnsignedVec.empty())
+    return;
 
-  // First, find all of the repeated substrings in the tree of minimum length
-  // 2.
+  // Every retained block ends in a unique separator. Use the last one as
+  // the suffix array's sentinel without changing any instruction indices.
+  Mapper.UnsignedVec.back() = 0;
   std::vector<Candidate> CandidatesForRepeatedSeq;
   LLVM_DEBUG(dbgs() << "*** Discarding overlapping candidates *** \n");
   LLVM_DEBUG(dbgs() << "Searching for overlaps in all repeated sequences...\n");
-  for (const SuffixTree::RepeatedSubstring &RS : ST) {
+  auto Consider = [&](unsigned StringLen, ArrayRef<unsigned> Starts) {
     CandidatesForRepeatedSeq.clear();
-    unsigned StringLen = RS.Length;
     LLVM_DEBUG(dbgs() << "  Sequence length: " << StringLen << "\n");
-    // Debug code to keep track of how many candidates we removed.
-#ifndef NDEBUG
-    unsigned NumDiscarded = 0;
-    unsigned NumKept = 0;
-#endif
-    for (const unsigned &StartIdx : RS.StartIndices) {
-      // Trick: Discard some candidates that would be incompatible with the
-      // ones we've already found for this sequence. This will save us some
-      // work in candidate selection.
-      //
-      // If two candidates overlap, then we can't outline them both. This
-      // happens when we have candidates that look like, say
-      //
-      // AA (where each "A" is an instruction).
-      //
-      // We might have some portion of the module that looks like this:
-      // AAAAAA (6 A's)
-      //
-      // In this case, there are 5 different copies of "AA" in this range, but
-      // at most 3 can be outlined. If only outlining 3 of these is going to
-      // be unbeneficial, then we ought to not bother.
-      //
-      // Note that two things DON'T overlap when they look like this:
-      // start1...end1 .... start2...end2
-      // That is, one must either
-      // * End before the other starts
-      // * Start after the other ends
-      unsigned EndIdx = StartIdx + StringLen - 1;
-      auto FirstOverlap = find_if(
-          CandidatesForRepeatedSeq, [StartIdx, EndIdx](const Candidate &C) {
-            return EndIdx >= C.getStartIdx() && StartIdx <= C.getEndIdx();
-          });
-      if (FirstOverlap != CandidatesForRepeatedSeq.end()) {
-#ifndef NDEBUG
-        ++NumDiscarded;
-        LLVM_DEBUG(dbgs() << "    .. DISCARD candidate @ [" << StartIdx << ", "
-                          << EndIdx << "]; overlaps with candidate @ ["
-                          << FirstOverlap->getStartIdx() << ", "
-                          << FirstOverlap->getEndIdx() << "]\n");
-#endif
+    for (unsigned StartIdx : Starts) {
+      // Starts are increasing and lengths equal. Only the last accepted
+      // candidate can prevent us from accepting this one.
+      if (!CandidatesForRepeatedSeq.empty() &&
+          StartIdx <= CandidatesForRepeatedSeq.back().getEndIdx()) {
+        LLVM_DEBUG(dbgs() << "    .. DISCARD overlapping candidate @ "
+                          << StartIdx << "\n");
         continue;
       }
-      // It doesn't overlap with anything, so we can outline it.
-      // Each sequence is over [StartIt, EndIt].
-      // Save the candidate and its location.
-#ifndef NDEBUG
-      ++NumKept;
-#endif
+      unsigned EndIdx = StartIdx + StringLen - 1;
       MachineBasicBlock::iterator StartIt = Mapper.InstrList[StartIdx];
       MachineBasicBlock::iterator EndIt = Mapper.InstrList[EndIdx];
       MachineBasicBlock *MBB = StartIt->getParent();
@@ -642,16 +476,12 @@ void MachineOutliner::findCandidates(
                                             MBB, FunctionList.size(),
                                             Mapper.MBBFlagsMap[MBB]);
     }
-#ifndef NDEBUG
-    LLVM_DEBUG(dbgs() << "    Candidates discarded: " << NumDiscarded << "\n");
-    LLVM_DEBUG(dbgs() << "    Candidates kept: " << NumKept << "\n\n");
-#endif
-
-    // We've found something we might want to outline.
-    // Create an OutlinedFunction to store it and check if it'd be beneficial
-    // to outline.
+    LLVM_DEBUG(dbgs() << "    Candidates discarded: "
+                      << Starts.size() - CandidatesForRepeatedSeq.size()
+                      << "\n    Candidates kept: "
+                      << CandidatesForRepeatedSeq.size() << "\n\n");
     if (CandidatesForRepeatedSeq.size() < 2)
-      continue;
+      return;
 
     // Arbitrarily choose a TII from the first candidate.
     // FIXME: Should getOutliningCandidateInfo move to TargetMachine?
@@ -664,16 +494,17 @@ void MachineOutliner::findCandidates(
     // If we deleted too many candidates, then there's nothing worth outlining.
     // FIXME: This should take target-specified instruction sizes into account.
     if (!OF || OF->Candidates.size() < 2)
-      continue;
+      return;
 
     // Is it better to outline this candidate than not?
     if (OF->getBenefit() < OutlinerBenefitThreshold) {
       emitNotOutliningCheaperRemark(StringLen, CandidatesForRepeatedSeq, *OF);
-      continue;
+      return;
     }
 
-    FunctionList.push_back(*OF);
-  }
+    FunctionList.push_back(std::move(*OF));
+  };
+  forEachRepeatedSubstring(Mapper.UnsignedVec, Mapper.NextSymbol, Consider);
 }
 
 MachineFunction *MachineOutliner::createOutlinedFunction(
@@ -995,8 +826,8 @@ bool MachineOutliner::outline(Module &M,
 
 void MachineOutliner::populateMapper(InstructionMapper &Mapper, Module &M,
                                      MachineModuleInfo &MMI) {
-  // Build instruction mappings for each function in the module. Start by
-  // iterating over each Function in M.
+  // Release the interning table before allocating suffix array storage.
+  InstructionMapper::InstructionMap Symbols;
   LLVM_DEBUG(dbgs() << "*** Populating mapper ***\n");
   for (Function &F : M) {
     LLVM_DEBUG(dbgs() << "MAPPING FUNCTION: " << F.getName() << "\n");
@@ -1059,7 +890,7 @@ void MachineOutliner::populateMapper(InstructionMapper &Mapper, Module &M,
       }
 
       // MBB is suitable for outlining. Map it to a list of unsigneds.
-      Mapper.convertToUnsignedVec(MBB, *TII);
+      Mapper.convertToUnsignedVec(MBB, *TII, Symbols);
     }
   }
   // Statistics.
@@ -1184,7 +1015,6 @@ bool MachineOutliner::doOutline(Module &M, unsigned &OutlinedFunctionNum) {
   OutlineFromLinkOnceODRs = EnableLinkOnceODROutlining;
   InstructionMapper Mapper;
 
-  // Prepare instruction mappings for the suffix tree.
   populateMapper(Mapper, M, MMI);
   std::vector<OutlinedFunction> FunctionList;
 

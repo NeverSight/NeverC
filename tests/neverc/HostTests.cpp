@@ -223,6 +223,37 @@ TEST_F(HostTest, CrossCompile64Bit) {
   }
 }
 
+TEST_F(HostTest, AArch64OutlinesSharedTailsForMinSize) {
+  auto Source = tmpFile("outline.c");
+  auto Output = tmpFile("outline.s");
+  // Distinct first instructions prevent merging the entire functions.
+  writeFile(Source, R"(
+#define F(N) unsigned f##N(unsigned x, volatile unsigned *p) { \
+  x += N; *p = x; x ^= p[1]; x += p[2]; x ^= p[3]; x *= p[4]; \
+  return x + p[5]; }
+F(1) F(2) F(3) F(4)
+)");
+  std::vector<std::string> Args = {"--target=aarch64-linux-gnu",
+                                   "-Oz",
+                                   "-fno-lto",
+                                   "-ffreestanding",
+                                   "-fno-builtin-mimalloc",
+                                   "-mllvm",
+                                   "-verify-machineinstrs",
+                                   "-S",
+                                   Source.string(),
+                                   "-o",
+                                   Output.string()};
+  auto Build = ncc(Args);
+  ASSERT_EQ(Build.exitCode, 0) << Build.err;
+  EXPECT_NE(readFile(Output).find("OUTLINED_FUNCTION_"), std::string::npos);
+
+  Args.push_back("-mno-outline");
+  Build = ncc(Args);
+  ASSERT_EQ(Build.exitCode, 0) << Build.err;
+  EXPECT_EQ(readFile(Output).find("OUTLINED_FUNCTION_"), std::string::npos);
+}
+
 TEST_F(HostTest, WideIntegerAddSub) {
   for (const char *Optimization : {"-O0", "-O2"}) {
     SCOPED_TRACE(Optimization);

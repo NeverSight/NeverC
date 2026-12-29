@@ -2338,6 +2338,7 @@ add_executable(neverc-support-tests
   SupportSmallPtrSetTests.cpp
   SupportStringMapTests.cpp
   SupportStringRefTests.cpp
+  SupportSuffixArrayTests.cpp
   SupportThreadTests.cpp
   SupportUnicodeTests.cpp
   SupportVersionTupleTests.cpp
