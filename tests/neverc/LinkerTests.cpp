@@ -268,6 +268,19 @@ protected:
     return ncc(args);
   }
 
+  CmdResult
+  compileNoStdlibObject(const std::string &target, const fs::path &source,
+                        const fs::path &object,
+                        const std::vector<std::string> &flags = {}) const {
+    // Passing -nostdlib at link time cannot undo allocator injection into
+    // a separately compiled object that defines main.
+    std::vector<std::string> args = {
+        target,          "-fno-lto", "-fno-builtin-mimalloc", "-c",
+        source.string(), "-o",       object.string()};
+    args.insert(args.end(), flags.begin(), flags.end());
+    return ncc(args);
+  }
+
   CmdResult assembleELFObject(const fs::path &source,
                               const fs::path &object) const {
     return ncc({"--target=x86_64-linux-gnu", "-fno-lto", "-x", "assembler",
@@ -2332,8 +2345,8 @@ TEST_F(LinkerTest, NativeMachOLinkerSpellingsAreAccepted) {
                         "int main(void) { return lib_fn(); }\n");
   for (auto [source, object] : {std::pair{libSource, libObject},
                                 std::pair{mainSource, mainObject}}) {
-    CmdResult compile = ncc({target, "-fno-lto", "-ffunction-sections", "-c",
-                             source.string(), "-o", object.string()});
+    CmdResult compile =
+        compileNoStdlibObject(target, source, object, {"-ffunction-sections"});
     ASSERT_EQ(compile.exitCode, 0) << compile.err;
   }
 
@@ -2417,8 +2430,7 @@ TEST_F(LinkerTest, NativeMachOOptionsChangeTheOutput) {
   for (auto [source, object] :
        {std::pair{libSource, libObject}, std::pair{mainSource, mainObject},
         std::pair{helperSource, helperObject}}) {
-    CmdResult compile = ncc({target, "-fno-lto", "-g", "-c", source.string(),
-                             "-o", object.string()});
+    CmdResult compile = compileNoStdlibObject(target, source, object, {"-g"});
     ASSERT_EQ(compile.exitCode, 0) << compile.err;
   }
 
@@ -2613,11 +2625,10 @@ TEST_F(LinkerTest, NativeMachOLayoutAndResolutionOptions) {
   writeFile(mainSource, "int shared_common;\n"
                         "int main(void) { return shared_common; }\n");
   writeFile(reexports, "_lib_fn\n");
-  CmdResult compileLib = ncc(
-      {target, "-fno-lto", "-c", libSource.string(), "-o", libObject.string()});
+  CmdResult compileLib = compileNoStdlibObject(target, libSource, libObject);
   ASSERT_EQ(compileLib.exitCode, 0) << compileLib.err;
-  CmdResult compileMain = ncc({target, "-fno-lto", "-fcommon", "-c",
-                               mainSource.string(), "-o", mainObject.string()});
+  CmdResult compileMain =
+      compileNoStdlibObject(target, mainSource, mainObject, {"-fcommon"});
   ASSERT_EQ(compileMain.exitCode, 0) << compileMain.err;
   CmdResult dylib = ncc({target, "-nostdlib", "-dynamiclib", libObject.string(),
                          "-o", library.string()});
@@ -2743,13 +2754,12 @@ TEST_F(LinkerTest, NativeMachOImageShapeOptions) {
   for (auto [source, object] :
        {std::pair{mainSource, mainObject}, std::pair{dupSource, dupObject},
         std::pair{ctorSource, ctorObject}}) {
-    CmdResult compile =
-        ncc({target, "-fno-lto", "-fno-common", "-ffunction-sections", "-c",
-             source.string(), "-o", object.string()});
+    CmdResult compile = compileNoStdlibObject(
+        target, source, object, {"-fno-common", "-ffunction-sections"});
     ASSERT_EQ(compile.exitCode, 0) << compile.err;
   }
-  CmdResult compileX86 = ncc({"--target=x86_64-apple-macos13", "-fno-lto", "-c",
-                              dupSource.string(), "-o", x86Object.string()});
+  CmdResult compileX86 = compileNoStdlibObject("--target=x86_64-apple-macos13",
+                                               dupSource, x86Object);
   ASSERT_EQ(compileX86.exitCode, 0) << compileX86.err;
 
   std::string bytes;
@@ -2952,10 +2962,7 @@ TEST_F(LinkerTest, NativeMachOBindingAndLoadingOptions) {
     const fs::path src = tmpFile(name + ".c");
     const fs::path obj = tmpFile(name + ".o");
     writeFile(src, source);
-    std::vector<std::string> args = {target,       "-fno-lto", "-c",
-                                     src.string(), "-o",       obj.string()};
-    args.insert(args.end(), flags.begin(), flags.end());
-    CmdResult result = ncc(args);
+    CmdResult result = compileNoStdlibObject(target, src, obj, flags);
     EXPECT_EQ(result.exitCode, 0) << result.err;
     return obj;
   };
@@ -3175,8 +3182,7 @@ TEST_F(LinkerTest, NativeMachOLayoutHintsAndObsoleteOptions) {
   for (auto [source, object] : {std::pair{mainSource, mainObject},
                                 std::pair{autolinkSource, autolinkObject},
                                 std::pair{swiftSource, swiftObject}}) {
-    CmdResult compile = ncc({target, "-fno-lto", "-O2", "-c", source.string(),
-                             "-o", object.string()});
+    CmdResult compile = compileNoStdlibObject(target, source, object, {"-O2"});
     ASSERT_EQ(compile.exitCode, 0) << compile.err;
   }
   ASSERT_EQ(ncc({"--emit-static-lib", swiftObject.string(), "-o",
@@ -3550,8 +3556,7 @@ TEST_F(LinkerTest, NativeMachOProbesAndInternalOptions) {
     const fs::path src = dir / (name + ".c");
     const fs::path obj = dir / (name + ".o");
     writeFile(src, source);
-    CmdResult result = ncc(
-        {target, "-fno-lto", "-O1", "-c", src.string(), "-o", obj.string()});
+    CmdResult result = compileNoStdlibObject(target, src, obj, {"-O1"});
     EXPECT_EQ(result.exitCode, 0) << result.err;
     return obj;
   };
@@ -5005,9 +5010,9 @@ int main(void) { return lib_value(4) == 10 ? 0 : 1; }
     const fs::path libObject = tmpFile(prefix + "_lib.o");
     for (auto [source, object] :
          {std::pair{mainSource, mainObject}, std::pair{libSource, libObject}}) {
-      CmdResult compile = ncc({format.target, "-fno-lto", "-O1",
-                               "-ffunction-sections", "-fdata-sections", "-c",
-                               source.string(), "-o", object.string()});
+      CmdResult compile = compileNoStdlibObject(
+          format.target, source, object,
+          {"-O1", "-ffunction-sections", "-fdata-sections"});
       ASSERT_EQ(compile.exitCode, 0) << compile.err;
     }
 

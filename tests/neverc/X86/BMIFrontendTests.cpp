@@ -229,6 +229,9 @@ TEST_F(X86BMITest, RotateAndVariableShiftHeadersProduceNativeInstructions) {
 }
 
 TEST_F(X86BMITest, RotateImmediateAndFeatureRequirementsAreDiagnosed) {
+  // The MSVC target exposes BMI2 without pulling in unrelated SIMD headers
+  // for every negative compilation.
+  const char *Target = "--target=x86_64-pc-windows-msvc";
   for (unsigned Width : {32u, 64u}) {
     const std::string Type = Width == 32 ? "unsigned" : "unsigned long long";
     const std::string Suffix = std::to_string(Width);
@@ -239,7 +242,7 @@ TEST_F(X86BMITest, RotateImmediateAndFeatureRequirementsAreDiagnosed) {
                     Type + " f(" + Type +
                     " x, unsigned count) { return _rorx_u" + Suffix + "(x, " +
                     Count + "); }\n");
-      const auto Result = ncc({"-fsyntax-only", Source.string()});
+      const auto Result = ncc({Target, "-fsyntax-only", Source.string()});
       EXPECT_NE(Result.exitCode, 0) << Count;
       EXPECT_NE(Result.err.find(std::string(Count) == "count"
                                     ? "constant integer"
@@ -248,16 +251,18 @@ TEST_F(X86BMITest, RotateImmediateAndFeatureRequirementsAreDiagnosed) {
           << Result.err;
     }
     for (const char *Operation : {"rorx", "sarx", "shlx", "shrx"}) {
-      const auto Source = tmpFile("bmi2_feature.c");
+      const auto Source = tmpFile("missing_feature.c");
       const std::string Name =
           std::string(Operation) +
           (std::string(Operation) == "sarx" ? "_i" : "_u") + Suffix;
       writeFile(Source, "#include <x86intrin.h>\n" + Type + " f(" + Type +
                             " x) { return _" + Name + "(x, 13); }\n");
-      const auto Output = tmpFile("bmi2_feature.o");
-      const auto Result = ncc(
-          {"-mno-bmi2", "-O2", "-c", Source.string(), "-o", Output.string()});
+      const auto Output = tmpFile("missing_feature.o");
+      const auto Result = ncc({Target, "-mno-bmi2", "-O2", "-c",
+                               Source.string(), "-o", Output.string()});
       EXPECT_NE(Result.exitCode, 0) << Name;
+      EXPECT_NE(Result.err.find("target feature"), std::string::npos)
+          << Result.err;
       EXPECT_NE(Result.err.find("bmi2"), std::string::npos) << Result.err;
     }
   }

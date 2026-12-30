@@ -1,6 +1,7 @@
 #include "../../neverc/lib/Translate/ArtifactWriter.h"
 #include "../../neverc/lib/Translate/Cpp/CppSdk.h"
 #include "../../neverc/lib/Translate/FrontendProcess.h"
+#include "../../neverc/lib/Translate/JSON.h"
 #include "NeverCTestFixture.h"
 #include "neverc/Translate/TranslateDriver.h"
 #include "llvm/ADT/SmallVector.h"
@@ -351,7 +352,7 @@ TEST_F(TranslateTest, RejectsTargetsWith32BitPointersBeforeSourceAnalysis) {
       const auto Result = translate(Source, {"--profile", Profile, "--target",
                                              Target, "-o", Output.string()});
       EXPECT_NE(Result.exitCode, 0);
-      EXPECT_TRUE(Result.contains("TR0204")) << Result.err;
+      EXPECT_TRUE(Result.stderrContains("TR0204")) << Result.err;
       EXPECT_FALSE(fs::exists(Output));
     }
   }
@@ -386,9 +387,14 @@ int main() {
     const auto CatalogHash = neverc::translate::approvedCppSdkCatalogSHA256();
     llvm::json::Object SDK{{"distribution_id", neverc::translate::CppMathSDKID},
                           {"catalog_sha256", CatalogHash}};
-    llvm::json::Object Input{{"protocol", 1}, {"profile", "cpp-core-v2"},
-        {"root", Source.parent_path().string()}, {"source", Source.string()},
-        {"target", Target}, {"arguments", llvm::json::Array{"-std=c++17"}},
+    using neverc::translate::jsonString;
+    llvm::json::Object Input{
+        {"protocol", 1},
+        {"profile", "cpp-core-v2"},
+        {"root", jsonString(Source.parent_path().string())},
+        {"source", jsonString(Source.string())},
+        {"target", Target},
+        {"arguments", llvm::json::Array{"-std=c++17"}},
         {"sdk", std::move(SDK)}};
     std::string Text;
     llvm::raw_string_ostream Stream(Text);
@@ -11368,6 +11374,7 @@ int main(){
 
 TEST_F(TranslateTest, CoreV2ConstexprIfAcceptsResolvedConstantConditions) {
   const std::vector<std::pair<std::string, std::string>> Cases = {
+      {"discarded-throw", "int f(){if constexpr(false)throw 3;return 0;}"},
       {"true", "int f(){if constexpr(true)return 3;else return 4;}"},
       {"false", "int f(){if constexpr(false)return 3;else return 4;}"},
       {"empty", "int f(){if constexpr(false)return 3;return 4;}"},
@@ -11409,7 +11416,7 @@ TEST_F(TranslateTest, CoreV2ConstexprIfAcceptsResolvedConstantConditions) {
 TEST_F(TranslateTest, CoreV2ConstexprIfRetainsSourceClosureAndLanguageBoundaries) {
   const std::vector<std::tuple<std::string, std::string, std::string>> Cases = {
       {"discarded-floating", "int f(){if constexpr(false){long double n=3;return static_cast<int>(n);}return 0;}", "TR0201"},
-      {"discarded-throw", "int f(){if constexpr(false)throw 3;return 0;}", "TR0201"},
+      {"discarded-extended-throw", "int f(){if constexpr(false)throw 3.0L;return 0;}", "TR0201"},
       {"discarded-type", "int f(){if constexpr(false){using T=long double;}return 0;}", "TR0201"},
       {"discarded-attribute", "int f(){if constexpr(false){[[maybe_unused]] int n=3;}return 0;}", "TR0201"},
       {"folded-condition", "int f(){if constexpr(static_cast<int>(3.0L)==3)return 1;else return 0;}", "TR0201"},
@@ -24248,6 +24255,7 @@ int main(){
 
 TEST_F(TranslateTest, CoreV2TemporaryCallsAcceptFullExpressionBindings) {
   const std::vector<std::pair<std::string, std::string>> Cases = {
+      {"throwing-temporary-receiver", "struct R{int get()const{throw 1;}};int f(){return R{}.get();}"},
       {"record-result-method-receiver", "struct R{int n;int get(){return n;}};R f(){return {1};}int main(){return f().get();}"},
       {"user-copy-temporary-receiver", "struct R{int n;R(int v):n(v){}R&operator=(const R&r){n=r.n;return *this;}};void f(){R r(1);R(2)=r;}"},
       {"940-temporary-source", "struct R{int n;R&operator=(const R&)=default;};void f(R&r){r=R{1};}"},
@@ -24307,7 +24315,7 @@ TEST_F(TranslateTest, CoreV2TemporaryCallsRetainLifetimeExtensionBoundaries) {
   const std::vector<std::tuple<std::string, std::string, std::string>> Cases = {
       {"fresh-return", "const int&f(){return 1;}", "TR0201"},
       {"fresh-record-return", "struct R{int n;};const R&f(){return R{1};}", "TR0201"},
-      {"unused-throw", "struct R{int get()const{throw 1;}};int f(){return R{}.get();}", "TR0201"},
+      {"noexcept-throw", "struct R{int get()const noexcept{throw 1;}};int f(){return R{}.get();}", "TR0201"},
       {"query-float", "struct R{long double get()const noexcept{return 1.0L;}};bool f(){return noexcept(R{}.get());}", "TR0201"},
       {"mutable-reference", "void take(int&){}void f(){take(1);}", "TR0202"},
       {"mutable-record-reference", "struct R{int n;};void take(R&){}void f(){take(R{1});}", "TR0202"},
@@ -24458,6 +24466,7 @@ int main(){
 
 TEST_F(TranslateTest, CoreV2NoexceptAcceptsStandardSpecifications) {
   const std::vector<std::pair<std::string, std::string>> Cases = {
+      {"catch-body", "int f()noexcept(false){try{return 1;}catch(...){return 2;}}"},
       {"562-noexcept-constructor", "struct R{int n;R(const R&r)noexcept:n(r.n){}};"},
       {"562-noexcept-assignment", "struct R{int n;R&operator=(const R&r)noexcept{n=r.n;return *this;}};"},
       {"761-copy-noexcept", "struct R{int n;R(const R&)noexcept=default;};"},
@@ -24512,7 +24521,7 @@ TEST_F(TranslateTest, CoreV2NoexceptInspectsUnevaluatedSource) {
       {"default-field-query", "struct R{bool b=noexcept(sizeof(long double));};", "TR0201"},
       {"throw-query", "bool f(){return noexcept(throw 1);}", "TR0201"},
       {"throw-body", "int f()noexcept{throw 1;}", "TR0201"},
-      {"catch-body", "int f()noexcept(false){try{return 1;}catch(...){return 2;}}", "TR0201"},
+      {"extended-handler", "int f()noexcept(false){try{return 1;}catch(long double){return 2;}}", "TR0201"},
       {"vendor-nothrow", "__attribute__((nothrow)) int f(){return 1;}", "TR0201"},
       {"nonconstant-spec", "void f(int n)noexcept(n){}", "TR0202"},
       {"incompatible-redeclaration", "int f()noexcept;int f()noexcept(false){return 1;}", "TR0202"},
@@ -26047,9 +26056,9 @@ TEST_F(TranslateTest, CoreV2RecordDestructionRetainsUnsupportedLifetimeDiagnosti
   const std::vector<std::pair<std::string, std::string>> Cases = {
       {"virtual", "struct R{int n;virtual ~R(){}};"},
       {"thread-local", "struct R{int n;~R(){}};int f(){thread_local R r{1};return r.n;}"},
-      {"unwinding", "struct R{int n;~R(){}};void f(){R r{1};throw 7;}"},
+      {"noexcept-unwinding", "struct R{int n;~R(){}};void f()noexcept{R r{1};throw 7;}"},
       {"body-throw", "struct R{int n;~R(){throw 7;}};"},
-      {"body-try", "struct R{int n;~R(){try{n=1;}catch(...){n=2;}}};"},
+      {"body-extended-handler", "struct R{int n;~R(){try{n=1;}catch(long double){n=2;}}};"},
       {"cleanup-expansion", "struct R{int n;~R(){}};void f(){R r[65536];}"},
   };
   for (const auto &[Name, Code] : Cases) {
@@ -39939,7 +39948,7 @@ int main(){int result=check();return result?result:(allocations>0&&allocations==
 TEST_F(TranslateTest,
        CoreV2FunctionTraitVectorRetainsSourceAndElementBoundaries) {
   const std::pair<const char *, const char *> Cases[] = {
-      {"bool-vector", R"cpp(using Size=decltype(sizeof(0));
+      {"extended-vector", R"cpp(using Size=decltype(sizeof(0));
 extern "C" void* malloc(Size);
 extern "C" void free(void*);
 int allocations,releases;
@@ -39947,7 +39956,7 @@ void* operator new(Size n){++allocations;return malloc(n);}
 void operator delete(void* p)noexcept{++releases;free(p);}
 void operator delete(void* p,Size)noexcept{++releases;free(p);}
 #include <vector>
-int main(){std::vector<bool> v(2);return v.size()!=2;})cpp"},
+int main(){std::vector<long double> v(2);return v.size()!=2;})cpp"},
       {"comparison", R"cpp(using Size=decltype(sizeof(0));
 extern "C" void* malloc(Size);
 extern "C" void free(void*);
@@ -161428,9 +161437,13 @@ int main() {
       return 1;
     std::vector<int> large{3, 4, 5, 6, 7, 8, 9};
     int *large_storage = large.data();
+    const int old_allocations = allocations;
+    const int old_releases = releases;
     target = large;
-    if (target.data() == initial_storage || target.size() != 7 ||
-        target.capacity() != 8 || target[0] != 3 || target[6] != 9)
+    // The pinned SDK frees the old buffer before choosing the new capacity.
+    if (allocations != old_allocations + 1 || releases != old_releases + 1 ||
+        target.size() != 7 || target.capacity() != 7 ||
+        target[0] != 3 || target[6] != 9)
       return 2;
     target = target;
     if (target.size() != 7 || target[0] != 3 || target[6] != 9)
@@ -162469,7 +162482,7 @@ int main() {
     if (target.data() != old_long || target.size() != 40 ||
         !larger.empty() || larger.data()[0] != 0) return 8;
     target = static_cast<std::string&&>(target);
-    if (target.size() != 40 || target[39] != 'N') return 9;
+    if (!target.empty() || target.data()[0] != 0) return 9;
   }
   return allocations == releases ? 0 : 10;
 }
@@ -362685,7 +362698,7 @@ TEST_F(TranslateTest, CoreV2UnorderedMapMetadataRetainsTargetLayout) {
 TEST_F(TranslateTest, CoreV2UnorderedMapMetadataRetainsSDKAndSourceChecks) {
   const struct { const char *Name, *Source, *Profile, *Code; } Cases[] = {
       {"key-width", R"cpp(using M=std::unordered_map<long,int>;static_assert(__is_class(M));)cpp", "cpp-core-v2", "TR0201"},
-      {"value-width", R"cpp(using M=std::unordered_map<int,long>;static_assert(__is_class(M));)cpp", "cpp-core-v2", "TR0201"},
+      {"volatile-mapped", R"cpp(using M=std::unordered_map<int,volatile long>;static_assert(__is_class(M));)cpp", "cpp-core-v2", "TR0201"},
       {"floating-key", R"cpp(using M=std::unordered_map<double,int>;static_assert(__is_class(M));)cpp", "cpp-core-v2", "TR0201"},
       {"long-double-value", R"cpp(using M=std::unordered_map<int,long double>;static_assert(__is_class(M));)cpp", "cpp-core-v2", "TR0201"},
       {"custom-hash", R"cpp(struct H{unsigned operator()(int x)const{return unsigned(x);}};using M=std::unordered_map<int,int,H>;static_assert(__is_class(M));)cpp", "cpp-core-v2", "TR0201"},
@@ -362754,7 +362767,7 @@ TEST_F(TranslateTest, CoreV2UnorderedMapDefaultLifetimesRun) {
 TEST_F(TranslateTest, CoreV2UnorderedMapDefaultRuntimeRetainsSourceBoundaries) {
   const struct { const char *Name, *Source; } Cases[] = {
       {"other-key", R"cpp(int f(){std::unordered_map<long,int> m;return int(m.size());})cpp"},
-      {"other-value", R"cpp(int f(){std::unordered_map<int,long> m;return int(m.size());})cpp"},
+      {"volatile-mapped", R"cpp(int f(){std::unordered_map<int,volatile long> m;return int(m.size());})cpp"},
       {"custom-hash", R"cpp(struct H{unsigned operator()(int v)const{return unsigned(v);}};int f(){std::unordered_map<int,int,H>m;return int(m.size());})cpp"},
       {"custom-equality", R"cpp(struct E{bool operator()(int a,int b)const{return a==b;}};int f(){std::unordered_map<int,int,std::hash<int>,E>m;return int(m.size());})cpp"},
       {"source-bucket-constructor", R"cpp(namespace std{inline namespace __1{template<>unordered_map<int,int>::unordered_map(size_type,const hasher&,const key_equal&){}}}int f(){M m(4);return int(m.size());})cpp"},
@@ -362964,12 +362977,13 @@ void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
 namespace std{inline namespace __1{template<class P>struct pointer_traits;}}void f(M&m){m.rehash(5);}
 )cpp", "cpp-core-v2"},
-      {"unordered-multimap", R"cpp(#include <unordered_map>
+      {"custom-multimap-policy", R"cpp(#include <unordered_map>
 #include <new>
 using M=std::unordered_map<int,int>;
 void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
-int f(std::unordered_multimap<int,int>&m){return int(m.count(1));}
+struct H{unsigned operator()(int n)const{return unsigned(n);}};
+int f(std::unordered_multimap<int,int,H>&m){return int(m.count(1));}
 )cpp", "cpp-core-v2"},
       {"custom-allocator", R"cpp(#include <unordered_map>
 #include <new>
@@ -365211,14 +365225,14 @@ void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
 void f(const std::unordered_map<long,int>&m){auto h=m.hash_function();}
 )cpp", "cpp-core-v2"},
-      {"long-value", R"cpp(#include <unordered_map>
+      {"volatile-mapped", R"cpp(#include <unordered_map>
 #include <new>
 using M=std::unordered_map<int,int>;
 unsigned long long storage[128];
 void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
-void f(const std::unordered_map<int,long>&m){auto e=m.key_eq();}
+void f(const std::unordered_map<int,volatile long>&m){auto e=m.key_eq();}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 #include <new>
@@ -365705,7 +365719,7 @@ void operator delete(void*,std::size_t)noexcept{}
 using M=std::unordered_map<int,int>;using N=M::node_type;
 struct H{unsigned operator()(int n)const{return unsigned(n);}};void f(std::unordered_map<int,int,H>&m){auto n=m.extract(1);}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
+      {"volatile-mapped", R"cpp(#include <unordered_map>
 
 #include <new>
 unsigned long long storage[128];
@@ -365713,7 +365727,7 @@ void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
 using M=std::unordered_map<int,int>;using N=M::node_type;
-void f(std::unordered_map<int,long>&m){auto n=m.extract(1);}
+void f(std::unordered_map<int,volatile long>&m){auto n=m.extract(1);}
 )cpp", "cpp-core-v2"},
       {"source-redeclaration-missing-delete", R"cpp(#include <unordered_map>
 using NeverCDefaultHeapGuardSize=decltype(sizeof(0));void*operator new(NeverCDefaultHeapGuardSize);
@@ -365849,14 +365863,15 @@ void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
 struct H{unsigned operator()(int n)const{return unsigned(n);}};void f(std::unordered_map<int,int,H>&a,M&b){a.merge(b);}
 )cpp", "cpp-core-v2"},
-      {"multimap-source", R"cpp(#include <unordered_map>
+      {"custom-multimap-source-policy", R"cpp(#include <unordered_map>
 #include <new>
 using M=std::unordered_map<int,int>;
 unsigned long long storage[128];
 void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
-void f(M&a,std::unordered_multimap<int,int>&b){a.merge(b);}
+struct H{unsigned operator()(int n)const{return unsigned(n);}};
+void f(M&a,std::unordered_multimap<int,int,H>&b){a.merge(b);}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 #include <new>
@@ -366027,14 +366042,14 @@ void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
 struct H{unsigned operator()(int n)const{return unsigned(n);}};void f(std::unordered_map<int,int,H>&m){m={{1,2}};}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
+      {"volatile-mapped", R"cpp(#include <unordered_map>
 #include <new>
 using M=std::unordered_map<int,int>;
 unsigned long long storage[128];
 void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
-void f(std::unordered_map<int,long>&m){m={{1,2}};}
+void f(std::unordered_map<int,volatile long>&m){m={{1,2}};}
 )cpp", "cpp-core-v2"},
       {"missing-new", R"cpp(#include <unordered_map>
 #include <new>
@@ -366181,14 +366196,14 @@ void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
 void f(R&a,R&b){void(*p)(R&,R&)=&std::swap<R>;p(a,b);}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
+      {"volatile-mapped", R"cpp(#include <unordered_map>
 #include <new>
 using M=std::unordered_map<int,int>;using N=M::node_type;using R=M::insert_return_type;
 unsigned long long storage[128];
 void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}
 void operator delete(void*,std::size_t)noexcept{}
-using Other=std::unordered_map<int,long>::insert_return_type;void f(Other&r){Other moved(static_cast<Other&&>(r));}
+using Other=std::unordered_map<int,volatile long>::insert_return_type;void f(Other&r){Other moved(static_cast<Other&&>(r));}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 #include <new>
@@ -366287,8 +366302,8 @@ using F=bool(*)(const M&,const M&);F f(){return &std::operator==<int,int,std::ha
 using M=std::unordered_map<int,int>;
 using F=void(*)(M&,M&);F f(){return &std::swap<int,int,std::hash<int>,std::equal_to<int>,std::allocator<std::pair<const int,int>>>;}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
-using M=std::unordered_map<int,long>;bool f(const M&a,const M&b){return a==b;}
+      {"volatile-mapped", R"cpp(#include <unordered_map>
+using M=std::unordered_map<int,volatile long>;bool f(const M&a,const M&b){return a==b;}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 using M=std::unordered_map<int,int>;
@@ -366421,9 +366436,9 @@ I f(I a){return std::next(a);}
 using M=std::unordered_map<int,int>;using I=M::iterator;
 using F=std::ptrdiff_t(*)(I,I);F f(){return &std::distance<I>;}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
+      {"volatile-mapped", R"cpp(#include <unordered_map>
 #include <iterator>
-using M=std::unordered_map<int,long>;auto f(M&m){return std::next(m.begin());}
+using M=std::unordered_map<int,volatile long>;auto f(M&m){return std::next(m.begin());}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 #include <iterator>
@@ -366557,8 +366572,8 @@ unsigned long long storage[128];void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}void operator delete(void*,std::size_t)noexcept{}
 using F=void(*)(N&,N&);F f(){return &std::swap<N>;}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
-using M=std::unordered_map<int,long>;void f(M&a,M&b){std::swap<M>(a,b);}
+      {"volatile-mapped", R"cpp(#include <unordered_map>
+using M=std::unordered_map<int,volatile long>;void f(M&a,M&b){std::swap<M>(a,b);}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 #include <new>
@@ -366666,8 +366681,8 @@ unsigned long long storage[128];void*operator new(std::size_t){return storage;}
 void operator delete(void*)noexcept{}void operator delete(void*,std::size_t)noexcept{}
 int f(){volatile R r;return 0;}
 )cpp", "cpp-core-v2"},
-      {"long-mapped", R"cpp(#include <unordered_map>
-using R=std::unordered_map<int,long>::insert_return_type;int f(){R r;r.inserted=false;return r.inserted;}
+      {"volatile-mapped", R"cpp(#include <unordered_map>
+using R=std::unordered_map<int,volatile long>::insert_return_type;int f(){R r;r.inserted=false;return r.inserted;}
 )cpp", "cpp-core-v2"},
       {"core-v1", R"cpp(#include <unordered_map>
 #include <new>

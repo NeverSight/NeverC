@@ -182,10 +182,12 @@ def guide_pages() -> list[Path]:
     pages = []
     for tree in TRANSLATED_TREES:
         for directory, subdirectories, names in os.walk(tree):
+            # /docs/superpowers/ is reserved for local plans in .gitignore.
+            # Keep checking new guides even before they are tracked by Git.
             subdirectories[:] = [
                 d
                 for d in subdirectories
-                if d != "__pycache__"
+                if d != "__pycache__" and Path(directory) / d != DOCS / "superpowers"
             ]
             pages.extend(
                 Path(directory) / n for n in sorted(names) if n.endswith(".md"))

@@ -70,6 +70,10 @@ TEST_F(X86X87EnvironmentTest,
 
 TEST_F(X86X87EnvironmentTest, PointerArityAndConstQualificationAreEnforced) {
   const auto Source = tmpFile("environment-signature.c");
+  auto check = [&] {
+    return ncc({"--target=x86_64-unknown-linux-gnu", "-Werror", "-fsyntax-only",
+                Source.string()});
+  };
   for (const char *Op : {"fnstenv", "fldenv", "fnsave", "frstor"})
     for (unsigned Bits : {16, 32}) {
       const std::string Name =
@@ -78,12 +82,12 @@ TEST_F(X86X87EnvironmentTest, PointerArityAndConstQualificationAreEnforced) {
         SCOPED_TRACE(Name + "(" + Args + ")");
         writeFile(Source,
                   "void bad(void *p) { " + Name + "(" + Args + "); }\n");
-        EXPECT_NE(ncc({"-Werror", "-fsyntax-only", Source.string()}).exitCode,
-                  0);
+        EXPECT_NE(check().exitCode, 0);
       }
       writeFile(Source, "void access(const void *p) { " + Name + "(p); }\n");
-      EXPECT_EQ(ncc({"-Werror", "-fsyntax-only", Source.string()}).exitCode ==
-                    0,
-                std::string(Op) == "fldenv" || std::string(Op) == "frstor");
+      const auto Result = check();
+      EXPECT_EQ(Result.ok(),
+                std::string(Op) == "fldenv" || std::string(Op) == "frstor")
+          << Result.err;
     }
 }

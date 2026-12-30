@@ -4,6 +4,7 @@ import importlib.util
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -27,6 +28,20 @@ class DocumentationLayoutTests(unittest.TestCase):
         translated = original.with_name("README.zh-CN.md")
         self.assertEqual(localized_page(original, "zh-CN"), translated)
         self.assertEqual(english_page(translated), original)
+
+    def test_only_local_planning_tree_is_outside_the_guides(self):
+        with TemporaryDirectory() as tmp:
+            docs = Path(tmp) / "docs"
+            draft = docs / "superpowers/plans/draft.md"
+            guide = docs / "new-guide.md"
+            nested = docs / "tools/superpowers/guide.md"
+            for page in (draft, guide, nested):
+                page.parent.mkdir(parents=True, exist_ok=True)
+                page.touch()
+            with patch.object(nav, "DOCS", docs), patch.object(
+                nav, "TRANSLATED_TREES", [docs]
+            ):
+                self.assertEqual(nav.guide_pages(), sorted([guide, nested]))
 
     def test_every_guide_round_trips_to_its_language(self):
         for page in nav.guide_pages():

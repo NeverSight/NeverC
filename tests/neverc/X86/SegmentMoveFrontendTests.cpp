@@ -111,6 +111,10 @@ TEST_F(X86SegmentMoveTest, NativeIdentityMemoryFormsAndRepeatedEffects) {
 
 TEST_F(X86SegmentMoveTest, InvalidIndicesAndCodeSegmentWritesAreDiagnosed) {
   const auto Source = tmpFile("bad-segment.c");
+  auto check = [&] {
+    return ncc({"--target=x86_64-unknown-linux-gnu", "-Werror", "-fsyntax-only",
+                Source.string()});
+  };
   for (unsigned Kind = 0; Kind < Operations.size(); ++Kind)
     for (const char *Index : {"-1", "6", "number", "1"}) {
       if (Kind < 2 && std::string(Index) == "1")
@@ -124,7 +128,7 @@ TEST_F(X86SegmentMoveTest, InvalidIndicesAndCodeSegmentWritesAreDiagnosed) {
       SCOPED_TRACE(Call);
       writeFile(Source,
                 "void bad(unsigned number, void *p) { " + Call + "; }\n");
-      const auto Result = ncc({"-Werror", "-fsyntax-only", Source.string()});
+      const auto Result = check();
       EXPECT_NE(Result.exitCode, 0);
       if (std::string(Index) == "1")
         EXPECT_NE(Result.err.find("MOV cannot write the CS segment register"),
@@ -137,6 +141,6 @@ TEST_F(X86SegmentMoveTest, InvalidIndicesAndCodeSegmentWritesAreDiagnosed) {
     SCOPED_TRACE(Call);
     writeFile(Source,
               std::string("void bad(void) { __builtin_ia32_") + Call + "; }\n");
-    EXPECT_NE(ncc({"-Werror", "-fsyntax-only", Source.string()}).exitCode, 0);
+    EXPECT_NE(check().exitCode, 0);
   }
 }

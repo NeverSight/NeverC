@@ -1820,18 +1820,20 @@ TEST_F(X86PrivilegedIntrinTest,
 }
 
 TEST_F(X86PrivilegedIntrinTest, BoundedLeafStateRequiresItsOwnFeatures) {
+  const char *Target = "--target=x86_64-unknown-linux-gnu";
   for (const std::string Operation : {"enclu", "getsec"}) {
     const auto Source = tmpFile("leaf_state_feature.c");
     writeFile(Source,
               "void state(unsigned long long *out, unsigned short *flags) { "
               "__builtin_ia32_" +
                   Operation + "_bounded_state(0,0,0,0,0,out,flags); }");
-    auto Result = ncc({"-std=c23", "-ffreestanding", "-fno-builtin-mimalloc",
-                       "-msgx", "-mno-sahf", "-S", Source.string(), "-o",
-                       tmpFile("missing_flags.s").string()});
+    auto Result =
+        ncc({Target, "-std=c23", "-ffreestanding", "-fno-builtin-mimalloc",
+             "-msgx", "-mno-sahf", "-S", Source.string(), "-o",
+             tmpFile("missing_flags.s").string()});
     EXPECT_NE(Result.exitCode, 0) << Result.err;
     EXPECT_NE(Result.err.find("sahf"), std::string::npos) << Result.err;
-    Result = ncc({"-std=c23", "-ffreestanding", "-fno-builtin-mimalloc",
+    Result = ncc({Target, "-std=c23", "-ffreestanding", "-fno-builtin-mimalloc",
                   "-mno-sgx", "-msahf", "-S", Source.string(), "-o",
                   tmpFile("missing_sgx.s").string()});
     if (Operation == "enclu") {
